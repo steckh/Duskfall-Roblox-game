@@ -256,6 +256,22 @@ local Weapons: { [string]: Weapon } = {
 	},
 }
 
+-- which held model a weapon uses (Assets/Gear/<family>): starters name it in
+-- Family, the rest map here, and anything unlisted falls back by Type
+local FAMILY_OF = {
+	Sword = "Sword", Rapier = "Sword", Katana = "Sword", Claymore = "Sword", Spellblade = "Sword",
+	FrostNova = "Sword", Greataxe = "Axe", Daggers = "Dagger", Boomerang = "Dagger", Chakram = "Dagger",
+	Warhammer = "Mace", Flail = "Mace", Earthshaker = "Mace", Scythe = "Scythe", Bow = "Bow",
+	Crossbow = "Crossbow", Flintlock = "Gun", HandCannon = "Gun", Staff = "Staff",
+	StormCaller = "Staff", Inferno = "Staff", VoidPulse = "Wand",
+}
+local FAMILY_BY_TYPE = { Melee = "Sword", Ranged = "Bow", AoE = "Staff" }
+function Weapons.familyOf(id: string?): string
+	local w = id and Weapons[id]
+	if type(w) ~= "table" then return "Sword" end
+	return w.Family or FAMILY_OF[id :: string] or FAMILY_BY_TYPE[w.Type] or "Sword"
+end
+
 -- a random NON-starter weapon id, weighted by rarity (for loot drops)
 local DROP_WEIGHT = { Common = 0, Uncommon = 40, Rare = 24, Epic = 10, Legendary = 3 }
 function Weapons.randomDropId(rng): string?

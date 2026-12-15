@@ -1,7 +1,8 @@
 --!strict
 -- DropService
--- Spawns collectible orbs when enemies die: gold orbs (always) and health orbs
--- (sometimes). Orbs bob/spin, and are collected by walking over them (touch).
+-- Spawns collectible orbs when enemies die: gold coins (always) and heart
+-- crystals (sometimes), using the generated pickups in Assets/Pickups when the
+-- place has them. Orbs bob/spin, and are collected by walking over them (touch).
 -- Gold orbs award gold (the only gold source now); health orbs heal (the only
 -- in-run healing now, since passive regen has been removed).
 --
@@ -48,7 +49,7 @@ function DropService:Init(s)
 			-- bob + spin
 			local bob = math.sin((now - data.born) * 3) * 0.6
 			orb.CFrame = CFrame.new(data.basePos + Vector3.new(0, bob, 0))
-				* CFrame.Angles(0, (now - data.born) * 2, 0)
+				* CFrame.Angles(0, (now - data.born) * (data.kind == "gold" and 3 or 1.5), 0)
 
 			-- pickup check vs the owning player
 			local owner = Players:GetPlayerByUserId(data.ownerId)
@@ -62,27 +63,72 @@ function DropService:Init(s)
 	end)
 end
 
+-- the generated pickup (Assets/Pickups/<name>) as one part `size` studs across,
+-- or nil when the place has none
+local function pickupMesh(name: string, size: number): BasePart?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Pickups")
+	local template = folder and folder:FindFirstChild(name)
+	if not template then return nil end
+	local model = template:Clone()
+	local _, ext = model:GetBoundingBox()
+	local longest = math.max(ext.X, ext.Y, ext.Z)
+	if longest > 0 then model:ScaleTo(model:GetScale() * (size / longest)) end
+	local mesh = model:FindFirstChildWhichIsA("BasePart", true)
+	if mesh then mesh.Parent = nil end
+	model:Destroy()
+	return mesh
+end
+
 local function makeOrb(kind: string, position: Vector3, ownerId: number, amount: number): BasePart
-	local orb = Instance.new("Part")
-	orb.Shape = Enum.PartType.Ball
-	orb.Anchored = true
-	orb.CanCollide = false
-	orb.CanQuery = false
-	orb.Material = Enum.Material.Neon
-	orb.Size = (kind == "gold") and Vector3.new(1.6, 1.6, 1.6) or Vector3.new(1.9, 1.9, 1.9)
-	orb.Color = (kind == "gold") and Color3.fromRGB(255, 205, 90) or Color3.fromRGB(90, 230, 130)
-	orb.Position = position
-	orb.Name = (kind == "gold") and "GoldOrb" or "HealthOrb"
+	local gold = kind == "gold"
+	local color = gold and Color3.fromRGB(255, 205, 90) or Color3.fromRGB(240, 80, 90)
+	local orb = pickupMesh(gold and "Coin" or "Heart", gold and 1.7 or 2)
+	if not orb then
+		local ball = Instance.new("Part")
+		ball.Shape = Enum.PartType.Ball
+		ball.Material = Enum.Material.Neon
+		ball.Size = gold and Vector3.new(1.6, 1.6, 1.6) or Vector3.new(1.9, 1.9, 1.9)
+		ball.Color = color
+		orb = ball
+	end
+	local o = orb :: BasePart
+	if not gold and o:IsA("MeshPart") then
+		-- the heart reads best as a solid red crystal rather than its pale texture
+		o.TextureID = ""
+		o.Color = Color3.fromRGB(214, 46, 66)
+		o.Material = Enum.Material.Glass
+		o.Transparency = 0.1
+		o.Reflectance = 0.15
+	end
+	o.Anchored = true
+	o.CanCollide = false
+	o.CanQuery = false
+	o.CanTouch = false
+	o.Position = position
+	o.Name = gold and "GoldOrb" or "HealthOrb"
 
-	-- soft glow
+	-- a faint glow (a boss drops ten at once, so keep each one dim), plus a few
+	-- motes so a pickup reads from across the room
 	local light = Instance.new("PointLight")
-	light.Color = orb.Color
-	light.Brightness = 2
-	light.Range = 9
-	light.Parent = orb
+	light.Color = color
+	light.Brightness = 0.5
+	light.Range = 6
+	light.Parent = o
+	local motes = Instance.new("ParticleEmitter")
+	motes.Color = ColorSequence.new(color)
+	motes.LightEmission = 1
+	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(1, 0) })
+	motes.Transparency = NumberSequence.new(0.2)
+	motes.Lifetime = NumberRange.new(0.6, 1.1)
+	motes.Rate = 6
+	motes.Speed = NumberRange.new(0.6, 1.4)
+	motes.SpreadAngle = Vector2.new(180, 180)
+	motes.Acceleration = Vector3.new(0, 1.5, 0)
+	motes.Parent = o
 
-	orb.Parent = workspace.Orbs
-	return orb
+	o.Parent = workspace.Orbs
+	return o
 end
 
 function DropService:_spawnOrb(kind: string, position: Vector3, ownerId: number, amount: number)

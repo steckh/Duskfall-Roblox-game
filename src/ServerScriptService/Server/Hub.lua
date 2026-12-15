@@ -514,8 +514,9 @@ buildCourtyard()
 local spawn = Instance.new("SpawnLocation")
 spawn.Name="HubSpawn"; spawn.Size=Vector3.new(12,1,12)
 spawn.Position=Hub.points.spawn + Vector3.new(0,-4,0)
-spawn.Color=Color3.fromRGB(120,200,255); spawn.Material=Enum.Material.Neon
-spawn.Transparency=0.6; spawn.Anchored=true; spawn.Neutral=true; spawn.Parent=model
+-- a dark marble dais that sits in the hall's palette (was a glowing cyan slab)
+spawn.Color=MARBLE_LIGHT; spawn.Material=Enum.Material.Marble
+spawn.Transparency=0; spawn.Anchored=true; spawn.Neutral=true; spawn.Parent=model
 model.Parent = workspace
 end
 local services

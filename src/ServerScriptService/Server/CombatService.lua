@@ -114,6 +114,7 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	end
 
 	hum:TakeDamage(amount)
+	services.EnemyService:FlashHit(enemy)
 
 	-- knockback
 	if opts.knockFrom and opts.knockback and opts.knockback > 0 and not enemy:GetAttribute("IsBoss") then

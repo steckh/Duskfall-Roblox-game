@@ -32,7 +32,7 @@ local function floatingNumber(worldPos: Vector3, text: string, color: Color3, bi
 	local label = Instance.new("TextLabel")
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.new(1, 0, 1, 0)
-	label.Font = Enum.Font.GothamBold
+	label.Font = Enum.Font.BuilderSansExtraBold
 	label.TextSize = big and 30 or 22
 	label.TextColor3 = color
 	label.TextStrokeTransparency = 0.3
@@ -61,7 +61,7 @@ end
 
 function CombatFeedback:Handle(d)
 	if d.kind == "damage" then
-		local color = d.crit and Color3.fromRGB(255, 220, 90) or Color3.fromRGB(255, 255, 255)
+		local color = d.crit and Color3.fromRGB(255, 196, 92) or Color3.fromRGB(250, 242, 228)
 		floatingNumber(d.position, Util.abbreviate(d.amount), color, d.crit == true)
 	elseif d.kind == "hurt" then
 		flashScreen(Color3.fromRGB(180, 30, 30), 0.55)

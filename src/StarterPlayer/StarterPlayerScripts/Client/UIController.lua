@@ -8,6 +8,7 @@ local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Util = require(ReplicatedStorage.Shared.Util)
+local Theme = require(ReplicatedStorage.Shared.Theme)
 local player = Players.LocalPlayer
 local UIController = {}
 local ctx
@@ -37,24 +38,16 @@ end
 local function stroke(color: Color3, thickness: number): UIStroke
 return create("UIStroke", { Color = color, Thickness = thickness, Transparency = 0.3 }) :: UIStroke
 end
-local COL = {
-bg = Color3.fromRGB(18, 20, 30),
-panel = Color3.fromRGB(28, 31, 46),
-panel2 = Color3.fromRGB(38, 42, 62),
-accent = Color3.fromRGB(120, 200, 255),
-gold = Color3.fromRGB(255, 205, 90),
-echo = Color3.fromRGB(180, 140, 255),
-hp = Color3.fromRGB(235, 80, 90),
-mp = Color3.fromRGB(70, 140, 255),
-xp = Color3.fromRGB(120, 200, 255),
-text = Color3.fromRGB(235, 238, 250),
-dim = Color3.fromRGB(150, 156, 178),
-good = Color3.fromRGB(110, 220, 140),
-bad = Color3.fromRGB(235, 90, 90),
-locked = Color3.fromRGB(90, 94, 112),
-}
-local FONT = Enum.Font.GothamBold
-local FONT_R = Enum.Font.Gotham
+-- palette and fonts live in Shared/Theme so the UI matches the world
+local COL = Theme.UI
+local FONT = Theme.Fonts.Bold
+local FONT_R = Theme.Fonts.Regular
+local FONT_H = Theme.Fonts.Header
+local FONT_T = Theme.Fonts.Title
+-- thin warm edge shared by every HUD panel
+local function edge(): UIStroke
+return create("UIStroke", { Color = COL.stroke, Thickness = 1, Transparency = 0.25 }) :: UIStroke
+end
 local gui: ScreenGui
 local refs: { [string]: any } = {}
 local lastProfile: any = nil
@@ -153,7 +146,7 @@ Position = UDim2.new(1, -100, 0, 0),
 }).Parent = row
 else
 local affordable = echoes >= cost
-local buy = makeButton(tostring(cost) .. " ✦", affordable and COL.echo or COL.panel,
+local buy = makeButton(tostring(cost) .. " ◈", affordable and COL.echo or COL.panel,
 UDim2.new(0, 100, 0, 34), UDim2.new(1, -100, 0.5, -17))
 buy.TextColor3 = affordable and COL.bg or COL.dim
 buy.Parent = row
@@ -170,8 +163,8 @@ Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Visible = false,
 }) :: Frame
 screen.Parent = gui
 create("TextLabel", {
-Text = "DUSKFALL  ✦  Roguelike", Font = FONT, TextSize = 40, TextColor3 = COL.text,
-BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 56), Position = UDim2.new(0, 0, 0, 24),
+Text = "Duskfall", Font = FONT_T, TextSize = 64, TextColor3 = COL.accent,
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 64), Position = UDim2.new(0, 0, 0, 14),
 }).Parent = screen
 local sub = create("TextLabel", {
 Text = "Pick a hero. Spend your Echoes. Descend.", Font = FONT_R, TextSize = 16,
@@ -185,7 +178,7 @@ Position = UDim2.new(1, -350, 0, 30), BorderSizePixel = 0,
 }, { corner(10), pad(8) }) :: Frame
 topbar.Parent = screen
 refs.hubEchoes = create("TextLabel", {
-Text = "✦ 0 Echoes", Font = FONT, TextSize = 18, TextColor3 = COL.echo,
+Text = "◈ 0 Echoes", Font = FONT, TextSize = 18, TextColor3 = COL.echo,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
 Size = UDim2.new(0, 160, 1, 0),
 }) :: TextLabel
@@ -277,7 +270,7 @@ Net:Get(Net.Names.StartRun):FireServer(classId, seed)
 end)
 refs.hubScreen = screen
 local closeBtn = create("TextButton", {
-Text = "✕  Close", Font = FONT, TextSize = 18, TextColor3 = COL.text,
+Text = "×  Close", Font = FONT, TextSize = 18, TextColor3 = COL.text,
 BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 130, 0, 40),
 Position = UDim2.new(1, -150, 0, 20), BorderSizePixel = 0, ZIndex = 20,
 }, { corner(8) }) :: TextButton
@@ -287,7 +280,7 @@ end
 function UIController:RefreshHub(profile)
 lastProfile = profile
 if not refs.classScroll then return end
-refs.hubEchoes.Text = string.format("✦ %s Echoes", Util.abbreviate(profile.echoes))
+refs.hubEchoes.Text = string.format("◈ %s Echoes", Util.abbreviate(profile.echoes))
 for _, child in refs.classScroll:GetChildren() do
 if child:IsA("Frame") then child:Destroy() end
 end
@@ -387,8 +380,9 @@ Name = "HUD", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), Visible 
 hud.Parent = gui
 local vitals = create("Frame", {
 BackgroundColor3 = COL.panel, BackgroundTransparency = 0.15,
-Size = UDim2.new(0, 300, 0, 118), Position = UDim2.new(0, 20, 0, 20), BorderSizePixel = 0,
-}, { corner(10), pad(10) }) :: Frame
+-- starts below Roblox's top-bar buttons (the gui ignores the inset)
+Size = UDim2.new(0, 300, 0, 118), Position = UDim2.new(0, 20, 0, 64), BorderSizePixel = 0,
+}, { corner(10), pad(10), edge() }) :: Frame
 vitals.Parent = hud
 refs.levelLabel = create("TextLabel", {
 Text = "Lv 1  •  Warrior", Font = FONT, TextSize = 15, TextColor3 = COL.text,
@@ -402,17 +396,17 @@ refs.xpFill, refs.xpLabel = bar(vitals, "xp", COL.xp, 76)
 local stats = create("Frame", {
 BackgroundColor3 = COL.panel, BackgroundTransparency = 0.15,
 Size = UDim2.new(0, 240, 0, 92), Position = UDim2.new(1, -260, 0, 20), BorderSizePixel = 0,
-}, { corner(10), pad(10),
+}, { corner(10), pad(10), edge(),
 create("UIListLayout", { Padding = UDim.new(0, 4) }),
 }) :: Frame
 stats.Parent = hud
 refs.floorLabel = create("TextLabel", {
-Text = "Floor 1", Font = FONT, TextSize = 18, TextColor3 = COL.accent,
+Text = "Floor 1", Font = FONT_H, TextSize = 17, TextColor3 = COL.accent, TextTruncate = Enum.TextTruncate.AtEnd,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 22),
 }) :: TextLabel
 refs.floorLabel.Parent = stats
 refs.goldLabel = create("TextLabel", {
-Text = "⛁ 0 Gold", Font = FONT_R, TextSize = 15, TextColor3 = COL.gold,
+Text = "● 0 Gold", Font = FONT_R, TextSize = 15, TextColor3 = COL.gold,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 18),
 }) :: TextLabel
 refs.goldLabel.Parent = stats
@@ -428,10 +422,10 @@ BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Size = UD
 refs.seedLabel.Parent = stats
 local slotSize = 64
 local abilityHolder = create("Frame", {
-BackgroundColor3 = Color3.fromRGB(30, 30, 35), BackgroundTransparency = 0.1,
+BackgroundColor3 = COL.panel, BackgroundTransparency = 0.1,
 Size = UDim2.new(0, slotSize, 0, slotSize),
 Position = UDim2.new(0.5, -slotSize / 2, 1, -slotSize - 16), BorderSizePixel = 0,
-}, { corner(8), create("UIStroke", { Color = Color3.fromRGB(200, 200, 210), Thickness = 2, Transparency = 0.2 }) }) :: Frame
+}, { corner(8), create("UIStroke", { Color = COL.accent, Thickness = 2, Transparency = 0.15 }) }) :: Frame
 abilityHolder.Parent = hud
 create("TextLabel", {
 Text = "1", Font = FONT, TextSize = 14, TextColor3 = COL.text,
@@ -474,24 +468,25 @@ Size = UDim2.new(0, 300, 0, 20), Position = UDim2.new(0, 24, 1, -40),
 refs.weaponLabel.Parent = hud
 local quests = create("Frame", {
 BackgroundColor3 = COL.panel, BackgroundTransparency = 0.25,
-Size = UDim2.new(0, 240, 0, 160), Position = UDim2.new(1, -260, 0, 130), BorderSizePixel = 0,
-}, { corner(10), pad(10),
+Size = UDim2.new(0, 300, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
+Position = UDim2.new(0, 20, 0, 194), BorderSizePixel = 0,
+}, { corner(10), pad(10), edge(),
 create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 }) :: Frame
 quests.Parent = hud
 create("TextLabel", {
-Text = "QUESTS", Font = FONT, TextSize = 14, TextColor3 = COL.gold,
+Text = "Quests", Font = FONT_H, TextSize = 15, TextColor3 = COL.gold,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 16),
 LayoutOrder = 0,
 }).Parent = quests
 refs.questList = quests
 local mapPanel = create("Frame", {
 Name = "Minimap", BackgroundColor3 = COL.panel, BackgroundTransparency = 0.2,
-Size = UDim2.new(0, 260, 0, 260), Position = UDim2.new(1, -280, 0, 300), BorderSizePixel = 0,
-}, { corner(10), pad(8), create("UIStroke", { Color = COL.accent, Thickness = 1.5, Transparency = 0.4 }) }) :: Frame
+Size = UDim2.new(0, 240, 0, 220), Position = UDim2.new(1, -260, 0, 124), BorderSizePixel = 0,
+}, { corner(10), pad(8), edge() }) :: Frame
 mapPanel.Parent = hud
 create("TextLabel", {
-Text = "MAP", Font = FONT, TextSize = 13, TextColor3 = COL.accent,
+Text = "Map", Font = FONT_H, TextSize = 14, TextColor3 = COL.accent,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
 Size = UDim2.new(1, 0, 0, 14),
 }).Parent = mapPanel
@@ -522,13 +517,15 @@ minY = math.min(minY, c.gy); maxY = math.max(maxY, c.gy)
 end
 local spanX = (maxX - minX)
 local spanY = (maxY - minY)
-local step = MAP_CELL + MAP_GAP
 local cw = refs.mapCanvas.AbsoluteSize.X
 local ch = refs.mapCanvas.AbsoluteSize.Y
-if cw < 1 then cw = 244 end
-if ch < 1 then ch = 228 end
-local originX = cw / 2 - (spanX * step) / 2 - MAP_CELL / 2
-local originY = ch / 2 - (spanY * step) / 2 - MAP_CELL / 2
+if cw < 1 then cw = 224 end
+if ch < 1 then ch = 188 end
+-- shrink cells so wide floors still fit the panel
+local step = math.min(MAP_CELL + MAP_GAP, cw / (spanX + 1), ch / (spanY + 1))
+local cellSize = math.floor(step * MAP_CELL / (MAP_CELL + MAP_GAP))
+local originX = cw / 2 - (spanX * step) / 2 - cellSize / 2
+local originY = ch / 2 - (spanY * step) / 2 - cellSize / 2
 for _, c in cells do
 local color = COL.panel2
 if c.current then color = COL.accent
@@ -542,7 +539,7 @@ local px = originX + (c.gx - minX) * step
 local py = originY + (maxY - c.gy) * step
 local cell = create("Frame", {
 BackgroundColor3 = color, BorderSizePixel = 0,
-Size = UDim2.new(0, MAP_CELL, 0, MAP_CELL),
+Size = UDim2.new(0, cellSize, 0, cellSize),
 Position = UDim2.new(0, px, 0, py),
 }, { corner(4) }) :: Frame
 cell.BackgroundTransparency = c.current and 0 or 0.25
@@ -555,17 +552,17 @@ BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 2,
 }).Parent = cell
 elseif c.isExit then
 create("TextLabel", {
-Text = "↧", Font = FONT, TextSize = 16, TextColor3 = COL.bg,
+Text = "↓", Font = FONT, TextSize = 16, TextColor3 = COL.bg,
 BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 2,
 }).Parent = cell
 end
 if c.current then
-refs.mapCurrentPos = Vector2.new(px + MAP_CELL / 2, py + MAP_CELL / 2)
+refs.mapCurrentPos = Vector2.new(px + cellSize / 2, py + cellSize / 2)
 end
 end
 if refs.mapCurrentPos then
 local cursor = create("TextLabel", {
-Name = "Cursor", Text = "➤", Font = FONT, TextSize = 16, TextColor3 = COL.text,
+Name = "Cursor", Text = "◉", Font = FONT, TextSize = 16, TextColor3 = COL.text,
 BackgroundTransparency = 1, Size = UDim2.new(0, 16, 0, 16),
 Position = UDim2.new(0, refs.mapCurrentPos.X - 8, 0, refs.mapCurrentPos.Y - 8),
 ZIndex = 5,
@@ -596,8 +593,8 @@ end
 local xpRatio = d.xpToNext > 0 and (d.xp / d.xpToNext) or 0
 refs.xpFill.Size = UDim2.new(math.clamp(xpRatio, 0, 1), 0, 1, 0)
 refs.xpLabel.Text = string.format("XP  %d / %d", d.xp, d.xpToNext)
-refs.floorLabel.Text = "Floor " .. tostring(d.floor)
-refs.goldLabel.Text = string.format("⛁ %s Gold", Util.abbreviate(d.gold))
+refs.floorLabel.Text = string.format("Floor %d  ·  %s", d.floor, Theme.biomeFor(d.floor).Name)
+refs.goldLabel.Text = string.format("● %s Gold", Util.abbreviate(d.gold))
 refs.enemiesLabel.Text = "Enemies: " .. tostring(d.enemiesRemaining or 0)
 refs.seedLabel.Text = "Seed: " .. tostring(d.seed)
 refs.weaponLabel.Text = string.format("%s   |   LMB attack  •  RMB block  •  Q ability", d.weaponName or "")
@@ -861,7 +858,7 @@ local win = d.reason == "victory"
 refs.runEndTitle.Text = win and "VICTORY" or "YOU FELL"
 refs.runEndTitle.TextColor3 = win and COL.good or COL.bad
 refs.runEndBody.Text = string.format(
-"Reached Floor %d\nHero Level %d\nGold Collected: %s\n\n✦ Echoes Earned: %s\n\nSeed: %s",
+"Reached Floor %d\nHero Level %d\nGold Collected: %s\n\n◈ Echoes Earned: %s\n\nSeed: %s",
 d.floor, d.level, Util.abbreviate(d.gold), Util.abbreviate(d.echoes), tostring(d.seed)
 )
 ctx.state.inRun = false

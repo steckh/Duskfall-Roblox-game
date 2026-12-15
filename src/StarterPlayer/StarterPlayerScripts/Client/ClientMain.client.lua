@@ -13,6 +13,8 @@ local InputController = require(controllers.InputController)
 local CombatFeedback = require(controllers.CombatFeedback)
 local Effects = require(controllers.Effects)
 local EquipmentController = require(controllers.EquipmentController)
+local EnemyAnimator = require(controllers.EnemyAnimator)
+local BossBar = require(controllers.BossBar)
 local SkillTreeUI = require(controllers.SkillTreeUI)
 
 -- shared client context
@@ -26,6 +28,8 @@ UIController:Init(ctx)
 CombatFeedback:Init(ctx)
 Effects:Init(ctx)
 EquipmentController:Init(ctx)
+EnemyAnimator:Init()
+BossBar:Init()
 SkillTreeUI:Init(ctx)
 InputController:Init(ctx)
 

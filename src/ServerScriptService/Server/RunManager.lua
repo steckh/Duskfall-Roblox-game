@@ -190,6 +190,7 @@ Floor_ = nil,
 BossFloorCleared = 0,
 }
 runs[player] = runState
+character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
 RunManager:DeriveStats(runState)
 if hum then hum.Health = hum.MaxHealth end
 local diedConn
@@ -224,6 +225,8 @@ end
 services.DropService:ClearForOwner(player.UserId)
 local floorData = services.FloorGenerator:Build(floor, runState.Seed, runState.ArenaOrigin)
 runState.Floor_ = floorData
+-- each band of floors is a biome with its own fog and grade
+if services.LightingController then services.LightingController:ApplyCave(floor) end
 local root = Util.getRoot(player.Character)
 if root then
 root.CFrame = floorData.spawnCFrame

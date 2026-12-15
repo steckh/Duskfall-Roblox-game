@@ -101,7 +101,75 @@ local function explosion(d)
 	expandFade(blast, Vector3.new(14, 14, 14), 0.35)
 end
 
+-- ===== boss moves =====
+local Players = game:GetService("Players")
+
+-- a short camera shake, stronger the closer the player is
+local function shake(at: Vector3, strength: number, radius: number)
+	local cam = Workspace.CurrentCamera
+	local char = Players.LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not cam or not root then return end
+	local k = math.clamp(1 - (root.Position - at).Magnitude / (radius * 2.5), 0, 1) * strength
+	if k <= 0 then return end
+	local RunService = game:GetService("RunService")
+	local t0 = os.clock()
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		local a = (os.clock() - t0) / 0.4
+		if a >= 1 then conn:Disconnect() return end
+		local amp = k * (1 - a)
+		cam.CFrame = cam.CFrame * CFrame.Angles(
+			math.rad((math.random() - 0.5) * 2.4 * amp), math.rad((math.random() - 0.5) * 2.4 * amp), 0)
+	end)
+end
+
+-- where a slam will land: a faint disc whose bright core fills out to the edge
+local function slamWarn(d)
+	local cf, r, t = d.cframe, d.radius or 16, d.time or 1
+	if not cf then return end
+	local flat = cf * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90))
+	local edge = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, r * 2, r * 2),
+		CFrame = flat, Color = Color3.fromRGB(255, 80, 50), Transparency = 0.75, CastShadow = false })
+	local fill = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.16, 1, 1),
+		CFrame = flat, Color = Color3.fromRGB(255, 130, 70), Transparency = 0.45, CastShadow = false })
+	TweenService:Create(fill, TweenInfo.new(t, Enum.EasingStyle.Linear), { Size = Vector3.new(0.16, r * 2, r * 2) }):Play()
+	Debris:AddItem(edge, t)
+	Debris:AddItem(fill, t)
+end
+
+local function slamImpact(d)
+	local cf, r = d.cframe, d.radius or 16
+	if not cf then return end
+	local ring = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, r * 0.6, r * 0.6),
+		CFrame = cf * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = Color3.fromRGB(255, 190, 120), Transparency = 0.15, CastShadow = false })
+	expandFade(ring, Vector3.new(0.5, r * 2.3, r * 2.3), 0.45)
+	-- dust kicked up around the rim
+	for i = 1, 10 do
+		local a = i / 10 * math.pi * 2
+		local puff = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3),
+			Position = cf.Position + Vector3.new(math.cos(a) * r * 0.8, 1, math.sin(a) * r * 0.8),
+			Color = Color3.fromRGB(110, 96, 84), Material = Enum.Material.SmoothPlastic, Transparency = 0.3,
+			CastShadow = false })
+		expandFade(puff, Vector3.new(9, 6, 9), 0.7)
+	end
+	shake(cf.Position, 1, r)
+end
+
+local function bossEnrage(d)
+	local cf = d.cframe
+	if not cf then return end
+	local burst = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(4, 4, 4), CFrame = cf,
+		Color = Color3.fromRGB(255, 70, 40), Transparency = 0.2, CastShadow = false })
+	expandFade(burst, Vector3.new(34, 34, 34), 0.6)
+	shake(cf.Position, 0.6, 30)
+end
+
 local handlers: { [string]: (any) -> () } = {
+	SlamWarn = slamWarn,
+	SlamImpact = slamImpact,
+	BossEnrage = bossEnrage,
 	Swing = swing,
 	Whirlwind = whirlwind,
 	Meteor = meteor,

@@ -1,0 +1,277 @@
+--!strict
+-- EnemyAnimator (client)
+-- Procedural animation for the generated enemy meshes. The server hangs each
+-- mesh off its hitbox on a Motor6D ("VisualJoint"); this sets that joint's
+-- Transform every frame, so it is purely visual and costs the server nothing.
+--
+-- Reads, from each enemy model:
+--   movement (replicated position)  -> gait for its body type
+--   AttackSeq attribute (+1 per attack) -> wind-up, strike, recover
+--   HitSeq attribute (+1 per hit)       -> flinch
+--   Dead attribute                      -> collapse and dissolve
+-- and plays an emerge when an enemy first appears.
+
+local RunService = game:GetService("RunService")
+local CollectionService = game:GetService("CollectionService")
+
+local EnemyAnimator = {}
+
+-- how each enemy moves; anything not listed walks on two legs
+local GAIT: { [string]: string } = {
+	Slime = "hop", Boss_SlimeKing = "hop",
+	Bat = "flap", Imp = "flap",
+	Wraith = "float", Banshee = "float", Wisp = "float", Boss_Nightmare = "float",
+	Spider = "quad", Hellhound = "quad", Crystalback = "quad", Boss_SpiderQueen = "quad",
+	Brute = "heavy", Golem = "heavy", Troll = "heavy", Abomination = "heavy",
+	Boss_Titan = "heavy", Boss_BruteChieftain = "heavy",
+}
+
+local WINDUP, BOSS_WINDUP = 0.28, 0.45 -- must match EnemyService
+local STRIKE, RECOVER = 0.1, 0.25
+local FLINCH = 0.2
+local EMERGE = 0.45
+local DEATH = 0.7
+
+type State = {
+	model: Model,
+	root: BasePart,
+	joint: Motor6D,
+	rest: CFrame,          -- joint.C0 at registration
+	h: number,             -- hitbox height
+	reach: number,         -- hitbox depth/width, scales lunges
+	gait: string,
+	ranged: boolean,
+	boss: boolean,
+	seed: number,
+	phase: number,
+	move: number,          -- 0..1 smoothed movement amount
+	lastPos: Vector3,
+	lastLook: Vector3,
+	bank: number,
+	born: number,
+	attackSeq: number,
+	attackAt: number?,
+	hitSeq: number,
+	hitAt: number?,
+	deadAt: number?,
+	telegraph: Highlight?,
+	parts: { BasePart },
+}
+
+local states: { [Model]: State } = {}
+
+local function register(model: Model)
+	if states[model] or not model:IsA("Model") then return end
+	local root = model:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local joint = root and root:FindFirstChild("VisualJoint") :: Motor6D?
+	if not root or not joint then return end
+	local id = (model:GetAttribute("EnemyId") :: string?) or ""
+	local parts = {}
+	local vis = model:FindFirstChild("Visual")
+	if vis then
+		for _, d in vis:GetDescendants() do
+			if d:IsA("BasePart") then table.insert(parts, d) end
+		end
+	end
+	states[model] = {
+		model = model, root = root, joint = joint, rest = joint.C0,
+		h = root.Size.Y, reach = math.max(root.Size.X, root.Size.Z),
+		gait = GAIT[id] or "walk",
+		ranged = model:GetAttribute("Ranged") == true,
+		boss = model:GetAttribute("IsBoss") == true,
+		seed = math.random() * 100,
+		phase = 0, move = 0,
+		lastPos = root.Position, lastLook = root.CFrame.LookVector, bank = 0,
+		born = os.clock(),
+		attackSeq = (model:GetAttribute("AttackSeq") :: number?) or 0,
+		hitSeq = (model:GetAttribute("HitSeq") :: number?) or 0,
+		parts = parts,
+	}
+end
+
+-- rotation `r` about the feet (body space), so leans pivot on the ground
+local function aboutFeet(h: number, r: CFrame): CFrame
+	return CFrame.new(0, -h / 2, 0) * r * CFrame.new(0, h / 2, 0)
+end
+
+local function easeOut(t: number): number return 1 - (1 - t) * (1 - t) end
+local function easeIn(t: number): number return t * t end
+
+-- body-space pose for this frame
+local function pose(st: State, now: number, dt: number): CFrame
+	local h = st.h
+	local root = st.root
+
+	-- movement: smoothed horizontal speed and turn rate
+	local pos = root.Position
+	local v = (pos - st.lastPos) * Vector3.new(1, 0, 1)
+	st.lastPos = pos
+	local speed = dt > 0 and v.Magnitude / dt or 0
+	local target = math.clamp(speed / 10, 0, 1)
+	st.move += (target - st.move) * math.min(1, dt * 8)
+	local look = root.CFrame.LookVector
+	local turn = st.lastLook:Cross(look).Y / math.max(dt, 1 / 240)
+	st.lastLook = look
+	st.bank += (math.clamp(turn * 0.08, -0.5, 0.5) - st.bank) * math.min(1, dt * 6)
+
+	local m = st.move
+	local t = now + st.seed
+	local cf = CFrame.identity
+
+	if st.gait == "hop" then
+		st.phase += dt * (4 + 4 * m)
+		local hop = math.abs(math.sin(st.phase)) * m
+		local wobble = math.sin(t * 3) * (1 - m)
+		cf = CFrame.new(0, hop * 0.35 * h, 0)
+			* aboutFeet(h, CFrame.Angles(math.rad(-10 * hop), 0, math.rad(4 * wobble)))
+	elseif st.gait == "flap" then
+		st.phase += dt * 14
+		local hover = math.sin(t * 2.2) * 0.12 * h + math.sin(st.phase) * 0.05 * h
+		cf = CFrame.new(0, hover, 0)
+			* CFrame.Angles(math.rad(-14 * m), 0, st.bank + math.rad(math.sin(t * 1.7) * 5))
+	elseif st.gait == "float" then
+		local hover = math.sin(t * 1.5) * 0.1 * h
+		cf = CFrame.new(0, hover, 0)
+			* CFrame.Angles(math.rad(-8 * m), 0, st.bank * 0.6 + math.rad(math.sin(t * 1.1) * 4))
+	elseif st.gait == "quad" then
+		st.phase += dt * (6 + 10 * m)
+		local bob = math.abs(math.sin(st.phase)) * 0.04 * h * m
+		local idle = math.sin(t * 2) * 0.01 * h * (1 - m)
+		cf = CFrame.new(0, bob + idle, 0)
+			* CFrame.Angles(math.rad(math.sin(st.phase * 2) * 3 * m), 0, st.bank * 0.4)
+	elseif st.gait == "heavy" then
+		st.phase += dt * (2.5 + 4 * m)
+		local step = math.sin(st.phase)
+		local stomp = (1 - math.abs(step)) * 0.05 * h * m
+		local breathe = math.sin(t * 1.4) * 0.012 * h * (1 - m)
+		cf = CFrame.new(0, -stomp + breathe, 0)
+			* aboutFeet(h, CFrame.Angles(math.rad(-6 * m), 0, math.rad(step * 7 * m)))
+	else -- walk
+		st.phase += dt * (3 + 7 * m)
+		local step = math.sin(st.phase)
+		local bob = math.abs(step) * 0.06 * h * m
+		local breathe = math.sin(t * 2) * 0.012 * h * (1 - m)
+		cf = CFrame.new(0, bob + breathe, 0)
+			* aboutFeet(h, CFrame.Angles(math.rad(-8 * m), math.rad(step * 4 * m), math.rad(step * 5 * m)))
+	end
+
+	-- emerge: rise out of the ground (flyers drop in from above)
+	local age = now - st.born
+	if age < EMERGE then
+		local k = 1 - easeOut(age / EMERGE)
+		local fly = st.gait == "flap" or st.gait == "float"
+		cf = CFrame.new(0, (fly and 1 or -0.7) * h * k, 0) * cf
+	end
+
+	-- attack: lean back through the wind-up, snap forward, settle
+	if st.attackAt then
+		local w = st.boss and BOSS_WINDUP or WINDUP
+		local a = now - st.attackAt
+		local back, fwd = 0, 0
+		if a < w then
+			back = easeIn(a / w)
+		elseif a < w + STRIKE then
+			fwd = easeOut((a - w) / STRIKE)
+		elseif a < w + STRIKE + RECOVER then
+			fwd = 1 - easeOut((a - w - STRIKE) / RECOVER)
+		else
+			st.attackAt = nil
+		end
+		if st.ranged then
+			-- casters rear up and recoil instead of lunging
+			cf = cf * CFrame.new(0, back * 0.06 * h, back * 0.05 * st.reach - fwd * 0.05 * st.reach)
+				* aboutFeet(h, CFrame.Angles(math.rad(back * 10 - fwd * 6), 0, 0))
+		elseif st.gait == "hop" then
+			cf = cf * CFrame.new(0, fwd * 0.35 * h - back * 0.08 * h, -fwd * 0.35 * st.reach)
+				* aboutFeet(h, CFrame.Angles(math.rad(back * 8 - fwd * 14), 0, 0))
+		else
+			cf = cf * CFrame.new(0, 0, back * 0.08 * st.reach - fwd * 0.3 * st.reach)
+				* aboutFeet(h, CFrame.Angles(math.rad(back * 14 - fwd * 22), 0, 0))
+		end
+	end
+
+	-- flinch away from the hit
+	if st.hitAt then
+		local a = (now - st.hitAt) / FLINCH
+		if a >= 1 then
+			st.hitAt = nil
+		else
+			local k = (1 - a) * (1 - a)
+			cf = cf * CFrame.new(0, 0, k * 0.1 * st.reach) * aboutFeet(h, CFrame.Angles(math.rad(12 * k), 0, 0))
+		end
+	end
+
+	-- death: topple over and sink while dissolving
+	if st.deadAt then
+		local a = math.min(1, (now - st.deadAt) / (st.boss and DEATH * 2 or DEATH))
+		local k = easeIn(a)
+		local fly = st.gait == "flap" or st.gait == "float"
+		if fly then
+			cf = CFrame.new(0, -k * h * 0.8, 0) * cf * CFrame.Angles(k * 2, 0, k * 3)
+		else
+			cf = CFrame.new(0, -k * 0.35 * h, 0) * cf * aboutFeet(h, CFrame.Angles(0, 0, math.rad(80 * easeOut(a))))
+		end
+		for _, p in st.parts do p.LocalTransparencyModifier = math.clamp((a - 0.35) / 0.65, 0, 1) end
+	end
+
+	return cf
+end
+
+local function setTelegraph(st: State, on: boolean)
+	if on and not st.telegraph then
+		local hl = Instance.new("Highlight")
+		hl.Name = "Telegraph"
+		hl.FillTransparency = 1
+		hl.OutlineColor = Color3.fromRGB(255, 120, 60)
+		hl.OutlineTransparency = 0.1
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = st.model
+		st.telegraph = hl
+	elseif not on and st.telegraph then
+		st.telegraph:Destroy()
+		st.telegraph = nil
+	end
+end
+
+local function step(dt: number)
+	local now = os.clock()
+	for model, st in states do
+		if not model.Parent or not st.joint.Parent then
+			states[model] = nil
+			continue
+		end
+		local aSeq = (model:GetAttribute("AttackSeq") :: number?) or 0
+		if aSeq ~= st.attackSeq then
+			st.attackSeq = aSeq
+			st.attackAt = now
+		end
+		local hSeq = (model:GetAttribute("HitSeq") :: number?) or 0
+		if hSeq ~= st.hitSeq then
+			st.hitSeq = hSeq
+			st.hitAt = now
+		end
+		if not st.deadAt and model:GetAttribute("Dead") == true then
+			st.deadAt = now
+			st.attackAt = nil
+		end
+		-- outline the enemy while it winds up, so attacks can be read and dodged
+		local w = st.boss and BOSS_WINDUP or WINDUP
+		setTelegraph(st, st.attackAt ~= nil and now - st.attackAt < w and not st.deadAt)
+
+		local body = pose(st, now, dt)
+		-- the pose is in hitbox space; express it in the joint's own frame
+		st.joint.Transform = st.rest:Inverse() * body * st.rest
+	end
+end
+
+function EnemyAnimator:Init()
+	for _, m in CollectionService:GetTagged("Enemy") do register(m :: Model) end
+	CollectionService:GetInstanceAddedSignal("Enemy"):Connect(function(m)
+		-- the joint may stream in a moment after the tag
+		task.defer(register, m :: Model)
+		task.delay(0.5, register, m :: Model)
+	end)
+	RunService.PreSimulation:Connect(step)
+end
+
+return EnemyAnimator

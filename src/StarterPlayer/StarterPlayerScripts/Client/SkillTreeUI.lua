@@ -7,6 +7,7 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
+local Theme = require(ReplicatedStorage.Shared.Theme)
 
 local SkillTreeUI = {}
 local ctx
@@ -15,16 +16,7 @@ local rowsHolder: Frame
 local header: TextLabel
 local capLabel: TextLabel
 
-local COL = {
-	bg = Color3.fromRGB(18, 18, 24),
-	panel = Color3.fromRGB(30, 30, 40),
-	panel2 = Color3.fromRGB(42, 42, 56),
-	text = Color3.fromRGB(235, 235, 245),
-	dim = Color3.fromRGB(150, 150, 165),
-	gold = Color3.fromRGB(255, 205, 90),
-	accent = Color3.fromRGB(120, 180, 255),
-	good = Color3.fromRGB(120, 220, 140),
-}
+local COL = Theme.UI
 
 local function corner(px: number): UICorner
 	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, px); return c
@@ -53,7 +45,7 @@ local function build()
 	title.BackgroundTransparency = 1
 	title.Position = UDim2.new(0, 24, 0, 16)
 	title.Size = UDim2.new(1, -48, 0, 34)
-	title.Font = Enum.Font.GothamBold
+	title.Font = Theme.Fonts.Header
 	title.TextSize = 26
 	title.TextXAlignment = Enum.TextXAlignment.Left
 	title.TextColor3 = COL.gold
@@ -64,7 +56,7 @@ local function build()
 	header.BackgroundTransparency = 1
 	header.Position = UDim2.new(0, 24, 0, 52)
 	header.Size = UDim2.new(1, -48, 0, 24)
-	header.Font = Enum.Font.GothamMedium
+	header.Font = Theme.Fonts.Bold
 	header.TextSize = 17
 	header.TextXAlignment = Enum.TextXAlignment.Left
 	header.TextColor3 = COL.text
@@ -75,7 +67,7 @@ local function build()
 	capLabel.BackgroundTransparency = 1
 	capLabel.Position = UDim2.new(0, 24, 0, 76)
 	capLabel.Size = UDim2.new(1, -48, 0, 20)
-	capLabel.Font = Enum.Font.Gotham
+	capLabel.Font = Theme.Fonts.Regular
 	capLabel.TextSize = 14
 	capLabel.TextXAlignment = Enum.TextXAlignment.Left
 	capLabel.TextColor3 = COL.dim
@@ -97,7 +89,7 @@ local function build()
 	close.Position = UDim2.new(0.5, 0, 1, -16)
 	close.Size = UDim2.new(0, 200, 0, 42)
 	close.BackgroundColor3 = COL.panel2
-	close.Font = Enum.Font.GothamBold
+	close.Font = Theme.Fonts.Bold
 	close.TextSize = 18
 	close.TextColor3 = COL.text
 	close.Text = "Close"
@@ -119,7 +111,7 @@ local function renderRow(skill, order: number, canSpend: boolean)
 	name.BackgroundTransparency = 1
 	name.Position = UDim2.new(0, 14, 0, 8)
 	name.Size = UDim2.new(1, -160, 0, 22)
-	name.Font = Enum.Font.GothamBold
+	name.Font = Theme.Fonts.Bold
 	name.TextSize = 17
 	name.TextXAlignment = Enum.TextXAlignment.Left
 	name.TextColor3 = COL.text
@@ -130,7 +122,7 @@ local function renderRow(skill, order: number, canSpend: boolean)
 	sub.BackgroundTransparency = 1
 	sub.Position = UDim2.new(0, 14, 0, 32)
 	sub.Size = UDim2.new(1, -160, 0, 20)
-	sub.Font = Enum.Font.Gotham
+	sub.Font = Theme.Fonts.Regular
 	sub.TextSize = 14
 	sub.TextXAlignment = Enum.TextXAlignment.Left
 	sub.TextColor3 = COL.good
@@ -142,7 +134,7 @@ local function renderRow(skill, order: number, canSpend: boolean)
 	lvl.AnchorPoint = Vector2.new(1, 0.5)
 	lvl.Position = UDim2.new(1, -64, 0.5, 0)
 	lvl.Size = UDim2.new(0, 80, 1, 0)
-	lvl.Font = Enum.Font.GothamMedium
+	lvl.Font = Theme.Fonts.Bold
 	lvl.TextSize = 15
 	lvl.TextXAlignment = Enum.TextXAlignment.Right
 	lvl.TextColor3 = COL.dim
@@ -155,7 +147,7 @@ local function renderRow(skill, order: number, canSpend: boolean)
 	plus.Position = UDim2.new(1, -12, 0.5, 0)
 	plus.Size = UDim2.new(0, 44, 0, 44)
 	plus.BackgroundColor3 = (maxed or not canSpend) and COL.panel2 or COL.accent
-	plus.Font = Enum.Font.GothamBold
+	plus.Font = Theme.Fonts.Bold
 	plus.TextSize = 24
 	plus.TextColor3 = (maxed or not canSpend) and COL.dim or COL.bg
 	plus.Text = maxed and "✓" or "+"

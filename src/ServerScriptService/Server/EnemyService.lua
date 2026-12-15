@@ -1,8 +1,17 @@
 --!strict
 -- EnemyService
--- Spawns enemy rigs (built from code so no pre-made models are required), runs
--- their AI (chase nearest player, melee or ranged attacks), and handles death
--- with kill credit + the "explode on kill" boon. Enemy HP lives on its Humanoid.
+-- Spawns enemy rigs, runs their AI (chase nearest player, melee or ranged
+-- attacks), and handles death with kill credit + the "explode on kill" boon.
+-- Enemy HP lives on its Humanoid.
+--
+-- Look: if ReplicatedStorage/Assets/Enemies has a model named after the enemy's
+-- Id (generated meshes, kept in the place file), it is scaled to fit the enemy's
+-- hitbox and welded on, and the hitbox is hidden. Enemies without one keep the
+-- primitive rig built from code, so the game runs with no assets at all.
+--
+-- Bosses also get signature moves (see _runBoss): melee bosses slam the ground
+-- after a ring telegraph, casters loose a fanned volley, and both enrage below
+-- half health. The client draws the boss bar from the IsBoss/Enraged attributes.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
@@ -12,6 +21,7 @@ local RunService = game:GetService("RunService")
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Util = require(ReplicatedStorage.Shared.Util)
+local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
 
 local EnemyService = {}
@@ -21,6 +31,32 @@ local aliveCount = 0
 
 -- when an owner is "frozen" (choosing a level-up upgrade), their enemies idle
 local frozenOwners: { [number]: boolean } = {}
+
+-- brief white flash so every hit reads, even in dark rooms
+function EnemyService:FlashHit(model: Model)
+	local hl = model:FindFirstChild("HitFlash") :: Highlight?
+	if not hl then
+		hl = Instance.new("Highlight")
+		hl.Name = "HitFlash"
+		hl.FillColor = Color3.new(1, 1, 1)
+		hl.OutlineColor = Color3.new(1, 1, 1)
+		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.Parent = model
+	end
+	-- the client animator plays a flinch on every new HitSeq
+	model:SetAttribute("HitSeq", ((model:GetAttribute("HitSeq") :: number?) or 0) + 1)
+	local h = hl :: Highlight
+	h.FillTransparency = 0.35
+	h.OutlineTransparency = 0.2
+	h.Enabled = true
+	local stamp = os.clock()
+	h:SetAttribute("Stamp", stamp)
+	task.delay(0.12, function()
+		if h.Parent and h:GetAttribute("Stamp") == stamp then
+			h.Enabled = false
+		end
+	end)
+end
 
 function EnemyService:SetOwnerFrozen(ownerUserId: number, frozen: boolean)
 	frozenOwners[ownerUserId] = frozen and true or nil
@@ -124,6 +160,64 @@ local function decorate(model: Model, body: BasePart, def)
 	end
 end
 
+-- weld a generated model onto the hitbox; returns false if none exists
+local function attachVisual(body: BasePart, def): boolean
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Enemies")
+	local template = folder and folder:FindFirstChild(def.Id)
+	if not template or not template:IsA("Model") then return false end
+
+	local vis = template:Clone()
+	vis.Name = "Visual"
+	-- fit inside the hitbox, whatever way the mesh is turned horizontally
+	local _, size = vis:GetBoundingBox()
+	local target = def.Size
+	local scale = math.min(
+		target.Y / math.max(size.Y, 0.01),
+		math.max(target.X, target.Z) / math.max(size.X, size.Z, 0.01)
+	)
+	if math.abs(scale - 1) > 0.02 then vis:ScaleTo(vis:GetScale() * scale) end
+
+	-- stand it on the hitbox's floor, facing the hitbox's front (-Z)
+	local boxCF, boxSize = vis:GetBoundingBox()
+	local pivotFromBox = boxCF:ToObjectSpace(vis:GetPivot())
+	local placed = body.CFrame * CFrame.new(0, -target.Y / 2 + boxSize.Y / 2, 0)
+	vis:PivotTo(placed * pivotFromBox)
+
+	-- the biggest part hangs off the hitbox on a Motor6D, so the client can
+	-- animate it (Transform) without touching the physics; the rest weld to it
+	local main: BasePart? = nil
+	for _, d in vis:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.Anchored = false
+			d.CanCollide = false
+			d.CanQuery = false
+			d.CanTouch = false
+			d.Massless = true
+			if not main or d.Size.Magnitude > main.Size.Magnitude then main = d end
+		end
+	end
+	if not main then return false end
+	main.Name = "VisualRoot"
+	for _, d in vis:GetDescendants() do
+		if d:IsA("BasePart") and d ~= main then
+			local w = Instance.new("WeldConstraint")
+			w.Part0 = main
+			w.Part1 = d
+			w.Parent = d
+		end
+	end
+	local joint = Instance.new("Motor6D")
+	joint.Name = "VisualJoint"
+	joint.Part0 = body
+	joint.Part1 = main
+	joint.C0 = body.CFrame:ToObjectSpace(main.CFrame)
+	joint.Parent = body
+	vis.Parent = body.Parent
+	body.Transparency = 1
+	return true
+end
+
 local function buildRig(def, scaledHealth: number): Model
 	local model = Instance.new("Model")
 	model.Name = def.Name
@@ -137,7 +231,37 @@ local function buildRig(def, scaledHealth: number): Model
 	body.CanCollide = true
 	body.Parent = model
 
-	-- simple "eyes" so facing is readable
+	local hum = Instance.new("Humanoid")
+	hum.MaxHealth = scaledHealth
+	hum.Health = scaledHealth
+	hum.WalkSpeed = def.MoveSpeed
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
+	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.DisplayWhenDamaged
+	hum.Parent = model
+	model.PrimaryPart = body
+
+	if def.IsBoss then
+		hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
+		hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+		-- light from above in its own colour so the boss reads in the darkest
+		-- caves (from inside the body it would wash the mesh out)
+		local above = Instance.new("Attachment")
+		above.Name = "BossGlowAt"
+		above.Position = Vector3.new(0, def.Size.Y * 0.9, -def.Size.Z * 0.4)
+		above.Parent = body
+		local glow = Instance.new("PointLight")
+		glow.Name = "BossGlow"
+		glow.Color = def.Color:Lerp(Color3.new(1, 1, 1), 0.35)
+		glow.Brightness = 0.7
+		glow.Range = math.max(def.Size.X, def.Size.Y) * 2
+		glow.Parent = above
+	end
+
+	if attachVisual(body, def) then
+		return model
+	end
+
+	-- primitive fallback: simple "eyes" so facing is readable
 	local face = Instance.new("Part")
 	face.Size = Vector3.new(def.Size.X * 0.8, def.Size.Y * 0.2, 0.2)
 	face.Color = Color3.fromRGB(20, 20, 20)
@@ -150,17 +274,7 @@ local function buildRig(def, scaledHealth: number): Model
 	weld.Parent = body
 	face.CFrame = body.CFrame * CFrame.new(0, def.Size.Y * 0.2, -def.Size.Z / 2)
 
-	local hum = Instance.new("Humanoid")
-	hum.MaxHealth = scaledHealth
-	hum.Health = scaledHealth
-	hum.WalkSpeed = def.MoveSpeed
-	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.Viewer
-	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.DisplayWhenDamaged
-	hum.Parent = model
-
 	decorate(model, body, def)
-
-	model.PrimaryPart = body
 	return model
 end
 
@@ -185,7 +299,9 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 		model:SetAttribute("RunOwnerUserId", ownerUserId)
 	end
 
-	model.PrimaryPart.CFrame = CFrame.new(position + Vector3.new(0, def.Size.Y, 0))
+	-- PivotTo moves every part; welds aren't live until the model is in the
+	-- workspace, so moving only the root would leave the visual mesh behind
+	model:PivotTo(CFrame.new(position + Vector3.new(0, def.Size.Y, 0)))
 	model.Parent = workspace.Enemies
 	CollectionService:AddTag(model, "Enemy")
 	aliveCount += 1
@@ -198,6 +314,7 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	end)
 
 	EnemyService:_runAI(model, def, damage)
+	if def.IsBoss then EnemyService:_runBoss(model, def, damage) end
 	return model
 end
 
@@ -231,8 +348,14 @@ function EnemyService:_onEnemyDied(model: Model, def)
 		isBoss = def.IsBoss == true,
 	})
 
-	-- brief death fade then cleanup
-	task.delay(0.15, function()
+	-- hold the body still for the client's collapse animation, then clean up
+	model:SetAttribute("Dead", true)
+	if root then
+		root.Anchored = true
+		root.CanCollide = false
+		root.CanQuery = false
+	end
+	task.delay(def.IsBoss and 1.6 or 0.8, function()
 		if model.Parent then model:Destroy() end
 	end)
 end
@@ -245,6 +368,15 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		local nextAttack = 0
 		local ranged = def.Ranged == true
 		local attackRange = def.AttackRange
+		-- every attack is telegraphed: AttackSeq tells the client to play the
+		-- wind-up, and the hit lands after it (if the target is still in reach)
+		local windup = def.IsBoss and 0.45 or 0.28
+		local function telegraph(): boolean
+			model:SetAttribute("AttackSeq", ((model:GetAttribute("AttackSeq") :: number?) or 0) + 1)
+			task.wait(windup)
+			return model.Parent ~= nil and hum.Health > 0
+				and not EnemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId"))
+		end
 
 		while model.Parent and hum.Health > 0 do
 			-- while the owner is choosing a level-up upgrade, freeze in place
@@ -269,7 +401,8 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 						hum:MoveTo(root.Position) -- stop
 					end
 					if dist <= attackRange and os.clock() >= nextAttack then
-						nextAttack = os.clock() + def.AttackCooldown
+						nextAttack = os.clock() + def.AttackCooldown + windup
+						if not telegraph() or not troot.Parent then continue end
 						local dir = (troot.Position - root.Position).Unit
 						services.ProjectileService:FireEnemyProjectile({
 							origin = root.Position + Vector3.new(0, 1, 0),
@@ -281,12 +414,94 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					-- melee: walk in and hit on contact
 					hum:MoveTo(troot.Position)
 					if dist <= attackRange and os.clock() >= nextAttack then
-						nextAttack = os.clock() + def.AttackCooldown
-						services.CombatService:ApplyDamageToPlayer(target, damage, root.Position)
+						nextAttack = os.clock() + def.AttackCooldown + windup
+						if not telegraph() or not troot.Parent then continue end
+						-- a little forgiving: stepping back out of reach dodges it
+						if Util.flatDistance(root.Position, troot.Position) <= attackRange * 1.25 then
+							services.CombatService:ApplyDamageToPlayer(target, damage, root.Position)
+						end
 					end
 				end
 			end
 			task.wait(0.18)
+		end
+	end)
+end
+
+-- ===== boss signature moves =====
+local SLAM_WARN = 1.1  -- seconds the ring shows before the slam lands
+
+local function effectAll(payload)
+	Net:Get(Net.Names.PlayEffect):FireAllClients(payload)
+end
+
+-- ground slam: a ring shows where it will land, then everyone inside is hit
+local function slam(model: Model, def, root: BasePart, hum: Humanoid, damage: number)
+	local ground = root.Position - Vector3.new(0, def.Size.Y / 2, 0)
+	local radius = def.Size.X * 1.6 + 8
+	hum.WalkSpeed = 0
+	effectAll({ name = "SlamWarn", cframe = CFrame.new(ground), radius = radius, time = SLAM_WARN })
+	-- start the body's wind-up so its strike lands with the slam
+	task.wait(SLAM_WARN - 0.45)
+	if not model.Parent or hum.Health <= 0 then return end
+	model:SetAttribute("AttackSeq", ((model:GetAttribute("AttackSeq") :: number?) or 0) + 1)
+	task.wait(0.45)
+	if not model.Parent or hum.Health <= 0 then return end
+	effectAll({ name = "SlamImpact", cframe = CFrame.new(ground), radius = radius })
+	for _, player in Players:GetPlayers() do
+		local proot = Util.getRoot(player.Character)
+		if proot and Util.flatDistance(proot.Position, ground) <= radius
+			and math.abs(proot.Position.Y - ground.Y) < 10 then
+			services.CombatService:ApplyDamageToPlayer(player, damage * 1.4, ground)
+		end
+	end
+	task.wait(0.35)
+	hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("Enraged") and 1.3) or 1)
+end
+
+-- volley: a fan of bolts at the target
+local function volley(model: Model, def, root: BasePart, hum: Humanoid, damage: number, troot: BasePart)
+	model:SetAttribute("AttackSeq", ((model:GetAttribute("AttackSeq") :: number?) or 0) + 1)
+	task.wait(0.45)
+	if not model.Parent or hum.Health <= 0 or not troot.Parent then return end
+	local count = model:GetAttribute("Enraged") and 9 or 5
+	local aim = (troot.Position - root.Position) * Vector3.new(1, 0, 1)
+	if aim.Magnitude < 0.1 then return end
+	local base = CFrame.lookAt(Vector3.zero, aim)
+	for i = 1, count do
+		local a = math.rad(-36 + 72 * (i - 1) / (count - 1))
+		services.ProjectileService:FireEnemyProjectile({
+			origin = root.Position + Vector3.new(0, def.Size.Y * 0.2, 0),
+			direction = (base * CFrame.Angles(0, a, 0)).LookVector,
+			speed = 55, range = def.AttackRange + 20, damage = damage * 0.6,
+			color = def.Color:Lerp(Color3.new(1, 1, 1), 0.3),
+		})
+	end
+end
+
+function EnemyService:_runBoss(model: Model, def, damage: number)
+	task.spawn(function()
+		local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+		local root = model.PrimaryPart :: BasePart
+		local nextMove = os.clock() + 5
+		while model.Parent and hum.Health > 0 do
+			task.wait(0.2)
+			if EnemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId")) then continue end
+			-- below half health: faster, and the special comes round more often
+			if not model:GetAttribute("Enraged") and hum.Health <= hum.MaxHealth * 0.5 then
+				model:SetAttribute("Enraged", true)
+				hum.WalkSpeed = def.MoveSpeed * 1.3
+				effectAll({ name = "BossEnrage", cframe = root.CFrame })
+			end
+			if os.clock() < nextMove then continue end
+			local _, troot = EnemyService:_nearestPlayer(root.Position)
+			if not troot or Util.flatDistance(root.Position, troot.Position) > 90 then continue end
+			nextMove = os.clock() + (model:GetAttribute("Enraged") and 5 or 7.5)
+			if def.Ranged then
+				volley(model, def, root, hum, damage, troot)
+			else
+				slam(model, def, root, hum, damage)
+			end
 		end
 	end)
 end

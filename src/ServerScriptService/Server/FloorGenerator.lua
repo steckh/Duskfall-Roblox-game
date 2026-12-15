@@ -2,8 +2,14 @@
 -- FloorGenerator
 -- Builds a whole FLOOR as a connected graph of cave rooms (3-11) laid out on a
 -- grid and joined by corridors with sealable doorways. One room is the spawn
--- room; one (the farthest) holds the exit door to the next floor. Each room is a
--- teal-lit cave chamber with varied size/crystal density. Seeded => reproducible.
+-- room; one (the farthest) holds the exit door to the next floor. Seeded =>
+-- reproducible.
+--
+-- The floor's biome (Theme.biomeFor) sets the palette and how WILD it is. Near
+-- the surface the caves are a worked mine: timber shoring, lanterns, rails,
+-- flagstone paths, supplies and a camp at spawn. Further down the works are
+-- abandoned and broken, and below that there is no trace of people at all:
+-- more stalactites and crystal, fewer lights.
 --
 -- Returns a `floorData` table consumed by RunManager:
 --   {
@@ -20,6 +26,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RNG = require(ReplicatedStorage.Shared.RNG)
+local Theme = require(ReplicatedStorage.Shared.Theme)
 
 local FloorGenerator = {}
 
@@ -28,24 +35,42 @@ local WALL_HEIGHT = 38
 local CEIL_HEIGHT = 40
 local DOOR_WIDTH = 16
 
-local STONE_DARK = Color3.fromRGB(34, 40, 50)
-local STONE_MID = Color3.fromRGB(48, 56, 68)
-local STONE_LIGHT = Color3.fromRGB(60, 70, 84)
-local FLOOR_COLOR = Color3.fromRGB(40, 47, 57)
-local MOSS_DARK = Color3.fromRGB(46, 72, 38)
-local MOSS_MID = Color3.fromRGB(70, 104, 52)
-local DIRT_COLOR = Color3.fromRGB(58, 48, 38)
-local CRYSTAL_COLOR = Color3.fromRGB(90, 220, 255)
-local CRYSTAL_PALETTE = {
-	Color3.fromRGB(90, 220, 255),   -- cyan
-	Color3.fromRGB(150, 120, 255),  -- violet
-	Color3.fromRGB(80, 140, 255),   -- blue
-	Color3.fromRGB(120, 255, 210),  -- teal-green
-	Color3.fromRGB(255, 120, 200),  -- magenta
-	Color3.fromRGB(255, 180, 90),   -- amber
-	Color3.fromRGB(180, 255, 120),  -- lime
-	Color3.fromRGB(255, 90, 110),   -- ruby
-}
+-- Palette for the floor being built. Set from the floor's biome (see Theme) at
+-- the start of Build, so every helper below draws from the same biome.
+local BIOME = Theme.biomeFor(1)
+local STONE_DARK, STONE_MID, STONE_LIGHT, FLOOR_COLOR
+local DIRT_COLOR
+local CRYSTAL_COLOR, CRYSTAL_CORE, CRYSTAL_LIGHT
+local CRYSTAL_PALETTE: { Color3 } = {}
+
+local function applyBiome(floor: number)
+	BIOME = Theme.biomeFor(floor)
+	STONE_DARK, STONE_MID, STONE_LIGHT = BIOME.StoneDark, BIOME.StoneMid, BIOME.StoneLight
+	FLOOR_COLOR = BIOME.Floor
+	DIRT_COLOR = BIOME.Dirt
+	CRYSTAL_COLOR, CRYSTAL_CORE, CRYSTAL_LIGHT = BIOME.Crystal, BIOME.CrystalCore, BIOME.CrystalLight
+	-- one hue, three values: deep, base, pale
+	CRYSTAL_PALETTE = {
+		CRYSTAL_COLOR:Lerp(Color3.new(0, 0, 0), 0.25),
+		CRYSTAL_COLOR,
+		CRYSTAL_COLOR:Lerp(CRYSTAL_CORE, 0.45),
+	}
+end
+applyBiome(1)
+
+-- stone parts pick up the generated PBR stone materials; the variation is
+-- chosen from position so neighbouring rocks don't share the same tiling.
+local WALL_MAT = Theme.Materials.CaveWall
+local FLOOR_MAT = Theme.Materials.CaveFloor
+local function stoneVariant(p: BasePart)
+	local pos = p.Position
+	local i = math.floor(math.abs(pos.X * 0.13 + pos.Z * 0.29 + pos.Y * 0.07)) + 1
+	if p.Material == WALL_MAT.Material then
+		p.MaterialVariant = Theme.variant(WALL_MAT, i)
+	elseif p.Material == FLOOR_MAT.Material then
+		p.MaterialVariant = Theme.variant(FLOOR_MAT, i)
+	end
+end
 
 local function part(props): BasePart
 	local p = Instance.new("Part")
@@ -54,7 +79,159 @@ local function part(props): BasePart
 	for k, v in props do
 		(p :: any)[k] = v
 	end
+	-- visible stone gets the PBR variant (invisible helpers/doors are left alone)
+	if p.Transparency < 1 and props.MaterialVariant == nil then
+		stoneVariant(p)
+	end
 	return p
+end
+
+-- ===== mine works (human traces, scaled by how explored the biome is) =====
+local WOOD = Color3.fromRGB(78, 64, 52)
+local WOOD_DARK = Color3.fromRGB(56, 46, 38)
+local IRON = Color3.fromRGB(44, 40, 38)
+local UP = Vector3.new(0, 1, 0)
+
+-- 1 = worked and maintained, 0 = untouched
+local function civ(): number
+	return 1 - BIOME.Wild
+end
+
+-- timber greys out and darkens the longer it has been left
+local function woodColor(rng): Color3
+	local c = rng:Chance(0.5) and WOOD or WOOD_DARK
+	return c:Lerp(STONE_MID, BIOME.Wild * 0.6)
+end
+
+-- a beam between two points (square section)
+local function beam(model: Model, a: Vector3, b: Vector3, thick: number, color: Color3, name: string?): BasePart
+	local p = part({
+		Name = name or "Timber", Size = Vector3.new(thick, thick, (b - a).Magnitude),
+		CFrame = CFrame.lookAt((a + b) / 2, b), Color = color, Material = Enum.Material.Wood,
+	})
+	p.Parent = model
+	return p
+end
+
+-- a small iron lantern; lit ones carry a flame core and a warm light
+local function buildLantern(model: Model, pos: Vector3, lit: boolean)
+	part({ Name = "LanternCap", Size = Vector3.new(0.9, 0.25, 0.9), Position = pos + Vector3.new(0, 0.68, 0),
+		Color = IRON, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
+	part({ Name = "LanternBase", Size = Vector3.new(0.8, 0.2, 0.8), Position = pos - Vector3.new(0, 0.65, 0),
+		Color = IRON, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
+	part({ Name = "LanternGlass", Size = Vector3.new(0.68, 1.1, 0.68), Position = pos,
+		Color = lit and Theme.Ember.FlameHot or Color3.fromRGB(64, 58, 52),
+		Material = Enum.Material.Glass, Transparency = lit and 0.35 or 0.45,
+		CanCollide = false, CastShadow = false }).Parent = model
+	if lit then
+		local core = part({ Name = "LanternFlame", Shape = Enum.PartType.Ball, Size = Vector3.new(0.32, 0.45, 0.32),
+			Position = pos, Color = Theme.Ember.FlameHot, Material = Enum.Material.Neon,
+			CanCollide = false, CastShadow = false })
+		local l = Instance.new("PointLight")
+		l.Color = Theme.Ember.Light; l.Brightness = 2.2; l.Range = 26; l.Shadows = false
+		l.Parent = core
+		core.Parent = model
+	end
+end
+
+-- chance that a lantern is still burning
+local function lanternLit(rng): boolean
+	return rng:Chance(math.clamp(civ() * 1.5 - 0.5, 0, 1))
+end
+
+-- a crate / barrel stack against a wall. `out` points away from the wall.
+local function buildSupplies(model: Model, rng, base: Vector3, out: Vector3)
+	local decayed = civ() < 0.8
+	local side = out:Cross(UP)
+	for i = 1, rng:Int(1, 3) do
+		local s = rng:Float(2.6, 3.8)
+		local pos = base + side * (i - 2) * 3.6 + out * rng:Float(-0.5, 0.5)
+		local tilt = decayed and CFrame.Angles(rng:Float(-0.5, 0.5), rng:Float(0, 6.28), rng:Float(-0.5, 0.5))
+			or CFrame.Angles(0, rng:Float(-0.25, 0.25), 0)
+		part({ Name = "Crate", Size = Vector3.new(s, s, s),
+			CFrame = CFrame.new(pos + UP * (s / 2 - (decayed and 0.4 or 0))) * tilt,
+			Color = woodColor(rng), Material = Enum.Material.WoodPlanks }).Parent = model
+		if not decayed and rng:Chance(0.35) then -- a smaller crate stacked on top
+			local t = s * 0.7
+			part({ Name = "Crate", Size = Vector3.new(t, t, t),
+				CFrame = CFrame.new(pos + UP * (s + t / 2)) * CFrame.Angles(0, rng:Float(0, 1.2), 0),
+				Color = woodColor(rng), Material = Enum.Material.WoodPlanks }).Parent = model
+		end
+	end
+	for _ = 1, rng:Int(0, 2) do
+		local h, r = rng:Float(3, 3.8), rng:Float(2.2, 2.8)
+		local pos = base + side * rng:Float(-6, 6) + out * rng:Float(2.5, 4)
+		-- cylinders run along X, so stand them up; old ones have rolled over
+		local cf = (decayed and rng:Chance(0.6))
+			and CFrame.new(pos + UP * (r / 2)) * CFrame.Angles(0, rng:Float(0, 6.28), 0)
+			or CFrame.new(pos + UP * (h / 2)) * CFrame.Angles(0, 0, math.rad(90))
+		part({ Name = "Barrel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, r, r), CFrame = cf,
+			Color = woodColor(rng), Material = Enum.Material.Wood }).Parent = model
+	end
+	if decayed then -- loose planks from something that fell apart
+		for _ = 1, rng:Int(1, 3) do
+			part({ Name = "Plank", Size = Vector3.new(0.5, 0.25, rng:Float(3, 6)),
+				CFrame = CFrame.new(base + out * rng:Float(1, 5) + side * rng:Float(-5, 5) + UP * 0.15)
+					* CFrame.Angles(0, rng:Float(0, 6.28), 0),
+				Color = woodColor(rng), Material = Enum.Material.Wood, CanCollide = false }).Parent = model
+		end
+	end
+end
+
+-- the spawn room's camp: a fire ring, logs to sit on and a bedroll
+local function buildCamp(model: Model, rng, pos: Vector3)
+	for i = 1, 8 do
+		local a = i / 8 * math.pi * 2
+		part({ Name = "FireStone", Shape = Enum.PartType.Ball, Size = Vector3.new(1.1, 0.8, 1.1),
+			Position = pos + Vector3.new(math.cos(a) * 2, 0.3, math.sin(a) * 2),
+			Color = STONE_LIGHT, Material = Enum.Material.Slate }).Parent = model
+	end
+	for i = 0, 1 do
+		part({ Name = "FireLog", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, 0.6, 0.6),
+			CFrame = CFrame.new(pos + UP * 0.35) * CFrame.Angles(0, math.rad(90 * i + 20), 0),
+			Color = WOOD_DARK, Material = Enum.Material.Wood, CanCollide = false }).Parent = model
+	end
+	local ember = part({ Name = "Campfire", Size = Vector3.new(1, 0.4, 1), Position = pos + UP * 0.5,
+		Color = Theme.Ember.FlameDeep, Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
+	local fire = Instance.new("Fire")
+	fire.Heat = 7; fire.Size = 4.5; fire.Color = Theme.Ember.Flame; fire.SecondaryColor = Theme.Ember.FlameDeep
+	fire.Parent = ember
+	local l = Instance.new("PointLight")
+	l.Color = Theme.Ember.Light; l.Brightness = 2.6; l.Range = 36; l.Shadows = true
+	l.Parent = ember
+	ember.Parent = model
+	for i = 0, 1 do
+		local a = math.rad(200 + i * 110)
+		part({ Name = "LogSeat", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5, 1.4, 1.4),
+			CFrame = CFrame.new(pos + Vector3.new(math.cos(a) * 5, 0.7, math.sin(a) * 5)) * CFrame.Angles(0, -a + math.rad(90), 0),
+			Color = woodColor(rng), Material = Enum.Material.Wood }).Parent = model
+	end
+	part({ Name = "Bedroll", Size = Vector3.new(3, 0.5, 6.5),
+		CFrame = CFrame.new(pos + Vector3.new(6.5, 0.25, -3)) * CFrame.Angles(0, math.rad(25), 0),
+		Color = Color3.fromRGB(110, 52, 44), Material = Enum.Material.Fabric, CanCollide = false }).Parent = model
+end
+
+-- worn flagstone paths from the room centre out to each doorway
+local DIR_VEC = {
+	N = Vector3.new(0, 0, 1), S = Vector3.new(0, 0, -1),
+	E = Vector3.new(1, 0, 0), W = Vector3.new(-1, 0, 0),
+}
+local function buildPaths(model: Model, rng, center: Vector3, half: number, openDirs)
+	if civ() < 0.5 then return end
+	local skip = (1 - civ()) * 0.8 -- worn away in the abandoned works
+	local top = center.Y + 1.5
+	for dir in openDirs do
+		local d = DIR_VEC[dir]
+		local side = d:Cross(UP)
+		for t = 6, half - 3, 4.6 do
+			if rng:Chance(skip) then continue end
+			local w = rng:Float(3.6, 5)
+			part({ Name = "Flagstone", Size = Vector3.new(w, 0.4, rng:Float(3.4, 4.2)),
+				CFrame = CFrame.lookAt(center + d * t + side * rng:Float(-0.8, 0.8), center + d * (t + 1))
+					* CFrame.Angles(0, rng:Float(-0.2, 0.2), 0) + Vector3.new(0, top - center.Y + 0.1, 0),
+				Color = STONE_LIGHT:Lerp(FLOOR_COLOR, rng:Float(0, 0.5)), Material = Enum.Material.Slate }).Parent = model
+		end
+	end
 end
 
 -- ===== build one cave room's geometry into `model`, return roomInfo basics =====
@@ -77,8 +254,10 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 			Orientation = Vector3.new(0, rng:Int(0, 360), 0) }).Parent = model
 	end
 
-	-- stalactites
-	for _ = 1, 10 + floor do
+	local W = BIOME.Wild
+
+	-- stalactites: cleared out of the worked mine, thick in the wild caves
+	for _ = 1, math.floor((10 + floor) * (0.3 + 0.7 * W)) do
 		local len = rng:Int(6, 14)
 		part({ Name = "Stalactite", Size = Vector3.new(rng:Int(2, 5), len, rng:Int(2, 5)),
 			Position = center + Vector3.new(rng:Int(-half + 8, half - 8), CEIL_HEIGHT - len / 2 - 1, rng:Int(-half + 8, half - 8)),
@@ -87,7 +266,7 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 	end
 
 	-- stalagmites + boulders
-	for _ = 1, 5 + math.floor(floor / 2) do
+	for _ = 1, math.floor((5 + floor / 2) * (0.4 + 0.6 * W)) do
 		local px, pz = rng:Int(-half + 14, half - 14), rng:Int(-half + 14, half - 14)
 		if math.abs(px) < 10 and math.abs(pz) < 10 then continue end
 		if rng:Chance(0.5) then
@@ -122,18 +301,26 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		local lowerH = h * 0.55
 		local lower = part({
 			Name = "Crystal", Size = Vector3.new(width, lowerH, width * 0.85),
-			Color = col, Material = Enum.Material.Neon, Transparency = 0,
-			CanCollide = false,
+			Color = col, Material = Enum.Material.Glass, Transparency = 0.15,
+			Reflectance = 0.05, CanCollide = false,
 		})
 		lower.CFrame = baseCF * CFrame.new(0, lowerH / 2, 0)
 		lower.Parent = model
+		-- glowing core inside the shell: the light seems to come from within
+		local core = part({
+			Name = "CrystalCore", Size = Vector3.new(width * 0.38, lowerH * 0.8, width * 0.32),
+			Color = CRYSTAL_CORE, Material = Enum.Material.Neon, Transparency = 0.35,
+			CanCollide = false, CastShadow = false,
+		})
+		core.CFrame = baseCF * CFrame.new(0, lowerH * 0.45, 0)
+		core.Parent = model
 		-- upper prism (narrower) stacked on top
 		local upperH = h * 0.32
 		local uw = width * 0.62
 		local upper = part({
 			Name = "Crystal", Size = Vector3.new(uw, upperH, uw * 0.85),
-			Color = col, Material = Enum.Material.Neon, Transparency = 0,
-			CanCollide = false,
+			Color = col, Material = Enum.Material.Glass, Transparency = 0.15,
+			Reflectance = 0.05, CanCollide = false,
 		})
 		upper.CFrame = baseCF * CFrame.new(0, lowerH + upperH / 2, 0)
 		upper.Parent = model
@@ -144,9 +331,9 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 			local w = Instance.new("CornerWedgePart")
 			w.Name = "CrystalTip"
 			w.Anchored = true; w.CanCollide = false
-			w.Material = Enum.Material.Neon
-			w.Color = col
-			w.Transparency = 0
+			w.Material = Enum.Material.Glass
+			w.Color = col:Lerp(CRYSTAL_CORE, 0.15)
+			w.Transparency = 0.15
 			w.Size = Vector3.new(tw, tipH, tw)
 			-- place each quarter so their tall corners meet at the center top
 			w.CFrame = baseCF
@@ -157,10 +344,12 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		end
 	end
 
-	local density = rng:Int(3, 6)
+	-- crystal grows where nobody has mined it out
+	local density = rng:Int(math.floor(W * 2.5), 1 + math.floor(W * 3.2))
 	for _ = 1, density do
 		local px, pz = rng:Int(-half + 12, half - 12), rng:Int(-half + 12, half - 12)
-		if math.abs(px) < 9 and math.abs(pz) < 9 then continue end
+		-- keep the middle of the room clear for fighting
+		if math.abs(px) < 16 and math.abs(pz) < 16 then continue end
 		local clusterBase = center + Vector3.new(px, 1.6, pz)
 
 		-- rocky base mound the crystals erupt from
@@ -173,9 +362,9 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		mound.Parent = model
 
 		-- pick a palette of up to 3 colors for this cluster
-		local nColors = rng:Int(1, 3)
-		local palette = {}
-		for _ = 1, nColors do
+		-- shades of the biome's single crystal hue, hero shard in the base tone
+		local palette = { CRYSTAL_COLOR }
+		for _ = 1, rng:Int(1, 2) do
 			table.insert(palette, rng:Pick(CRYSTAL_PALETTE))
 		end
 
@@ -202,15 +391,27 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		local lp = part({ Name = "CrystalLight", Size = Vector3.new(1, 1, 1),
 			Position = clusterBase + Vector3.new(0, heroH * 0.6, 0), Transparency = 1, CanCollide = false })
 		local pl = Instance.new("PointLight")
-		pl.Color = palette[1]; pl.Brightness = 3.5; pl.Range = 34; pl.Parent = lp
+		pl.Color = CRYSTAL_LIGHT; pl.Brightness = 1.2; pl.Range = 24; pl.Parent = lp
 		lp.Parent = model
 	end
 	-- a readability beacon
 	local bp = part({ Name = "Beacon", Size = Vector3.new(1,1,1), Position = center + Vector3.new(0, 20, 0),
 		Transparency = 1, CanCollide = false })
-	local bpl = Instance.new("PointLight"); bpl.Color = Color3.fromRGB(120,210,255); bpl.Brightness = 2; bpl.Range = half + 30; bpl.Parent = bp
+	local bpl = Instance.new("PointLight"); bpl.Color = CRYSTAL_LIGHT:Lerp(Color3.new(1, 1, 1), 0.65); bpl.Brightness = 1.1; bpl.Range = half + 30; bpl.Shadows = false; bpl.Parent = bp
 	bp.Parent = model
 
+
+	-- supplies stacked along the walls (left behind, then gone entirely)
+	if civ() > 0.35 then
+		local wallIn = half - 3 -- inner face of the 6-thick walls
+		for _ = 1, math.floor(civ() * 4 + rng:Float(0, 1.5)) do
+			local d = DIR_VEC[rng:Pick({ "N", "S", "E", "W" })]
+			local side = d:Cross(UP)
+			local u = rng:Float(12, half - 10) * (rng:Chance(0.5) and 1 or -1) -- clear of the doorway
+			local base = center + d * (wallIn - rng:Float(3, 5)) + side * u + UP * 1.5
+			buildSupplies(model, rng, base, -d)
+		end
+	end
 	return half
 end
 
@@ -218,7 +419,7 @@ end
 -- texture, moss patches, cracked/broken rubble at the base, and embedded crystal
 -- veins poking out of the stone. `inward` is the unit normal pointing into the
 -- room; `acrossAxis` is the wall's length axis ("X" for N/S, "Z" for E/W).
-local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number, wallHeight: number, thickness: number, inward: Vector3, acrossAxis: string)
+local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number, wallHeight: number, thickness: number, inward: Vector3, acrossAxis: string, shoring: boolean?)
 	local faceY0 = wallPos.Y - wallHeight / 2
 	-- a unit vector along the wall's length
 	local along = acrossAxis == "X" and Vector3.new(1, 0, 0) or Vector3.new(0, 0, 1)
@@ -234,7 +435,7 @@ local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number
 	end
 
 	-- 1) rough rock chunks across the face for texture/relief
-	local chunks = math.floor(wallLen / 7) + rng:Int(2, 4)
+	local chunks = math.floor(wallLen / 10) + rng:Int(1, 3)
 	for _ = 1, chunks do
 		local u = rng:Float(-wallLen / 2 + 2, wallLen / 2 - 2)
 		local y = faceY0 + rng:Float(2, wallHeight - 3)
@@ -242,29 +443,15 @@ local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number
 		part({
 			Name = "WallRock",
 			Size = Vector3.new(cs, cs * rng:Float(0.7, 1.3), cs * rng:Float(0.7, 1.2)),
-			CFrame = CFrame.new(onFace(u, y, rng:Float(0.2, 1.2)))
-				* CFrame.Angles(rng:Float(0, 0.5), rng:Float(0, 6.28), rng:Float(0, 0.5)),
-			Color = rng:Chance(0.5) and STONE_DARK or STONE_LIGHT,
+			-- mostly sunk into the wall so they read as relief, not floating tiles
+			CFrame = CFrame.new(onFace(u, y, -cs * rng:Float(0.15, 0.35)))
+				* CFrame.Angles(rng:Float(-0.7, 0.7), rng:Float(0, 6.28), rng:Float(-0.7, 0.7)),
+			Color = rng:Chance(0.5) and STONE_DARK or STONE_MID,
 			Material = Enum.Material.Rock,
 		}).Parent = model
 	end
 
-	-- 2) moss patches (flat-ish, clinging near the base and in clumps)
-	local mossCount = rng:Int(2, 5)
-	for _ = 1, mossCount do
-		local u = rng:Float(-wallLen / 2 + 2, wallLen / 2 - 2)
-		local y = faceY0 + rng:Float(1, wallHeight * 0.55)
-		local mw = rng:Float(3, 7)
-		part({
-			Name = "Moss",
-			Size = Vector3.new(mw, rng:Float(2, 5), 0.5),
-			CFrame = CFrame.new(onFace(u, y, 0.35))
-				* (acrossAxis == "X" and CFrame.Angles(0, 0, 0) or CFrame.Angles(0, math.rad(90), 0))
-				* CFrame.Angles(rng:Float(-0.2, 0.2), 0, rng:Float(-0.2, 0.2)),
-			Color = rng:Chance(0.5) and MOSS_DARK or MOSS_MID,
-			Material = Enum.Material.Grass,
-		}).Parent = model
-	end
+	-- 2) (flat moss slabs removed: in the dark they read as floating cards)
 
 	-- 3) cracks / broken rubble piled at the base
 	local rubble = rng:Int(2, 4)
@@ -284,12 +471,13 @@ local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number
 	end
 
 	-- 4) embedded crystal veins: small faceted nubs erupting from the stone
-	if rng:Chance(0.7) then
+	if rng:Chance(0.15 + 0.65 * BIOME.Wild) then
 		local veins = rng:Int(1, 3)
 		for _ = 1, veins do
-			local col = rng:Pick(CRYSTAL_PALETTE)
+			local col = rng:Pick(CRYSTAL_PALETTE):Lerp(CRYSTAL_CORE, 0.2)
 			local u = rng:Float(-wallLen / 2 + 3, wallLen / 2 - 3)
-			local yc = faceY0 + rng:Float(4, wallHeight - 5)
+			-- low on the wall, where light still shows the stone around it
+			local yc = faceY0 + rng:Float(3, math.min(12, wallHeight - 5))
 			-- a short streak of crystal nubs along a diagonal seam in the rock
 			local nubs = rng:Int(3, 6)
 			local dirUp = rng:Chance(0.5) and 1 or -1
@@ -301,7 +489,8 @@ local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number
 				part({
 					Name = "CrystalVein",
 					Size = Vector3.new(rng:Float(0.5, 1.1), rng:Float(0.5, 1.1), nl),
-					CFrame = CFrame.lookAt(onFace(uu, yy, 0.2), onFace(uu, yy, 1))
+					-- rooted inside the stone so the nub erupts from the wall
+					CFrame = CFrame.lookAt(onFace(uu, yy, -0.6), onFace(uu, yy, 1))
 						* CFrame.Angles(rng:Float(-0.3, 0.3), rng:Float(-0.3, 0.3), rng:Float(0, 6.28))
 						* CFrame.new(0, 0, -nl / 2),
 					Color = col, Material = Enum.Material.Neon, Transparency = 0,
@@ -311,8 +500,48 @@ local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number
 			local lp = part({ Name = "VeinLight", Size = Vector3.new(1, 1, 1),
 				Position = onFace(u, yc, 1.5), Transparency = 1, CanCollide = false })
 			local pl = Instance.new("PointLight")
-			pl.Color = col; pl.Brightness = 2; pl.Range = 16; pl.Parent = lp
+			pl.Color = CRYSTAL_LIGHT; pl.Brightness = 1.4; pl.Range = 14; pl.Parent = lp
 			lp.Parent = model
+		end
+	end
+
+	-- 5) timber shoring: posts against the rock with a beam along the top, and
+	-- lanterns hung on some posts. Left to rot as the works were abandoned.
+	local c = civ()
+	if shoring and c > 0.4 then
+		local ground = faceY0 + 1.5
+		local postH = 16
+		local n = math.max(2, math.floor(wallLen / 16) + 1)
+		local prevTop: Vector3? = nil
+		for k = 0, n - 1 do
+			local u = -wallLen / 2 + 1.2 + (wallLen - 2.4) * k / (n - 1)
+			if rng:Chance((1 - c) * 0.6) then -- post gone
+				prevTop = nil
+				continue
+			end
+			local foot = onFace(u, ground, 0.8)
+			local lean = (c < 0.8) and Vector3.new(rng:Float(-1.2, 1.2), 0, rng:Float(-1.2, 1.2)) or Vector3.zero
+			local top = foot + UP * postH + lean
+			beam(model, foot, top, 1.4, woodColor(rng), "ShoringPost")
+			if prevTop and rng:Chance(0.35 + 0.65 * c) then
+				beam(model, prevTop, top, 1.2, woodColor(rng), "ShoringBeam")
+			end
+			prevTop = top
+			if k % 3 == 1 then
+				-- iron hook out from the post, lantern hanging off it
+				local hook = foot + UP * 9 + inward * 0.7
+				part({ Name = "LanternHook", Size = Vector3.new(0.2, 0.2, 1.4),
+					CFrame = CFrame.lookAt(hook + inward * 0.7, hook + inward * 2),
+					Color = IRON, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
+				buildLantern(model, hook + inward * 1.4 - UP * 0.9, lanternLit(rng))
+			end
+		end
+		-- a beam that came down, lying at the foot of the wall
+		if rng:Chance((1 - c) * 0.9) then
+			local u = rng:Float(-wallLen / 2 + 4, wallLen / 2 - 8)
+			local a = onFace(u, ground + 0.6, rng:Float(2, 4))
+			local b = a + along * rng:Float(6, 10) + inward * rng:Float(-1.5, 1.5) + UP * rng:Float(0, 2.5)
+			beam(model, a, b, 1.2, woodColor(rng), "FallenBeam")
 		end
 	end
 end
@@ -347,7 +576,7 @@ local function buildWalls(model: Model, rng, center: Vector3, size: number, open
 					sz = Vector3.new(THICK, WALL_HEIGHT, segLen)
 				end
 				part({ Name = "Wall", Size = sz, Position = pos, Color = STONE_MID, Material = Enum.Material.Rock }).Parent = model
-				decorateWall(model, rng, pos, segLen, WALL_HEIGHT, THICK, inward, axis)
+				decorateWall(model, rng, pos, segLen, WALL_HEIGHT, THICK, inward, axis, true)
 			end
 			-- record the doorway gap center (on the wall plane)
 			if isVertical then
@@ -366,7 +595,7 @@ local function buildWalls(model: Model, rng, center: Vector3, size: number, open
 				sz = Vector3.new(THICK, WALL_HEIGHT, size)
 			end
 			part({ Name = "Wall", Size = sz, Position = pos, Color = STONE_MID, Material = Enum.Material.Rock }).Parent = model
-			decorateWall(model, rng, pos, size, WALL_HEIGHT, THICK, inward, axis)
+			decorateWall(model, rng, pos, size, WALL_HEIGHT, THICK, inward, axis, true)
 		end
 	end
 	wall("N", true, 1)
@@ -397,21 +626,21 @@ local function buildTorch(model: Model, basePos: Vector3, wallNormal: Vector3)
 	-- flame head (top of the handle)
 	local headPos = handlePos + wallNormal * 0.7 + Vector3.new(0, 1.6, 0)
 	local flame = part({
-		Name = "TorchFlame", Shape = Enum.PartType.Ball, Size = Vector3.new(1.1, 1.6, 1.1),
-		Position = headPos, Color = Color3.fromRGB(255, 150, 40),
-		Material = Enum.Material.Neon, Transparency = 0.15, CanCollide = false,
+		Name = "TorchFlame", Shape = Enum.PartType.Ball, Size = Vector3.new(0.6, 0.9, 0.6),
+		Position = headPos, Color = Theme.Ember.FlameHot,
+		Material = Enum.Material.Neon, Transparency = 0.2, CanCollide = false, CastShadow = false,
 	})
 	-- particle fire + light + smoke
 	local fire = Instance.new("Fire")
-	fire.Heat = 8; fire.Size = 5
-	fire.Color = Color3.fromRGB(255, 170, 60); fire.SecondaryColor = Color3.fromRGB(255, 90, 20)
+	fire.Heat = 9; fire.Size = 3.2
+	fire.Color = Theme.Ember.Flame; fire.SecondaryColor = Theme.Ember.FlameDeep
 	fire.Parent = flame
 	local light = Instance.new("PointLight")
-	light.Color = Color3.fromRGB(255, 165, 70); light.Brightness = 5; light.Range = 26; light.Parent = flame
+	light.Color = Theme.Ember.Light; light.Brightness = 3.2; light.Range = 30; light.Shadows = true; light.Parent = flame
 	flame.Parent = model
 end
 
-local function buildCorridor(model: Model, a: Vector3, b: Vector3)
+local function buildCorridor(model: Model, rng, a: Vector3, b: Vector3)
 	local mid = (a + b) / 2
 	local diff = b - a
 	local length = diff.Magnitude
@@ -438,11 +667,16 @@ local function buildCorridor(model: Model, a: Vector3, b: Vector3)
 		end
 		part({ Name = "Wall", Size = sz, Position = pos, Color = STONE_MID, Material = Enum.Material.Rock }).Parent = model
 
-		-- torches spaced along this wall, facing inward
 		local inwardN = horizontal and Vector3.new(0, 0, -s) or Vector3.new(-s, 0, 0)
+		decorateWall(model, rng, pos, length, WALL_HEIGHT, 4, inwardN, horizontal and "X" or "Z")
+
+		-- wild tunnels: only the odd torch left by whoever came before.
+		-- (the worked mine lights its tunnels with lanterns, below)
+		if civ() > 0.4 then continue end
 		local count = math.max(1, math.floor(length / 22))
 		local torchY = a.Y + 4
 		for i = 1, count do
+			if not rng:Chance(1.2 - BIOME.Wild) then continue end
 			local frac = (i) / (count + 1)
 			local along = (frac - 0.5) * length
 			local wp
@@ -454,6 +688,67 @@ local function buildCorridor(model: Model, a: Vector3, b: Vector3)
 			buildTorch(model, wp, inwardN)
 		end
 	end
+
+	-- mine tunnels: timber frames with hanging lanterns, and a rail track
+	local c = civ()
+	if c <= 0.4 then return end
+	local dirV = horizontal and Vector3.new(1, 0, 0) or Vector3.new(0, 0, 1)
+	local sideV = horizontal and Vector3.new(0, 0, 1) or Vector3.new(1, 0, 0)
+	local base = Vector3.new(mid.X, a.Y - WALL_HEIGHT / 2 + 1.5, mid.Z)
+	local spacing = c > 0.9 and 12 or 18
+	local i = 0
+	for t = -length / 2 + 6, length / 2 - 6, spacing do
+		i += 1
+		local at = base + dirV * t
+		local broken = rng:Chance((1 - c) * 0.7)
+		local footL, footR = at - sideV * 5.2, at + sideV * 5.2
+		local topL, topR = footL + UP * 13, footR + UP * 13
+		if broken then
+			-- one post standing, the cap fallen across the floor
+			beam(model, footL, topL + dirV * rng:Float(-1, 1), 1.3, woodColor(rng), "FramePost")
+			beam(model, at - sideV * 4 + UP * 0.6, at + sideV * 3 + dirV * rng:Float(-3, 3) + UP * 2,
+				1.2, woodColor(rng), "FallenBeam")
+		else
+			beam(model, footL, topL, 1.3, woodColor(rng), "FramePost")
+			beam(model, footR, topR, 1.3, woodColor(rng), "FramePost")
+			beam(model, topL - sideV * 0.6 + UP * 0.6, topR + sideV * 0.6 + UP * 0.6, 1.3, woodColor(rng), "FrameCap")
+			if i % 2 == 1 then
+				part({ Name = "LanternChain", Size = Vector3.new(0.15, 1.6, 0.15), Position = at + UP * 12.4,
+					Color = IRON, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
+				buildLantern(model, at + UP * 10.9, lanternLit(rng))
+			end
+		end
+	end
+
+	-- rails: sleepers and two iron rails; gaps where the track was torn up
+	local railTop = base + UP * 0.45
+	local runStart: number? = nil
+	local function closeRun(t: number)
+		if runStart and t - runStart > 2 then
+			for r = -1, 1, 2 do
+				local from = railTop + dirV * runStart + sideV * r * 2
+				part({ Name = "Rail", Size = Vector3.new(0.35, 0.35, t - runStart),
+					CFrame = CFrame.lookAt((from + from + dirV * (t - runStart)) / 2, from + dirV * (t - runStart) * 2),
+					Color = IRON, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
+			end
+		end
+		runStart = nil
+	end
+	for t = -length / 2 + 1, length / 2 - 1, 3 do
+		local gap = rng:Chance((1 - c) * 0.35)
+		if gap then
+			closeRun(t)
+		else
+			runStart = runStart or t
+			if not rng:Chance((1 - c) * 0.5) then
+				part({ Name = "Sleeper", Size = Vector3.new(5.6, 0.3, 1),
+					CFrame = CFrame.lookAt(base + dirV * t + UP * 0.15, base + dirV * t + UP * 0.15 + sideV)
+						* CFrame.Angles(0, math.rad(90), 0),
+					Color = woodColor(rng), Material = Enum.Material.Wood, CanCollide = false }).Parent = model
+			end
+		end
+	end
+	closeRun(length / 2 - 1)
 end
 
 local DIRS = {
@@ -635,6 +930,7 @@ local function buildShopStall(model: Model, center: Vector3, roomId: number)
 end
 
 function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
+	applyBiome(floor)
 	local rng = RNG.new(seed + floor * 104729)
 	local roomCount = rng:Int(3, 11)
 
@@ -735,6 +1031,11 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 			end
 		end
 		local doorCenters = buildWalls(model, roomRng, center, size, openDirs)
+		buildPaths(model, roomRng, center, half, openDirs)
+		-- a camp at the start of the floor while there are still people about
+		if r.id == spawnRoomId and civ() > 0.5 then
+			buildCamp(model, roomRng, center + Vector3.new(15, 1.5, 12))
+		end
 
 		-- room-enter trigger bounds (a bit inside the walls)
 		local triggerMin = center + Vector3.new(-half + 8, -4, -half + 8)
@@ -786,7 +1087,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 				local toRoom = rooms[dw.toId]
 				local toC = toRoom.doorCenters[OPP[dw.dir]]
 				if fromC and toC then
-					buildCorridor(model, fromC, toC)
+					buildCorridor(model, RNG.new(seed + floor * 7919 + a * 131 + b), fromC, toC)
 				end
 			end
 		end
@@ -799,10 +1100,10 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	local doorPos = exitRoom.center + Vector3.new(0, 8, 0)
 	local door = part({
 		Name = "ExitDoor", Size = Vector3.new(10, 16, 2), Position = doorPos,
-		Color = CRYSTAL_COLOR, Material = Enum.Material.Slate, Transparency = 1, CanCollide = false,
+		Color = CRYSTAL_CORE, Material = Enum.Material.Slate, Transparency = 1, CanCollide = false,
 	})
 	door:SetAttribute("IsExitDoor", true)
-	local dl = Instance.new("PointLight"); dl.Color = CRYSTAL_COLOR; dl.Brightness = 5; dl.Range = 40; dl.Enabled = false; dl.Parent = door
+	local dl = Instance.new("PointLight"); dl.Color = CRYSTAL_CORE; dl.Brightness = 4; dl.Range = 40; dl.Enabled = false; dl.Parent = door
 	door.Parent = model
 	exitRoom.exitDoor = door
 
