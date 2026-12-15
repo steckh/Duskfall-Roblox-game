@@ -1,0 +1,130 @@
+--!strict
+-- PlayerManager
+-- Owns the player lifecycle: loads their profile on join, drops them in the Hub,
+-- pushes their meta-progression to the client (ProfileSync + quests), teleports
+-- them back to the Hub when a run ends, and releases their data on leave.
+--
+-- This is the bridge between persistent data (DataService) and the live world.
+-- RunManager and MetaService call into SyncProfile / SendToHub here.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local Classes = require(ReplicatedStorage.Shared.Classes)
+local Monetization = require(ReplicatedStorage.Shared.Monetization)
+local Hub = require(script.Parent.Hub)
+
+local PlayerManager = {}
+local services
+
+-- Build the snapshot of meta-progression the client UI needs (class select,
+-- meta shop, currency display, daily reward state).
+local function buildProfilePayload(player: Player)
+	local profile = services.DataService:Get(player)
+	if not profile then return nil end
+
+	-- ordered class list with unlock/cost info so the client doesn't need DataService
+	local classList = {}
+	for _, c in Classes.getOrdered() do
+		table.insert(classList, {
+			id = c.Id,
+			name = c.Name,
+			description = c.Description,
+			weapon = c.StartingWeapon,
+			ability = c.Ability,
+			unlockCost = c.UnlockCost,
+			unlocked = profile.UnlockedClasses[c.Id] == true,
+			robuxGated = Monetization.isGated(c.Id),
+			robuxId = Monetization.gamePassId(c.Id) or 0,
+		})
+	end
+
+	return {
+		echoes = profile.Echoes,
+		unlockedClasses = profile.UnlockedClasses,
+		metaLevels = profile.MetaLevels,
+		bestFloor = profile.BestFloor,
+		totalRuns = profile.TotalRuns,
+		totalKills = profile.TotalKills,
+		lastDailyClaim = profile.LastDailyClaim,
+		classes = classList,
+	}
+end
+
+-- Push the full profile snapshot + quest state to one player.
+function PlayerManager:SyncProfile(player: Player)
+	local payload = buildProfilePayload(player)
+	if not payload then return end
+	Net:Get(Net.Names.ProfileSync):FireClient(player, payload)
+	-- quests ride their own remote
+	if services.QuestService then
+		services.QuestService:Sync(player)
+	end
+end
+
+-- Teleport a player to the Hub. `fromRun` just tags that we're coming back from
+-- a finished run (the character's stats were mutated by the run, so we restore
+-- sane Hub defaults here).
+function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
+	local character = player.Character
+	if not character then return end
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hum then
+		hum.MaxHealth = 100
+		hum.Health = 100
+		hum.WalkSpeed = 16
+	end
+	if root then
+		root.CFrame = Hub.spawnCFrame()
+		-- kill any residual velocity from knockback during the run
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+	if services.LightingController then services.LightingController:ApplyHub() end
+end
+
+local function onCharacterAdded(player: Player, character: Model)
+	local hum = character:WaitForChild("Humanoid", 5)
+	-- Land in the hub on (re)spawn unless an active run is repositioning us.
+	task.defer(function()
+		if services.RunManager and services.RunManager:GetRunState(player) then
+			return -- a run owns this character's placement
+		end
+		PlayerManager:SendToHub(player)
+	end)
+end
+
+function PlayerManager:OnPlayerAdded(player: Player)
+	services.DataService:Load(player)
+
+	player.CharacterAdded:Connect(function(character)
+		onCharacterAdded(player, character)
+	end)
+	if player.Character then
+		onCharacterAdded(player, player.Character)
+	end
+
+	-- Sync shortly after join. We fire twice (fast, then a safety resend) so that
+	-- if the client's listeners weren't ready for the first one, the second lands.
+	task.delay(0.1, function()
+		if player.Parent then PlayerManager:SyncProfile(player) end
+	end)
+	task.delay(1.0, function()
+		if player.Parent then PlayerManager:SyncProfile(player) end
+	end)
+end
+
+function PlayerManager:OnPlayerRemoving(player: Player)
+	if services.RunManager then
+		services.RunManager:CleanupPlayer(player)
+	end
+	services.DataService:Release(player)
+end
+
+function PlayerManager:Init(s)
+	services = s
+end
+
+return PlayerManager

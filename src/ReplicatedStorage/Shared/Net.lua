@@ -1,0 +1,92 @@
+--!strict
+-- Net
+-- Creates and caches every RemoteEvent the game uses. Both client and server
+-- require this module, so the remote names can never drift out of sync.
+-- Remotes are created lazily under ReplicatedStorage/Remotes.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Net = {}
+
+-- The full list of remotes. Add new ones here only.
+Net.Names = {
+	-- client -> server
+	StartRun = "StartRun",
+	SelectHero = "SelectHero",
+	OpenHub = "OpenHub",
+	ShowRespawnChoice = "ShowRespawnChoice",
+	RespawnChoice = "RespawnChoice",
+	UsePotion = "UsePotion",
+	SelectClass = "SelectClass",
+	RequestAttack = "RequestAttack",
+	RequestAbility = "RequestAbility",
+	SelectUpgrade = "SelectUpgrade",
+	BuyMetaUpgrade = "BuyMetaUpgrade",
+	UnlockClass = "UnlockClass",
+	SkillData = "SkillData",
+	UpgradeSkill = "UpgradeSkill",
+	ClaimDaily = "ClaimDaily",
+	RequestInteract = "RequestInteract",
+	BuyShopItem = "BuyShopItem",
+	SetBlocking = "SetBlocking",
+
+	-- server -> client
+	UpdateHUD = "UpdateHUD",
+	ShowUpgradeChoices = "ShowUpgradeChoices",
+	CombatFeedback = "CombatFeedback",
+	Notify = "Notify",
+	QuestUpdate = "QuestUpdate",
+	FloorChanged = "FloorChanged",
+	RunEnded = "RunEnded",
+	ProfileSync = "ProfileSync",
+	PlayEffect = "PlayEffect",
+	Minimap = "Minimap",
+	OpenShop = "OpenShop",
+}
+
+local function getRemotesFolder(): Folder
+	local folder = ReplicatedStorage:FindFirstChild("Remotes")
+	if not folder then
+		if RunService:IsServer() then
+			folder = Instance.new("Folder")
+			folder.Name = "Remotes"
+			folder.Parent = ReplicatedStorage
+		else
+			-- client waits for the server to build it
+			folder = ReplicatedStorage:WaitForChild("Remotes", 10)
+		end
+	end
+	return folder :: Folder
+end
+
+local cache: { [string]: RemoteEvent } = {}
+
+function Net:Get(name: string): RemoteEvent
+	if cache[name] then
+		return cache[name]
+	end
+	local folder = getRemotesFolder()
+	local remote = folder:FindFirstChild(name)
+	if not remote then
+		if RunService:IsServer() then
+			remote = Instance.new("RemoteEvent")
+			remote.Name = name
+			remote.Parent = folder
+		else
+			remote = folder:WaitForChild(name, 10)
+		end
+	end
+	cache[name] = remote :: RemoteEvent
+	return cache[name]
+end
+
+-- Server-only: pre-create all remotes at startup.
+function Net:Init()
+	assert(RunService:IsServer(), "Net:Init must run on the server")
+	for _, name in Net.Names do
+		Net:Get(name)
+	end
+end
+
+return Net

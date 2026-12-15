@@ -1,0 +1,55 @@
+--!strict
+-- ClientMain (LocalScript bootstrap)
+-- Boots the client: builds the UI, wires every server->client remote to the right
+-- controller, and shares a tiny `ctx` table so controllers can read run state.
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+
+local controllers = script.Parent
+local UIController = require(controllers.UIController)
+local InputController = require(controllers.InputController)
+local CombatFeedback = require(controllers.CombatFeedback)
+local Effects = require(controllers.Effects)
+local EquipmentController = require(controllers.EquipmentController)
+local SkillTreeUI = require(controllers.SkillTreeUI)
+
+-- shared client context
+local ctx = {
+	state = { inRun = false },
+	flashFrame = nil,
+}
+
+-- init order: UI first (creates the ScreenGui others attach to)
+UIController:Init(ctx)
+CombatFeedback:Init(ctx)
+Effects:Init(ctx)
+EquipmentController:Init(ctx)
+SkillTreeUI:Init(ctx)
+InputController:Init(ctx)
+
+-- ===== wire server -> client remotes =====
+local function on(remoteName: string, handler: (...any) -> ())
+	Net:Get(remoteName).OnClientEvent:Connect(function(...)
+		local ok, err = pcall(handler, ...)
+		if not ok then warn(("[client %s] %s"):format(remoteName, tostring(err))) end
+	end)
+end
+
+on(Net.Names.UpdateHUD, function(d) UIController:UpdateHUD(d) end)
+on(Net.Names.ShowUpgradeChoices, function(choices) UIController:ShowUpgradeChoices(choices) end)
+on(Net.Names.CombatFeedback, function(d) CombatFeedback:Handle(d) end)
+on(Net.Names.Notify, function(d) UIController:Notify(d) end)
+on(Net.Names.QuestUpdate, function(list) UIController:UpdateQuests(list) end)
+on(Net.Names.FloorChanged, function(d) UIController:OnFloorChanged(d) end)
+on(Net.Names.RunEnded, function(d) UIController:ShowRunEnd(d) end)
+on(Net.Names.ProfileSync, function(profile) UIController:RefreshHub(profile) end)
+on(Net.Names.PlayEffect, function(d) Effects:Handle(d) end)
+on(Net.Names.Minimap, function(d) UIController:UpdateMinimap(d) end)
+on(Net.Names.OpenShop, function(d) UIController:ShowShop(d) end)
+on(Net.Names.SkillData, function(d) SkillTreeUI:Show(d) end)
+on(Net.Names.OpenHub, function(d) UIController:ShowHub() end)
+on(Net.Names.ShowRespawnChoice, function(d) UIController:ShowRespawnChoice() end)
+
+print("[RoguelikeRPG] Client booted.")

@@ -39,3 +39,11 @@ luac.out
 *.x86_64
 *.hex
 
+
+# Local working copies of place files
+.work/
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+sourcemap.json

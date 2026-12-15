@@ -1,0 +1,274 @@
+--!strict
+-- Weapons
+-- Data definitions for every weapon. Combat reads from these.
+-- Type drives how CombatService resolves a hit:
+--   "Melee"  -> arc/cone in front of the player
+--   "Ranged" -> spawns a projectile
+--   "AoE"    -> radial burst centered on the player
+
+export type Weapon = {
+	Id: string,
+	Name: string,
+	Type: string,         -- "Melee" | "Ranged" | "AoE"
+	Damage: number,
+	Range: number,        -- studs; for melee = reach, ranged = projectile travel
+	Cooldown: number,     -- seconds between attacks
+	Knockback: number,
+	Rarity: string,
+	ProjectileSpeed: number?,
+	Pierce: number?,      -- ranged: how many enemies a shot passes through
+	ConeAngle: number?,   -- melee: half-angle in degrees of the swing arc
+	Color: Color3?,
+	Description: string,
+}
+
+local Weapons: { [string]: Weapon } = {
+	Sword = {
+		Id = "Sword", Name = "Iron Sword", Type = "Melee",
+		Damage = 14, Range = 9, Cooldown = 0.45, Knockback = 25,
+		ConeAngle = 50, Rarity = "Common",
+		Color = Color3.fromRGB(180, 180, 190),
+		Description = "A reliable blade. Fast, wide swings.",
+	},
+	Greataxe = {
+		Id = "Greataxe", Name = "Greataxe", Type = "Melee",
+		Damage = 32, Range = 10, Cooldown = 0.95, Knockback = 55,
+		ConeAngle = 75, Rarity = "Uncommon",
+		Color = Color3.fromRGB(120, 90, 60),
+		Description = "Slow, heavy, devastating. Big knockback.",
+	},
+	Daggers = {
+		Id = "Daggers", Name = "Twin Daggers", Type = "Melee",
+		Damage = 8, Range = 7, Cooldown = 0.22, Knockback = 10,
+		ConeAngle = 45, Rarity = "Uncommon",
+		Color = Color3.fromRGB(150, 200, 200),
+		Description = "Blink-fast strikes. Built for crit builds.",
+	},
+	Bow = {
+		Id = "Bow", Name = "Hunter's Bow", Type = "Ranged",
+		Damage = 16, Range = 90, Cooldown = 0.6, Knockback = 15,
+		ProjectileSpeed = 120, Pierce = 1, Rarity = "Common",
+		Color = Color3.fromRGB(120, 200, 120),
+		Description = "Pierces one enemy. Keep your distance.",
+	},
+	Staff = {
+		Id = "Staff", Name = "Arcane Staff", Type = "Ranged",
+		Damage = 22, Range = 80, Cooldown = 0.8, Knockback = 20,
+		ProjectileSpeed = 70, Pierce = 0, Rarity = "Rare",
+		Color = Color3.fromRGB(150, 110, 255),
+		Description = "Slow, hard-hitting bolts of pure mana.",
+	},
+	FrostNova = {
+		Id = "FrostNova", Name = "Frostbrand", Type = "AoE",
+		Damage = 18, Range = 16, Cooldown = 1.1, Knockback = 30,
+		Rarity = "Epic",
+		Color = Color3.fromRGB(120, 220, 255),
+		Description = "Bursts frost around you, hitting everything close.",
+	},
+
+	-- ===== expanded arsenal =====
+	Rapier = {
+		Id = "Rapier", Name = "Rapier", Type = "Melee",
+		Damage = 11, Range = 10, Cooldown = 0.30, Knockback = 12,
+		ConeAngle = 30, Rarity = "Uncommon",
+		Color = Color3.fromRGB(210, 210, 230),
+		Description = "A narrow, lightning-quick thrust. Long reach.",
+	},
+	Warhammer = {
+		Id = "Warhammer", Name = "Warhammer", Type = "Melee",
+		Damage = 46, Range = 9, Cooldown = 1.25, Knockback = 80,
+		ConeAngle = 65, Rarity = "Rare",
+		Color = Color3.fromRGB(140, 120, 110),
+		Description = "Crushing overhead blows with massive knockback.",
+	},
+	Scythe = {
+		Id = "Scythe", Name = "Reaper's Scythe", Type = "Melee",
+		Damage = 26, Range = 11, Cooldown = 0.7, Knockback = 30,
+		ConeAngle = 110, Rarity = "Epic",
+		Color = Color3.fromRGB(90, 90, 110),
+		Description = "Sweeps a huge 220-degree arc. Cleaves crowds.",
+	},
+	Crossbow = {
+		Id = "Crossbow", Name = "Heavy Crossbow", Type = "Ranged",
+		Damage = 34, Range = 100, Cooldown = 1.1, Knockback = 30,
+		ProjectileSpeed = 160, Pierce = 2, Rarity = "Rare",
+		Color = Color3.fromRGB(150, 130, 90),
+		Description = "Slow, punishing bolts that punch through two foes.",
+	},
+	Flintlock = {
+		Id = "Flintlock", Name = "Flintlock Pistol", Type = "Ranged",
+		Damage = 20, Range = 70, Cooldown = 0.5, Knockback = 22,
+		ProjectileSpeed = 200, Pierce = 0, Rarity = "Uncommon",
+		Color = Color3.fromRGB(180, 160, 120),
+		Description = "Fast, snappy shots. No frills, just lead.",
+	},
+	Spellblade = {
+		Id = "Spellblade", Name = "Spellblade", Type = "Ranged",
+		Damage = 28, Range = 60, Cooldown = 0.45, Knockback = 18,
+		ProjectileSpeed = 110, Pierce = 1, Rarity = "Epic",
+		Color = Color3.fromRGB(255, 120, 200),
+		Description = "Hurls cutting arcs of energy in rapid succession.",
+	},
+	StormCaller = {
+		Id = "StormCaller", Name = "Storm Caller", Type = "AoE",
+		Damage = 30, Range = 20, Cooldown = 1.3, Knockback = 40,
+		Rarity = "Legendary",
+		Color = Color3.fromRGB(255, 240, 120),
+		Description = "Calls down a ring of lightning around you.",
+	},
+	Earthshaker = {
+		Id = "Earthshaker", Name = "Earthshaker", Type = "AoE",
+		Damage = 40, Range = 18, Cooldown = 1.6, Knockback = 70,
+		Rarity = "Legendary",
+		Color = Color3.fromRGB(170, 120, 70),
+		Description = "Slams the ground, erupting stone in a wide blast.",
+	},
+
+	-- ===== second arsenal expansion =====
+	Katana = {
+		Id = "Katana", Name = "Katana", Type = "Melee",
+		Damage = 18, Range = 10, Cooldown = 0.38, Knockback = 18,
+		ConeAngle = 55, Rarity = "Rare",
+		Color = Color3.fromRGB(220, 230, 240),
+		Description = "A perfectly balanced blade. Fast, clean cuts.",
+	},
+	Flail = {
+		Id = "Flail", Name = "Spiked Flail", Type = "Melee",
+		Damage = 28, Range = 11, Cooldown = 0.8, Knockback = 60,
+		ConeAngle = 90, Rarity = "Rare",
+		Color = Color3.fromRGB(120, 110, 120),
+		Description = "A whirling spiked ball that batters wide groups.",
+	},
+	Claymore = {
+		Id = "Claymore", Name = "Claymore", Type = "Melee",
+		Damage = 38, Range = 12, Cooldown = 0.85, Knockback = 50,
+		ConeAngle = 70, Rarity = "Epic",
+		Color = Color3.fromRGB(200, 200, 215),
+		Description = "An enormous two-handed sword with great reach.",
+	},
+	Boomerang = {
+		Id = "Boomerang", Name = "Razor Boomerang", Type = "Ranged",
+		Damage = 22, Range = 65, Cooldown = 0.7, Knockback = 20,
+		ProjectileSpeed = 90, Pierce = 3, Rarity = "Rare",
+		Color = Color3.fromRGB(150, 220, 120),
+		Description = "Slices through several enemies on its path.",
+	},
+	HandCannon = {
+		Id = "HandCannon", Name = "Hand Cannon", Type = "Ranged",
+		Damage = 54, Range = 80, Cooldown = 1.3, Knockback = 50,
+		ProjectileSpeed = 150, Pierce = 1, Rarity = "Epic",
+		Color = Color3.fromRGB(120, 110, 100),
+		Description = "One huge, slow, devastating slug.",
+	},
+	Chakram = {
+		Id = "Chakram", Name = "Chakram", Type = "Ranged",
+		Damage = 16, Range = 70, Cooldown = 0.3, Knockback = 12,
+		ProjectileSpeed = 170, Pierce = 2, Rarity = "Epic",
+		Color = Color3.fromRGB(255, 200, 120),
+		Description = "Spins out razor rings in a relentless stream.",
+	},
+	Inferno = {
+		Id = "Inferno", Name = "Inferno Totem", Type = "AoE",
+		Damage = 34, Range = 19, Cooldown = 1.4, Knockback = 30,
+		Rarity = "Epic",
+		Color = Color3.fromRGB(255, 110, 40),
+		Description = "Erupts a roaring ring of fire around you.",
+	},
+	VoidPulse = {
+		Id = "VoidPulse", Name = "Void Pulse", Type = "AoE",
+		Damage = 46, Range = 22, Cooldown = 1.7, Knockback = 60,
+		Rarity = "Legendary",
+		Color = Color3.fromRGB(150, 60, 200),
+		Description = "A collapsing wave of dark energy that crushes all near.",
+	},
+	-- ===== weak class starters (one per family; intentionally weak) =====
+	RustySword = {
+		Id = "RustySword", Name = "Rusty Sword", Type = "Melee", Family = "Sword",
+		Damage = 7, Range = 9, Cooldown = 0.55, Knockback = 14, ConeAngle = 60,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(170, 176, 190),
+		Description = "A pitted, blunt blade. It'll do, for now.",
+	},
+	ChippedAxe = {
+		Id = "ChippedAxe", Name = "Chipped Axe", Type = "Melee", Family = "Axe",
+		Damage = 9, Range = 8, Cooldown = 0.80, Knockback = 34, ConeAngle = 70,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(140, 110, 80),
+		Description = "A woodcutter's axe. Heavy and slow.",
+	},
+	WornDagger = {
+		Id = "WornDagger", Name = "Worn Dagger", Type = "Melee", Family = "Dagger",
+		Damage = 4, Range = 7, Cooldown = 0.30, Knockback = 8, ConeAngle = 40,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(170, 176, 190),
+		Description = "Quick little stabs. Barely sharp.",
+	},
+	CrackedMace = {
+		Id = "CrackedMace", Name = "Cracked Mace", Type = "Melee", Family = "Mace",
+		Damage = 11, Range = 8, Cooldown = 0.90, Knockback = 48, ConeAngle = 60,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(170, 176, 190),
+		Description = "A dented bludgeon that still hits hard.",
+	},
+	BentSpear = {
+		Id = "BentSpear", Name = "Bent Spear", Type = "Melee", Family = "Spear",
+		Damage = 6, Range = 12, Cooldown = 0.55, Knockback = 16, ConeAngle = 35,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(120, 95, 65),
+		Description = "Long reach, narrow thrust.",
+	},
+	DullScythe = {
+		Id = "DullScythe", Name = "Dull Scythe", Type = "Melee", Family = "Scythe",
+		Damage = 8, Range = 10, Cooldown = 0.70, Knockback = 22, ConeAngle = 110,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(90, 90, 110),
+		Description = "A farm tool turned weapon. Wide, clumsy sweeps.",
+	},
+	FrayedBow = {
+		Id = "FrayedBow", Name = "Frayed Bow", Type = "Ranged", Family = "Bow",
+		Damage = 6, Range = 60, Cooldown = 0.70, Knockback = 10, ProjectileSpeed = 120,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(120, 95, 65),
+		Description = "A worn shortbow with a fraying string.",
+	},
+	OldCrossbow = {
+		Id = "OldCrossbow", Name = "Old Crossbow", Type = "Ranged", Family = "Crossbow",
+		Damage = 10, Range = 70, Cooldown = 1.10, Knockback = 18, ProjectileSpeed = 150, Pierce = 1,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(120, 95, 65),
+		Description = "Slow to reload, but the bolt punches through.",
+	},
+	RustyPistol = {
+		Id = "RustyPistol", Name = "Rusty Pistol", Type = "Ranged", Family = "Gun",
+		Damage = 7, Range = 55, Cooldown = 0.50, Knockback = 12, ProjectileSpeed = 160,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(190, 168, 120),
+		Description = "A battered flintlock. Snappy but weak.",
+	},
+	TatteredTome = {
+		Id = "TatteredTome", Name = "Tattered Tome", Type = "Ranged", Family = "Tome",
+		Damage = 7, Range = 50, Cooldown = 0.55, Knockback = 10, ProjectileSpeed = 100,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(180, 120, 240),
+		Description = "A water-stained spellbook. Hurls feeble bolts.",
+	},
+	CrackedWand = {
+		Id = "CrackedWand", Name = "Cracked Wand", Type = "Ranged", Family = "Wand",
+		Damage = 5, Range = 55, Cooldown = 0.40, Knockback = 8, ProjectileSpeed = 130,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(120, 200, 255),
+		Description = "A splintered wand. Fast, fizzling sparks.",
+	},
+	WornStaff = {
+		Id = "WornStaff", Name = "Worn Staff", Type = "AoE", Family = "Staff",
+		Damage = 8, Range = 14, Cooldown = 1.00, Knockback = 24,
+		Rarity = "Common", Starter = true, Color = Color3.fromRGB(120, 200, 255),
+		Description = "A cracked staff that coughs out a weak burst.",
+	},
+}
+
+-- a random NON-starter weapon id, weighted by rarity (for loot drops)
+local DROP_WEIGHT = { Common = 0, Uncommon = 40, Rare = 24, Epic = 10, Legendary = 3 }
+function Weapons.randomDropId(rng): string?
+	local pool = {}
+	for id, w in Weapons do
+		if type(w) == "table" and w.Rarity and not w.Starter then
+			local n = DROP_WEIGHT[w.Rarity] or 8
+			for _ = 1, n do table.insert(pool, id) end
+		end
+	end
+	if #pool == 0 then return nil end
+	local idx = rng and rng:Int(1, #pool) or math.random(1, #pool)
+	return pool[idx]
+end
+
+return Weapons
