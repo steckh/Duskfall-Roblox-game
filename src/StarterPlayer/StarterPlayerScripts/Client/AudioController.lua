@@ -144,6 +144,11 @@ end
 
 local inRun = false
 local floor = 0
+local duck = 1 -- music multiplier (the intro narration ducks it)
+
+function AudioController:SetDuck(m: number)
+	duck = m
+end
 
 local function bossNearby(): boolean
 	local enemies = Workspace:FindFirstChild("Enemies")
@@ -256,7 +261,8 @@ function AudioController:Init(ctx)
 	RunService.Heartbeat:Connect(function(dt)
 		for _, bed in beds do
 			local p = bed.player
-			local v = p.Volume + math.clamp(bed.target - p.Volume, -dt * 0.35, dt * 0.35)
+			local target = bed.target * duck
+			local v = p.Volume + math.clamp(target - p.Volume, -dt * 0.35, dt * 0.35)
 			p.Volume = v
 			if bed.target == 0 and v <= 0.001 and p.IsPlaying then p:Stop() end
 		end

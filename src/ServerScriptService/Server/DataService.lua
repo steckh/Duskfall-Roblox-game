@@ -78,6 +78,7 @@ local function defaultProfile()
 		EquippedWeapon = {},     -- [classId] = weaponId (overrides StartingWeapon)
 		BestFloor = 0,
 		BestHeat = 0,
+		SeenIntro = false,
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,

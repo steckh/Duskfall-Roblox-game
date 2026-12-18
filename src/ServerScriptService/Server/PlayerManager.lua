@@ -61,6 +61,7 @@ local function buildProfilePayload(player: Player)
 		metaLevels = profile.MetaLevels,
 		bestFloor = profile.BestFloor,
 		bestHeat = profile.BestHeat or 0,
+		seenIntro = profile.SeenIntro == true,
 		totalRuns = profile.TotalRuns,
 		totalKills = profile.TotalKills,
 		lastDailyClaim = profile.LastDailyClaim,

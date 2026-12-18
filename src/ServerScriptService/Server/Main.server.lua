@@ -188,6 +188,11 @@ onServer(Net.Names.SetBlocking, function(player, isBlocking, facing)
 	services.CombatService:SetBlocking(player, isBlocking == true, cleanFacing)
 end)
 
+onServer(Net.Names.MarkIntroSeen, function(player)
+	local profile = services.DataService:Get(player)
+	if profile then profile.SeenIntro = true end
+end)
+
 onServer(Net.Names.RequestDodge, function(player, dir)
 	local clean = nil
 	if typeof(dir) == "Vector3" and dir.Magnitude == dir.Magnitude and dir.Magnitude < math.huge then

@@ -17,6 +17,7 @@ local EnemyAnimator = require(controllers.EnemyAnimator)
 local BossBar = require(controllers.BossBar)
 local SkillTreeUI = require(controllers.SkillTreeUI)
 local AudioController = require(controllers.AudioController)
+local IntroCinematic = require(controllers.IntroCinematic)
 
 -- shared client context
 local ctx = {
@@ -30,6 +31,7 @@ CombatFeedback:Init(ctx)
 Effects:Init(ctx)
 EquipmentController:Init(ctx)
 AudioController:Init(ctx) -- after Equipment: wraps ctx.triggerSwing
+IntroCinematic:Init(ctx)
 EnemyAnimator:Init()
 BossBar:Init()
 SkillTreeUI:Init(ctx)
@@ -62,7 +64,21 @@ on(Net.Names.RunEnded, function(d)
 	AudioController:SetInRun(false)
 	UIController:ShowRunEnd(d)
 end)
-on(Net.Names.ProfileSync, function(profile) UIController:RefreshHub(profile) end)
+local introChecked = false
+on(Net.Names.ProfileSync, function(profile)
+	UIController:RefreshHub(profile)
+	-- a hero's first visit opens with the story
+	if not introChecked then
+		introChecked = true
+		if not profile.seenIntro and not ctx.state.inRun then
+			task.spawn(function()
+				IntroCinematic:Play(function()
+					Net:Get(Net.Names.MarkIntroSeen):FireServer()
+				end)
+			end)
+		end
+	end
+end)
 on(Net.Names.PlayEffect, function(d)
 	Effects:Handle(d)
 	AudioController:OnEffect(d)

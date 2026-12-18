@@ -1,0 +1,263 @@
+--!strict
+-- IntroCinematic (client)
+-- A narrated fly-through of the Hub that tells the story of Duskfall, shown on
+-- a hero's first visit (and again from the Hub's "Intro" button). Narration is
+-- Roblox text-to-speech (AudioTextToSpeech), which auto-translates for each
+-- player's language; subtitles always show, so it works with the sound off
+-- and if speech generation fails.
+
+local Players = game:GetService("Players")
+local RunService = game:GetService("RunService")
+local SoundService = game:GetService("SoundService")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+
+local IntroCinematic = {}
+
+local player = Players.LocalPlayer
+local playing = false
+local ctx
+
+-- Narrator: British male, slowed slightly and pitched down for gravitas
+local VOICE = "1"
+local SPEED = 0.9
+local PITCH = -2
+
+type Shot = { line: string, from: CFrame, to: CFrame, min: number }
+
+local function look(from: Vector3, at: Vector3): CFrame
+	return CFrame.lookAt(from, at)
+end
+
+-- the Hub's landmarks (see Hub.lua): courtyard fountain, the great hall,
+-- the descent pit, the hero pedestal and the forge
+local FOUNTAIN = Vector3.new(0, 60, 188)
+local PIT = Vector3.new(0, 50, 6)
+local HEROES = Vector3.new(-34, 56, -40)
+local FORGE = Vector3.new(30, 56, -40)
+
+local SHOTS: { Shot } = {
+	{
+		line = "Long ago, the miners of Duskfall dug too deep.",
+		from = look(FOUNTAIN + Vector3.new(70, 45, 70), FOUNTAIN),
+		to = look(FOUNTAIN + Vector3.new(30, 22, 60), FOUNTAIN),
+		min = 5,
+	},
+	{
+		line = "Beneath the old workings they found crystal that sang in the dark. And something that sang back.",
+		from = look(PIT + Vector3.new(0, 14, -70), PIT),
+		to = look(PIT + Vector3.new(0, 10, -26), PIT + Vector3.new(0, -10, 0)),
+		min = 7,
+	},
+	{
+		line = "The Dusk rose from below. The lanterns went out, one by one, and the mine was sealed.",
+		from = look(PIT + Vector3.new(0, 40, 0.1), PIT + Vector3.new(0, -40, 0)),
+		to = look(PIT + Vector3.new(0, 12, 0.1), PIT + Vector3.new(0, -60, 0)),
+		min = 7,
+	},
+	{
+		line = "Now the hollows are waking. Every night, the dark climbs a little higher.",
+		-- from the clear centre aisle, drifting toward the hero pedestal
+		from = look(Vector3.new(0, 66, -58), HEROES + Vector3.new(0, 4, 0)),
+		to = look(Vector3.new(-12, 61, -52), HEROES + Vector3.new(0, 4, 0)),
+		min = 6,
+	},
+	{
+		line = "Heroes gather in the last lit hall. Every descent is different. Every death teaches.",
+		from = look(Vector3.new(0, 64, -22), FORGE + Vector3.new(0, 3, 0)),
+		to = look(Vector3.new(12, 60, -27), FORGE + Vector3.new(0, 3, 0)),
+		min = 6,
+	},
+	{
+		line = "Take up your blade. Choose your gifts. Descend, and bring back the light.",
+		from = look(PIT + Vector3.new(0, 30, -50), PIT),
+		to = look(PIT + Vector3.new(0, 6, -10), PIT + Vector3.new(0, -30, 0)),
+		min = 6,
+	},
+}
+
+local function make(className: string, props: { [string]: any }, parent: Instance?): any
+	local inst = Instance.new(className)
+	for k, v in props do (inst :: any)[k] = v end
+	if parent then inst.Parent = parent end
+	return inst
+end
+
+-- speech for one line; returns the node and its length (0 if it failed)
+local function speech(text: string, output: AudioDeviceOutput, folder: Instance): (AudioTextToSpeech?, number)
+	local ok, tts = pcall(function()
+		local t = make("AudioTextToSpeech", {
+			Text = text, VoiceId = VOICE, Speed = SPEED, Pitch = PITCH, Volume = 1.6,
+		}, folder) :: AudioTextToSpeech
+		make("Wire", { SourceInstance = t, TargetInstance = output }, t)
+		return t
+	end)
+	if not ok or not tts then return nil, 0 end
+	local okLoad, status = pcall(function() return tts:LoadAsync() end)
+	if not okLoad or status ~= Enum.AssetFetchStatus.Success or tts.TimeLength <= 0 then
+		tts:Destroy()
+		return nil, 0
+	end
+	return tts, tts.TimeLength
+end
+
+function IntroCinematic:IsPlaying(): boolean
+	return playing
+end
+
+function IntroCinematic:Play(onDone: (() -> ())?)
+	if playing then return end
+	playing = true
+	local cam = Workspace.CurrentCamera
+	local pgui = player:WaitForChild("PlayerGui")
+	local mainUI = pgui:FindFirstChild("RogueUI") :: ScreenGui?
+	local wasEnabled = mainUI and mainUI.Enabled
+	if mainUI then mainUI.Enabled = false end
+	if ctx and ctx.audio then ctx.audio:SetDuck(0.35) end
+
+	-- letterbox, subtitles, fade and skip
+	local gui = make("ScreenGui", {
+		Name = "IntroGui", DisplayOrder = 50, IgnoreGuiInset = true, ResetOnSpawn = false,
+	}, pgui) :: ScreenGui
+	for _, top in { true, false } do
+		make("Frame", {
+			BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0,
+			Size = UDim2.new(1, 0, 0.12, 0), Position = top and UDim2.new() or UDim2.new(0, 0, 0.88, 0),
+		}, gui)
+	end
+	local sub = make("TextLabel", {
+		BackgroundTransparency = 1, Size = UDim2.new(0.8, 0, 0.1, 0), Position = UDim2.new(0.1, 0, 0.89, 0),
+		Font = Enum.Font.Merriweather, TextScaled = true, TextColor3 = Color3.fromRGB(240, 226, 200),
+		TextTransparency = 1, Text = "",
+	}, gui) :: TextLabel
+	make("UITextSizeConstraint", { MaxTextSize = 30 }, sub)
+	local fade = make("Frame", {
+		BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0, Size = UDim2.new(1, 0, 1, 0), ZIndex = 5,
+	}, gui) :: Frame
+	local title = make("TextLabel", {
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0.2, 0), Position = UDim2.new(0, 0, 0.4, 0),
+		Font = Enum.Font.Fondamento, TextScaled = true, TextColor3 = Color3.fromRGB(255, 196, 120),
+		Text = "DUSKFALL", TextTransparency = 1, ZIndex = 6,
+	}, gui) :: TextLabel
+	make("UITextSizeConstraint", { MaxTextSize = 110 }, title)
+	local skip = make("TextButton", {
+		Text = "Skip  ▸", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = Color3.fromRGB(230, 220, 200),
+		BackgroundColor3 = Color3.fromRGB(30, 26, 34), BackgroundTransparency = 0.3,
+		Size = UDim2.new(0, 110, 0, 38), Position = UDim2.new(1, -130, 0.12, 14), ZIndex = 7, AutoButtonColor = true,
+	}, gui) :: TextButton
+	make("UICorner", { CornerRadius = UDim.new(0, 8) }, skip)
+
+	local skipped = false
+	skip.Activated:Connect(function() skipped = true end)
+
+	-- narration: generate every line up front, in parallel
+	local folder = make("Folder", { Name = "IntroAudio" }, SoundService)
+	local output = make("AudioDeviceOutput", {}, folder) :: AudioDeviceOutput
+	-- one line at a time: speech generation is rate limited per client, so
+	-- each line is generated while the one before it plays, with retries
+	local voices: { [number]: { tts: AudioTextToSpeech?, len: number } } = {}
+	task.spawn(function()
+		for i, shot in SHOTS do
+			if skipped then break end
+			local t, len = nil, 0
+			for attempt = 1, 4 do
+				t, len = speech(shot.line, output, folder)
+				if t or skipped then break end
+				task.wait(1.5 * attempt)
+			end
+			voices[i] = { tts = t, len = len }
+		end
+	end)
+
+	-- a cooler, darker grade while the story is told
+	local Lighting = game:GetService("Lighting")
+	local grade = make("ColorCorrectionEffect", {
+		Name = "IntroGrade", Brightness = -0.06, Contrast = 0.18, Saturation = -0.35,
+		TintColor = Color3.fromRGB(214, 214, 255),
+	}, Lighting)
+
+	-- camera: lerp between each shot's two frames
+	cam.CameraType = Enum.CameraType.Scriptable
+	local shotFrom, shotTo, shotStart, shotLen = SHOTS[1].from, SHOTS[1].to, os.clock(), 1
+	RunService:BindToRenderStep("DuskfallIntro", Enum.RenderPriority.Camera.Value + 2, function()
+		local a = math.clamp((os.clock() - shotStart) / shotLen, 0, 1)
+		local e = a * a * (3 - 2 * a)
+		cam.CameraType = Enum.CameraType.Scriptable
+		cam.CFrame = shotFrom:Lerp(shotTo, e)
+		cam.FieldOfView = 55
+	end)
+
+	local function wait(seconds: number)
+		local t0 = os.clock()
+		while os.clock() - t0 < seconds and not skipped do task.wait() end
+	end
+	local function tween(obj: Instance, t: number, props)
+		TweenService:Create(obj, TweenInfo.new(t, Enum.EasingStyle.Sine), props):Play()
+	end
+
+	-- give the first line a moment to generate
+	local t0 = os.clock()
+	while not voices[1] and os.clock() - t0 < 6 and not skipped do task.wait() end
+
+	for i, shot in SHOTS do
+		if skipped then break end
+		local v = voices[i]
+		if not v then
+			local w0 = os.clock()
+			while not voices[i] and os.clock() - w0 < 4 and not skipped do task.wait() end
+			v = voices[i]
+		end
+		local spoken = (v and v.len or 0)
+		-- without speech, give readers time for the subtitle
+		local readTime = #string.split(shot.line, " ") * 0.38
+		local len = math.max(shot.min, (spoken > 0 and spoken or readTime) + 1.2)
+		shotFrom, shotTo, shotStart, shotLen = shot.from, shot.to, os.clock(), len + 0.8
+		tween(fade, i == 1 and 1.4 or 0.6, { BackgroundTransparency = 1 })
+		sub.Text = shot.line
+		tween(sub, 0.5, { TextTransparency = 0 })
+		if v and v.tts then
+			wait(0.4)
+			v.tts:Play()
+		end
+		wait(len - 0.6)
+		tween(sub, 0.4, { TextTransparency = 1 })
+		if i < #SHOTS then tween(fade, 0.6, { BackgroundTransparency = 0 }) end
+		wait(0.6)
+	end
+
+	-- title card
+	if not skipped then
+		tween(fade, 1, { BackgroundTransparency = 0 })
+		wait(1)
+		tween(title, 1.2, { TextTransparency = 0 })
+		wait(2.6)
+		tween(title, 0.8, { TextTransparency = 1 })
+		wait(0.9)
+	end
+
+	-- hand the camera back
+	RunService:UnbindFromRenderStep("DuskfallIntro")
+	folder:Destroy()
+	grade:Destroy()
+	cam.CameraType = Enum.CameraType.Custom
+	cam.FieldOfView = 70
+	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if hum then cam.CameraSubject = hum end
+	fade.BackgroundTransparency = 0
+	title.TextTransparency = 1
+	skip.Visible = false
+	sub.Visible = false
+	tween(fade, 0.8, { BackgroundTransparency = 1 })
+	task.delay(0.9, function() gui:Destroy() end)
+	if mainUI then mainUI.Enabled = wasEnabled == true end
+	if ctx and ctx.audio then ctx.audio:SetDuck(1) end
+	playing = false
+	if onDone then onDone() end
+end
+
+function IntroCinematic:Init(c)
+	ctx = c
+	ctx.intro = IntroCinematic
+end
+
+return IntroCinematic

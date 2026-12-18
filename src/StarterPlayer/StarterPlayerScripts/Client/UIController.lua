@@ -301,6 +301,18 @@ Position = UDim2.new(1, -150, 0, 20), BorderSizePixel = 0, ZIndex = 20,
 }, { corner(8) }) :: TextButton
 closeBtn.Activated:Connect(function() UIController:HideHub() end)
 closeBtn.Parent = screen
+local introBtn = create("TextButton", {
+Text = "▶  Intro", Font = FONT, TextSize = 16, TextColor3 = COL.dim,
+BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 110, 0, 40),
+Position = UDim2.new(1, -270, 0, 20), BorderSizePixel = 0, ZIndex = 20,
+}, { corner(8) }) :: TextButton
+introBtn.Activated:Connect(function()
+local intro = ctx and ctx.intro
+if not intro or intro:IsPlaying() then return end
+UIController:HideHub()
+task.spawn(function() intro:Play() end)
+end)
+introBtn.Parent = screen
 end
 function UIController:RefreshHub(profile)
 lastProfile = profile
