@@ -92,6 +92,26 @@ end
 RunManager:PublishAttackInterval(runState)
 Net:Get(Net.Names.Notify):FireClient(player, { text = "Equipped: " .. w.Name, rarity = w.Rarity })
 RunManager:PushHUD(player)
+-- picking up a weapon whose set the run already holds evolves it at once
+RunManager:CheckEvolution(player)
+end
+-- a weapon whose family's set reaches EVOLVE_AT boons becomes its relic
+function RunManager:CheckEvolution(player: Player)
+local runState = runs[player]
+if not runState or not runState.Alive then return end
+local evo = Weapons.evolutionOf(runState.WeaponId)
+if not evo then return end
+local have = Upgrades.tagCounts(runState.UpgradeStacks)[evo.Set] or 0
+if have < Weapons.EVOLVE_AT then return end
+local from = Weapons[runState.WeaponId]
+local into = Weapons[evo.Into]
+if not from or not into then return end
+RunManager:EquipWeapon(player, evo.Into)
+runState.Evolved = (runState.Evolved or 0) + 1
+Net:Get(Net.Names.Notify):FireClient(player, {
+text = ("%s evolves into %s!"):format(from.Name, into.Name), rarity = "Legendary",
+})
+Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = into.Color })
 end
 local POTION_SLOTS = 5
 function RunManager:GivePotion(player: Player, potionId: string): boolean
@@ -459,6 +479,16 @@ classId = runState.ClassId,
 weaponName = (Weapons[runState.WeaponId] or {}).Name,
 weaponRarity = (Weapons[runState.WeaponId] or {}).Rarity,
 build = Upgrades.tagCounts(runState.UpgradeStacks),
+evolution = (function()
+local evo = Weapons.evolutionOf(runState.WeaponId)
+if not evo then return nil end
+local set = Upgrades.Sets[evo.Set]
+return {
+set = evo.Set, setName = set and set.Name or evo.Set,
+have = Upgrades.tagCounts(runState.UpgradeStacks)[evo.Set] or 0,
+need = Weapons.EVOLVE_AT, into = (Weapons[evo.Into] or {}).Name,
+}
+end)(),
 rerolls = runState.Rerolls,
 abilityName = (Abilities[runState.AbilityId] or {}).Name,
 abilityCooldown = services.AbilityService:GetCooldown(player),

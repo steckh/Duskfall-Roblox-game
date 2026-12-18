@@ -157,6 +157,7 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 		})
 		Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = unlocked.Color })
 	end
+	services.RunManager:CheckEvolution(player)
 	return unlocked
 end
 

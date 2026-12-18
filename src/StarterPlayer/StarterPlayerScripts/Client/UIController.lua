@@ -681,6 +681,14 @@ local hex = set and set.Color:ToHex() or "AAAAAA"
 local done = e.n >= 3
 table.insert(parts, ('<font color="#%s">%s%s %d</font>'):format(hex, done and "◆ " or "", string.upper(e.tag), e.n))
 end
+-- the weapon's evolution: how close the matching set is
+local evo = d.evolution
+refs.lastEvolution = evo
+if evo and evo.into then
+local set = Upgrades.Sets[evo.set]
+local hex = set and set.Color:ToHex() or "E6B85C"
+table.insert(parts, ('<font color="#E6B85C">EVOLVE</font> <font color="#%s">%s %d/%d</font> <font color="#E6B85C">→ %s</font>'):format(hex, string.upper(evo.set), math.min(evo.have, evo.need), evo.need, evo.into))
+end
 refs.buildLabel.Text = #parts > 0 and ("BUILD  " .. table.concat(parts, "  ·  ")) or ""
 end
 refs.abilityName.Text = d.abilityName or "Ability"
@@ -1157,6 +1165,16 @@ BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextWrapp
 Size = UDim2.new(1, 0, 0, 48), Position = UDim2.new(0, 0, 0, 22), ZIndex = 13,
 }).Parent = card
 if c.tag then tagChip(card, c, 74, 13) end
+-- a boon of the weapon's evolution set says so
+local evo = refs.lastEvolution
+if evo and evo.into and c.tag == evo.set then
+create("TextLabel", {
+Text = ("◆ Evolves %s  (%d/%d)"):format(evo.into, math.min(evo.have + 1, evo.need), evo.need),
+Font = FONT, TextSize = 13, TextColor3 = COL.gold, TextXAlignment = Enum.TextXAlignment.Left,
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), AnchorPoint = Vector2.new(0, 1),
+Position = UDim2.new(0, 0, 1, 0), ZIndex = 13,
+}).Parent = card
+end
 create("TextLabel", {
 Text = c.description, Font = FONT_R, TextSize = 15, TextColor3 = COL.text,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,

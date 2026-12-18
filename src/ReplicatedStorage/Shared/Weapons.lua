@@ -254,6 +254,113 @@ local Weapons: { [string]: Weapon } = {
 		Rarity = "Common", Starter = true, Color = Color3.fromRGB(120, 200, 255),
 		Description = "A cracked staff that coughs out a weak burst.",
 	},
+
+	-- ===== relics: never dropped, only evolved (see Weapons.EVOLUTIONS) =====
+	Dawnbreaker = {
+		Id = "Dawnbreaker", Name = "Dawnbreaker", Type = "Melee", Family = "Sword", Relic = true,
+		Damage = 34, Range = 11, Cooldown = 0.40, Knockback = 35, ConeAngle = 60,
+		Rarity = "Legendary", Color = Color3.fromRGB(255, 214, 120),
+		Description = "A sword reforged in war. Every swing lights the dark.",
+	},
+	Gorefeast = {
+		Id = "Gorefeast", Name = "Gorefeast", Type = "Melee", Family = "Axe", Relic = true,
+		Damage = 62, Range = 11, Cooldown = 0.85, Knockback = 60, ConeAngle = 80,
+		Rarity = "Legendary", Color = Color3.fromRGB(200, 40, 60),
+		Description = "An axe that drinks. Huge, sweeping cleaves.",
+	},
+	Whisperfang = {
+		Id = "Whisperfang", Name = "Whisperfang", Type = "Melee", Family = "Dagger", Relic = true,
+		Damage = 15, Range = 8, Cooldown = 0.18, Knockback = 10, ConeAngle = 50,
+		Rarity = "Legendary", Color = Color3.fromRGB(246, 220, 120),
+		Description = "Twin fangs that find every gap in armor.",
+	},
+	Moonreaver = {
+		Id = "Moonreaver", Name = "Moonreaver", Type = "Ranged", Family = "Dagger", Relic = true,
+		Damage = 26, Range = 80, Cooldown = 0.28, Knockback = 14, ProjectileSpeed = 110, Pierce = 3,
+		Rarity = "Legendary", Color = Color3.fromRGB(170, 230, 255),
+		Description = "A silver crescent that cuts through whole packs.",
+	},
+	Mountainheart = {
+		Id = "Mountainheart", Name = "Mountainheart", Type = "Melee", Family = "Mace", Relic = true,
+		Damage = 78, Range = 10, Cooldown = 1.10, Knockback = 100, ConeAngle = 70,
+		Rarity = "Legendary", Color = Color3.fromRGB(170, 190, 215),
+		Description = "A maul with the weight of a mountain behind it.",
+	},
+	HarvestMoon = {
+		Id = "HarvestMoon", Name = "Harvest Moon", Type = "Melee", Family = "Scythe", Relic = true,
+		Damage = 44, Range = 13, Cooldown = 0.62, Knockback = 30, ConeAngle = 85,
+		Rarity = "Legendary", Color = Color3.fromRGB(230, 90, 110),
+		Description = "Reaps a full circle in front of you.",
+	},
+	Skypiercer = {
+		Id = "Skypiercer", Name = "Skypiercer", Type = "Melee", Family = "Spear", Relic = true,
+		Damage = 24, Range = 15, Cooldown = 0.40, Knockback = 20, ConeAngle = 28,
+		Rarity = "Legendary", Color = Color3.fromRGB(140, 225, 240),
+		Description = "A spear with the reach of a lightning bolt.",
+	},
+	Starfall = {
+		Id = "Starfall", Name = "Starfall", Type = "Ranged", Family = "Bow", Relic = true,
+		Damage = 34, Range = 110, Cooldown = 0.45, Knockback = 18, ProjectileSpeed = 150, Pierce = 3,
+		Rarity = "Legendary", Color = Color3.fromRGB(150, 240, 170),
+		Description = "Arrows like falling stars. Each pierces three foes.",
+	},
+	Thundercoil = {
+		Id = "Thundercoil", Name = "Thundercoil", Type = "Ranged", Family = "Crossbow", Relic = true,
+		Damage = 70, Range = 120, Cooldown = 0.90, Knockback = 40, ProjectileSpeed = 170, Pierce = 4,
+		Rarity = "Legendary", Color = Color3.fromRGB(140, 200, 255),
+		Description = "Bolts that crack like thunder through a whole line.",
+	},
+	DragonsBreath = {
+		Id = "DragonsBreath", Name = "Dragon's Breath", Type = "Ranged", Family = "Gun", Relic = true,
+		Damage = 60, Range = 85, Cooldown = 0.55, Knockback = 40, ProjectileSpeed = 140, Pierce = 1,
+		Rarity = "Legendary", Color = Color3.fromRGB(255, 140, 60),
+		Description = "A pistol that fires gouts of dragonfire.",
+	},
+	LastLight = {
+		Id = "LastLight", Name = "The Last Light", Type = "AoE", Family = "Staff", Relic = true,
+		Damage = 58, Range = 22, Cooldown = 1.15, Knockback = 40,
+		Rarity = "Legendary", Color = Color3.fromRGB(255, 236, 170),
+		Description = "The staff the old miners carried down. It still burns.",
+	},
+	AstralStaff = {
+		Id = "AstralStaff", Name = "Astral Staff", Type = "Ranged", Family = "Staff", Relic = true,
+		Damage = 44, Range = 95, Cooldown = 0.60, Knockback = 24, ProjectileSpeed = 90, Pierce = 2,
+		Rarity = "Legendary", Color = Color3.fromRGB(190, 150, 255),
+		Description = "Bolts of starlight that pass through two foes.",
+	},
+	Voidheart = {
+		Id = "Voidheart", Name = "Voidheart", Type = "Ranged", Family = "Wand", Relic = true,
+		Damage = 20, Range = 70, Cooldown = 0.28, Knockback = 10, ProjectileSpeed = 100, Pierce = 1,
+		Rarity = "Legendary", Color = Color3.fromRGB(160, 90, 255),
+		Description = "A wand carved from the Dusk itself. Rapid fire.",
+	},
+	CodexOfAsh = {
+		Id = "CodexOfAsh", Name = "Codex of Ash", Type = "Ranged", Family = "Tome", Relic = true,
+		Damage = 30, Range = 75, Cooldown = 0.40, Knockback = 16, ProjectileSpeed = 90, Pierce = 2,
+		Rarity = "Legendary", Color = Color3.fromRGB(255, 160, 90),
+		Description = "Every page a burning spell.",
+	},
+}
+
+-- Weapon evolutions (Vampire Survivors / Hades Daedalus style): hold a weapon
+-- of a family, gather 3 boons of the matching set, and the weapon becomes its
+-- relic. Keyed "<family>:<type>" so a relic keeps its weapon's fighting style.
+Weapons.EVOLVE_AT = 3
+Weapons.EVOLUTIONS = {
+	["Sword:Melee"] = { Set = "Might", Into = "Dawnbreaker" },
+	["Axe:Melee"] = { Set = "Blood", Into = "Gorefeast" },
+	["Dagger:Melee"] = { Set = "Precision", Into = "Whisperfang" },
+	["Dagger:Ranged"] = { Set = "Swift", Into = "Moonreaver" },
+	["Mace:Melee"] = { Set = "Guard", Into = "Mountainheart" },
+	["Scythe:Melee"] = { Set = "Blood", Into = "HarvestMoon" },
+	["Spear:Melee"] = { Set = "Swift", Into = "Skypiercer" },
+	["Bow:Ranged"] = { Set = "Volley", Into = "Starfall" },
+	["Crossbow:Ranged"] = { Set = "Volley", Into = "Thundercoil" },
+	["Gun:Ranged"] = { Set = "Precision", Into = "DragonsBreath" },
+	["Staff:AoE"] = { Set = "Arcane", Into = "LastLight" },
+	["Staff:Ranged"] = { Set = "Arcane", Into = "AstralStaff" },
+	["Wand:Ranged"] = { Set = "Arcane", Into = "Voidheart" },
+	["Tome:Ranged"] = { Set = "Arcane", Into = "CodexOfAsh" },
 }
 
 -- which held model a weapon uses (Assets/Gear/<family>): starters name it in
@@ -270,6 +377,13 @@ function Weapons.familyOf(id: string?): string
 	local w = id and Weapons[id]
 	if type(w) ~= "table" then return "Sword" end
 	return w.Family or FAMILY_OF[id :: string] or FAMILY_BY_TYPE[w.Type] or "Sword"
+end
+
+-- the evolution this weapon is on the way to, if any: { Set, Into }
+function Weapons.evolutionOf(id: string?)
+	local w = id and Weapons[id]
+	if type(w) ~= "table" or w.Relic then return nil end
+	return Weapons.EVOLUTIONS[Weapons.familyOf(id) .. ":" .. tostring(w.Type)]
 end
 
 -- damage per second of a weapon's basic attack (before run modifiers)
@@ -297,7 +411,7 @@ local DROP_WEIGHT = { Common = 0, Uncommon = 40, Rare = 24, Epic = 10, Legendary
 function Weapons.randomDropId(rng, minRank: number?): string?
 	local pool = {}
 	for id, w in Weapons do
-		if type(w) == "table" and w.Rarity and not w.Starter and (RANK[w.Rarity] or 1) >= (minRank or 1) then
+		if type(w) == "table" and w.Rarity and not w.Starter and not w.Relic and (RANK[w.Rarity] or 1) >= (minRank or 1) then
 			local n = DROP_WEIGHT[w.Rarity] or 8
 			for _ = 1, n do table.insert(pool, id) end
 		end
