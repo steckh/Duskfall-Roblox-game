@@ -11,6 +11,8 @@ local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Theme = require(ReplicatedStorage.Shared.Theme)
+local Codex = require(ReplicatedStorage.Shared.Codex)
+local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local player = Players.LocalPlayer
 local UIController = {}
 local ctx
@@ -289,10 +291,14 @@ if selectedPacts[p.Id] then table.insert(pactList, p.Id) end
 end
 Net:Get(Net.Names.StartRun):FireServer(classId, seed, pactList)
 end)
-refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 210, 0, 40), UDim2.new(0, 340, 0.5, -20))
+refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 150, 0, 40), UDim2.new(0, 334, 0.5, -20))
 refs.pactsBtn.TextSize = 17
 refs.pactsBtn.Parent = bottom
 refs.pactsBtn.Activated:Connect(function() UIController:ShowPacts() end)
+local codexBtn = makeButton("📖  Codex", COL.panel2, UDim2.new(0, 150, 0, 40), UDim2.new(0, 494, 0.5, -20))
+codexBtn.TextSize = 17
+codexBtn.Parent = bottom
+codexBtn.Activated:Connect(function() UIController:ShowCodex() end)
 refs.hubScreen = screen
 local closeBtn = create("TextButton", {
 Text = "×  Close", Font = FONT, TextSize = 18, TextColor3 = COL.text,
@@ -866,6 +872,187 @@ end
 refs.pactsOverlay.Visible = true
 end
 
+-- The Codex: a bestiary, armory and boon book that fills in as you play
+local CODEX_TABS = { "Foes", "Arsenal", "Boons" }
+local codexTab = "Foes"
+local function buildCodexOverlay()
+local overlay = create("TextButton", {
+Name = "CodexOverlay", Text = "", AutoButtonColor = false, BackgroundColor3 = COL.bg,
+BackgroundTransparency = 0.25, Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0,
+Visible = false, ZIndex = 30,
+}) :: TextButton
+overlay.Parent = gui
+local panel = create("Frame", {
+BackgroundColor3 = COL.panel, Size = UDim2.new(0, 900, 0, 620),
+Position = UDim2.new(0.5, -450, 0.5, -310), BorderSizePixel = 0, ZIndex = 31,
+}, { corner(14), pad(18), edge() }) :: Frame
+panel.Parent = overlay
+create("TextLabel", {
+Text = "The Codex", Font = FONT_T, TextSize = 32, TextColor3 = COL.gold,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(0.5, 0, 0, 36), ZIndex = 32,
+}).Parent = panel
+refs.codexSub = create("TextLabel", {
+Text = "", Font = FONT_R, TextSize = 14, TextColor3 = COL.dim, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20),
+Position = UDim2.new(0, 0, 0, 38), ZIndex = 32,
+}) :: TextLabel
+refs.codexSub.Parent = panel
+refs.codexTabs = {}
+for i, name in CODEX_TABS do
+local b = makeButton(name, COL.panel2, UDim2.new(0, 116, 0, 34), UDim2.new(1, -372 + (i - 1) * 124, 0, 0))
+b.TextSize = 16
+b.ZIndex = 32
+b.Parent = panel
+b.Activated:Connect(function() UIController:ShowCodex(name) end)
+refs.codexTabs[name] = b
+end
+local list = create("ScrollingFrame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -124), Position = UDim2.new(0, 0, 0, 70),
+BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(0, 0, 0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarImageColor3 = COL.gold, ZIndex = 32,
+}, {
+create("UIGridLayout", {
+CellSize = UDim2.new(0, 202, 0, 118), CellPadding = UDim2.new(0, 10, 0, 10),
+SortOrder = Enum.SortOrder.LayoutOrder,
+}),
+}) :: ScrollingFrame
+list.Parent = panel
+refs.codexList = list
+local close = makeButton("Close", COL.panel2, UDim2.new(0, 160, 0, 38), UDim2.new(0.5, -80, 1, -38))
+close.ZIndex = 32
+close.Parent = panel
+close.Activated:Connect(function() overlay.Visible = false end)
+refs.codexOverlay = overlay
+end
+
+local function codexCard(order: number, found: boolean, accent: Color3, title: string, tagline: string, body: string, footer: string?)
+local card = create("Frame", {
+BackgroundColor3 = found and COL.panel2 or COL.bg, BorderSizePixel = 0, LayoutOrder = order, ZIndex = 33,
+}, { corner(10), pad(9), create("UIStroke", {
+Color = accent, Thickness = found and 1.5 or 1, Transparency = found and 0.1 or 0.8,
+}) }) :: Frame
+create("TextLabel", {
+Text = found and title or "? ? ?", Font = FONT_H, TextSize = 16, TextTruncate = Enum.TextTruncate.AtEnd,
+TextColor3 = found and COL.text or COL.dim, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), ZIndex = 34,
+}).Parent = card
+create("TextLabel", {
+Text = tagline, Font = FONT, TextSize = 11, TextColor3 = found and accent or COL.dim,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 21), ZIndex = 34,
+}).Parent = card
+create("TextLabel", {
+Text = body, Font = FONT_R, TextSize = 12, TextColor3 = found and COL.text or COL.dim,
+TextTransparency = found and 0.1 or 0.3, BackgroundTransparency = 1, TextWrapped = true,
+TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+Size = UDim2.new(1, 0, 1, -56), Position = UDim2.new(0, 0, 0, 38), ZIndex = 34,
+}).Parent = card
+if footer then
+create("TextLabel", {
+Text = footer, Font = FONT, TextSize = 11, TextColor3 = COL.gold, RichText = true,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 14), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), ZIndex = 34,
+}).Parent = card
+end
+card.Parent = refs.codexList
+end
+
+-- which family/style evolves into a relic, for its locked hint
+local RELIC_RECIPE = {}
+for key, evo in Weapons.EVOLUTIONS do
+local family, wtype = string.match(key, "^(%w+):(%w+)$")
+RELIC_RECIPE[evo.Into] = { family = family, type = wtype, set = evo.Set }
+end
+local TYPE_WORD = { Melee = "Melee", Ranged = "Ranged", AoE = "Area" }
+local RARITY_ORDER = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
+
+function UIController:ShowCodex(tab: string?)
+if not refs.codexOverlay then return end
+codexTab = tab or codexTab
+for name, b in refs.codexTabs do
+b.BackgroundColor3 = name == codexTab and COL.gold or COL.panel2
+b.TextColor3 = name == codexTab and COL.bg or COL.text
+end
+for _, c in refs.codexList:GetChildren() do
+if c:IsA("Frame") then c:Destroy() end
+end
+local book = (lastProfile and lastProfile.codex) or {}
+local foes, weapons, boons = book.foes or {}, book.weapons or {}, book.boons or {}
+local found, total = 0, 0
+if codexTab == "Foes" then
+for i, id in Codex.FOE_ORDER do
+local e = Enemies[id]
+if not e then continue end
+local kills = foes[id] or 0
+local isBoss = e.IsBoss == true
+local seen = kills > 0
+total += 1
+if seen then found += 1 end
+local stars = Codex.stars(kills)
+codexCard(i, seen, isBoss and COL.gold or Color3.fromRGB(200, 90, 80), e.Name,
+(isBoss and "BOSS" or "FOE") .. (seen and ("  ·  " .. Util.abbreviate(kills) .. " slain") or ""),
+seen and (Codex.FOE_LORE[id] or "") or "Not yet met in the deep.",
+seen and (string.rep("★", stars) .. string.rep("☆", #Codex.MASTERY_KILLS - stars)) or nil)
+end
+elseif codexTab == "Arsenal" then
+local ids = {}
+for id, w in Weapons do
+if type(w) == "table" and w.Id then table.insert(ids, id) end
+end
+table.sort(ids, function(a, b)
+local wa, wb = Weapons[a], Weapons[b]
+if (wa.Relic == true) ~= (wb.Relic == true) then return wb.Relic == true end
+local ra, rb = RARITY_ORDER[wa.Rarity] or 1, RARITY_ORDER[wb.Rarity] or 1
+if ra ~= rb then return ra < rb end
+return wa.Name < wb.Name
+end)
+for i, id in ids do
+local w = Weapons[id]
+local have = weapons[id] == true
+total += 1
+if have then found += 1 end
+local rc = Util.rarityColor(w.Rarity)
+local body, footer
+if w.Relic then
+local r = RELIC_RECIPE[id]
+body = have and w.Description or "A relic. It cannot be found, only forged in a run."
+footer = r and ("Evolve: %s %s + %d %s boons"):format(TYPE_WORD[r.type] or r.type, r.family, Weapons.EVOLVE_AT, r.set) or nil
+else
+local rarity = string.lower(w.Rarity)
+body = have and w.Description or ("%s %s %s weapon, still out there."):format(
+string.find(rarity, "^[aeiou]") and "An" or "A", rarity, string.lower(TYPE_WORD[w.Type] or w.Type))
+footer = have and Weapons.statLine(id) or nil
+end
+codexCard(i, have, rc, w.Name, string.upper(w.Rarity) .. (w.Relic and "  RELIC" or "") .. "  ·  " .. Weapons.familyOf(id), body, footer)
+end
+else
+local ids = {}
+for id, u in Upgrades do
+if type(u) == "table" and u.Id then table.insert(ids, id) end
+end
+table.sort(ids, function(a, b)
+local ta, tb = Upgrades.tagOf(a), Upgrades.tagOf(b)
+if ta ~= tb then return ta < tb end
+return Upgrades[a].Name < Upgrades[b].Name
+end)
+for i, id in ids do
+local u = Upgrades[id]
+local have = boons[id] == true
+total += 1
+if have then found += 1 end
+local set = Upgrades.Sets[Upgrades.tagOf(id)]
+codexCard(i, have, set and set.Color or COL.gold, u.Name,
+string.upper(Upgrades.tagOf(id)) .. "  ·  " .. string.upper(u.Rarity),
+have and u.Description or "A boon you have not yet been offered.", nil)
+end
+end
+refs.codexSub.Text = ("%s: %d of %d discovered (%d%%)"):format(codexTab, found, total,
+total > 0 and math.floor(found / total * 100) or 0)
+refs.codexList.CanvasPosition = Vector2.zero
+refs.codexOverlay.Visible = true
+end
+
 -- the Hub armory: every weapon a hero owns, and which one starts their runs
 local function buildArmoryOverlay()
 local overlay = create("Frame", {
@@ -1231,6 +1418,9 @@ refs.runEnd = screen
 end
 function UIController:ShowRunEnd(d)
 if not refs.runEnd then return end
+-- a run can end mid level-up: drop the unanswered boon choice
+if refs.upgradeOverlay then refs.upgradeOverlay.Visible = false end
+if ctx and ctx.state then ctx.state.choosingUpgrade = false end
 local win = d.reason == "victory"
 refs.runEndTitle.Text = win and "VICTORY" or "YOU FELL"
 refs.runEndTitle.TextColor3 = win and COL.good or COL.bad
@@ -1311,6 +1501,7 @@ buildUpgradeOverlay()
 buildShopOverlay()
 buildArmoryOverlay()
 buildPactsOverlay()
+buildCodexOverlay()
 buildRunEnd()
 buildToasts()
 self:EnterCastle()

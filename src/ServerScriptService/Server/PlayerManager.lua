@@ -64,6 +64,15 @@ local function buildProfilePayload(player: Player)
 		seenIntro = profile.SeenIntro == true,
 		-- veterans from before the tutorial existed skip it
 		tutorialDone = profile.TutorialDone == true or (profile.TotalRuns or 0) >= 2,
+		codex = (function()
+			local c = profile.Codex or {}
+			local weapons = table.clone(c.Weapons or {})
+			-- everything already in an armory counts as found
+			for _, list in profile.Inventory or {} do
+				for _, wid in list do weapons[wid] = true end
+			end
+			return { foes = c.Foes or {}, weapons = weapons, boons = c.Boons or {} }
+		end)(),
 		totalRuns = profile.TotalRuns,
 		totalKills = profile.TotalKills,
 		lastDailyClaim = profile.LastDailyClaim,

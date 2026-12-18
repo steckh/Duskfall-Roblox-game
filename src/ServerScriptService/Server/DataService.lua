@@ -80,11 +80,36 @@ local function defaultProfile()
 		BestHeat = 0,
 		SeenIntro = false,
 		TutorialDone = false,
+		Codex = { Foes = {}, Weapons = {}, Boons = {} }, -- see Shared/Codex
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,
 		Version = 1,
 	}
+end
+
+-- the profile's Codex, created on first use (profiles from before it existed)
+function DataService:Codex(player: Player)
+	local profile = self:Get(player)
+	if not profile then return nil end
+	local c = profile.Codex
+	if type(c) ~= "table" then c = {}; profile.Codex = c end
+	c.Foes = c.Foes or {}
+	c.Weapons = c.Weapons or {}
+	c.Boons = c.Boons or {}
+	return c
+end
+
+-- note a discovery: kind is "Foes" (counts kills), "Weapons" or "Boons"
+function DataService:Discover(player: Player, kind: string, id: string?)
+	if type(id) ~= "string" then return end
+	local c = self:Codex(player)
+	if not c or not c[kind] then return end
+	if kind == "Foes" then
+		c.Foes[id] = (c.Foes[id] or 0) + 1
+	else
+		c[kind][id] = true
+	end
 end
 
 local function key(player: Player): string

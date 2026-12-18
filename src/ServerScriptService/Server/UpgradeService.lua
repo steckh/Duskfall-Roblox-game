@@ -132,6 +132,7 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 	if not up or not up.Id then return nil end
 	up.Apply(runState)
 	runState.UpgradeStacks[upgradeId] = (runState.UpgradeStacks[upgradeId] or 0) + 1
+	services.DataService:Discover(player, "Boons", upgradeId)
 
 	local tag = Upgrades.tagOf(upgradeId)
 	local count = Upgrades.tagCounts(runState.UpgradeStacks)[tag] or 0

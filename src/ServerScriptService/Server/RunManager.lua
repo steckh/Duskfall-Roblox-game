@@ -85,6 +85,7 @@ function RunManager:EquipWeapon(player: Player, weaponId: string)
 local runState = runs[player]
 local w = Weapons[weaponId]
 if not runState or not w then return end
+services.DataService:Discover(player, "Weapons", weaponId)
 runState.WeaponId = weaponId
 if player.Character then
 player.Character:SetAttribute("WeaponFamily", Weapons.familyOf(weaponId))
@@ -243,6 +244,7 @@ services.SkillService:ApplyToModifiers(profile, classId, modifiers)
 end
 arenaIndexCounter += 1
 local origin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
+services.DataService:Discover(player, "Weapons", startWeapon)
 local runState = {
 Player = player,
 ClassId = classId,
@@ -343,6 +345,7 @@ local xp = math.floor((info.xp or 0) * floorMult * runState.Modifiers.XPMult)
 local gold = math.floor((info.gold or 0) * floorMult * runState.Modifiers.GoldMult * ((runState.Pacts and runState.Pacts.Lean) and 0.65 or 1))
 RunManager:_awardXP(owner, runState, xp)
 services.CombatService:OnKill(owner)
+services.DataService:Discover(owner, "Foes", enemy:GetAttribute("EnemyId"))
 -- Sanguine set bonus: kills heal
 if (runState.Modifiers.KillHealPct or 0) > 0 then
 local hum = Util.getHumanoid(owner.Character)
