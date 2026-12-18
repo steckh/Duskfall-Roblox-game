@@ -469,12 +469,28 @@ Size = UDim2.new(0, slotSize, 0, slotSize),
 Position = UDim2.new(0.5, -slotSize / 2, 1, -slotSize - 16), BorderSizePixel = 0,
 }, { corner(8), create("UIStroke", { Color = COL.accent, Thickness = 2, Transparency = 0.15 }) }) :: Frame
 abilityHolder.Parent = hud
-create("TextLabel", {
-Text = "1", Font = FONT, TextSize = 14, TextColor3 = COL.text,
-BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
-TextYAlignment = Enum.TextYAlignment.Top,
-Size = UDim2.new(1, -4, 1, -4), Position = UDim2.new(0, 4, 0, 2), ZIndex = 3,
-}).Parent = abilityHolder
+-- dodge-roll readiness, beside the ability
+local rollPip = create("Frame", {
+BackgroundColor3 = COL.panel, BackgroundTransparency = 0.1,
+Size = UDim2.new(0, 44, 0, 44),
+Position = UDim2.new(0.5, slotSize / 2 + 10, 1, -44 - 16), BorderSizePixel = 0,
+}, { corner(22), create("UIStroke", { Color = COL.echo, Thickness = 2, Transparency = 0.15 }) }) :: Frame
+rollPip.Parent = hud
+refs.rollLabel = create("TextLabel", {
+Text = "Roll", Font = FONT, TextSize = 12, TextColor3 = COL.text,
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0.5, -12), ZIndex = 3,
+}) :: TextLabel
+refs.rollLabel.Parent = rollPip
+refs.rollKey = create("TextLabel", {
+Text = "Shift", Font = FONT_R, TextSize = 10, TextColor3 = COL.dim,
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 0.5, 4), ZIndex = 3,
+}) :: TextLabel
+refs.rollKey.Parent = rollPip
+refs.rollCD = create("Frame", {
+BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 0.45,
+Size = UDim2.new(1, 0, 0, 0), BorderSizePixel = 0, ZIndex = 2,
+}, { corner(22) }) :: Frame
+refs.rollCD.Parent = rollPip
 refs.abilityName = create("TextLabel", {
 Text = "Ability", Font = FONT, TextSize = 12, TextColor3 = COL.text,
 BackgroundTransparency = 1, TextWrapped = true,
@@ -649,8 +665,8 @@ refs.goldLabel.Text = string.format("● %s Gold", Util.abbreviate(d.gold))
 refs.enemiesLabel.Text = "Enemies: " .. tostring(d.enemiesRemaining or 0)
 refs.seedLabel.Text = "Seed: " .. tostring(d.seed)
 refs.weaponLabel.RichText = true
-refs.weaponLabel.Text = string.format('<font color="#%s"><b>%s</b></font>   |   LMB attack  •  RMB block  •  Q ability',
-Util.rarityColor(d.weaponRarity or "Common"):ToHex(), d.weaponName or "")
+refs.lastWeapon = { name = d.weaponName or "", rarity = d.weaponRarity or "Common" }
+UIController:RefreshControlHints()
 -- the build so far: tags held, strongest first, set bonuses lit
 if d.build then
 local list = {}
@@ -675,11 +691,13 @@ Position = UDim2.new(0, 16, 1, -120), ZIndex = 8,
 })
 bar.Parent = refs.hud
 refs.potionBar = bar
+UIController:RefreshControlHints()
 end
 for _, c in refs.potionBar:GetChildren() do
 if c:IsA("Frame") or c:IsA("TextLabel") then c:Destroy() end
 end
 local potions = d.potions or {}
+ctx.potions = potions
 for i = 1, 5 do
 local slot = create("Frame", {
 Name = "PotionSlot", BackgroundColor3 = COL.panel2,
@@ -699,6 +717,15 @@ Text = tostring(i), Font = FONT, TextSize = 14,
 TextColor3 = potions[i] and COL.text or COL.dim, BackgroundTransparency = 1,
 Size = UDim2.new(0, 14, 0, 14), Position = UDim2.new(0, 3, 0, 1), ZIndex = 10,
 }).Parent = slot
+if potions[i] then
+local tap = create("TextButton", {
+Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 11,
+}) :: TextButton
+tap.Parent = slot
+tap.Activated:Connect(function()
+if ctx.usePotion then ctx.usePotion(i) end
+end)
+end
 end
 end
 function UIController:UpdateQuests(list)
@@ -1233,7 +1260,7 @@ end
 function UIController:Notify(d)
 -- some notices only carry data (the ability cooldown); nothing to show
 if typeof(d.text) ~= "string" or d.text == "" then return end
-self:Toast(d.text, d.rarity)
+self:Toast(ctx.keyHint and ctx.keyHint(d.text) or d.text, d.rarity)
 end
 function UIController:Init(c)
 ctx = c
@@ -1243,6 +1270,21 @@ Name = "RogueUI", ResetOnSpawn = false, IgnoreGuiInset = true,
 ZIndexBehavior = Enum.ZIndexBehavior.Global,
 }) :: ScreenGui
 gui.Parent = player:WaitForChild("PlayerGui")
+-- the layout is drawn for a 1280x720 screen; phones get it scaled down
+local uiScale = Instance.new("UIScale")
+uiScale.Parent = gui
+local function rescale()
+local cam = workspace.CurrentCamera
+local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
+uiScale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.55, 1.25)
+end
+rescale()
+workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+ctx.toast = function(text) UIController:Toast(text) end
+ctx.onDeviceChanged = function() UIController:RefreshControlHints() end
+ctx.abilityRemaining = function()
+return (refs.abilityNextReady or 0) - os.clock(), refs.abilityCooldownTotal or 6
+end
 buildHubScreen()
 buildHUD()
 buildUpgradeOverlay()
@@ -1264,6 +1306,11 @@ local look = root.CFrame.LookVector
 cursor.Rotation = math.deg(math.atan2(look.X, -look.Z)) - 90
 end
 end
+if refs.rollCD then
+local left = (ctx.dodgeReadyAt or 0) - os.clock()
+local total = ctx.dodgeCooldown or 0.8
+refs.rollCD.Size = UDim2.new(1, 0, left > 0 and math.clamp(left / total, 0, 1) or 0, 0)
+end
 if refs.abilityCD then
 local nextReady = refs.abilityNextReady or 0
 local total = refs.abilityCooldownTotal or 6
@@ -1277,6 +1324,23 @@ if refs.abilityName then refs.abilityName.TextColor3 = COL.text end
 end
 end
 end)
+end
+-- the bottom hint line and key labels follow the player's device
+function UIController:RefreshControlHints()
+local n = ctx.controlNames and ctx.controlNames() or { Attack = "LMB", Block = "RMB", Ability = "Q", Dodge = "Shift" }
+if refs.abilityKey then refs.abilityKey.Text = n.Ability end
+-- on touch the virtual thumbstick owns the bottom-left corner
+if refs.potionBar then
+local touch = ctx.preferredInput and ctx.preferredInput() == Enum.PreferredInput.Touch
+refs.potionBar.Position = touch and UDim2.new(0.5, -5 * 52 / 2, 1, -84) or UDim2.new(0, 16, 1, -120)
+end
+if refs.rollKey then refs.rollKey.Text = n.Dodge end
+local w = refs.lastWeapon
+if refs.weaponLabel and w then
+refs.weaponLabel.RichText = true
+refs.weaponLabel.Text = string.format('<font color="#%s"><b>%s</b></font>   |   %s attack  •  %s block  •  %s roll  •  %s ability',
+Util.rarityColor(w.rarity):ToHex(), w.name, n.Attack, n.Block, n.Dodge, n.Ability)
+end
 end
 function UIController:StartAbilityCooldown()
 local total = refs.abilityCooldownTotal or 6

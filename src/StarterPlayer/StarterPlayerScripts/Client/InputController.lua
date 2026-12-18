@@ -1,14 +1,30 @@
 --!strict
 -- InputController
--- Translates player input into combat requests. Attacks fire toward the mouse
--- (or thumbstick/look direction on console), abilities fire on Q / a tap button.
--- We only send requests while a run is active so the hub stays peaceful; the
--- server still authoritatively validates cooldowns and state.
+-- Every gameplay control goes through Roblox's Input Action System: one
+-- InputContext ("PlayContext") holds an InputAction per verb, and each action
+-- has a keyboard/mouse binding, a gamepad binding and an on-screen touch
+-- button. The handlers below don't care which device fired them.
+--
+--   action     keyboard/mouse   gamepad      touch
+--   Attack     left mouse       R2           Strike
+--   Block      right mouse      L2           Block
+--   Dodge      Left Shift       X            Roll
+--   Ability    Q                B            Skill
+--   Interact   E                Y            Use
+--   Potion     1-5              D-pad up     (tap a potion slot)
+--
+-- Mouse players aim at the cursor. Touch and gamepad players have no cursor,
+-- so attacks, blocks and abilities lock onto the nearest living enemy in
+-- front of them, or go where the hero is walking.
+--
+-- The server stays the authority on cooldowns, damage and state; the client
+-- only asks.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
+local GuiService = game:GetService("GuiService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -17,33 +33,100 @@ local player = Players.LocalPlayer
 local InputController = {}
 local ctx
 
--- compute the aim direction on the XZ plane from the character toward the mouse hit
+-- ===== device ============================================================
+
+local function preferred(): Enum.PreferredInput
+	return UserInputService.PreferredInput
+end
+
+local function usingMouse(): boolean
+	return preferred() == Enum.PreferredInput.KeyboardAndMouse
+end
+
+-- ===== aiming ============================================================
+
+local AUTO_AIM_RANGE = 38
+local AUTO_AIM_CONE = math.cos(math.rad(80)) -- in front of the hero, ±80°
+
+local function flat(v: Vector3): Vector3?
+	local f = Vector3.new(v.X, 0, v.Z)
+	if f.Magnitude < 0.01 then return nil end
+	return f.Unit
+end
+
+-- nearest living enemy, preferring ones in front of `facing`
+local function nearestEnemy(origin: Vector3, facing: Vector3): Vector3?
+	local folder = workspace:FindFirstChild("Enemies")
+	if not folder then return nil end
+	local best, bestScore = nil, math.huge
+	for _, m in folder:GetChildren() do
+		if m:IsA("Model") and not m:GetAttribute("Dead") then
+			local pos = m:GetPivot().Position
+			local to = pos - origin
+			local d = Vector3.new(to.X, 0, to.Z).Magnitude
+			if d <= AUTO_AIM_RANGE and d > 0.1 then
+				local dir = Vector3.new(to.X, 0, to.Z).Unit
+				local front = dir:Dot(facing)
+				-- enemies behind count as farther away, so a foe in front wins
+				local score = d * (front >= AUTO_AIM_CONE and 1 or 2.2)
+				if score < bestScore then
+					best, bestScore = pos, score
+				end
+			end
+		end
+	end
+	return best
+end
+
 local function aimDirection(): Vector3?
 	local character = player.Character
 	local root = character and Util.getRoot(character)
 	if not root then return nil end
-	local mouse = player:GetMouse()
-	local target = mouse.Hit and mouse.Hit.Position
-	if target then
-		local dir = (target - root.Position)
-		dir = Vector3.new(dir.X, 0, dir.Z)
-		if dir.Magnitude > 0.01 then
-			return dir.Unit
+	local facing = flat(root.CFrame.LookVector) or Vector3.zAxis
+	if usingMouse() then
+		local mouse = player:GetMouse()
+		local target = mouse.Hit and mouse.Hit.Position
+		if target then
+			local dir = flat(target - root.Position)
+			if dir then return dir end
 		end
+		return facing
 	end
-	-- fall back to facing direction
-	local look = root.CFrame.LookVector
-	return Vector3.new(look.X, 0, look.Z).Unit
+	-- touch / gamepad: walking direction is the player's intent; an enemy near
+	-- that line (or the nearest one) gets the hit
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	local moving = hum and flat(hum.MoveDirection)
+	local enemy = nearestEnemy(root.Position, moving or facing)
+	if enemy then
+		local dir = flat(enemy - root.Position)
+		if dir then return dir end
+	end
+	return moving or facing
 end
 
-local attackHeld = false
+-- a mouse click on a menu button must not also swing the sword
+local function mouseOverButton(): boolean
+	if not usingMouse() then return false end
+	local pos = UserInputService:GetMouseLocation()
+	local inset = GuiService:GetGuiInset()
+	local objs = player.PlayerGui:GetGuiObjectsAtPosition(pos.X - inset.X, pos.Y - inset.Y)
+	for _, o in objs do
+		if o:IsA("GuiButton") and o.Visible and o.Active then return true end
+	end
+	return false
+end
+
+-- ===== verbs ==============================================================
+
 local lastAttackSend = 0
 local isBlocking = false
 
+local function canAct(): boolean
+	return ctx.state.inRun and not ctx.state.choosingUpgrade
+end
+
 local function tryAttack()
-	if not ctx.state.inRun then return end
-	if ctx.state.choosingUpgrade then return end  -- frozen during level-up choice
-	-- light client-side throttle; server is the real gate
+	if not canAct() then return end
 	-- pace requests (and the swing animation) by the weapon's real attack
 	-- interval, which the server publishes on the character; the server still
 	-- has the final say
@@ -52,9 +135,21 @@ local function tryAttack()
 	local interval = (char and char:GetAttribute("AttackInterval") :: number?) or 0.45
 	if now - lastAttackSend < interval * 0.92 then return end
 	lastAttackSend = now
-	Net:Get(Net.Names.RequestAttack):FireServer(aimDirection())
-	-- trigger local swing arm animation + arc (cosmetic)
+	local dir = aimDirection()
+	-- face the target so the swing reads on touch/gamepad too
+	local root = char and Util.getRoot(char)
+	if dir and root and not usingMouse() then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
+	end
+	Net:Get(Net.Names.RequestAttack):FireServer(dir)
 	if ctx.triggerSwing then ctx.triggerSwing() end
+end
+
+local function setBlocking(on: boolean)
+	if on and not ctx.state.inRun then return end
+	if isBlocking == on then return end
+	isBlocking = on
+	Net:Get(Net.Names.SetBlocking):FireServer(on, on and aimDirection() or nil)
 end
 
 -- dodge roll: the client moves its own character (it owns the physics) and the
@@ -65,7 +160,7 @@ local ROLL_SPEED = 52
 local lastDodge = -math.huge
 
 local function tryDodge()
-	if not ctx.state.inRun or ctx.state.choosingUpgrade then return end
+	if not canAct() then return end
 	local now = os.clock()
 	if now - lastDodge < DODGE_COOLDOWN then return end
 	local char = player.Character
@@ -74,16 +169,11 @@ local function tryDodge()
 	if not root or not hum or hum.Health <= 0 then return end
 	lastDodge = now
 	-- roll where the hero is walking, or toward the aim when standing still
-	local dir = hum.MoveDirection
-	dir = Vector3.new(dir.X, 0, dir.Z)
-	if dir.Magnitude < 0.1 then dir = aimDirection() or root.CFrame.LookVector end
-	dir = Vector3.new(dir.X, 0, dir.Z).Unit
-	if isBlocking then
-		isBlocking = false
-		Net:Get(Net.Names.SetBlocking):FireServer(false)
-	end
+	local dir = flat(hum.MoveDirection) or aimDirection() or flat(root.CFrame.LookVector) or Vector3.zAxis
+	if isBlocking then setBlocking(false) end
 	Net:Get(Net.Names.RequestDodge):FireServer(dir)
 	ctx.dodgeReadyAt = now + DODGE_COOLDOWN
+	ctx.dodgeCooldown = DODGE_COOLDOWN
 
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
 	local att = Instance.new("Attachment")
@@ -115,77 +205,303 @@ local function tryDodge()
 end
 
 local function tryAbility()
-	if not ctx.state.inRun then return end
-	if ctx.state.choosingUpgrade then return end
+	if not canAct() then return end
+	-- abilities aim the hero first on touch/gamepad
+	local char = player.Character
+	local root = char and Util.getRoot(char)
+	local dir = aimDirection()
+	if dir and root and not usingMouse() then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
+	end
 	Net:Get(Net.Names.RequestAbility):FireServer()
 	if ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
 end
 
+local function usePotion(slot: number)
+	if not ctx.state.inRun then return end
+	Net:Get(Net.Names.UsePotion):FireServer(slot)
+end
+
+-- the first filled potion slot (for the gamepad's single potion button)
+local function quickPotion()
+	local potions = ctx.potions or {}
+	for i = 1, 5 do
+		if potions[i] then usePotion(i) return end
+	end
+	if ctx.toast then ctx.toast("No potions") end
+end
+
+local function interact()
+	Net:Get(Net.Names.RequestInteract):FireServer()
+end
+
+-- ===== touch buttons =======================================================
+
+local touchGui: ScreenGui
+local touchButtons: { [string]: TextButton } = {}
+local cooldownFills: { [string]: Frame } = {}
+
+local INK = Color3.fromRGB(240, 228, 205)
+local PANEL = Color3.fromRGB(28, 22, 34)
+local RIM = Color3.fromRGB(200, 160, 90)
+
+local function touchButton(name: string, label: string, size: number, x: number, y: number, rim: Color3?): TextButton
+	local b = Instance.new("TextButton")
+	b.Name = name
+	b.Text = label
+	b.Font = Enum.Font.GothamBold
+	b.TextSize = math.floor(size * 0.24)
+	b.TextColor3 = INK
+	b.AutoButtonColor = true
+	b.BackgroundColor3 = PANEL
+	b.BackgroundTransparency = 0.25
+	b.AnchorPoint = Vector2.new(0.5, 0.5)
+	b.Size = UDim2.fromOffset(size, size)
+	b.Position = UDim2.new(1, x, 1, y)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(1, 0)
+	c.Parent = b
+	local s = Instance.new("UIStroke")
+	s.Color = rim or RIM
+	s.Thickness = 2.5
+	s.Transparency = 0.1
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = b
+	-- cooldown shade that drains from the top
+	local holder = Instance.new("Frame")
+	holder.Name = "Cooldown"
+	holder.BackgroundTransparency = 1
+	holder.ClipsDescendants = true
+	holder.Size = UDim2.fromScale(1, 1)
+	holder.ZIndex = 2
+	holder.Parent = b
+	local fill = Instance.new("Frame")
+	fill.BackgroundColor3 = Color3.new(0, 0, 0)
+	fill.BackgroundTransparency = 0.4
+	fill.BorderSizePixel = 0
+	fill.AnchorPoint = Vector2.new(0, 1)
+	fill.Position = UDim2.fromScale(0, 1)
+	fill.Size = UDim2.fromScale(1, 0)
+	fill.Parent = holder
+	local fc = Instance.new("UICorner")
+	fc.CornerRadius = UDim.new(1, 0)
+	fc.Parent = fill
+	cooldownFills[name] = fill
+	b.Parent = touchGui
+	touchButtons[name] = b
+	return b
+end
+
+local function buildTouchGui()
+	touchGui = Instance.new("ScreenGui")
+	touchGui.Name = "TouchControls"
+	touchGui.ResetOnSpawn = false
+	touchGui.DisplayOrder = 5
+	touchGui.Enabled = false
+	touchGui.Parent = player:WaitForChild("PlayerGui")
+	-- sized for a ~520px-tall screen; phones shrink it, tablets grow it
+	local scale = Instance.new("UIScale")
+	scale.Parent = touchGui
+	local function rescale()
+		local vp = workspace.CurrentCamera.ViewportSize
+		scale.Scale = math.clamp(vp.Y / 560, 0.62, 1.2)
+	end
+	rescale()
+	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	-- laid out around the default jump button in the bottom-right corner
+	touchButton("Attack", "Strike", 104, -205, -95, Color3.fromRGB(255, 120, 80))
+	touchButton("Block", "Block", 68, -318, -70)
+	touchButton("Dodge", "Roll", 68, -100, -200)
+	touchButton("Ability", "Skill", 72, -300, -175, Color3.fromRGB(150, 120, 255))
+	touchButton("Interact", "Use", 58, -200, -215, Color3.fromRGB(120, 220, 140))
+end
+
+-- ===== the action map =====================================================
+
+local context: InputContext
+local actions: { [string]: InputAction } = {}
+
+-- keys typed into a text box (the seed field) are not commands
+local function typing(): boolean
+	return UserInputService:GetFocusedTextBox() ~= nil
+end
+
+local function guarded(fn: () -> ()): () -> ()
+	return function()
+		if typing() then return end
+		fn()
+	end
+end
+
+local function makeAction(name: string, key: Enum.KeyCode?, pad: Enum.KeyCode?, button: GuiButton?): InputAction
+	local a = Instance.new("InputAction")
+	a.Name = name
+	a.Type = Enum.InputActionType.Bool
+	if key then
+		local b = Instance.new("InputBinding")
+		b.Name = "KeyboardBinding"
+		b.KeyCode = key
+		b.Parent = a
+	end
+	if pad then
+		local b = Instance.new("InputBinding")
+		b.Name = "GamepadBinding"
+		b.KeyCode = pad
+		b.Parent = a
+	end
+	if button then
+		local b = Instance.new("InputBinding")
+		b.Name = "TouchBinding"
+		b.UIButton = button
+		b.Parent = a
+	end
+	a.Parent = context
+	actions[name] = a
+	return a
+end
+
+local function buildActions()
+	local folder = ReplicatedStorage:FindFirstChild("Inputs")
+	if not folder then
+		folder = Instance.new("Folder")
+		folder.Name = "Inputs"
+		folder.Parent = ReplicatedStorage
+	end
+	context = Instance.new("InputContext")
+	context.Name = "PlayContext"
+	context.Priority = 2000
+	context.Sink = false
+	context.Parent = folder
+
+	local attack = makeAction("Attack", Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2, touchButtons.Attack)
+	local block = makeAction("Block", Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2, touchButtons.Block)
+	local dodge = makeAction("Dodge", Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonX, touchButtons.Dodge)
+	local ability = makeAction("Ability", Enum.KeyCode.Q, Enum.KeyCode.ButtonB, touchButtons.Ability)
+	local use = makeAction("Interact", Enum.KeyCode.E, Enum.KeyCode.ButtonY, touchButtons.Interact)
+	local quick = makeAction("QuickPotion", nil, Enum.KeyCode.DPadUp, nil)
+	local keys = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five }
+	for i, k in keys do
+		makeAction("Potion" .. i, k, nil, nil).Pressed:Connect(guarded(function() usePotion(i) end))
+	end
+
+	attack.Pressed:Connect(function()
+		if mouseOverButton() then return end
+		tryAttack()
+	end)
+	block.Pressed:Connect(function()
+		if mouseOverButton() then return end
+		setBlocking(true)
+	end)
+	block.Released:Connect(function() setBlocking(false) end)
+	dodge.Pressed:Connect(guarded(tryDodge))
+	ability.Pressed:Connect(guarded(tryAbility))
+	use.Pressed:Connect(guarded(interact))
+	quick.Pressed:Connect(quickPotion)
+
+	-- held attack keeps swinging; a held block keeps facing the aim
+	RunService.Heartbeat:Connect(function()
+		if attack:GetState() == true and not mouseOverButton() then
+			tryAttack()
+		end
+		if isBlocking then
+			if not ctx.state.inRun then
+				setBlocking(false)
+			else
+				Net:Get(Net.Names.SetBlocking):FireServer(true, aimDirection())
+			end
+		end
+	end)
+end
+
+-- ===== device-aware text ==================================================
+
+-- what to call each verb on the player's current device
+local NAMES = {
+	[Enum.PreferredInput.KeyboardAndMouse] = { Interact = "E", Attack = "LMB", Block = "RMB", Ability = "Q", Dodge = "Shift", Potion = "1-5" },
+	[Enum.PreferredInput.Gamepad] = { Interact = "Y", Attack = "R2", Block = "L2", Ability = "B", Dodge = "X", Potion = "D-pad ↑" },
+	[Enum.PreferredInput.Touch] = { Interact = "Use", Attack = "Strike", Block = "Block", Ability = "Skill", Dodge = "Roll", Potion = "tap a potion" },
+}
+
+local function names()
+	return NAMES[preferred()] or NAMES[Enum.PreferredInput.KeyboardAndMouse]
+end
+
+-- rewrite "press E" / "[E]" hints written for keyboard players
+local function keyHint(text: string): string
+	if preferred() == Enum.PreferredInput.KeyboardAndMouse then return text end
+	local n = names()
+	local verb = preferred() == Enum.PreferredInput.Touch and "tap" or "press"
+	text = text:gsub("%[E%]", "[" .. n.Interact .. "]")
+	text = text:gsub("[Pp]ress E", verb .. " " .. n.Interact)
+	return text
+end
+
+-- world signs (hub labels, shrine hints) keep their keyboard text in an
+-- attribute and are rewritten whenever the device changes
+local function rewriteLabel(lbl: TextLabel)
+	local original = lbl:GetAttribute("KeyboardText")
+	if original == nil then
+		if not (lbl.Text:find("press E") or lbl.Text:find("Press E") or lbl.Text:find("%[E%]")) then return end
+		original = lbl.Text
+		lbl:SetAttribute("KeyboardText", original)
+	end
+	lbl.Text = keyHint(original :: string)
+end
+
+local function watchWorldLabels()
+	local function consider(d: Instance)
+		if d:IsA("TextLabel") and d:FindFirstAncestorWhichIsA("BillboardGui") then
+			rewriteLabel(d)
+			d:GetPropertyChangedSignal("Text"):Connect(function()
+				-- the server changed it: take the new text as the keyboard one
+				local kb = d:GetAttribute("KeyboardText")
+				if kb ~= nil and d.Text ~= keyHint(kb :: string) then
+					d:SetAttribute("KeyboardText", nil)
+					rewriteLabel(d)
+				end
+			end)
+		end
+	end
+	for _, d in workspace:GetDescendants() do consider(d) end
+	workspace.DescendantAdded:Connect(consider)
+end
+
+local function refreshDevice()
+	touchGui.Enabled = preferred() == Enum.PreferredInput.Touch
+	for _, d in workspace:GetDescendants() do
+		if d:IsA("TextLabel") and d:GetAttribute("KeyboardText") ~= nil then rewriteLabel(d) end
+	end
+	if ctx.onDeviceChanged then ctx.onDeviceChanged() end
+end
+
+-- ===== Init ===============================================================
+
 function InputController:Init(c)
 	ctx = c
+	ctx.keyHint = keyHint
+	ctx.controlNames = names
+	ctx.usePotion = usePotion
+	ctx.preferredInput = preferred
 
-	UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed then return end
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch then
-			attackHeld = true
-			tryAttack()
-		elseif input.UserInputType == Enum.UserInputType.MouseButton2 then
-			if ctx.state.inRun then
-				isBlocking = true
-				Net:Get(Net.Names.SetBlocking):FireServer(true, aimDirection())
-			end
-		elseif input.KeyCode == Enum.KeyCode.Q then
-			tryAbility()
-		elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.ButtonX then
-			tryDodge()
-		elseif input.KeyCode == Enum.KeyCode.One then
-			if ctx.state.inRun then Net:Get(Net.Names.UsePotion):FireServer(1) end
-		elseif input.KeyCode == Enum.KeyCode.Two then
-			if ctx.state.inRun then Net:Get(Net.Names.UsePotion):FireServer(2) end
-		elseif input.KeyCode == Enum.KeyCode.Three then
-			if ctx.state.inRun then Net:Get(Net.Names.UsePotion):FireServer(3) end
-		elseif input.KeyCode == Enum.KeyCode.Four then
-			if ctx.state.inRun then Net:Get(Net.Names.UsePotion):FireServer(4) end
-		elseif input.KeyCode == Enum.KeyCode.Five then
-			if ctx.state.inRun then Net:Get(Net.Names.UsePotion):FireServer(5) end
-		elseif input.KeyCode == Enum.KeyCode.E then
-			Net:Get(Net.Names.RequestInteract):FireServer()
-		elseif input.KeyCode == Enum.KeyCode.ButtonL2 then
-			if ctx.state.inRun then
-				isBlocking = true
-				Net:Get(Net.Names.SetBlocking):FireServer(true, aimDirection())
-			end
-		elseif input.KeyCode == Enum.KeyCode.ButtonR2 then
-			attackHeld = true
-			tryAttack()
-		elseif input.KeyCode == Enum.KeyCode.ButtonB then
-			tryAbility()
-		end
-	end)
+	buildTouchGui()
+	buildActions()
+	watchWorldLabels()
+	refreshDevice()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshDevice)
 
-	UserInputService.InputEnded:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.MouseButton1
-			or input.UserInputType == Enum.UserInputType.Touch
-			or input.KeyCode == Enum.KeyCode.ButtonR2 then
-			attackHeld = false
+	-- touch buttons show combat only in a run, and their cooldowns
+	RunService.RenderStepped:Connect(function()
+		if not touchGui.Enabled then return end
+		local inRun = ctx.state.inRun == true
+		for _, n in { "Attack", "Block", "Dodge", "Ability" } do
+			touchButtons[n].Visible = inRun
 		end
-		if input.UserInputType == Enum.UserInputType.MouseButton2
-			or input.KeyCode == Enum.KeyCode.ButtonL2 then
-			isBlocking = false
-			Net:Get(Net.Names.SetBlocking):FireServer(false)
-		end
-	end)
-
-	-- auto-fire while the attack button is held (feels better for a roguelike)
-	RunService.Heartbeat:Connect(function()
-		if attackHeld then
-			tryAttack()
-		end
-		-- keep the server's block facing in sync with where we're aiming
-		if isBlocking and ctx.state.inRun then
-			Net:Get(Net.Names.SetBlocking):FireServer(true, aimDirection())
-		end
+		local now = os.clock()
+		local dr = (ctx.dodgeReadyAt or 0) - now
+		cooldownFills.Dodge.Size = UDim2.fromScale(1, dr > 0 and math.clamp(dr / DODGE_COOLDOWN, 0, 1) or 0)
+		local ar, at = 0, 1
+		if ctx.abilityRemaining then ar, at = ctx.abilityRemaining() end
+		cooldownFills.Ability.Size = UDim2.fromScale(1, ar > 0 and math.clamp(ar / at, 0, 1) or 0)
 	end)
 end
 

@@ -146,7 +146,7 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 	}, gui) :: TextLabel
 	make("UITextSizeConstraint", { MaxTextSize = 110 }, title)
 	local skip = make("TextButton", {
-		Text = "Skip  ▸", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = Color3.fromRGB(230, 220, 200),
+		Text = "Skip  »", Font = Enum.Font.GothamBold, TextSize = 18, TextColor3 = Color3.fromRGB(230, 220, 200),
 		BackgroundColor3 = Color3.fromRGB(30, 26, 34), BackgroundTransparency = 0.3,
 		Size = UDim2.new(0, 110, 0, 38), Position = UDim2.new(1, -130, 0.12, 14), ZIndex = 7, AutoButtonColor = true,
 	}, gui) :: TextButton
@@ -154,6 +154,12 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 
 	local skipped = false
 	skip.Activated:Connect(function() skipped = true end)
+	-- a gamepad has no cursor for the button: A or B skips too
+	local padSkip = game:GetService("UserInputService").InputBegan:Connect(function(input)
+		if input.KeyCode == Enum.KeyCode.ButtonA or input.KeyCode == Enum.KeyCode.ButtonB then
+			skipped = true
+		end
+	end)
 
 	-- narration: generate every line up front, in parallel
 	local folder = make("Folder", { Name = "IntroAudio" }, SoundService)
@@ -251,6 +257,7 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 	fade.BackgroundTransparency = 0
 	title.TextTransparency = 1
 	skip.Visible = false
+	padSkip:Disconnect()
 	sub.Visible = false
 	tween(fade, 0.8, { BackgroundTransparency = 1 })
 	task.delay(0.9, function() gui:Destroy() end)
