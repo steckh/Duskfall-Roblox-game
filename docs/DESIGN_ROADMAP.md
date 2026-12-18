@@ -58,12 +58,15 @@ that loop compelling.
 - [x] **Pacts of the Deep** (Hades' Heat): once you reach floor 10, bind
       pacts before a run (Hardened, Sharpened, Restless, Lean, Teeming,
       Wrath). Each point of Heat adds 20% Echoes.
-- [ ] **Daily Descent** (Spelunky): one seed per day for everyone, with a
-      global leaderboard by depth and time
-- [ ] **Weapon evolutions:** a family weapon plus three of its set's boons
-      evolves into a named relic
-- [ ] **Codex:** a bestiary and item compendium that fills in as you discover
-      them
+- [x] **Daily Descent** (Spelunky): one seed and one featured Pact per UTC
+      day for everyone. The first attempt is ranked (x2 Echoes, daily
+      leaderboard by depth); later attempts are practice. Still to do: rank
+      ties by time, and a reward for the daily top 10
+- [x] **Weapon evolutions:** a family weapon plus three of its set's boons
+      evolves into one of 14 named Legendary relics (Dawnbreaker, Starfall,
+      The Last Light...)
+- [x] **Codex:** a bestiary (with field notes, kill tallies and mastery
+      stars), an arsenal with relic recipes, and a boon book
 
 ### Phase 4 — Story and onboarding
 - [x] **Narrated intro** using Roblox text-to-speech, which auto-translates
@@ -72,13 +75,17 @@ that loop compelling.
 - [x] **The Last Lit Hall:** the Hub rebuilt as a gothic cathedral-citadel on
       a cliff (towers, rose window, stained glass, vaulted nave, the Rift,
       apse throne room, courtyard, mountains, dusk sky)
-- [ ] First-run tutorial floor: move, attack, block, dodge, boon pick
+- [x] First-run training coach: move, attack, block, dodge, skill, clear a
+      room, descend, plus a one-time boon explainer; text follows the device
 - [ ] Hub characters with lines that react to your deaths and records
       (Hades)
 
 ### Phase 5 — Launch
 - [ ] Publish and enable DataStores; test saving and migration
-- [ ] Mobile and gamepad controls (Input Action System)
+- [x] Mobile and gamepad controls (Input Action System): touch buttons with
+      cooldowns, auto-aim for touch and gamepad, device-aware key hints.
+      Place settings: StarterGui.ScreenOrientation = LandscapeSensor; consider
+      setting Workspace.PlayerScriptsUseInputActionSystem to Enabled in Studio
 - [ ] Fair monetization:
   - cosmetics: weapon skins, slash colours, trails
   - a Supporter pass with an extra loadout slot

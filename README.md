@@ -123,6 +123,27 @@ rarity colour; hold **F** to equip it. Every weapon you find, buy or equip goes
 to that hero's **Armory** (click the weapon line on the hero card in the Hub),
 where you choose which weapon the hero starts runs with.
 
+**Evolutions.** Hold a weapon of a family and gather **3 boons of its set**
+and it evolves on the spot into a named Legendary relic: a melee Sword with
+Might becomes **Dawnbreaker**, a Bow with Volley becomes **Starfall**, an AoE
+Staff with Arcane becomes **The Last Light**, and so on (14 relics, listed in
+`Weapons.EVOLUTIONS`). The build line shows the recipe's progress, and boon
+cards of that set are marked.
+
+**Daily Descent.** Once per UTC day everyone gets the same dungeon: a shared
+seed and a featured Pact. Your first attempt of the day is ranked (x2 Echoes,
+posted to that day's leaderboard); later attempts are practice.
+
+**Codex.** The Hub's Codex fills in as you play: every foe (field notes, kill
+tally, mastery stars at 25/100/500 kills), every weapon and relic (with each
+relic's recipe), and every boon.
+
+**Controls.** Keyboard and mouse, gamepad (R2 attack, L2 block, X roll, B
+skill, Y use) and touch (on-screen Strike, Block, Roll, Skill and Use buttons,
+with auto-aim) all run on the Input Action System; on-screen hints follow the
+device you last used. A new hero gets a short training coach on their first
+descent.
+
 **Progression.** Gold is spent within a run (mostly at shops). Dying converts
 your run into **Echoes**, a permanent currency spent in the Hub's **Forge** on
 six upgrade tracks. Persistent **questlines** unlock additional heroes.
