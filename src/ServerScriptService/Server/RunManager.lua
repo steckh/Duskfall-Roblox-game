@@ -9,6 +9,7 @@ local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local Potions = require(ReplicatedStorage.Shared.Potions)
 local Pacts = require(ReplicatedStorage.Shared.Pacts)
+local Daily = require(ReplicatedStorage.Shared.Daily)
 local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -221,7 +222,7 @@ hum.WalkSpeed = stats.MoveSpeed
 end
 end
 end
-function RunManager:StartRun(player: Player, classId: string, seed: number?, pactIds: any?)
+function RunManager:StartRun(player: Player, classId: string, seed: number?, pactIds: any?, opts: any?)
 if runs[player] then return end
 local profile = services.DataService:Get(player)
 if not profile then return end
@@ -245,6 +246,14 @@ end
 arenaIndexCounter += 1
 local origin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
 services.DataService:Discover(player, "Weapons", startWeapon)
+-- Daily Descent: today's shared seed; the first attempt of the day is ranked
+local daily = opts and opts.daily and Daily.day() or nil
+local dailyRanked = false
+if daily then
+seed = Daily.seedFor(daily)
+dailyRanked = profile.LastDailyRun ~= daily
+profile.LastDailyRun = daily -- set at the start, so quitting can't reroll it
+end
 local runState = {
 Player = player,
 ClassId = classId,
@@ -269,8 +278,18 @@ SetBonuses = {},
 Pacts = {},
 Heat = 0,
 }
--- Pacts of the Deep, once the hero has reached deep enough
-if (profile.BestFloor or 0) >= Pacts.UNLOCK_FLOOR then
+runState.Daily = daily
+runState.DailyRanked = dailyRanked
+-- Pacts of the Deep, once the hero has reached deep enough; the daily's
+-- featured pact applies to everyone
+if daily then
+runState.Pacts, runState.Heat = Pacts.sanitize({ Daily.pactFor(daily) })
+Net:Get(Net.Names.Notify):FireClient(player, {
+text = dailyRanked and ("Daily Descent · %s · ranked attempt"):format(Daily.label(daily))
+or "Daily Descent · practice (today's ranked attempt is spent)",
+rarity = "Epic",
+})
+elseif (profile.BestFloor or 0) >= Pacts.UNLOCK_FLOOR then
 runState.Pacts, runState.Heat = Pacts.sanitize(pactIds)
 end
 runs[player] = runState
@@ -401,6 +420,14 @@ local echoes = 0
 if profile then
 echoes = runState.Floor * 12 + runState.Level * 6 + math.floor(runState.Gold / 8)
 echoes = math.floor(echoes * Pacts.echoMult(runState.Heat or 0))
+if runState.Daily and runState.DailyRanked then
+echoes = math.floor(echoes * Daily.ECHO_MULT)
+local best = profile.DailyBest
+if type(best) ~= "table" or best.day ~= runState.Daily then best = { day = runState.Daily, floor = 0 } end
+best.floor = math.max(best.floor, runState.Floor)
+profile.DailyBest = best
+services.DailyService:Submit(player, runState.Daily, runState.Floor)
+end
 profile.Echoes += echoes
 if (runState.Heat or 0) > 0 and runState.Floor >= 15 then
 profile.BestHeat = math.max(profile.BestHeat or 0, runState.Heat)
@@ -436,7 +463,7 @@ services.SpecialRooms:Clear(player)
 Net:Get(Net.Names.RunEnded):FireClient(player, {
 floor = runState.Floor, level = runState.Level,
 gold = runState.Gold, echoes = echoes, seed = runState.Seed,
-reason = reason,
+reason = reason, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
 })
 runs[player] = nil
 services.DataService:Save(player)

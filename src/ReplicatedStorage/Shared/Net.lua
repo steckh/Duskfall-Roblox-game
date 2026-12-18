@@ -36,6 +36,7 @@ Net.Names = {
 	RequestDodge = "RequestDodge",
 	MarkIntroSeen = "MarkIntroSeen",
 	MarkTutorialDone = "MarkTutorialDone",
+	RequestDailyBoard = "RequestDailyBoard",
 
 	-- server -> client
 	UpdateHUD = "UpdateHUD",
@@ -49,6 +50,7 @@ Net.Names = {
 	PlayEffect = "PlayEffect",
 	Minimap = "Minimap",
 	OpenShop = "OpenShop",
+	DailyBoard = "DailyBoard",
 }
 
 local function getRemotesFolder(): Folder

@@ -12,6 +12,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local Codex = require(ReplicatedStorage.Shared.Codex)
+local Daily = require(ReplicatedStorage.Shared.Daily)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local player = Players.LocalPlayer
 local UIController = {}
@@ -319,6 +320,23 @@ UIController:HideHub()
 task.spawn(function() intro:Play() end)
 end)
 introBtn.Parent = screen
+-- the Daily Descent card, in the open space right of the Forge
+refs.dailyBtn = create("TextButton", {
+Text = "", AutoButtonColor = true, BackgroundColor3 = COL.panel,
+Size = UDim2.new(0, 300, 0, 92), Position = UDim2.new(0, 960, 0, 120), BorderSizePixel = 0, ZIndex = 20,
+}, { corner(12), pad(12), create("UIStroke", { Color = COL.gold, Thickness = 1.5, Transparency = 0.2 }) }) :: TextButton
+create("TextLabel", {
+Text = "☀  DAILY DESCENT", Font = FONT, TextSize = 18, TextColor3 = COL.gold, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 22), ZIndex = 21,
+}).Parent = refs.dailyBtn
+refs.dailyCardLine = create("TextLabel", {
+Text = "Same dungeon for everyone today.", Font = FONT_R, TextSize = 14, TextColor3 = COL.text,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, RichText = true,
+Size = UDim2.new(1, 0, 1, -26), Position = UDim2.new(0, 0, 0, 26), ZIndex = 21,
+}) :: TextLabel
+refs.dailyCardLine.Parent = refs.dailyBtn
+refs.dailyBtn.Activated:Connect(function() UIController:ShowDaily() end)
+refs.dailyBtn.Parent = screen
 end
 function UIController:RefreshHub(profile)
 lastProfile = profile
@@ -329,6 +347,13 @@ end
 end
 if not refs.classScroll then return end
 refs.hubEchoes.Text = string.format("◈ %s Echoes", Util.abbreviate(profile.echoes))
+if refs.dailyCardLine and profile.daily then
+local pact = Pacts.ById[profile.daily.pact]
+refs.dailyCardLine.Text = (profile.daily.played and ("Ranked run done%s · practice open"):format(
+profile.daily.best and (" (floor " .. profile.daily.best .. ")") or "")
+or '<font color="#F2C868">Ranked attempt ready · ×2 Echoes</font>')
+.. "\nTwist: " .. (pact and pact.Name or "?")
+end
 for _, child in refs.classScroll:GetChildren() do
 if child:IsA("Frame") then child:Destroy() end
 end
@@ -870,6 +895,155 @@ end)
 row.Parent = refs.pactsList
 end
 refs.pactsOverlay.Visible = true
+end
+
+-- The Daily Descent: today's shared dungeon, its twist and its leaderboard
+local function heroToStart(): string?
+local classId = selectedClassId
+if not classId and lastProfile then
+for _, c in lastProfile.classes do
+if c.unlocked then classId = c.id break end
+end
+end
+return classId
+end
+local function buildDailyOverlay()
+local overlay = create("TextButton", {
+Name = "DailyOverlay", Text = "", AutoButtonColor = false, BackgroundColor3 = COL.bg,
+BackgroundTransparency = 0.25, Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0,
+Visible = false, ZIndex = 30,
+}) :: TextButton
+overlay.Parent = gui
+local panel = create("Frame", {
+BackgroundColor3 = COL.panel, Size = UDim2.new(0, 620, 0, 600),
+Position = UDim2.new(0.5, -310, 0.5, -300), BorderSizePixel = 0, ZIndex = 31,
+}, { corner(14), pad(20), edge() }) :: Frame
+panel.Parent = overlay
+refs.dailyTitle = create("TextLabel", {
+Text = "Daily Descent", Font = FONT_T, TextSize = 32, TextColor3 = COL.gold,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 36), ZIndex = 32,
+}) :: TextLabel
+refs.dailyTitle.Parent = panel
+refs.dailySub = create("TextLabel", {
+Text = "", Font = FONT_R, TextSize = 14, TextColor3 = COL.dim, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Size = UDim2.new(1, 0, 0, 36),
+Position = UDim2.new(0, 0, 0, 40), ZIndex = 32,
+}) :: TextLabel
+refs.dailySub.Parent = panel
+local twist = create("Frame", {
+BackgroundColor3 = COL.panel2, Size = UDim2.new(1, 0, 0, 64), Position = UDim2.new(0, 0, 0, 84),
+BorderSizePixel = 0, ZIndex = 32,
+}, { corner(10), pad(12), create("UIStroke", { Color = Color3.fromRGB(255, 120, 90), Thickness = 1, Transparency = 0.3 }) }) :: Frame
+twist.Parent = panel
+refs.dailyTwist = create("TextLabel", {
+Text = "", Font = FONT, TextSize = 17, TextColor3 = COL.text, RichText = true, TextWrapped = true,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+Size = UDim2.new(1, 0, 1, 0), ZIndex = 33,
+}) :: TextLabel
+refs.dailyTwist.Parent = twist
+refs.dailyStatus = create("TextLabel", {
+Text = "", Font = FONT, TextSize = 15, TextColor3 = COL.text, RichText = true, TextWrapped = true,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 158), ZIndex = 32,
+}) :: TextLabel
+refs.dailyStatus.Parent = panel
+create("TextLabel", {
+Text = "TODAY'S DEEPEST", Font = FONT, TextSize = 14, TextColor3 = COL.gold,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 0, 206), ZIndex = 32,
+}).Parent = panel
+local board = create("Frame", {
+BackgroundColor3 = COL.bg, BackgroundTransparency = 0.3, Size = UDim2.new(1, 0, 1, -300),
+Position = UDim2.new(0, 0, 0, 228), BorderSizePixel = 0, ZIndex = 32,
+}, { corner(10), pad(10), create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }) }) :: Frame
+board.Parent = panel
+refs.dailyBoard = board
+refs.dailyGo = makeButton("▼  Descend", COL.accent, UDim2.new(0, 300, 0, 42), UDim2.new(1, -300, 1, -42))
+refs.dailyGo.TextColor3 = COL.bg
+refs.dailyGo.TextSize = 17
+refs.dailyGo.ZIndex = 32
+refs.dailyGo.Parent = panel
+refs.dailyGo.Activated:Connect(function()
+local classId = heroToStart()
+if not classId then return end
+overlay.Visible = false
+Net:Get(Net.Names.StartRun):FireServer(classId, nil, nil, "daily")
+end)
+local close = makeButton("Close", COL.panel2, UDim2.new(0, 140, 0, 42), UDim2.new(0, 0, 1, -42))
+close.ZIndex = 32
+close.Parent = panel
+close.Activated:Connect(function() overlay.Visible = false end)
+refs.dailyOverlay = overlay
+Net:Get(Net.Names.DailyBoard).OnClientEvent:Connect(function(d)
+UIController:FillDailyBoard(d)
+end)
+end
+
+local function boardRow(order: number, left: string, right: string, color: Color3)
+local row = create("Frame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), LayoutOrder = order, ZIndex = 33,
+}) :: Frame
+create("TextLabel", {
+Text = left, Font = FONT_R, TextSize = 15, TextColor3 = color, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
+Size = UDim2.new(1, -110, 1, 0), ZIndex = 34,
+}).Parent = row
+create("TextLabel", {
+Text = right, Font = FONT, TextSize = 15, TextColor3 = color, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0, 110, 1, 0),
+Position = UDim2.new(1, -110, 0, 0), ZIndex = 34,
+}).Parent = row
+row.Parent = refs.dailyBoard
+end
+
+function UIController:FillDailyBoard(d)
+if not refs.dailyBoard then return end
+for _, c in refs.dailyBoard:GetChildren() do
+if c:IsA("Frame") then c:Destroy() end
+end
+local rows = (d and d.rows) or {}
+if #rows == 0 then
+boardRow(1, (d and d.ok) and "No one has gone down yet today. Be the first."
+or "The board fills in once the game is published.", "", COL.dim)
+return
+end
+for i, r in rows do
+local me = r.userId == player.UserId
+local medal = i == 1 and "♛ " or ""
+boardRow(i, ("%d.  %s%s"):format(r.rank or i, medal, r.name or "?"), "Floor " .. tostring(r.floor),
+me and COL.gold or (i <= 3 and COL.text or COL.dim))
+end
+end
+
+function UIController:ShowDaily()
+if not refs.dailyOverlay then return end
+local info = (lastProfile and lastProfile.daily) or {}
+local day = info.day or Daily.day()
+local left = info.secondsLeft or Daily.secondsLeft()
+refs.dailyTitle.Text = "Daily Descent  ·  " .. Daily.label(day)
+refs.dailySub.Text = ("Everyone gets the same dungeon today. A new one opens in %dh %02dm."):format(
+math.floor(left / 3600), math.floor(left % 3600 / 60))
+local pact = Pacts.ById[info.pact or Daily.pactFor(day)]
+refs.dailyTwist.Text = pact and ('<font color="#FF785A">TODAY\'S TWIST</font>   %s  %s\n<font size="14">%s</font>'):format(pact.Icon, pact.Name, pact.Desc) or ""
+if info.played then
+refs.dailyStatus.Text = ('Ranked attempt spent%s. Practice runs are still open.'):format(
+info.best and (' · you reached <font color="#%s">floor %d</font>'):format(COL.gold:ToHex(), info.best) or "")
+refs.dailyGo.Text = "▼  Practice run"
+else
+refs.dailyStatus.Text = ('Your first attempt today is <font color="#%s">ranked</font> and earns <font color="#%s">×%d Echoes</font>. Make it count.'):format(
+COL.gold:ToHex(), COL.gold:ToHex(), Daily.ECHO_MULT)
+refs.dailyGo.Text = "▼  Descend (ranked)"
+end
+local classId = heroToStart()
+local cls = classId and Classes[classId]
+if cls then refs.dailyGo.Text ..= "  ·  " .. cls.Name end
+for _, c in refs.dailyBoard:GetChildren() do
+if c:IsA("Frame") then c:Destroy() end
+end
+boardRow(1, "Reading the board…", "", COL.dim)
+Net:Get(Net.Names.RequestDailyBoard):FireServer()
+refs.dailyOverlay.Visible = true
 end
 
 -- The Codex: a bestiary, armory and boon book that fills in as you play
@@ -1425,8 +1599,10 @@ local win = d.reason == "victory"
 refs.runEndTitle.Text = win and "VICTORY" or "YOU FELL"
 refs.runEndTitle.TextColor3 = win and COL.good or COL.bad
 refs.runEndBody.Text = string.format(
-"Reached Floor %d\nHero Level %d\nGold Collected: %s\n\n◈ Echoes Earned: %s\n\nSeed: %s",
-d.floor, d.level, Util.abbreviate(d.gold), Util.abbreviate(d.echoes), tostring(d.seed)
+"Reached Floor %d\nHero Level %d\nGold Collected: %s\n\n◈ Echoes Earned: %s%s\n\nSeed: %s",
+d.floor, d.level, Util.abbreviate(d.gold), Util.abbreviate(d.echoes),
+d.dailyRanked and ("  (×" .. Daily.ECHO_MULT .. " Daily)") or "",
+d.daily and "Daily Descent" or tostring(d.seed)
 )
 ctx.state.inRun = false
 if refs.hud then refs.hud.Visible = false end
@@ -1502,6 +1678,7 @@ buildShopOverlay()
 buildArmoryOverlay()
 buildPactsOverlay()
 buildCodexOverlay()
+buildDailyOverlay()
 buildRunEnd()
 buildToasts()
 self:EnterCastle()

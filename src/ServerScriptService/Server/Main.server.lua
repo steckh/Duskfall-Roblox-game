@@ -39,6 +39,7 @@ local services = {
 	Hub = require(server.Hub),
 	MonetizationService = require(server.MonetizationService),
 	SkillService = require(server.SkillService),
+	DailyService = require(server.DailyService),
 }
 
 local Hub = require(server.Hub)
@@ -66,6 +67,7 @@ local initOrder = {
 	"Hub",
 	"MonetizationService",
 	"SkillService",
+	"DailyService",
 	"RunManager",
 	"PlayerManager",
 }
@@ -87,8 +89,13 @@ local function onServer(remoteName: string, handler: (Player, ...any) -> ())
 	end)
 end
 
-onServer(Net.Names.StartRun, function(player, classId, seed, pacts)
+onServer(Net.Names.StartRun, function(player, classId, seed, pacts, mode)
 	if typeof(classId) ~= "string" then return end
+	-- the Daily Descent: the server picks the seed and pact, not the client
+	if mode == "daily" then
+		services.RunManager:StartRun(player, classId, nil, nil, { daily = true })
+		return
+	end
 	local cleanSeed = nil
 	if typeof(seed) == "number" and seed == seed then -- not NaN
 		cleanSeed = math.floor(seed)

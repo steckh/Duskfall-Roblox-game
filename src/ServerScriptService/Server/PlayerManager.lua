@@ -15,6 +15,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
+local Daily = require(ReplicatedStorage.Shared.Daily)
 local Hub = require(script.Parent.Hub)
 
 local PlayerManager = {}
@@ -64,6 +65,16 @@ local function buildProfilePayload(player: Player)
 		seenIntro = profile.SeenIntro == true,
 		-- veterans from before the tutorial existed skip it
 		tutorialDone = profile.TutorialDone == true or (profile.TotalRuns or 0) >= 2,
+		daily = (function()
+			local day = Daily.day()
+			local best = profile.DailyBest
+			return {
+				day = day, pact = Daily.pactFor(day), seed = Daily.seedFor(day),
+				played = profile.LastDailyRun == day,
+				best = (type(best) == "table" and best.day == day) and best.floor or nil,
+				secondsLeft = Daily.secondsLeft(),
+			}
+		end)(),
 		codex = (function()
 			local c = profile.Codex or {}
 			local weapons = table.clone(c.Weapons or {})
