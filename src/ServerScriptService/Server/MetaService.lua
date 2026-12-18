@@ -17,6 +17,17 @@ function MetaService:Init(s)
 	services = s
 end
 
+-- pick which owned weapon a class starts its runs with (the Hub's armory)
+function MetaService:EquipWeapon(player: Player, classId: string, weaponId: string)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile or not Classes[classId] then return end
+	if not services.RunManager:OwnsWeapon(profile, classId, weaponId) then return end
+	profile.EquippedWeapon = profile.EquippedWeapon or {}
+	profile.EquippedWeapon[classId] = weaponId
+	services.PlayerManager:SyncProfile(player)
+end
+
 function MetaService:BuyMetaUpgrade(player: Player, upgradeId: string)
 	-- can't shop mid-run
 	if services.RunManager:GetRunState(player) then

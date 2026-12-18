@@ -119,6 +119,19 @@ onServer(Net.Names.SelectUpgrade, function(player, upgradeId)
 	services.UpgradeService:HandleSelect(player, upgradeId)
 end)
 
+onServer(Net.Names.RerollUpgrade, function(player)
+	services.UpgradeService:Reroll(player)
+end)
+
+onServer(Net.Names.RerollShop, function(player)
+	services.SpecialRooms:RerollShop(player)
+end)
+
+onServer(Net.Names.EquipWeapon, function(player, classId, weaponId)
+	if typeof(classId) ~= "string" or typeof(weaponId) ~= "string" then return end
+	services.MetaService:EquipWeapon(player, classId, weaponId)
+end)
+
 onServer(Net.Names.BuyMetaUpgrade, function(player, upgradeId)
 	if typeof(upgradeId) ~= "string" then return end
 	services.MetaService:BuyMetaUpgrade(player, upgradeId)

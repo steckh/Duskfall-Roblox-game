@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local Potions = require(ReplicatedStorage.Shared.Potions)
@@ -44,6 +45,41 @@ Net:Get(Net.Names.Notify):FireClient(player, { text = (Classes[classId].Name) ..
 end
 function RunManager:GetSelectedClass(player: Player): string
 return selectedClass[player] or "Warrior"
+end
+-- ===== weapons =====
+-- does this profile own the weapon for the class? (its starter always counts)
+function RunManager:OwnsWeapon(profile, classId: string, weaponId: string): boolean
+local class = Classes[classId]
+if not class or not Weapons[weaponId] then return false end
+if class.StartingWeapon == weaponId then return true end
+local inv = profile and profile.Inventory and profile.Inventory[classId]
+return inv ~= nil and table.find(inv, weaponId) ~= nil
+end
+-- keep a found weapon in the class's armory (once per weapon)
+function RunManager:AddWeapon(player: Player, classId: string, weaponId: string)
+local profile = services.DataService:Get(player)
+local w = Weapons[weaponId]
+if not profile or not w then return end
+profile.Inventory = profile.Inventory or {}
+profile.Inventory[classId] = profile.Inventory[classId] or {}
+local inv = profile.Inventory[classId]
+local isNew = table.find(inv, weaponId) == nil
+if isNew then table.insert(inv, weaponId) end
+Net:Get(Net.Names.Notify):FireClient(player, {
+text = ("Found: %s%s"):format(w.Name, isNew and " (added to your armory)" or ""), rarity = w.Rarity,
+})
+end
+-- swap the run's weapon (from loot or the shop)
+function RunManager:EquipWeapon(player: Player, weaponId: string)
+local runState = runs[player]
+local w = Weapons[weaponId]
+if not runState or not w then return end
+runState.WeaponId = weaponId
+if player.Character then
+player.Character:SetAttribute("WeaponFamily", Weapons.familyOf(weaponId))
+end
+Net:Get(Net.Names.Notify):FireClient(player, { text = "Equipped: " .. w.Name, rarity = w.Rarity })
+RunManager:PushHUD(player)
 end
 local POTION_SLOTS = 5
 function RunManager:GivePotion(player: Player, potionId: string): boolean
@@ -98,6 +134,7 @@ ThornsPct = 0, DodgeChance = 0, XPMult = 1, GoldMult = 1,
 AbilityDamageMult = 1,
 MaxManaAdd = 0,
 BerserkerActive = false,
+KillHealPct = 0, AbilityCooldownMult = 1, ExtraChoices = 0,
 }
 end
 local function applyMetaUpgrades(profile, modifiers): number
@@ -162,6 +199,10 @@ end
 local character = player.Character or player.CharacterAdded:Wait()
 local hum = Util.getHumanoid(character)
 if not hum then return end
+-- the armory's pick for this class, if the profile still owns it
+local startWeapon = class.StartingWeapon
+local chosen = profile.EquippedWeapon and profile.EquippedWeapon[classId]
+if chosen and RunManager:OwnsWeapon(profile, classId, chosen) then startWeapon = chosen end
 local modifiers = neutralModifiers()
 local startLevel = applyMetaUpgrades(profile, modifiers)
 if services.SkillService then
@@ -172,7 +213,7 @@ local origin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
 local runState = {
 Player = player,
 ClassId = classId,
-WeaponId = class.StartingWeapon,
+WeaponId = startWeapon,
 AbilityId = class.Ability,
 Level = startLevel,
 XP = 0,
@@ -188,6 +229,8 @@ DerivedStats = {},
 ArenaOrigin = origin,
 Floor_ = nil,
 BossFloorCleared = 0,
+Rerolls = 1,
+SetBonuses = {},
 }
 runs[player] = runState
 character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
@@ -214,6 +257,7 @@ function RunManager:AdvanceFloor(player: Player)
 local runState = runs[player]
 if not runState or not runState.Alive then return end
 runState.Floor += 1
+if runState.Floor > 1 then runState.Rerolls = math.min(3, (runState.Rerolls or 0) + 1) end
 local floor = runState.Floor
 if runState.Floor_ and runState.Floor_.model then
 runState.Floor_.model:Destroy()
@@ -253,6 +297,13 @@ local floorMult = 1 + (runState.Floor - 1) * 0.1
 local xp = math.floor((info.xp or 0) * floorMult * runState.Modifiers.XPMult)
 local gold = math.floor((info.gold or 0) * floorMult * runState.Modifiers.GoldMult)
 RunManager:_awardXP(owner, runState, xp)
+-- Sanguine set bonus: kills heal
+if (runState.Modifiers.KillHealPct or 0) > 0 then
+local hum = Util.getHumanoid(owner.Character)
+if hum and hum.Health > 0 then
+hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * runState.Modifiers.KillHealPct)
+end
+end
 local dropPos = enemy.PrimaryPart and enemy.PrimaryPart.Position
 or (runState.Floor_ and runState.Floor_.rooms[runState.Floor_.spawnRoomId].center)
 if dropPos then
@@ -264,17 +315,16 @@ RunManager:GivePotion(owner, Potions.randomId())
 elseif math.random() < 0.10 then
 RunManager:GivePotion(owner, Potions.randomId())
 end
+-- weapon loot: bosses always drop one, others sometimes; deeper floors roll
+-- better. It lands on the floor, where the player can equip it for this run,
+-- and it is kept in the class's armory either way.
 if info.isBoss or math.random() < 0.08 then
-local _wid = Weapons.randomDropId()
-if _wid then
-local _prof = services.DataService:Get(owner)
-if _prof then
-local _cid = runState.ClassId
-_prof.Inventory = _prof.Inventory or {}
-_prof.Inventory[_cid] = _prof.Inventory[_cid] or {}
-table.insert(_prof.Inventory[_cid], _wid)
-local _w = Weapons[_wid]
-Net:Get(Net.Names.Notify):FireClient(owner, { text = "Found: "..(_w and _w.Name or _wid).."!", rarity = (_w and _w.Rarity) or "Common" })
+local minRank = info.isBoss and 3 or (runState.Floor >= 10 and 3 or (runState.Floor >= 4 and 2 or 1))
+local wid = Weapons.randomDropId(nil, minRank) or Weapons.randomDropId()
+if wid then
+RunManager:AddWeapon(owner, runState.ClassId, wid)
+if dropPos then
+services.DropService:SpawnWeapon(owner.UserId, dropPos, wid)
 end
 end
 end
@@ -377,6 +427,9 @@ gold = runState.Gold,
 floor = runState.Floor,
 classId = runState.ClassId,
 weaponName = (Weapons[runState.WeaponId] or {}).Name,
+weaponRarity = (Weapons[runState.WeaponId] or {}).Rarity,
+build = Upgrades.tagCounts(runState.UpgradeStacks),
+rerolls = runState.Rerolls,
 abilityName = (Abilities[runState.AbilityId] or {}).Name,
 abilityCooldown = services.AbilityService:GetCooldown(player),
 enemiesRemaining = services.RoomController:CurrentRoomEnemies(player),

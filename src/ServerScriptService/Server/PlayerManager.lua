@@ -13,6 +13,7 @@ local RunService = game:GetService("RunService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local Classes = require(ReplicatedStorage.Shared.Classes)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
 local Hub = require(script.Parent.Hub)
 
@@ -28,6 +29,17 @@ local function buildProfilePayload(player: Player)
 	-- ordered class list with unlock/cost info so the client doesn't need DataService
 	local classList = {}
 	for _, c in Classes.getOrdered() do
+		-- the class's armory: its starter plus every weapon found as it, best first
+		local owned = { c.StartingWeapon }
+		for _, wid in (profile.Inventory and profile.Inventory[c.Id]) or {} do
+			if Weapons[wid] and not table.find(owned, wid) then table.insert(owned, wid) end
+		end
+		table.sort(owned, function(a, b)
+			if Weapons.rank(a) ~= Weapons.rank(b) then return Weapons.rank(a) > Weapons.rank(b) end
+			return Weapons.dps(a) > Weapons.dps(b)
+		end)
+		local equipped = (profile.EquippedWeapon and profile.EquippedWeapon[c.Id]) or c.StartingWeapon
+		if not table.find(owned, equipped) then equipped = c.StartingWeapon end
 		table.insert(classList, {
 			id = c.Id,
 			name = c.Name,
@@ -38,6 +50,8 @@ local function buildProfilePayload(player: Player)
 			unlocked = profile.UnlockedClasses[c.Id] == true,
 			robuxGated = Monetization.isGated(c.Id),
 			robuxId = Monetization.gamePassId(c.Id) or 0,
+			weapons = owned,
+			equipped = equipped,
 		})
 	end
 

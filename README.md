@@ -28,8 +28,12 @@ waiting in the exit room.
 
 **Special rooms.** Some rooms are non-combat and hold a glowing interactable
 (walk up and press **E**):
-- **Shop** — spend in-run **gold** on randomized boons.
-- **Treasure** — a free boon plus a burst of pickups (one-time).
+- **Shop** — the Wandering Merchant keeps a fixed shelf for that room: three
+  boons, a weapon (Uncommon or better, Rare+ from floor 8), two potions and a
+  half-heal service. Prices rise 10% per floor. Bought items stay marked
+  **SOLD**; leaving and coming back shows the same shelf. **Reroll stock**
+  replaces everything unsold, for a price that climbs with each reroll.
+- **Treasure** — a free Uncommon-or-better boon plus a burst of pickups (one-time).
 - **Altar** — a one-time effect: full heal, or a permanent run buff.
 
 Special rooms and the exit door stay **hidden on the minimap and in the world
@@ -64,6 +68,23 @@ semicircle slash effect. Hold **right-mouse** to raise your shield and **block**
 positioning matters; you also move slower and can't attack while blocking. **Q**
 (or the hotbar slot) fires your class ability, shown on a Roblox-style hotbar
 with a cooldown sweep.
+
+**Level-up boons.** Each level offers three boons (more with the Fortune
+set), and every 5th level guarantees one Rare or better. Every boon carries a
+**build tag**: Might, Guard, Swift, Precision, Blood, Arcane, Fortune or
+Volley. Taking **3** and **6** boons of one tag unlocks that tag's **set
+bonus** (for example Warlord: +20% damage, Archon: −25% ability cooldowns,
+Barrage: +1 projectile and pierce). Offers lean toward tags you already have,
+and each card shows its tag progress and which set it would unlock. You start a
+run with one **reroll** and earn one more per floor (up to 3). The HUD's build
+line tracks your tag counts.
+
+**Weapons.** Weapons have rarities (Common to Legendary) and differ in damage,
+speed and family. Enemies sometimes drop one: always Rare+ from bosses,
+Uncommon+ from floor 4 and Rare+ from floor 10. It hovers in a beam of its
+rarity colour; hold **F** to equip it. Every weapon you find, buy or equip goes
+to that hero's **Armory** (click the weapon line on the hero card in the Hub),
+where you choose which weapon the hero starts runs with.
 
 **Progression.** Gold is spent within a run (mostly at shops). Dying converts
 your run into **Echoes**, a permanent currency spent in the Hub's **Forge** on
@@ -185,6 +206,8 @@ With API access on, profiles load and save normally and joins are instant.
     Wand, Bow, Crossbow, Gun, Tome; stood upright with the grip at the bottom,
     except Crossbow and Gun, whose barrel points along -Z
   - `Pickups/Coin` and `Pickups/Heart`
+  - `Hub/<Prop>`: OakTree, LampPost, MarketStall, Fountain, Bench, used to
+    dress the Hub courtyard
 
   Every consumer falls back to primitive Parts when an asset is missing, so a
   fresh Rojo sync still plays. Keep the `.rbxl` saved alongside the code.
@@ -197,6 +220,11 @@ With API access on, profiles load and save normally and joins are instant.
 - The held weapon follows the run weapon's family (`Weapons.familyOf`, exposed
   as the character's `WeaponFamily` attribute). Only one-handed melee families
   carry the shield.
+- **Syncing without Rojo.** Studio's `execute_luau` cannot reach localhost
+  over HTTP, so the scripts were synced by packing `src/` into an `.rbxmx` of
+  ModuleScripts (named by path) in Studio's `content/` folder, loading it with
+  `game:GetObjects("rbxasset://…")` in Edit mode, and copying each `Source`
+  onto the matching script. Rojo remains the normal route.
 - Balance values (drop rates, block arc width, enemy counts per room, shop
   prices, altar odds) are first-pass and meant to be tuned from playtesting.
 
@@ -207,12 +235,6 @@ With API access on, profiles load and save normally and joins are instant.
 - Pets and quest-giver NPCs (scaffolding deferred; special rooms are the natural
   home).
 - Image-asset icons.
-- Generated meshes for the enemies that are still primitives (Brute, Wraith,
-  Golem, Sorcerer, Revenant, Wisp, Necromancer, Troll, Banshee, Wendigo,
-  Abomination).
-- Weapons found mid-run go to the profile inventory, and the profile's
-  `EquippedWeapon` field is never read, so runs always start with the class
-  weapon. An equip screen in the Hub would close the loop.
 - More attack patterns.
 - Balance passes from playtest feedback.
 

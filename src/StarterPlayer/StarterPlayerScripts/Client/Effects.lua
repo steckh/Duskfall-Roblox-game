@@ -166,7 +166,32 @@ local function bossEnrage(d)
 	shake(cf.Position, 0.6, 30)
 end
 
+-- a build set bonus unlocked: a ring of its colour rises off the hero
+local function setBonus(d)
+	local char = game:GetService("Players").LocalPlayer.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then return end
+	local color = d.color or Color3.fromRGB(255, 200, 90)
+	local ground = root.Position - Vector3.new(0, 2.8, 0)
+	for i = 0, 2 do
+		task.delay(i * 0.12, function()
+			local ring = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 3, 3),
+				CFrame = CFrame.new(ground + Vector3.new(0, i * 0.8, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+				Color = color, Transparency = 0.25, CastShadow = false })
+			expandFade(ring, Vector3.new(0.2, 16, 16), 0.7)
+		end)
+	end
+	local glow = Instance.new("PointLight")
+	glow.Color = color
+	glow.Brightness = 3
+	glow.Range = 18
+	glow.Parent = root
+	game:GetService("TweenService"):Create(glow, TweenInfo.new(1.2), { Brightness = 0 }):Play()
+	game:GetService("Debris"):AddItem(glow, 1.3)
+end
+
 local handlers: { [string]: (any) -> () } = {
+	SetBonus = setBonus,
 	SlamWarn = slamWarn,
 	SlamImpact = slamImpact,
 	BossEnrage = bossEnrage,

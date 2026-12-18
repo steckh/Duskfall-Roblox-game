@@ -272,12 +272,32 @@ function Weapons.familyOf(id: string?): string
 	return w.Family or FAMILY_OF[id :: string] or FAMILY_BY_TYPE[w.Type] or "Sword"
 end
 
+-- damage per second of a weapon's basic attack (before run modifiers)
+function Weapons.dps(id: string?): number
+	local w = id and Weapons[id]
+	if type(w) ~= "table" or not w.Cooldown or w.Cooldown <= 0 then return 0 end
+	return w.Damage / w.Cooldown
+end
+
+-- one-line stats for cards: "14 dmg · 0.45s · 31 DPS · Melee"
+function Weapons.statLine(id: string?): string
+	local w = id and Weapons[id]
+	if type(w) ~= "table" then return "" end
+	return ("%d dmg · %.2fs · %d DPS · %s"):format(w.Damage, w.Cooldown, math.floor(Weapons.dps(id) + 0.5), w.Type)
+end
+
+local RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
+function Weapons.rank(id: string?): number
+	local w = id and Weapons[id]
+	return (type(w) == "table" and RANK[w.Rarity]) or 1
+end
+
 -- a random NON-starter weapon id, weighted by rarity (for loot drops)
 local DROP_WEIGHT = { Common = 0, Uncommon = 40, Rare = 24, Epic = 10, Legendary = 3 }
-function Weapons.randomDropId(rng): string?
+function Weapons.randomDropId(rng, minRank: number?): string?
 	local pool = {}
 	for id, w in Weapons do
-		if type(w) == "table" and w.Rarity and not w.Starter then
+		if type(w) == "table" and w.Rarity and not w.Starter and (RANK[w.Rarity] or 1) >= (minRank or 1) then
 			local n = DROP_WEIGHT[w.Rarity] or 8
 			for _ = 1, n do table.insert(pool, id) end
 		end

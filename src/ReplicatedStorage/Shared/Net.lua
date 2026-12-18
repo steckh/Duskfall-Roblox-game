@@ -30,6 +30,9 @@ Net.Names = {
 	RequestInteract = "RequestInteract",
 	BuyShopItem = "BuyShopItem",
 	SetBlocking = "SetBlocking",
+	RerollUpgrade = "RerollUpgrade",
+	RerollShop = "RerollShop",
+	EquipWeapon = "EquipWeapon",
 
 	-- server -> client
 	UpdateHUD = "UpdateHUD",

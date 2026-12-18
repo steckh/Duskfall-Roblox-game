@@ -37,10 +37,10 @@ local STONE = Color3.fromRGB(96, 96, 108)
 local STONE_DARK = Color3.fromRGB(64, 64, 74)
 local STONE_DARKER = Color3.fromRGB(44, 44, 52)
 local STONE_LIGHT = Color3.fromRGB(126, 126, 138)
-local MARBLE = Color3.fromRGB(48, 48, 58)
+local MARBLE = Color3.fromRGB(58, 54, 56)
 local MARBLE_LIGHT = Color3.fromRGB(70, 70, 84)
 local GOLD = Color3.fromRGB(196, 160, 78)
-local CARPET = Color3.fromRGB(96, 28, 36)
+local CARPET = Color3.fromRGB(66, 20, 28)
 local CARPET_TRIM = Color3.fromRGB(150, 120, 60)
 local WOOD = Color3.fromRGB(74, 52, 32)
 local BANNER_RED = Color3.fromRGB(120, 30, 40)
@@ -48,6 +48,27 @@ local BANNER_BLUE = Color3.fromRGB(40, 56, 120)
 local GRASS = Color3.fromRGB(70, 104, 52)
 local HEDGE = Color3.fromRGB(46, 86, 44)
 local model: Model
+
+-- place a generated prop from ReplicatedStorage.Assets.Hub, standing on
+-- `ground` and turned to `yaw` degrees; false when the asset isn't there
+local function prop(name: string, ground: Vector3, yaw: number?, scale: number?): boolean
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Hub")
+	local src = folder and folder:FindFirstChild(name)
+	if not (src and src:IsA("Model")) then return false end
+	local m = src:Clone()
+	if scale and scale ~= 1 then m:ScaleTo(m:GetScale() * scale) end
+	for _, d in m:GetDescendants() do
+		if d:IsA("BasePart") then d.Anchored = true end
+	end
+	local cf, size = m:GetBoundingBox()
+	local pivotOffset = m:GetPivot().Position - cf.Position
+	local target = CFrame.new(ground + Vector3.new(0, size.Y / 2, 0) + pivotOffset)
+		* CFrame.Angles(0, math.rad(yaw or 0), 0)
+	m:PivotTo(target)
+	m.Parent = model
+	return true
+end
 local function torch(pos: Vector3, faceDir: Vector3)
 local bracket = part({ Name = "Sconce", Size = Vector3.new(0.8, 0.8, 1),
 CFrame = CFrame.lookAt(pos, pos + faceDir), Color = Color3.fromRGB(40, 34, 28),
@@ -282,7 +303,29 @@ wS.Parent=model; blackFace(wS, Enum.NormalId.Back)
 local capY = topY - (5 * 2.4) - 4
 local cap = part({ Name="VoidCap", Size=Vector3.new(STAIR_HW*2-1, 0.4, STAIR_HD*2-1),
 Position=Vector3.new(cx, capY, cz + 3), Color=Color3.new(0,0,0), Material=Enum.Material.SmoothPlastic, CanCollide=true })
-cap.Parent=model; blackFace(cap, Enum.NormalId.Top)
+cap.Parent=model
+-- the way down: a faint violet glow and a slow mist rising out of the dark,
+-- so the descent reads as a passage rather than a hole in the floor
+cap.Color = Color3.fromRGB(34, 18, 52)
+cap.Material = Enum.Material.Neon
+cap.Transparency = 0.35
+local glow = Instance.new("PointLight")
+glow.Color = Color3.fromRGB(150, 96, 220)
+glow.Brightness = 1.6
+glow.Range = 30
+glow.Parent = cap
+local mist = Instance.new("ParticleEmitter")
+mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+mist.Color = ColorSequence.new(Color3.fromRGB(120, 80, 170), Color3.fromRGB(40, 24, 60))
+mist.LightEmission = 0.4
+mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 9) })
+mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.75), NumberSequenceKeypoint.new(1, 1) })
+mist.Lifetime = NumberRange.new(4, 6)
+mist.Rate = 6
+mist.Speed = NumberRange.new(1.5, 3)
+mist.SpreadAngle = Vector2.new(25, 25)
+mist.EmissionDirection = Enum.NormalId.Top
+mist.Parent = cap
 local steps = 5
 local stepH = 2.4
 local stepDepth = 5
@@ -323,7 +366,7 @@ local sX, sZ = Hub.points.dungeonEntry.X, Hub.points.dungeonEntry.Z
 local function floorSlab(cx, czz, sx, sz)
 if sx<=0 or sz<=0 then return end
 part({ Name="HallFloor", Size=Vector3.new(sx,2,sz), Position=Vector3.new(ORIGIN.X+cx, FLOOR_Y, ORIGIN.Z+czz),
-Color=MARBLE, Material=Enum.Material.Marble }).Parent=model
+Color=MARBLE, Material=Enum.Material.Slate }).Parent=model
 end
 local oxh, ozh = STAIR_HW, STAIR_HD
 local oz = sZ
@@ -449,7 +492,7 @@ local half = CW/2
 part({ Name="CourtPath", Size=Vector3.new(18, 2, (HALL_Z_N + WALL_T + 10) - (HALL_Z_N) + 24),
 Position=Vector3.new(ORIGIN.X, FLOOR_Y, ORIGIN.Z + HALL_Z_N + WALL_T + 12), Color=Color3.fromRGB(120,118,120), Material=Enum.Material.Cobblestone }).Parent=model
 part({ Name="CourtGrass", Size=Vector3.new(CW+30, 3, CL+30), Position=cBase, Color=GRASS, Material=Enum.Material.Grass }).Parent=model
-part({ Name="CourtFloor", Size=Vector3.new(CW, 2, CL), Position=cBase+Vector3.new(0,0.6,0), Color=Color3.fromRGB(120,118,120), Material=Enum.Material.Cobblestone }).Parent=model
+part({ Name="CourtFloor", Size=Vector3.new(CW, 2, CL), Position=cBase+Vector3.new(0,0.6,0), Color=Color3.fromRGB(104,98,96), Material=Enum.Material.Cobblestone }).Parent=model
 local WALL_H2 = 22
 local function cwall(cx,cz,sx,sz)
 part({ Name="CourtWall", Size=Vector3.new(sx, WALL_H2, sz), Position=cBase+Vector3.new(cx, WALL_H2/2, cz), Color=STONE, Material=Enum.Material.Brick }).Parent=model
@@ -481,10 +524,27 @@ end
 part({ Name="CFlag", Size=Vector3.new(0.3,3,4), Position=cBase+Vector3.new(cx, H+14, cz+2), Color=BANNER_RED, Material=Enum.Material.Fabric }).Parent=model
 end
 ctower(half, half); ctower(-half, half); ctower(half, -half); ctower(-half, -half)
+local fy = cBase.Y + 1.6
+if prop("Fountain", Vector3.new(cBase.X, fy, cBase.Z), 0, 2.2) then
+	local spray = Instance.new("Part")
+	spray.Name = "FountainSpray"; spray.Anchored = true; spray.CanCollide = false
+	spray.Transparency = 1; spray.Size = Vector3.new(1, 1, 1)
+	spray.Position = cBase + Vector3.new(0, 18.5, 0); spray.Parent = model
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(Color3.fromRGB(190, 225, 255))
+	pe.Size = NumberSequence.new(0.35, 0.1)
+	pe.Transparency = NumberSequence.new(0.3, 1)
+	pe.Lifetime = NumberRange.new(1, 1.4); pe.Rate = 40
+	pe.Speed = NumberRange.new(8, 11); pe.SpreadAngle = Vector2.new(18, 18)
+	pe.Acceleration = Vector3.new(0, -24, 0)
+	pe.Parent = spray
+else
 part({ Name="FountainBase", Shape=Enum.PartType.Cylinder, Size=Vector3.new(2,22,22), CFrame=CFrame.new(cBase+Vector3.new(0,1,0))*CFrame.Angles(0,0,math.rad(90)), Color=STONE_LIGHT, Material=Enum.Material.Marble }).Parent=model
 part({ Name="FountainWater", Shape=Enum.PartType.Cylinder, Size=Vector3.new(1,18,18), CFrame=CFrame.new(cBase+Vector3.new(0,2,0))*CFrame.Angles(0,0,math.rad(90)), Color=Color3.fromRGB(70,120,160), Material=Enum.Material.Glass, Transparency=0.3, CanCollide=false }).Parent=model
 part({ Name="FountainPillar", Size=Vector3.new(3,8,3), Position=cBase+Vector3.new(0,5,0), Color=STONE_LIGHT, Material=Enum.Material.Marble }).Parent=model
 part({ Name="FountainTop", Shape=Enum.PartType.Ball, Size=Vector3.new(4,4,4), Position=cBase+Vector3.new(0,10,0), Color=Color3.fromRGB(90,140,180), Material=Enum.Material.Glass, Transparency=0.25, CanCollide=false }).Parent=model
+end
 for _, c in { Vector3.new(-38,0,38), Vector3.new(38,0,38), Vector3.new(-38,0,-38), Vector3.new(38,0,-38) } do
 part({ Name="Hedge", Size=Vector3.new(20,6,6), Position=cBase+c+Vector3.new(0,3,0), Color=HEDGE, Material=Enum.Material.Grass }).Parent=model
 part({ Name="Hedge", Size=Vector3.new(6,6,20), Position=cBase+c+Vector3.new(0,3,0), Color=HEDGE, Material=Enum.Material.Grass }).Parent=model
@@ -497,6 +557,35 @@ part({ Name="DummyHead", Shape=Enum.PartType.Ball, Size=Vector3.new(2,2,2), Posi
 end
 dummy(Vector3.new(-44, 0, 0)); dummy(Vector3.new(44, 0, 0)); dummy(Vector3.new(-30, 0, 30))
 barrel(cBase+Vector3.new(-50,0,-44)); barrel(cBase+Vector3.new(50,0,-44)); crate(cBase+Vector3.new(46,0,46),3)
+-- life in the yard: autumn trees in the corners, market stalls along the
+-- east wall, lamps lining the path, benches round the fountain
+local gy = cBase.Y + 1.6
+for _, c in { Vector3.new(-44,0,44), Vector3.new(44,0,44) } do
+	prop("OakTree", Vector3.new(cBase.X + c.X, gy, cBase.Z + c.Z), math.random(0, 359), 1.3)
+end
+prop("OakTree", Vector3.new(cBase.X - 48, gy, cBase.Z - 22), 140, 1.1)
+for i, z in { -20, 0, 20 } do
+	prop("MarketStall", Vector3.new(cBase.X + half - 10, gy, cBase.Z + z), -90 + (i - 2) * 4)
+end
+for _, z in { -46, -26 } do
+	for _, sx in { -1, 1 } do
+		local base = Vector3.new(cBase.X + sx * 12, gy, cBase.Z + z)
+		if prop("LampPost", base, 0, 1.5) then
+			local glow = Instance.new("Part")
+			glow.Name = "LampGlow"; glow.Anchored = true; glow.CanCollide = false
+			glow.Transparency = 1; glow.Size = Vector3.new(1, 1, 1)
+			glow.Position = base + Vector3.new(0, 9.3, 0); glow.Parent = model
+			local pl = Instance.new("PointLight")
+			pl.Color = Color3.fromRGB(255, 190, 110); pl.Brightness = 1.4; pl.Range = 18
+			pl.Parent = glow
+		end
+	end
+end
+for a = 45, 315, 90 do
+	local r = math.rad(a)
+	local pos = Vector3.new(cBase.X + math.cos(r) * 19, gy, cBase.Z + math.sin(r) * 19)
+	prop("Bench", pos, -a + 90, 1.5)
+end
 torch(cBase+Vector3.new(-gap/2-2, 12, -half+WALL_T), Vector3.new(0,0,1))
 torch(cBase+Vector3.new(gap/2+2, 12, -half+WALL_T), Vector3.new(0,0,1))
 end

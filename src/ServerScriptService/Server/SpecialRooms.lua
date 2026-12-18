@@ -1,7 +1,8 @@
 --!strict
 -- SpecialRooms
 -- Logic for non-combat rooms:
---   * Shop    : spend run GOLD on randomized boons (gives gold a purpose).
+--   * Shop    : spend run GOLD on boons, a weapon, potions and a heal. Each
+--               room's stock is rolled once (and can be rerolled for gold).
 --   * Treasure: a free boon pick + a burst of gold/health orbs.
 --   * Altar   : one-time choice — heal to full OR a permanent run boon.
 --
@@ -12,6 +13,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local Potions = require(ReplicatedStorage.Shared.Potions)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local RNG = require(ReplicatedStorage.Shared.RNG)
@@ -19,21 +21,30 @@ local RNG = require(ReplicatedStorage.Shared.RNG)
 local SpecialRooms = {}
 local services
 
--- pending shop offers: pending[player] = { roomId, items = { [id] = {boonId, cost} } }
-local pending: { [Player]: any } = {}
+-- shops[player][key] = one room's stock; it is rolled once per room, so walking
+-- out and back in shows the same shelf (sold items stay sold)
+local shops: { [Player]: { [number]: any } } = {}
+-- the shelf the player has open right now
+local openShop: { [Player]: number } = {}
 
 function SpecialRooms:Init(s)
 	services = s
 end
 
--- price a boon by rarity (run gold)
+-- base prices in run gold, raised 10% per floor below the first
 local RARITY_PRICE = {
 	Common = 40, Uncommon = 75, Rare = 130, Epic = 220, Legendary = 350,
 }
+local function price(runState, base: number): number
+	local scaled = base * (1 + 0.1 * math.max(0, (runState.Floor or 1) - 1))
+	return math.max(5, math.floor(scaled / 5 + 0.5) * 5)
+end
 
-local function pickBoons(runState, count: number)
+local SLOT_ORDER = { "b1", "b2", "b3", "w1", "p1", "p2", "h1" }
+
+local function pickBoons(runState, count: number, minRank: number?)
 	local rng = RNG.new(os.clock() * 1e6 % 2147483647)
-	local poolEntries = Upgrades.weightedPool(runState.UpgradeStacks)
+	local poolEntries = Upgrades.weightedPool(runState.UpgradeStacks, minRank)
 	local out = {}
 	for _ = 1, count do
 		if #poolEntries == 0 then break end
@@ -46,103 +57,159 @@ local function pickBoons(runState, count: number)
 	return out
 end
 
+-- (re)fill the shelf's unsold boon, weapon and potion slots
+local function stock(runState, shelf)
+	local boons = pickBoons(runState, 3)
+	for i = 1, 3 do
+		local key = "b" .. i
+		local cur = shelf.items[key]
+		if not (cur and cur.sold) and boons[i] then
+			shelf.items[key] = { kind = "boon", id = boons[i].Id, cost = price(runState, RARITY_PRICE[boons[i].Rarity] or 100) }
+		end
+	end
+	local cur = shelf.items.w1
+	if not (cur and cur.sold) then
+		local minRank = (runState.Floor or 1) >= 8 and 3 or 2
+		local wid = Weapons.randomDropId(nil, minRank) or Weapons.randomDropId()
+		if wid then
+			shelf.items.w1 = { kind = "weapon", id = wid, cost = price(runState, (RARITY_PRICE[Weapons[wid].Rarity] or 100) * 1.1) }
+		end
+	end
+	for i = 1, 2 do
+		local key = "p" .. i
+		local c = shelf.items[key]
+		if not (c and c.sold) then
+			local pid = Potions.randomId()
+			shelf.items[key] = { kind = "potion", id = pid, cost = price(runState, (RARITY_PRICE[Potions[pid].Rarity] or 100) * 0.6) }
+		end
+	end
+end
+
+local function rerollCost(runState, shelf): number
+	return price(runState, 20 + 15 * shelf.rerolls)
+end
+
+-- the shelf as the client draws it
+local function payload(runState, shelf)
+	local items = {}
+	for _, key in SLOT_ORDER do
+		local e = shelf.items[key]
+		if not e then continue end
+		local item: { [string]: any } = { slot = key, kind = e.kind, cost = e.cost, sold = e.sold == true }
+		if e.kind == "boon" then
+			local d = services.UpgradeService.Describe(runState, Upgrades[e.id])
+			for k, v in d do item[k] = v end
+		elseif e.kind == "weapon" then
+			local w = Weapons[e.id]
+			local diff = math.floor(Weapons.dps(e.id) - Weapons.dps(runState.WeaponId) + 0.5)
+			item.id = e.id
+			item.name = w.Name
+			item.rarity = w.Rarity
+			item.stats = Weapons.statLine(e.id)
+			item.description = ("%s%d DPS vs your %s. Equips now and joins your armory.")
+				:format(diff >= 0 and "+" or "", diff, (Weapons[runState.WeaponId] or {}).Name or "weapon")
+		elseif e.kind == "potion" then
+			local pt = Potions[e.id]
+			item.id = e.id
+			item.name = pt.Name
+			item.rarity = pt.Rarity
+			item.description = pt.Description
+		elseif e.kind == "heal" then
+			item.id = "Mend"
+			item.name = "Field Surgeon"
+			item.rarity = "Uncommon"
+			item.description = "Restore 50% of your max health."
+		end
+		table.insert(items, item)
+	end
+	return {
+		gold = runState.Gold, items = items, rerollCost = rerollCost(runState, shelf),
+	}
+end
+
+local function currentShelf(player: Player)
+	local key = openShop[player]
+	return key and shops[player] and shops[player][key]
+end
+
+local function send(player: Player)
+	local runState = services.RunManager:GetRunState(player)
+	local shelf = currentShelf(player)
+	if not runState or not shelf then return end
+	Net:Get(Net.Names.OpenShop):FireClient(player, payload(runState, shelf))
+end
+
 -- ===== SHOP =====
 function SpecialRooms:OpenShop(player, room, pedestal)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return end
-
-	local boons = pickBoons(runState, 3)
-	local items = {}
-	local clientItems = {}
-	for i, b in boons do
-		local cost = RARITY_PRICE[b.Rarity] or 100
-		local key = "slot" .. i
-		items[key] = { boonId = b.Id, cost = cost }
-		table.insert(clientItems, {
-			slot = key, id = b.Id, name = b.Name, description = b.Description,
-			rarity = b.Rarity, cost = cost,
-		})
+	shops[player] = shops[player] or {}
+	local key = room.id + (runState.Floor or 0) * 1000
+	local shelf = shops[player][key]
+	if not shelf then
+		shelf = { rerolls = 0, items = {} }
+		stock(runState, shelf)
+		shelf.items.h1 = { kind = "heal", cost = price(runState, 30) }
+		shops[player][key] = shelf
 	end
-	pending[player] = { roomId = room.id, items = items }
+	openShop[player] = key
+	send(player)
+end
 
-	-- also stock a couple of potions (potion prices are a touch cheaper)
-	local rng = RNG.new(runState.Seed + room.id * 7 + 99)
-	for i = 1, 2 do
-		local pid = Potions.randomId(rng)
-		local p = Potions[pid]
-		local cost = math.floor((RARITY_PRICE[p.Rarity] or 100) * 0.6)
-		local key = "pot" .. i
-		items[key] = { kind = "potion", potionId = pid, cost = cost }
-		table.insert(clientItems, {
-			slot = key, id = pid, name = p.Name, description = p.Description,
-			rarity = p.Rarity, cost = cost,
-		})
+function SpecialRooms:RerollShop(player)
+	local runState = services.RunManager:GetRunState(player)
+	local shelf = currentShelf(player)
+	if not runState or not shelf then return end
+	local cost = rerollCost(runState, shelf)
+	if runState.Gold < cost then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "Not enough gold.", rarity = "Common" })
+		return
 	end
-
-	Net:Get(Net.Names.OpenShop):FireClient(player, {
-		gold = runState.Gold,
-		items = clientItems,
-	})
+	runState.Gold -= cost
+	shelf.rerolls += 1
+	stock(runState, shelf)
+	send(player)
+	services.RunManager:PushHUD(player)
 end
 
 function SpecialRooms:BuyShopItem(player, slot: string)
-	local p = pending[player]
-	if not p then return end
-	local entry = p.items[slot]
-	if not entry then return end
 	local runState = services.RunManager:GetRunState(player)
-	if not runState then return end
-
+	local shelf = currentShelf(player)
+	if not runState or not shelf then return end
+	local entry = shelf.items[slot]
+	if not entry or entry.sold then return end
 	if runState.Gold < entry.cost then
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "Not enough gold.", rarity = "Common" })
 		return
 	end
 
-	-- potion purchase: add to inventory (if there's room) instead of applying a boon
 	if entry.kind == "potion" then
-		local potion = Potions[entry.potionId]
-		if not potion then return end
 		if #runState.Potions >= 5 then
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "Potion bag is full.", rarity = "Common" })
 			return
 		end
 		runState.Gold -= entry.cost
-		services.RunManager:GivePotion(player, entry.potionId)
-		p.items[slot] = nil
-		Net:Get(Net.Names.Notify):FireClient(player, { text = "Bought: " .. potion.Name, rarity = potion.Rarity })
-	else
-		local boon = Upgrades[entry.boonId]
-		if not boon then return end
+		services.RunManager:GivePotion(player, entry.id)
+	elseif entry.kind == "boon" then
 		runState.Gold -= entry.cost
-		boon.Apply(runState)
-		runState.UpgradeStacks[entry.boonId] = (runState.UpgradeStacks[entry.boonId] or 0) + 1
-		services.RunManager:DeriveStats(runState)
-		p.items[slot] = nil  -- sold out
-		Net:Get(Net.Names.Notify):FireClient(player, { text = "Bought: " .. boon.Name, rarity = boon.Rarity })
-	end
-
-	-- refresh the shop panel with updated gold + remaining items (boons or potions)
-	local remaining = {}
-	for s, e in p.items do
-		if e.kind == "potion" then
-			local pp = Potions[e.potionId]
-			if pp then
-				table.insert(remaining, {
-					slot = s, id = pp.Id, name = pp.Name, description = pp.Description,
-					rarity = pp.Rarity, cost = e.cost,
-				})
-			end
-		else
-			local b = Upgrades[e.boonId]
-			if b then
-				table.insert(remaining, {
-					slot = s, id = b.Id, name = b.Name, description = b.Description,
-					rarity = b.Rarity, cost = e.cost,
-				})
-			end
+		services.UpgradeService:Grant(player, runState, entry.id, "Bought")
+	elseif entry.kind == "weapon" then
+		runState.Gold -= entry.cost
+		services.RunManager:AddWeapon(player, runState.ClassId, entry.id)
+		services.RunManager:EquipWeapon(player, entry.id)
+	elseif entry.kind == "heal" then
+		local hum = Util.getHumanoid(player.Character)
+		if not hum or hum.Health >= hum.MaxHealth then
+			Net:Get(Net.Names.Notify):FireClient(player, { text = "You're already at full health.", rarity = "Common" })
+			return
 		end
+		runState.Gold -= entry.cost
+		hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * 0.5)
+	else
+		return
 	end
-	Net:Get(Net.Names.OpenShop):FireClient(player, { gold = runState.Gold, items = remaining })
+	entry.sold = true
+	send(player)
 	services.RunManager:PushHUD(player)
 end
 
@@ -188,13 +255,10 @@ function SpecialRooms:GiveTreasure(player, room, pedestal)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return end
 
-	-- free boon (single, decent rarity bias by just picking from pool)
-	local boons = pickBoons(runState, 1)
+	-- a free boon, Uncommon or better
+	local boons = pickBoons(runState, 1, 2)
 	if boons[1] then
-		boons[1].Apply(runState)
-		runState.UpgradeStacks[boons[1].Id] = (runState.UpgradeStacks[boons[1].Id] or 0) + 1
-		services.RunManager:DeriveStats(runState)
-		Net:Get(Net.Names.Notify):FireClient(player, { text = "Treasure: " .. boons[1].Name .. "!", rarity = boons[1].Rarity })
+		services.UpgradeService:Grant(player, runState, boons[1].Id, "Treasure")
 	end
 	-- open the chest lid
 	openChestLid(services.RunManager:GetFloorModel(player), room.id)
@@ -212,22 +276,18 @@ function SpecialRooms:UseAltar(player, room, pedestal)
 	if not runState then return end
 
 	-- the altar grants a rarity-tiered boon; the big crystal takes its rarity color
-	local boons = pickBoons(runState, 1)
+	local boons = pickBoons(runState, 1, 2)
 	local boon = boons[1]
 	if boon then
-		boon.Apply(runState)
-		runState.UpgradeStacks[boon.Id] = (runState.UpgradeStacks[boon.Id] or 0) + 1
-		services.RunManager:DeriveStats(runState)
+		services.UpgradeService:Grant(player, runState, boon.Id, "The altar grants")
 		recolorRarityCrystal(services.RunManager:GetFloorModel(player), room.id, boon.Rarity)
-		Net:Get(Net.Names.Notify):FireClient(player, {
-			text = "The altar grants: " .. boon.Name .. "!", rarity = boon.Rarity,
-		})
 	end
 	services.RunManager:PushHUD(player)
 end
 
 function SpecialRooms:Clear(player)
-	pending[player] = nil
+	shops[player] = nil
+	openShop[player] = nil
 end
 
 return SpecialRooms

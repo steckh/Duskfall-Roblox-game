@@ -189,12 +189,114 @@ function DropService:SpawnDrops(ownerId: number, position: Vector3, goldAmount: 
 	end
 end
 
+-- ===== weapon loot =====
+-- A found weapon lies on the floor: its generated model (Assets/Gear/<family>)
+-- turning slowly above a rarity-coloured beam, with a prompt to equip it for the
+-- rest of the run. Only the run's owner can take it.
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local RARITY_COLOR = {
+	Common = Color3.fromRGB(200, 200, 205), Uncommon = Color3.fromRGB(90, 220, 130),
+	Rare = Color3.fromRGB(80, 150, 255), Epic = Color3.fromRGB(190, 110, 255),
+	Legendary = Color3.fromRGB(255, 195, 70),
+}
+local weaponLoot: { [Model]: number } = {}
+
+function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: string)
+	local w = Weapons[weaponId]
+	if not w then return end
+	local color = RARITY_COLOR[w.Rarity] or RARITY_COLOR.Common
+	local model = Instance.new("Model")
+	model.Name = "WeaponLoot"
+
+	local gear = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Gear")
+	local template = gear and gear:FindFirstChild(Weapons.familyOf(weaponId))
+	local body: BasePart
+	if template then
+		local clone = template:Clone()
+		local _, ext = clone:GetBoundingBox()
+		local longest = math.max(ext.X, ext.Y, ext.Z)
+		if longest > 0 then clone:ScaleTo(clone:GetScale() * (3.2 / longest)) end
+		body = clone:FindFirstChildWhichIsA("BasePart", true) :: BasePart
+		body.Parent = model
+		clone:Destroy()
+	else
+		local p = Instance.new("Part")
+		p.Size = Vector3.new(0.4, 3, 0.4)
+		p.Material = Enum.Material.Metal
+		p.Color = w.Color or color
+		p.Parent = model
+		body = p
+	end
+	body.Name = "Item"
+	body.Anchored = true
+	body.CanCollide = false
+	body.CanQuery = false
+	body.CanTouch = false
+
+	-- a soft pillar of light, the classic "loot here" read
+	local beam = Instance.new("Part")
+	beam.Name = "Beam"
+	beam.Shape = Enum.PartType.Cylinder
+	beam.Size = Vector3.new(14, 0.55, 0.55)
+	beam.Material = Enum.Material.Neon
+	beam.Color = color
+	beam.Transparency = 0.86
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.CanTouch = false
+	beam.CFrame = CFrame.new(position + Vector3.new(0, 6, 0)) * CFrame.Angles(0, 0, math.rad(90))
+	beam.Parent = model
+
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Brightness = 1.2
+	light.Range = 12
+	light.Parent = body
+
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "Equip"
+	prompt.ObjectText = ("%s (%s) · %s"):format(w.Name, w.Rarity, Weapons.statLine(weaponId))
+	prompt.HoldDuration = 0.25
+	prompt.KeyboardKeyCode = Enum.KeyCode.F  -- E already interacts with rooms
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = body
+	prompt.Triggered:Connect(function(player)
+		if player.UserId ~= ownerId or not model.Parent then return end
+		model:Destroy()
+		weaponLoot[model] = nil
+		services.RunManager:EquipWeapon(player, weaponId)
+	end)
+
+	model.PrimaryPart = body
+	model.Parent = workspace.Orbs
+	weaponLoot[model] = ownerId
+
+	-- turn slowly where it fell
+	local base = position + Vector3.new(0, 2.2, 0)
+	local born = os.clock()
+	task.spawn(function()
+		while model.Parent do
+			local t = os.clock() - born
+			body.CFrame = CFrame.new(base + Vector3.new(0, math.sin(t * 2) * 0.25, 0)) * CFrame.Angles(0, t * 0.9, math.rad(20))
+			task.wait()
+		end
+	end)
+end
+
 -- clear a player's orbs when their run ends
 function DropService:ClearForOwner(ownerId: number)
 	for orb, data in activeOrbs do
 		if data.ownerId == ownerId then
 			activeOrbs[orb] = nil
 			if orb.Parent then orb:Destroy() end
+		end
+	end
+	for model, id in weaponLoot do
+		if id == ownerId then
+			weaponLoot[model] = nil
+			if model.Parent then model:Destroy() end
 		end
 	end
 end

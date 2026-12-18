@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -84,12 +85,20 @@ TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.
 TextWrapped = true,
 Size = UDim2.new(1, 0, 0, 34), Position = UDim2.new(0, 0, 0, 24),
 }).Parent = card
-local meta = string.format("%s  •  %s", weapon and weapon.Name or "?", ability and ability.Name or "?")
-create("TextLabel", {
-Text = meta, Font = FONT_R, TextSize = 12, TextColor3 = COL.accent,
-BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
-Size = UDim2.new(0.6, 0, 0, 16), Position = UDim2.new(0, 0, 1, -16),
-}).Parent = card
+local equipped = Weapons[classInfo.equipped or ""] or weapon
+local count = classInfo.weapons and #classInfo.weapons or 1
+local meta = string.format('⚔ <font color="#%s">%s</font>  •  %s%s',
+Util.rarityColor(equipped and equipped.Rarity or "Common"):ToHex(), equipped and equipped.Name or "?",
+ability and ability.Name or "?", owned and ("   ·   Armory (" .. count .. ")") or "")
+local metaBtn = create("TextButton", {
+Text = meta, Font = FONT_R, TextSize = 13, TextColor3 = COL.accent, RichText = true,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, AutoButtonColor = false,
+Size = UDim2.new(0.75, 0, 0, 18), Position = UDim2.new(0, 0, 1, -18),
+}) :: TextButton
+metaBtn.Parent = card
+if owned then
+metaBtn.Activated:Connect(function() UIController:ShowArmory(classInfo) end)
+end
 if owned then
 local pick = makeButton("PLAY", COL.accent, UDim2.new(0, 84, 0, 30), UDim2.new(1, -84, 0, 0))
 pick.TextColor3 = COL.bg
@@ -279,6 +288,11 @@ closeBtn.Parent = screen
 end
 function UIController:RefreshHub(profile)
 lastProfile = profile
+if refs.armoryOverlay and refs.armoryOverlay.Visible and refs.armoryClass then
+for _, c in profile.classes do
+if c.id == refs.armoryClass then UIController:ShowArmory(c) end
+end
+end
 if not refs.classScroll then return end
 refs.hubEchoes.Text = string.format("◈ %s Echoes", Util.abbreviate(profile.echoes))
 for _, child in refs.classScroll:GetChildren() do
@@ -466,6 +480,12 @@ BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
 Size = UDim2.new(0, 300, 0, 20), Position = UDim2.new(0, 24, 1, -40),
 }) :: TextLabel
 refs.weaponLabel.Parent = hud
+refs.buildLabel = create("TextLabel", {
+Text = "", Font = FONT, TextSize = 13, TextColor3 = COL.dim, RichText = true,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(0, 520, 0, 18), Position = UDim2.new(0, 24, 1, -62),
+}) :: TextLabel
+refs.buildLabel.Parent = hud
 local quests = create("Frame", {
 BackgroundColor3 = COL.panel, BackgroundTransparency = 0.25,
 Size = UDim2.new(0, 300, 0, 0), AutomaticSize = Enum.AutomaticSize.Y,
@@ -597,7 +617,23 @@ refs.floorLabel.Text = string.format("Floor %d  ·  %s", d.floor, Theme.biomeFor
 refs.goldLabel.Text = string.format("● %s Gold", Util.abbreviate(d.gold))
 refs.enemiesLabel.Text = "Enemies: " .. tostring(d.enemiesRemaining or 0)
 refs.seedLabel.Text = "Seed: " .. tostring(d.seed)
-refs.weaponLabel.Text = string.format("%s   |   LMB attack  •  RMB block  •  Q ability", d.weaponName or "")
+refs.weaponLabel.RichText = true
+refs.weaponLabel.Text = string.format('<font color="#%s"><b>%s</b></font>   |   LMB attack  •  RMB block  •  Q ability',
+Util.rarityColor(d.weaponRarity or "Common"):ToHex(), d.weaponName or "")
+-- the build so far: tags held, strongest first, set bonuses lit
+if d.build then
+local list = {}
+for tag, n in d.build do table.insert(list, { tag = tag, n = n }) end
+table.sort(list, function(a, b) return a.n > b.n end)
+local parts = {}
+for _, e in list do
+local set = Upgrades.Sets[e.tag]
+local hex = set and set.Color:ToHex() or "AAAAAA"
+local done = e.n >= 3
+table.insert(parts, ('<font color="#%s">%s%s %d</font>'):format(hex, done and "◆ " or "", string.upper(e.tag), e.n))
+end
+refs.buildLabel.Text = #parts > 0 and ("BUILD  " .. table.concat(parts, "  ·  ")) or ""
+end
 refs.abilityName.Text = d.abilityName or "Ability"
 refs.abilityCooldownTotal = d.abilityCooldown or 6
 if not refs.potionBar then
@@ -666,19 +702,105 @@ if d.isBoss then
 self:Toast("⚔  BOSS FLOOR " .. tostring(d.floor) .. "  ⚔", "Epic")
 end
 end
+-- the Hub armory: every weapon a hero owns, and which one starts their runs
+local function buildArmoryOverlay()
+local overlay = create("Frame", {
+Name = "ArmoryOverlay", BackgroundColor3 = COL.bg, BackgroundTransparency = 0.3,
+Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Visible = false, ZIndex = 30,
+}) :: Frame
+overlay.Parent = gui
+local panel = create("Frame", {
+BackgroundColor3 = COL.panel, Size = UDim2.new(0, 560, 0, 520),
+Position = UDim2.new(0.5, -280, 0.5, -260), BorderSizePixel = 0, ZIndex = 31,
+}, { corner(14), pad(18), edge() }) :: Frame
+panel.Parent = overlay
+refs.armoryTitle = create("TextLabel", {
+Text = "Armory", Font = FONT_T, TextSize = 32, TextColor3 = COL.gold,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 36), ZIndex = 32,
+}) :: TextLabel
+refs.armoryTitle.Parent = panel
+create("TextLabel", {
+Text = "Weapons found in runs are kept here. Pick the one this hero starts with.",
+Font = FONT_R, TextSize = 14, TextColor3 = COL.dim, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 18),
+Position = UDim2.new(0, 0, 0, 38), ZIndex = 32,
+}).Parent = panel
+local list = create("ScrollingFrame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -116), Position = UDim2.new(0, 0, 0, 66),
+BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(0, 0, 0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarImageColor3 = COL.accent, ZIndex = 32,
+}, {
+create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+}) :: ScrollingFrame
+list.Parent = panel
+refs.armoryList = list
+local close = makeButton("Done", COL.panel2, UDim2.new(0, 160, 0, 38), UDim2.new(0.5, -80, 1, -38))
+close.ZIndex = 32
+close.Parent = panel
+close.Activated:Connect(function() overlay.Visible = false end)
+refs.armoryOverlay = overlay
+end
+
+function UIController:ShowArmory(classInfo)
+if not refs.armoryOverlay then return end
+refs.armoryClass = classInfo.id
+refs.armoryTitle.Text = classInfo.name .. "'s Armory"
+for _, c in refs.armoryList:GetChildren() do
+if c:IsA("Frame") then c:Destroy() end
+end
+for i, wid in (classInfo.weapons or { classInfo.weapon }) do
+local w = Weapons[wid]
+if not w then continue end
+local rc = Util.rarityColor(w.Rarity)
+local isOn = wid == classInfo.equipped
+local row = create("Frame", {
+BackgroundColor3 = COL.panel2, Size = UDim2.new(1, -8, 0, 70), BorderSizePixel = 0,
+LayoutOrder = i, ZIndex = 33,
+}, { corner(10), pad(10), create("UIStroke", { Color = rc, Thickness = isOn and 2 or 1, Transparency = isOn and 0 or 0.6 }) }) :: Frame
+create("TextLabel", {
+Text = ('<font color="#%s">%s</font>  <font color="#%s">%s</font>'):format(rc:ToHex(), w.Name, COL.dim:ToHex(), string.upper(w.Rarity)),
+Font = FONT, TextSize = 17, TextColor3 = COL.text, RichText = true, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -120, 0, 22), ZIndex = 34,
+}).Parent = row
+create("TextLabel", {
+Text = Weapons.statLine(wid) .. "\n" .. (w.Description or ""), Font = FONT_R, TextSize = 12, TextColor3 = COL.dim,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+TextWrapped = true, Size = UDim2.new(1, -120, 0, 30), Position = UDim2.new(0, 0, 0, 22), ZIndex = 34,
+}).Parent = row
+local btn = makeButton(isOn and "Equipped" or "Equip", isOn and COL.panel or COL.accent,
+UDim2.new(0, 104, 0, 34), UDim2.new(1, -104, 0.5, -17))
+btn.TextColor3 = isOn and COL.dim or COL.bg
+btn.ZIndex = 34
+btn.Parent = row
+if not isOn then
+btn.Activated:Connect(function()
+Net:Get(Net.Names.EquipWeapon):FireServer(classInfo.id, wid)
+end)
+end
+row.Parent = refs.armoryList
+end
+refs.armoryOverlay.Visible = true
+end
+
 local function buildUpgradeOverlay()
 local overlay = create("Frame", {
-Name = "UpgradeOverlay", BackgroundColor3 = COL.bg, BackgroundTransparency = 0.35,
+Name = "UpgradeOverlay", BackgroundColor3 = COL.bg, BackgroundTransparency = 0.3,
 Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Visible = false, ZIndex = 10,
 }) :: Frame
 overlay.Parent = gui
+refs.upgradeTitle = create("TextLabel", {
+Text = "LEVEL UP", Font = FONT_T, TextSize = 46, TextColor3 = COL.gold,
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(0, 0, 0.5, -250), ZIndex = 11,
+}) :: TextLabel
+refs.upgradeTitle.Parent = overlay
 create("TextLabel", {
-Text = "LEVEL UP — CHOOSE A BOON", Font = FONT, TextSize = 30, TextColor3 = COL.gold,
-BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.new(0, 0, 0.18, 0), ZIndex = 11,
+Text = "Choose a boon. Three of a kind unlock a set bonus.", Font = FONT_R, TextSize = 16, TextColor3 = COL.dim,
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0.5, -196), ZIndex = 11,
 }).Parent = overlay
 local holder = create("Frame", {
-BackgroundTransparency = 1, Size = UDim2.new(0, 760, 0, 220),
-Position = UDim2.new(0.5, -380, 0.5, -90), ZIndex = 11,
+BackgroundTransparency = 1, Size = UDim2.new(0, 1040, 0, 280),
+Position = UDim2.new(0.5, -520, 0.5, -160), ZIndex = 11,
 }, {
 create("UIListLayout", {
 FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 16),
@@ -687,41 +809,85 @@ HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrde
 }) :: Frame
 holder.Parent = overlay
 refs.upgradeHolder = holder
+local reroll = makeButton("Reroll", COL.panel2, UDim2.new(0, 200, 0, 40), UDim2.new(0.5, -100, 0.5, 140))
+reroll.ZIndex = 11
+reroll.TextSize = 16
+reroll.Parent = overlay
+reroll.Activated:Connect(function()
+if (refs.upgradeRerolls or 0) > 0 then Net:Get(Net.Names.RerollUpgrade):FireServer() end
+end)
+refs.upgradeReroll = reroll
 refs.upgradeOverlay = overlay
 end
+
+-- a build-tag chip: "MIGHT 2/3 · Warlord", in the set's colour
+local function tagChip(parent: Instance, c, y: number, z: number)
+local set = Upgrades.Sets[c.tag or ""]
+local color = set and set.Color or COL.dim
+local after = (c.tagCount or 0) + 1
+local text
+if c.nextSet then
+text = ("%s  %d/%d  ·  %s"):format(string.upper(c.tag or ""), after, c.nextSet, c.setName or "")
+else
+text = ("%s  %d  ·  %s complete"):format(string.upper(c.tag or ""), after, c.setName or "")
+end
+local chip = create("TextLabel", {
+Text = text, Font = FONT, TextSize = 12, TextColor3 = color,
+BackgroundColor3 = color, BackgroundTransparency = 0.85, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0, y), ZIndex = z,
+}, { corner(6), create("UIPadding", { PaddingLeft = UDim.new(0, 8) }) })
+chip.Parent = parent
+-- this pick completes a set: say what it unlocks
+if c.nextSet and after == c.nextSet and set then
+create("TextLabel", {
+Text = "Unlocks " .. set.Name .. ": " .. set.Description, Font = FONT, TextSize = 12,
+TextColor3 = color, BackgroundTransparency = 1, TextWrapped = true,
+TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 1, -30), ZIndex = z,
+}).Parent = parent
+end
+return chip
+end
+
 local function buildShopOverlay()
 local overlay = create("Frame", {
-Name = "ShopOverlay", BackgroundColor3 = COL.bg, BackgroundTransparency = 0.4,
+Name = "ShopOverlay", BackgroundColor3 = COL.bg, BackgroundTransparency = 0.35,
 Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Visible = false, ZIndex = 14,
 }) :: Frame
 overlay.Parent = gui
 local panel = create("Frame", {
-BackgroundColor3 = COL.panel, Size = UDim2.new(0, 720, 0, 320),
-Position = UDim2.new(0.5, -360, 0.5, -160), BorderSizePixel = 0, ZIndex = 15,
-}, { corner(14), pad(16) }) :: Frame
+BackgroundColor3 = COL.panel, Size = UDim2.new(0, 960, 0, 640),
+Position = UDim2.new(0.5, -480, 0.5, -320), BorderSizePixel = 0, ZIndex = 15,
+}, { corner(14), pad(18), edge() }) :: Frame
 panel.Parent = overlay
 create("TextLabel", {
-Text = "SHOP", Font = FONT, TextSize = 26, TextColor3 = COL.gold,
+Text = "Wandering Merchant", Font = FONT_T, TextSize = 34, TextColor3 = COL.gold,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
-Size = UDim2.new(0.5, 0, 0, 30), ZIndex = 16,
+Size = UDim2.new(0.5, 0, 0, 38), ZIndex = 16,
 }).Parent = panel
 refs.shopGold = create("TextLabel", {
-Text = "Gold: 0", Font = FONT, TextSize = 18, TextColor3 = COL.gold,
+Text = "● 0", Font = FONT, TextSize = 20, TextColor3 = COL.gold,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right,
-Size = UDim2.new(0.5, 0, 0, 30), Position = UDim2.new(0.5, 0, 0, 0), ZIndex = 16,
+Size = UDim2.new(0, 160, 0, 38), Position = UDim2.new(1, -380, 0, 0), ZIndex = 16,
 }) :: TextLabel
 refs.shopGold.Parent = panel
+local reroll = makeButton("Reroll", COL.panel2, UDim2.new(0, 200, 0, 36), UDim2.new(1, -200, 0, 1))
+reroll.ZIndex = 16
+reroll.TextSize = 15
+reroll.Parent = panel
+reroll.Activated:Connect(function() Net:Get(Net.Names.RerollShop):FireServer() end)
+refs.shopReroll = reroll
 local itemHolder = create("Frame", {
-BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -90), Position = UDim2.new(0, 0, 0, 40), ZIndex = 16,
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -104), Position = UDim2.new(0, 0, 0, 52), ZIndex = 16,
 }, {
-create("UIListLayout", {
-FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 14),
+create("UIGridLayout", {
+CellSize = UDim2.new(0, 222, 0, 232), CellPadding = UDim2.new(0, 12, 0, 12),
 HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
 }),
 }) :: Frame
 itemHolder.Parent = panel
 refs.shopItems = itemHolder
-local close = makeButton("Leave Shop", COL.panel2, UDim2.new(0, 160, 0, 38), UDim2.new(0.5, -80, 1, -42))
+local close = makeButton("Leave", COL.panel2, UDim2.new(0, 180, 0, 38), UDim2.new(0.5, -90, 1, -40))
 close.ZIndex = 16
 close.Parent = panel
 close.Activated:Connect(function() overlay.Visible = false end)
@@ -729,52 +895,82 @@ refs.shopOverlay = overlay
 end
 function UIController:ShowShop(d)
 if not refs.shopOverlay then return end
-refs.shopGold.Text = "Gold: " .. Util.abbreviate(d.gold or 0)
+local gold = d.gold or 0
+refs.shopGold.Text = "● " .. Util.abbreviate(gold)
+if d.rerollCost then
+refs.shopReroll.Text = ("Reroll stock  ● %d"):format(d.rerollCost)
+refs.shopReroll.TextColor3 = gold >= d.rerollCost and COL.text or COL.dim
+end
 for _, c in refs.shopItems:GetChildren() do
 if c:IsA("Frame") then c:Destroy() end
 end
+local KIND = { boon = "BOON", weapon = "WEAPON", potion = "POTION", heal = "SERVICE" }
 local order = 0
 for _, item in (d.items or {}) do
 order += 1
 local rc = Util.rarityColor(item.rarity)
-local affordable = (d.gold or 0) >= item.cost
+local sold = item.sold == true
+local affordable = gold >= item.cost
 local card = create("Frame", {
-BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 210, 1, 0),
+BackgroundColor3 = COL.panel2, BackgroundTransparency = sold and 0.5 or 0,
 BorderSizePixel = 0, LayoutOrder = order, ZIndex = 16,
-}, { corner(10), pad(12), create("UIStroke", { Color = rc, Thickness = 2 }) }) :: Frame
+}, { corner(10), pad(12), create("UIStroke", { Color = rc, Thickness = 2, Transparency = sold and 0.75 or 0 }) }) :: Frame
 create("TextLabel", {
-Text = string.upper(item.rarity), Font = FONT, TextSize = 12, TextColor3 = rc,
+Text = ("%s · %s"):format(string.upper(item.rarity or ""), KIND[item.kind] or ""), Font = FONT, TextSize = 12,
+TextColor3 = rc, TextTransparency = sold and 0.5 or 0,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
 Size = UDim2.new(1, 0, 0, 14), ZIndex = 17,
 }).Parent = card
 create("TextLabel", {
-Text = item.name, Font = FONT, TextSize = 18, TextColor3 = COL.text,
+Text = item.name or "?", Font = FONT_H, TextSize = 18, TextColor3 = COL.text,
+TextTransparency = sold and 0.5 or 0,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
-Size = UDim2.new(1, 0, 0, 44), Position = UDim2.new(0, 0, 0, 18), ZIndex = 17,
+Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 16), ZIndex = 17,
 }).Parent = card
+local y = 58
+if item.kind == "boon" and item.tag then
+tagChip(card, item, y, 17)
+y += 28
+elseif item.kind == "weapon" and item.stats then
 create("TextLabel", {
-Text = item.description, Font = FONT_R, TextSize = 12, TextColor3 = COL.dim,
+Text = item.stats, Font = FONT, TextSize = 12, TextColor3 = COL.accent,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
+Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, y), ZIndex = 17,
+}).Parent = card
+y += 20
+end
+create("TextLabel", {
+Text = item.description or "", Font = FONT_R, TextSize = 13, TextColor3 = COL.dim,
+TextTransparency = sold and 0.5 or 0,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
 TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true,
-Size = UDim2.new(1, 0, 1, -110), Position = UDim2.new(0, 0, 0, 64), ZIndex = 17,
+Size = UDim2.new(1, 0, 1, -(y + 44)), Position = UDim2.new(0, 0, 0, y), ZIndex = 17,
 }).Parent = card
-local buy = makeButton(tostring(item.cost) .. " Gold", affordable and COL.gold or COL.panel,
+local label = sold and "SOLD" or ("● " .. tostring(item.cost))
+local buy = makeButton(label, (not sold and affordable) and COL.gold or COL.panel,
 UDim2.new(1, 0, 0, 34), UDim2.new(0, 0, 1, -34))
-buy.TextColor3 = affordable and COL.bg or COL.dim
+buy.TextColor3 = (not sold and affordable) and COL.bg or COL.dim
 buy.TextSize = 15
 buy.ZIndex = 17
+buy.AutoButtonColor = not sold
 buy.Parent = card
 local slot = item.slot
 buy.Activated:Connect(function()
+if sold then return end
 Net:Get(Net.Names.BuyShopItem):FireServer(slot)
 end)
 card.Parent = refs.shopItems
 end
 refs.shopOverlay.Visible = true
 end
-function UIController:ShowUpgradeChoices(choices)
+function UIController:ShowUpgradeChoices(d)
 if not refs.upgradeOverlay then return end
 if ctx and ctx.state then ctx.state.choosingUpgrade = true end
+local choices = d.choices or d
+refs.upgradeRerolls = d.rerolls or 0
+refs.upgradeReroll.Text = ("Reroll  (%d left)"):format(refs.upgradeRerolls)
+refs.upgradeReroll.TextColor3 = refs.upgradeRerolls > 0 and COL.text or COL.dim
+refs.upgradeTitle.Text = d.level and ("LEVEL " .. d.level) or "LEVEL UP"
 for _, child in refs.upgradeHolder:GetChildren() do
 if child:IsA("TextButton") then child:Destroy() end
 end
@@ -791,18 +987,25 @@ BorderSizePixel = 0, AutoButtonColor = true, LayoutOrder = order, ZIndex = 12,
 create("TextLabel", {
 Text = string.upper(c.rarity), Font = FONT, TextSize = 13, TextColor3 = rc,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
-Size = UDim2.new(1, 0, 0, 16), ZIndex = 13,
+Size = UDim2.new(0.6, 0, 0, 16), ZIndex = 13,
 }).Parent = card
 create("TextLabel", {
-Text = c.name, Font = FONT, TextSize = 20, TextColor3 = COL.text,
+Text = (c.stacks or 0) > 0 and ("OWNED ×" .. c.stacks) or "NEW", Font = FONT, TextSize = 12,
+TextColor3 = (c.stacks or 0) > 0 and COL.dim or COL.gold,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right,
+Size = UDim2.new(0.4, 0, 0, 16), Position = UDim2.new(0.6, 0, 0, 0), ZIndex = 13,
+}).Parent = card
+create("TextLabel", {
+Text = c.name, Font = FONT_H, TextSize = 21, TextColor3 = COL.text,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true,
-Size = UDim2.new(1, 0, 0, 50), Position = UDim2.new(0, 0, 0, 24), ZIndex = 13,
+Size = UDim2.new(1, 0, 0, 48), Position = UDim2.new(0, 0, 0, 22), ZIndex = 13,
 }).Parent = card
+if c.tag then tagChip(card, c, 74, 13) end
 create("TextLabel", {
-Text = c.description, Font = FONT_R, TextSize = 14, TextColor3 = COL.dim,
+Text = c.description, Font = FONT_R, TextSize = 15, TextColor3 = COL.text,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
 TextYAlignment = Enum.TextYAlignment.Top, TextWrapped = true,
-Size = UDim2.new(1, 0, 1, -80), Position = UDim2.new(0, 0, 0, 76), ZIndex = 13,
+Size = UDim2.new(1, 0, 1, -140), Position = UDim2.new(0, 0, 0, 106), ZIndex = 13,
 }).Parent = card
 card.Activated:Connect(function()
 if not armed then return end
@@ -915,6 +1118,7 @@ buildHubScreen()
 buildHUD()
 buildUpgradeOverlay()
 buildShopOverlay()
+buildArmoryOverlay()
 buildRunEnd()
 buildToasts()
 self:EnterCastle()

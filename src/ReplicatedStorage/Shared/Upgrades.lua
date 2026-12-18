@@ -331,15 +331,161 @@ local Upgrades: { [string]: Upgrade } = {
 	},
 }
 
+-- ===== boons built on the newer run mechanics =====
+Upgrades.Feast = {
+	Id = "Feast", Name = "Feast", Rarity = "Common",
+	Description = "Every kill heals 1% of your max health.",
+	Apply = function(r) r.Modifiers.KillHealPct = (r.Modifiers.KillHealPct or 0) + 0.01 end,
+}
+Upgrades.Quickcast = {
+	Id = "Quickcast", Name = "Quickcast", Rarity = "Uncommon",
+	Description = "Ability cooldown -12%.",
+	Apply = function(r) r.Modifiers.AbilityCooldownMult = (r.Modifiers.AbilityCooldownMult or 1) * 0.88 end,
+}
+Upgrades.Serendipity = {
+	Id = "Serendipity", Name = "Serendipity", Rarity = "Uncommon", MaxStacks = 2,
+	Description = "+2 boon rerolls and +10% gold.",
+	Apply = function(r)
+		r.Rerolls = (r.Rerolls or 0) + 2
+		r.Modifiers.GoldMult *= 1.10
+	end,
+}
+
+-- ===== build tags =====
+-- Every boon belongs to one tag. Holding 3 boons of a tag unlocks its set bonus
+-- and 6 unlocks it again (the bonus applies twice), so a run is pushed toward a
+-- build rather than a pile of unrelated stats.
+local TAG_OF: { [string]: string } = {
+	Sharpened = "Might", Overpower = "Might", GlassCannon = "Might", Brutality = "Might",
+	Berserker = "Might", Unstoppable = "Might",
+	Vitality = "Guard", IronSkin = "Guard", Thorns = "Guard", Toughened = "Guard",
+	Juggernaut = "Guard", Spikes = "Guard", Bulwark = "Guard", Hardy = "Guard", Warding = "Guard",
+	Swift = "Swift", Frenzy = "Swift", Evasion = "Swift", Adrenaline = "Swift",
+	Phantom = "Swift", Momentum = "Swift",
+	DeadlyAim = "Precision", HeavyHits = "Precision", KeenEye = "Precision",
+	Executioner = "Precision", Assassin = "Precision", ApexPredator = "Precision",
+	Vampiric = "Blood", Bloodthirst = "Blood", Lifeblood = "Blood", Bloodlust = "Blood", Feast = "Blood",
+	Insight = "Arcane", ManaFont = "Arcane", Spellpower = "Arcane", Archmage = "Arcane",
+	SorcerersPact = "Arcane", Quickcast = "Arcane",
+	Greed = "Fortune", Fortune = "Fortune", Scholar = "Fortune", Avarice = "Fortune", Serendipity = "Fortune",
+	Multishot = "Volley", Piercing = "Volley", Volley = "Volley", Detonate = "Volley",
+}
+for id, up in Upgrades do
+	if type(up) == "table" and up.Id then
+		(up :: any).Tag = TAG_OF[id] or "Might"
+	end
+end
+
+export type SetBonus = {
+	Tag: string,
+	Name: string,
+	Color: Color3,
+	Description: string,
+	Apply: (run: RunState) -> (),
+}
+
+Upgrades.SET_THRESHOLDS = { 3, 6 }
+
+Upgrades.Sets = {
+	Might = {
+		Tag = "Might", Name = "Warlord", Color = Color3.fromRGB(232, 96, 72),
+		Description = "+20% damage.",
+		Apply = function(r) r.Modifiers.DamageMult *= 1.20 end,
+	},
+	Guard = {
+		Tag = "Guard", Name = "Bastion", Color = Color3.fromRGB(150, 170, 196),
+		Description = "+4 armor and +10% max health.",
+		Apply = function(r)
+			r.Modifiers.ArmorAdd += 4
+			r.Modifiers.MaxHealthMult *= 1.10
+		end,
+	},
+	Swift = {
+		Tag = "Swift", Name = "Quicksilver", Color = Color3.fromRGB(120, 214, 232),
+		Description = "+10% dodge chance and +10% move speed.",
+		Apply = function(r)
+			r.Modifiers.DodgeChance = math.min(0.75, r.Modifiers.DodgeChance + 0.10)
+			r.Modifiers.MoveSpeedMult *= 1.10
+		end,
+	},
+	Precision = {
+		Tag = "Precision", Name = "Deadeye", Color = Color3.fromRGB(246, 206, 96),
+		Description = "+5% crit chance and +0.5 crit damage.",
+		Apply = function(r)
+			r.Modifiers.CritChanceAdd += 0.05
+			r.Modifiers.CritMultAdd += 0.5
+		end,
+	},
+	Blood = {
+		Tag = "Blood", Name = "Sanguine", Color = Color3.fromRGB(200, 40, 70),
+		Description = "Every kill heals 3% of your max health.",
+		Apply = function(r) r.Modifiers.KillHealPct = (r.Modifiers.KillHealPct or 0) + 0.03 end,
+	},
+	Arcane = {
+		Tag = "Arcane", Name = "Archon", Color = Color3.fromRGB(170, 120, 255),
+		Description = "Ability cooldown -25%.",
+		Apply = function(r) r.Modifiers.AbilityCooldownMult = (r.Modifiers.AbilityCooldownMult or 1) * 0.75 end,
+	},
+	Fortune = {
+		Tag = "Fortune", Name = "Midas", Color = Color3.fromRGB(255, 200, 80),
+		Description = "+1 boon choice on every level-up and +20% gold.",
+		Apply = function(r)
+			r.Modifiers.ExtraChoices = (r.Modifiers.ExtraChoices or 0) + 1
+			r.Modifiers.GoldMult *= 1.20
+		end,
+	},
+	Volley = {
+		Tag = "Volley", Name = "Barrage", Color = Color3.fromRGB(120, 220, 140),
+		Description = "+1 projectile and +1 pierce.",
+		Apply = function(r)
+			r.Modifiers.ProjectilesAdd += 1
+			r.Modifiers.PierceAdd += 1
+		end,
+	},
+} :: { [string]: SetBonus }
+
+function Upgrades.tagOf(id: string): string
+	return TAG_OF[id] or "Might"
+end
+
+-- how many boons of each tag the run holds
+function Upgrades.tagCounts(stacksById: { [string]: number }): { [string]: number }
+	local counts = {}
+	for id, n in stacksById do
+		local tag = TAG_OF[id]
+		if tag then counts[tag] = (counts[tag] or 0) + n end
+	end
+	return counts
+end
+
+-- the next set threshold above `count`, or nil once every tier is unlocked
+function Upgrades.nextThreshold(count: number): number?
+	for _, t in Upgrades.SET_THRESHOLDS do
+		if count < t then return t end
+	end
+	return nil
+end
+
+local RARITY_RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
+function Upgrades.rarityRank(rarity: string): number
+	return RARITY_RANK[rarity] or 1
+end
+
 -- Returns a list of {value=Upgrade, weight=number} suitable for RNG:Weighted,
--- excluding upgrades the run has already maxed out.
-function Upgrades.weightedPool(stacksById: { [string]: number }): { { value: Upgrade, weight: number } }
+-- excluding upgrades the run has already maxed out. Boons of tags the run is
+-- already building are weighted up, so builds come together. `minRank` keeps
+-- only boons of at least that rarity rank.
+function Upgrades.weightedPool(stacksById: { [string]: number }, minRank: number?): { { value: Upgrade, weight: number } }
+	local tags = Upgrades.tagCounts(stacksById)
 	local entries = {}
 	for id, up in Upgrades do
 		if type(up) ~= "table" or not up.Id then continue end
 		local stacks = stacksById[id] or 0
 		if up.MaxStacks and stacks >= up.MaxStacks then continue end
-		table.insert(entries, { value = up, weight = RARITY_WEIGHT[up.Rarity] or 10 })
+		if minRank and (RARITY_RANK[up.Rarity] or 1) < minRank then continue end
+		local w = RARITY_WEIGHT[up.Rarity] or 10
+		if (tags[TAG_OF[id] or ""] or 0) > 0 then w *= 1.6 end
+		table.insert(entries, { value = up, weight = w })
 	end
 	return entries
 end

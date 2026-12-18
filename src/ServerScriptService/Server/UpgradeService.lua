@@ -4,7 +4,9 @@
 -- the pending offer, and applies the chosen one to the run's modifiers, then
 -- re-derives the player's stats. The player and their enemies are frozen while
 -- choosing. Level-ups that arrive while an offer is open are queued and offered
--- one after another, so no boon is lost.
+-- one after another, so no boon is lost. Each offer can be rerolled while the
+-- run has rerolls (one more per floor), and every boon gained from any source
+-- goes through Grant, which unlocks build-tag set bonuses (see Upgrades.Sets).
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
@@ -30,35 +32,73 @@ function UpgradeService:IsChoosing(player: Player): boolean
 	return pending[player] ~= nil
 end
 
+-- one boon as the client shows it: rarity, tag and how far that tag's set is
+local function describe(runState, up)
+	local tags = Upgrades.tagCounts(runState.UpgradeStacks)
+	local tag = Upgrades.tagOf(up.Id)
+	local have = tags[tag] or 0
+	local set = Upgrades.Sets[tag]
+	return {
+		id = up.Id, name = up.Name, description = up.Description, rarity = up.Rarity,
+		tag = tag, tagCount = have, nextSet = Upgrades.nextThreshold(have),
+		setName = set and set.Name, setDescription = set and set.Description,
+		stacks = runState.UpgradeStacks[up.Id] or 0,
+	}
+end
+UpgradeService.Describe = describe
+
+-- roll `n` distinct boons; every 5th level one of them is Rare or better
+local function rollChoices(runState, exclude: { [string]: boolean }?)
+	local rng = RNG.new(runState.Seed + runState.Level * 131 + math.floor(os.clock() * 1000) % 100000)
+	local pool = Upgrades.weightedPool(runState.UpgradeStacks)
+	if exclude then
+		for i = #pool, 1, -1 do
+			if exclude[pool[i].value.Id] then table.remove(pool, i) end
+		end
+	end
+	local n = GameConfig.UpgradeChoicesPerLevel + (runState.Modifiers.ExtraChoices or 0)
+	local picks = {}
+	local function take(entries)
+		if #entries == 0 then return nil end
+		local pick = rng:Weighted(entries)
+		for i, e in pool do
+			if e.value.Id == pick.Id then table.remove(pool, i) break end
+		end
+		table.insert(picks, pick)
+		return pick
+	end
+	if runState.Level % 5 == 0 then
+		local good = {}
+		for _, e in pool do
+			if Upgrades.rarityRank(e.value.Rarity) >= 3 then table.insert(good, e) end
+		end
+		take(good)
+	end
+	while #picks < n and #pool > 0 do take(pool) end
+	return picks
+end
+
+local function sendChoices(player: Player, runState, picks)
+	local ids = {}
+	local choices = {}
+	for _, up in picks do
+		ids[up.Id] = true
+		table.insert(choices, describe(runState, up))
+	end
+	pending[player] = ids
+	Net:Get(Net.Names.ShowUpgradeChoices):FireClient(player, {
+		choices = choices, rerolls = runState.Rerolls or 0, level = runState.Level,
+	})
+end
+
 function UpgradeService:Offer(player: Player, runState)
 	if pending[player] then
 		queued[player] = (queued[player] or 0) + 1
 		return
 	end
-	local rng = RNG.new(runState.Seed + runState.Level * 131 + os.clock() * 1000 % 1000)
-	local poolEntries = Upgrades.weightedPool(runState.UpgradeStacks)
+	local picks = rollChoices(runState)
+	if #picks == 0 then return end
 
-	local choices = {}
-	local chosenIds = {}
-	local n = math.min(GameConfig.UpgradeChoicesPerLevel, #poolEntries)
-	for _ = 1, n do
-		if #poolEntries == 0 then break end
-		local pick = rng:Weighted(poolEntries)
-		-- remove picked from pool to avoid duplicate offers
-		for i, e in poolEntries do
-			if e.value.Id == pick.Id then
-				table.remove(poolEntries, i)
-				break
-			end
-		end
-		chosenIds[pick.Id] = true
-		table.insert(choices, {
-			id = pick.Id, name = pick.Name,
-			description = pick.Description, rarity = pick.Rarity,
-		})
-	end
-
-	pending[player] = chosenIds
 	-- freeze the game while choosing: idle this owner's enemies and lock the player
 	services.EnemyService:SetOwnerFrozen(player.UserId, true)
 	local character = player.Character
@@ -70,7 +110,54 @@ function UpgradeService:Offer(player: Player, runState)
 			h.JumpHeight = 0
 		end
 	end
-	Net:Get(Net.Names.ShowUpgradeChoices):FireClient(player, choices)
+	sendChoices(player, runState, picks)
+end
+
+-- spend a reroll on the open offer: a fresh set, none of the current ones
+function UpgradeService:Reroll(player: Player)
+	local open = pending[player]
+	local runState = services.RunManager:GetRunState(player)
+	if not open or not runState or (runState.Rerolls or 0) <= 0 then return end
+	local picks = rollChoices(runState, open)
+	if #picks == 0 then return end
+	runState.Rerolls -= 1
+	sendChoices(player, runState, picks)
+end
+
+-- Give the run a boon from any source (level-up, shop, treasure, altar): apply
+-- it, count the stack, unlock a set bonus when its tag reaches a threshold, and
+-- re-derive stats. Returns the set bonus unlocked, if any.
+function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb: string?)
+	local up = Upgrades[upgradeId]
+	if not up or not up.Id then return nil end
+	up.Apply(runState)
+	runState.UpgradeStacks[upgradeId] = (runState.UpgradeStacks[upgradeId] or 0) + 1
+
+	local tag = Upgrades.tagOf(upgradeId)
+	local count = Upgrades.tagCounts(runState.UpgradeStacks)[tag] or 0
+	local unlocked = nil
+	for _, t in Upgrades.SET_THRESHOLDS do
+		if count == t then
+			local set = Upgrades.Sets[tag]
+			if set then
+				set.Apply(runState)
+				runState.SetBonuses = runState.SetBonuses or {}
+				runState.SetBonuses[tag] = (runState.SetBonuses[tag] or 0) + 1
+				unlocked = set
+			end
+		end
+	end
+
+	services.RunManager:DeriveStats(runState)
+	Net:Get(Net.Names.Notify):FireClient(player, { text = (verb or "Gained") .. ": " .. up.Name, rarity = up.Rarity })
+	if unlocked then
+		local tier = runState.SetBonuses[tag] > 1 and " II" or ""
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = ("Set bonus: %s%s — %s"):format(unlocked.Name, tier, unlocked.Description), rarity = "Legendary",
+		})
+		Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = unlocked.Color })
+	end
+	return unlocked
 end
 
 function UpgradeService:HandleSelect(player: Player, upgradeId: string)
@@ -78,20 +165,13 @@ function UpgradeService:HandleSelect(player: Player, upgradeId: string)
 	if not legal or not legal[upgradeId] then return end
 	pending[player] = nil
 
-	local up = Upgrades[upgradeId]
-	if not up then return end
-
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return end
-
-	up.Apply(runState)
-	runState.UpgradeStacks[upgradeId] = (runState.UpgradeStacks[upgradeId] or 0) + 1
+	UpgradeService:Grant(player, runState, upgradeId)
 
 	-- another level-up is waiting: stay frozen and offer it straight away
 	if (queued[player] or 0) > 0 then
 		queued[player] -= 1
-		services.RunManager:DeriveStats(runState)
-		Net:Get(Net.Names.Notify):FireClient(player, { text = "Gained: " .. up.Name, rarity = up.Rarity })
 		UpgradeService:Offer(player, runState)
 		return
 	end
@@ -108,12 +188,7 @@ function UpgradeService:HandleSelect(player: Player, upgradeId: string)
 			h.UseJumpPower = false
 		end
 	end
-
 	services.RunManager:DeriveStats(runState)
-
-	-- (health top-off on upgrade removed; recover via health orbs instead)
-
-	Net:Get(Net.Names.Notify):FireClient(player, { text = "Gained: " .. up.Name, rarity = up.Rarity })
 	services.RunManager:PushHUD(player)
 end
 

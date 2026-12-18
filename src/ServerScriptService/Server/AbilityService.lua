@@ -41,7 +41,8 @@ function AbilityService:HandleRequest(player: Player)
 	end
 	runState.Mana = (runState.Mana or 0) - cost
 
-	nextCast[player] = now + ability.Cooldown
+	local cooldown = ability.Cooldown * ((runState.Modifiers and runState.Modifiers.AbilityCooldownMult) or 1)
+	nextCast[player] = now + cooldown
 
 	local ctx = {
 		player = player,
@@ -67,7 +68,7 @@ function AbilityService:HandleRequest(player: Player)
 
 	-- tell client the cooldown so the UI can show it
 	Net:Get(Net.Names.Notify):FireClient(player, {
-		text = nil, cooldown = ability.Cooldown, abilityName = ability.Name, kind = "ability",
+		text = nil, cooldown = cooldown, abilityName = ability.Name, kind = "ability",
 	})
 end
 

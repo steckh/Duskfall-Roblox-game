@@ -22,7 +22,7 @@ local bloom: BloomEffect
 
 local HUB = {
 	-- the hall is enclosed, so ambient carries it; braziers add the warmth
-	Ambient = Color3.fromRGB(104, 92, 98),
+	Ambient = Color3.fromRGB(90, 80, 88),
 	OutdoorAmbient = Color3.fromRGB(128, 112, 118),
 	Brightness = 2,
 	ClockTime = 17.4, -- late golden hour
