@@ -23,6 +23,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
+local EnemyMoves = require(script.Parent.EnemyMoves)
 
 local EnemyService = {}
 local services
@@ -68,6 +69,7 @@ end
 
 function EnemyService:Init(s)
 	services = s
+	EnemyMoves:Init(s, EnemyService)
 	local folder = workspace:FindFirstChild("Enemies")
 	if not folder then
 		folder = Instance.new("Folder")
@@ -164,7 +166,7 @@ end
 local function attachVisual(body: BasePart, def): boolean
 	local assets = ReplicatedStorage:FindFirstChild("Assets")
 	local folder = assets and assets:FindFirstChild("Enemies")
-	local template = folder and folder:FindFirstChild(def.Id)
+	local template = folder and folder:FindFirstChild(def.Visual or def.Id)
 	if not template or not template:IsA("Model") then return false end
 
 	local vis = template:Clone()
@@ -278,8 +280,108 @@ local function buildRig(def, scaledHealth: number): Model
 	return model
 end
 
--- Spawn one enemy at a position, scaled to the floor.
-function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?): Model?
+-- ===== elites =================================================================
+-- From floor 3 a few enemies spawn as elites: tougher, worth triple XP and
+-- gold, likelier to drop a weapon, and carrying one affix that changes how
+-- they fight. A nameplate in the affix colour and an aura mark them.
+local AFFIXES = {
+	Swift = { color = Color3.fromRGB(90, 200, 255), text = "Swift" },
+	Regenerating = { color = Color3.fromRGB(110, 230, 120), text = "Regenerating" },
+	Volatile = { color = Color3.fromRGB(255, 120, 50), text = "Volatile" },
+	Shielded = { color = Color3.fromRGB(200, 200, 255), text = "Shielded" },
+	Frenzied = { color = Color3.fromRGB(255, 70, 90), text = "Frenzied" },
+}
+local AFFIX_IDS = { "Swift", "Regenerating", "Volatile", "Shielded", "Frenzied" }
+
+local function eliteChance(floor: number): number
+	if floor < 3 then return 0 end
+	return math.min(0.03 + floor * 0.008, 0.15)
+end
+
+local function makeElite(model: Model, def, affixId: string)
+	local affix = AFFIXES[affixId]
+	local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
+	local body = model.PrimaryPart :: BasePart
+	model:SetAttribute("Elite", affixId)
+	hum.MaxHealth *= 2.2
+	hum.Health = hum.MaxHealth
+	model:SetAttribute("Damage", (model:GetAttribute("Damage") :: number) * 1.25)
+	model:SetAttribute("XPValue", (model:GetAttribute("XPValue") :: number) * 3)
+	model:SetAttribute("GoldValue", (model:GetAttribute("GoldValue") :: number) * 3)
+
+	local plate = Instance.new("BillboardGui")
+	plate.Name = "EliteTag"
+	plate.Size = UDim2.fromOffset(220, 26)
+	plate.StudsOffset = Vector3.new(0, def.Size.Y / 2 + 2.6, 0)
+	plate.MaxDistance = 90
+	plate.LightInfluence = 0
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 15
+	label.TextColor3 = affix.color
+	label.TextStrokeTransparency = 0.35
+	label.Text = affix.text .. " " .. def.Name
+	label.Parent = plate
+	plate.Parent = body
+
+	local aura = Instance.new("ParticleEmitter")
+	aura.Name = "EliteAura"
+	aura.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	aura.Color = ColorSequence.new(affix.color)
+	aura.LightEmission = 0.8
+	aura.Size = NumberSequence.new(0.5, 0)
+	aura.Transparency = NumberSequence.new(0.2, 1)
+	aura.Lifetime = NumberRange.new(0.6, 1)
+	aura.Rate = 14
+	aura.Speed = NumberRange.new(1, 2.5)
+	aura.SpreadAngle = Vector2.new(180, 180)
+	aura.Parent = body
+	local light = Instance.new("PointLight")
+	light.Name = "EliteLight"
+	light.Color = affix.color
+	light.Brightness = 0.8
+	light.Range = math.max(def.Size.X, def.Size.Y) + 6
+	light.Parent = body
+
+	if affixId == "Swift" then
+		model:SetAttribute("SpeedMult", 1.45)
+		model:SetAttribute("CooldownMult", 0.7)
+		hum.WalkSpeed = def.MoveSpeed * 1.45
+	elseif affixId == "Shielded" then
+		model:SetAttribute("DamageTakenMult", 0.55)
+	elseif affixId == "Regenerating" then
+		task.spawn(function()
+			while model.Parent and hum.Health > 0 do
+				task.wait(0.5)
+				if hum.Health > 0 then
+					hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * 0.0125)
+				end
+			end
+		end)
+	elseif affixId == "Frenzied" then
+		local conn
+		conn = hum.HealthChanged:Connect(function(h)
+			if h <= 0 then conn:Disconnect() return end
+			if h <= hum.MaxHealth * 0.5 and not model:GetAttribute("Frenzy") then
+				model:SetAttribute("Frenzy", true)
+				model:SetAttribute("DamageMult", 1.3)
+				model:SetAttribute("CooldownMult", 0.6)
+				model:SetAttribute("SpeedMult", 1.35)
+				hum.WalkSpeed = def.MoveSpeed * 1.35
+				Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "BossEnrage", cframe = body.CFrame })
+				conn:Disconnect()
+			end
+		end)
+	end
+end
+
+local nextUID = 0
+
+-- Spawn one enemy at a position, scaled to the floor. opts.noElite keeps it
+-- plain (minions, scripted spawns).
+function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean? }?): Model?
 	local def = Enemies[enemyId]
 	if not def then return nil end
 
@@ -295,8 +397,14 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	model:SetAttribute("GoldValue", def.Gold)
 	model:SetAttribute("Floor", floor)
 	model:SetAttribute("Ranged", def.Ranged == true)
+	nextUID += 1
+	model:SetAttribute("UID", nextUID)
 	if ownerUserId then
 		model:SetAttribute("RunOwnerUserId", ownerUserId)
+	end
+	if ownerUserId and not def.IsBoss and not def.Minion and not (opts and opts.noElite)
+		and math.random() < eliteChance(floor) then
+		makeElite(model, def, AFFIX_IDS[math.random(1, #AFFIX_IDS)])
 	end
 
 	-- PivotTo moves every part; welds aren't live until the model is in the
@@ -313,9 +421,27 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 		EnemyService:_onEnemyDied(model, def)
 	end)
 
+	damage = model:GetAttribute("Damage") :: number
 	EnemyService:_runAI(model, def, damage)
 	if def.IsBoss then EnemyService:_runBoss(model, def, damage) end
 	return model
+end
+
+-- an enemy raised or split off by another: same floor, owner and room, and it
+-- counts toward clearing that room
+function EnemyService:SpawnMinion(parent: Model, enemyId: string, position: Vector3): Model?
+	local floor = (parent:GetAttribute("Floor") :: number?) or 1
+	local owner = parent:GetAttribute("RunOwnerUserId") :: number?
+	local e = EnemyService:Spawn(enemyId, position, floor, owner, { noElite = true })
+	if not e then return nil end
+	e:SetAttribute("SummonerUID", parent:GetAttribute("UID"))
+	local roomId = parent:GetAttribute("RoomId")
+	if roomId then
+		e:SetAttribute("RoomId", roomId)
+		local plr = owner and Players:GetPlayerByUserId(owner)
+		if plr then services.RoomController:AddToRoom(plr, roomId, 1) end
+	end
+	return e
 end
 
 function EnemyService:_onEnemyDied(model: Model, def)
@@ -339,6 +465,33 @@ function EnemyService:_onEnemyDied(model: Model, def)
 		end
 	end
 
+	-- splitters burst into Slimelets; they join the room before this death is
+	-- counted, so the room can't clear in between
+	if def.Behavior == "split" and root then
+		for i = 1, 2 do
+			local a = i * math.pi + math.random()
+			EnemyService:SpawnMinion(model, "Slimelet", root.Position + Vector3.new(math.cos(a) * 2.5, 0, math.sin(a) * 2.5))
+		end
+	end
+
+	-- Volatile elites go off a moment after dying
+	if model:GetAttribute("Elite") == "Volatile" and root then
+		local center = root.Position - Vector3.new(0, def.Size.Y / 2, 0)
+		local radius = def.Size.X + 9
+		local dmg = ((model:GetAttribute("Damage") :: number?) or def.Damage) * 1.5
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "SlamWarn", cframe = CFrame.new(center), radius = radius, time = 0.9 })
+		task.delay(0.9, function()
+			services.RunManager:PlayEffectAll("Explosion", CFrame.new(center + Vector3.new(0, 2, 0)))
+			for _, player in Players:GetPlayers() do
+				local proot = Util.getRoot(player.Character)
+				if proot and Util.flatDistance(proot.Position, center) <= radius
+					and math.abs(proot.Position.Y - center.Y) < 9 then
+					services.CombatService:ApplyDamageToPlayer(player, dmg, center)
+				end
+			end
+		end)
+	end
+
 	if def.IsBoss then
 		ServerEvents.BossDied:Fire(model, killer)
 	end
@@ -346,6 +499,7 @@ function EnemyService:_onEnemyDied(model: Model, def)
 		xp = model:GetAttribute("XPValue") or 0,
 		gold = model:GetAttribute("GoldValue") or 0,
 		isBoss = def.IsBoss == true,
+		isElite = model:GetAttribute("Elite") ~= nil,
 	})
 
 	-- hold the body still for the client's collapse animation, then clean up
@@ -371,6 +525,16 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		-- every attack is telegraphed: AttackSeq tells the client to play the
 		-- wind-up, and the hit lands after it (if the target is still in reach)
 		local windup = def.IsBoss and 0.45 or 0.28
+		local behavior = def.Behavior
+		-- gap closers (charge, leap) open with their move on the approach
+		local opener = behavior == "charge" or behavior == "leap"
+		local nextSpecial = os.clock() + (opener and 0.6 + math.random() * 0.8 or 2 + math.random() * 3)
+		local function dmgNow(): number
+			return damage * ((model:GetAttribute("DamageMult") :: number?) or 1)
+		end
+		local function cooldown(): number
+			return def.AttackCooldown * ((model:GetAttribute("CooldownMult") :: number?) or 1)
+		end
 		local function telegraph(): boolean
 			model:SetAttribute("AttackSeq", ((model:GetAttribute("AttackSeq") :: number?) or 0) + 1)
 			task.wait(windup)
@@ -389,6 +553,15 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			if target and troot then
 				local dist = Util.flatDistance(root.Position, troot.Position)
 
+				-- special move when it is ready and the situation fits
+				if behavior and behavior ~= "split" and os.clock() >= nextSpecial
+					and EnemyMoves.try(behavior, model, def, root, hum, dmgNow(), troot, dist) then
+					nextSpecial = os.clock() + (EnemyMoves.COOLDOWN[behavior] or 6) * ((model:GetAttribute("CooldownMult") :: number?) or 1)
+					nextAttack = math.max(nextAttack, os.clock() + 0.5)
+					task.wait(0.1)
+					continue
+				end
+
 				if ranged then
 					-- keep some distance and shoot
 					if dist > attackRange then
@@ -401,24 +574,24 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 						hum:MoveTo(root.Position) -- stop
 					end
 					if dist <= attackRange and os.clock() >= nextAttack then
-						nextAttack = os.clock() + def.AttackCooldown + windup
+						nextAttack = os.clock() + cooldown() + windup
 						if not telegraph() or not troot.Parent then continue end
 						local dir = (troot.Position - root.Position).Unit
 						services.ProjectileService:FireEnemyProjectile({
 							origin = root.Position + Vector3.new(0, 1, 0),
 							direction = dir, speed = 80, range = attackRange + 10,
-							damage = damage,
+							damage = dmgNow(),
 						})
 					end
 				else
 					-- melee: walk in and hit on contact
 					hum:MoveTo(troot.Position)
 					if dist <= attackRange and os.clock() >= nextAttack then
-						nextAttack = os.clock() + def.AttackCooldown + windup
+						nextAttack = os.clock() + cooldown() + windup
 						if not telegraph() or not troot.Parent then continue end
 						-- a little forgiving: stepping back out of reach dodges it
 						if Util.flatDistance(root.Position, troot.Position) <= attackRange * 1.25 then
-							services.CombatService:ApplyDamageToPlayer(target, damage, root.Position)
+							services.CombatService:ApplyDamageToPlayer(target, dmgNow(), root.Position)
 						end
 					end
 				end
@@ -484,6 +657,7 @@ function EnemyService:_runBoss(model: Model, def, damage: number)
 		local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 		local root = model.PrimaryPart :: BasePart
 		local nextMove = os.clock() + 5
+		local useSignature = false
 		while model.Parent and hum.Health > 0 do
 			task.wait(0.2)
 			if EnemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId")) then continue end
@@ -497,7 +671,11 @@ function EnemyService:_runBoss(model: Model, def, damage: number)
 			local _, troot = EnemyService:_nearestPlayer(root.Position)
 			if not troot or Util.flatDistance(root.Position, troot.Position) > 90 then continue end
 			nextMove = os.clock() + (model:GetAttribute("Enraged") and 5 or 7.5)
-			if def.Ranged then
+			-- every other special is the boss's own signature move
+			useSignature = not useSignature
+			if useSignature and EnemyMoves.hasSignature(def.Id) then
+				EnemyMoves.signature(def.Id, model, def, root, hum, damage, troot)
+			elseif def.Ranged then
 				volley(model, def, root, hum, damage, troot)
 			else
 				slam(model, def, root, hum, damage)

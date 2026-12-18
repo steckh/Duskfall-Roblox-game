@@ -124,6 +124,15 @@ local function isInside(pos: Vector3, room): boolean
 		and pos.Z >= room.triggerMin.Z and pos.Z <= room.triggerMax.Z
 end
 
+-- an enemy joined a room mid-fight (summoned or split off)
+function RoomController:AddToRoom(player: Player, roomId: number, n: number)
+	local st = active[player]
+	if not st then return end
+	local room = st.floorData.rooms[roomId]
+	if not room or room.cleared then return end
+	room.enemyCount = (room.enemyCount or 0) + n
+end
+
 -- called when an enemy assigned to a room dies (RunManager forwards this)
 function RoomController:OnEnemyDied(player: Player, enemy: Model)
 	local st = active[player]

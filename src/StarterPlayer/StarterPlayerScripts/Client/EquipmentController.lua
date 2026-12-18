@@ -1,34 +1,33 @@
 --!strict
 -- EquipmentController
--- Attaches the hero's weapon (right hand; its model follows the run weapon's
--- family, the character's WeaponFamily attribute) and, for one-handed melee, a
--- shield (left arm). Uses the generated meshes in ReplicatedStorage/Assets/Gear when the
--- place has them, otherwise builds simple ones from Parts. Watches the character's
--- "Blocking" attribute (set by the server) and raises the shield + tucks the
--- sword when blocking, lowering them when not. Purely cosmetic; all combat math
--- is server-authoritative.
+-- Dresses every hero in the server with their gear and animates how they hold
+-- and use it. All of it is cosmetic and built on each client; combat is
+-- server-authoritative.
+--
+-- Gear: the weapon (its model follows the character's WeaponFamily attribute)
+-- sits in the right fist, and one-handed melee families carry a shield strapped
+-- to the left forearm. Generated meshes from ReplicatedStorage/Assets/Gear are
+-- used when the place has them, otherwise simple Parts.
+--
+-- Poses are layered over the default walk and idle every PreSimulation step
+-- (after the Animator has written the joints):
+--   stance  the weapon held ready and the shield carried up on the off arm
+--   swing   a three-hit melee combo: forehand, backhand, overhead chop
+--   cast    ranged and magic weapons thrust the weapon toward the target
+--   guard   while Blocking, the shield is pulled across the chest
+-- Swing length follows the weapon's real attack interval (the server publishes
+-- AttackInterval on the character), and the slash arc follows the blade's path.
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 
 local player = Players.LocalPlayer
 local EquipmentController = {}
 local ctx
 
--- find a limb to weld to, trying R15 names then R6 fallbacks
-local function findLimb(char: Model, r15: string, r6: string): BasePart?
-	return (char:FindFirstChild(r15) :: BasePart?) or (char:FindFirstChild(r6) :: BasePart?)
-end
-
-local function weld(a: BasePart, b: BasePart, c0: CFrame)
-	local m = Instance.new("Motor6D")
-	m.Part0 = a
-	m.Part1 = b
-	m.C0 = c0
-	m.Parent = a
-	return m
-end
+local rad = math.rad
 
 local function makePart(name, size, color, material): BasePart
 	local p = Instance.new("Part")
@@ -37,9 +36,20 @@ local function makePart(name, size, color, material): BasePart
 	p.Color = color
 	p.Material = material or Enum.Material.Metal
 	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
 	p.Massless = true
 	p.Anchored = false
 	return p
+end
+
+local function weld(a: BasePart, b: BasePart, c0: CFrame): Motor6D
+	local m = Instance.new("Motor6D")
+	m.Part0 = a
+	m.Part1 = b
+	m.C0 = c0
+	m.Parent = b
+	return m
 end
 
 -- a generated gear mesh (Assets/Gear/<name>) scaled so its longest side is
@@ -66,28 +76,28 @@ local function gearMesh(name: string, length: number): BasePart?
 	return mesh
 end
 
--- how each weapon family is held. The generated meshes stand upright (grip at
--- the bottom) unless they are guns (barrel along -Z, grip at the back). `hold`:
---   point   - out of the bottom of the fist, like a lowered sword (the default)
---   upright - stood straight up in the fist: polearms, staves, bows
+-- How each weapon family is held. The generated meshes stand upright with the
+-- grip at the bottom, except guns (barrel along -Z). `hold`:
+--   blade   - out of the thumb side of the fist (swords, axes, maces, daggers, wands)
+--   upright - stood straight up through the fist: polearms, staves, bows
 --   gun     - barrel pointing out of the fist, top side up
---   book    - stood on the palm
--- `len` is the longest side in studs, `grip` how far along that side the hand
--- sits, `shield` whether the off hand carries the shield.
-type Grip = { len: number, grip: number, hold: string?, shield: boolean? }
+--   book    - lying on the palm
+-- `len` is the longest side in studs, `grip` how far along it the hand sits,
+-- `shield` whether the off arm carries a shield, `anim` the attack animation.
+type Grip = { len: number, grip: number, hold: string, shield: boolean?, anim: string }
 local GRIPS: { [string]: Grip } = {
-	Sword = { len = 4.4, grip = 0.12, shield = true },
-	Axe = { len = 3.6, grip = 0.1, shield = true },
-	Mace = { len = 3.2, grip = 0.1, shield = true },
-	Dagger = { len = 2.1, grip = 0.16, shield = true },
-	Wand = { len = 2.1, grip = 0.14 },
-	Spear = { len = 7, grip = 0.3, hold = "upright" },
-	Scythe = { len = 6, grip = 0.34, hold = "upright" },
-	Staff = { len = 6, grip = 0.34, hold = "upright" },
-	Bow = { len = 4.6, grip = 0.4, hold = "upright" },
-	Crossbow = { len = 3, grip = 0.3, hold = "gun" },
-	Gun = { len = 2.2, grip = 0.22, hold = "gun" },
-	Tome = { len = 1.5, grip = 0.5, hold = "book" },
+	Sword = { len = 4.2, grip = 0.12, hold = "blade", shield = true, anim = "slash" },
+	Axe = { len = 3.6, grip = 0.1, hold = "blade", shield = true, anim = "heavy" },
+	Mace = { len = 3.2, grip = 0.1, hold = "blade", shield = true, anim = "heavy" },
+	Dagger = { len = 2.0, grip = 0.16, hold = "blade", shield = true, anim = "slash" },
+	Wand = { len = 2.0, grip = 0.14, hold = "blade", anim = "cast" },
+	Spear = { len = 7, grip = 0.32, hold = "upright", anim = "slash" },
+	Scythe = { len = 6, grip = 0.34, hold = "upright", anim = "heavy" },
+	Staff = { len = 6, grip = 0.34, hold = "upright", anim = "cast" },
+	Bow = { len = 4.6, grip = 0.4, hold = "upright", anim = "cast" },
+	Crossbow = { len = 3, grip = 0.3, hold = "gun", anim = "cast" },
+	Gun = { len = 2.2, grip = 0.22, hold = "gun", anim = "cast" },
+	Tome = { len = 1.5, grip = 0.5, hold = "book", anim = "cast" },
 }
 
 local function familyOf(char: Model): string
@@ -95,46 +105,52 @@ local function familyOf(char: Model): string
 	return (type(f) == "string" and GRIPS[f]) and f or "Sword"
 end
 
--- the held weapon. A primitive sword drives the pose (and is what shows when the
--- place has no generated mesh for the family); the mesh rides on its handle.
+-- ===== gear ================================================================
+
+-- The handle frame: +Y runs along the weapon toward its head. For a blade hold
+-- that is out of the thumb side of the fist, leaning a little toward the
+-- fingers, so a relaxed arm carries the blade forward and a bent arm holds it
+-- up. Other holds keep the hand-aligned frame they were tuned in (-Z up the arm).
+local BLADE_GRIP = CFrame.new(0, -0.3, -0.05) * CFrame.Angles(rad(-105), 0, 0)
+local HAND_GRIP = CFrame.new(0, -1, 0) * CFrame.Angles(rad(90), 0, 0)
+
 local function buildWeapon(hand: BasePart, family: string): Model
 	local model = Instance.new("Model")
 	model.Name = "EquippedWeapon"
+	local g = GRIPS[family] or GRIPS.Sword
 
 	local handle = makePart("Handle", Vector3.new(0.3, 1, 0.3), Color3.fromRGB(80, 55, 35), Enum.Material.Wood)
 	handle.Parent = model
-	weld(hand, handle, CFrame.new(0, -1, 0) * CFrame.Angles(math.rad(90), 0, 0))
+	weld(hand, handle, g.hold == "blade" and BLADE_GRIP or HAND_GRIP)
 
 	local guard = makePart("Guard", Vector3.new(1.2, 0.25, 0.3), Color3.fromRGB(190, 170, 90))
 	guard.Parent = model
 	weld(handle, guard, CFrame.new(0, 0.6, 0))
-
-	local blade = makePart("Blade", Vector3.new(0.18, 3.4, 0.5), Color3.fromRGB(210, 215, 225))
+	local blade = makePart("Blade", Vector3.new(0.18, 3.2, 0.5), Color3.fromRGB(210, 215, 225))
 	blade.Parent = model
-	weld(handle, blade, CFrame.new(0, 2.4, 0))
+	weld(handle, blade, CFrame.new(0, 2.3, 0))
 
-	local g = GRIPS[family] or GRIPS.Sword
 	local mesh = gearMesh(family, g.len)
-	if not mesh and family ~= "Sword" then mesh = gearMesh("Sword", GRIPS.Sword.len); g = GRIPS.Sword end
+	if not mesh and family ~= "Sword" then
+		mesh = gearMesh("Sword", GRIPS.Sword.len)
+		g = GRIPS.Sword
+	end
 	if mesh then
 		handle.Transparency = 1; guard.Transparency = 1; blade.Transparency = 1
 		mesh.Parent = model
-		-- in the handle's frame +Y runs out of the bottom of the fist (a lowered
-		-- blade trails back and down at rest) and -Z is up; the handle sits about
-		-- a stud below the hand, hence the lift on the stood-up holds
 		local offset
 		if g.hold == "upright" then
 			local l = mesh.Size.Y
-			offset = CFrame.new(0, 0.15, -(l * (0.5 - g.grip) + 1.1)) * CFrame.Angles(math.rad(-90), 0, 0)
+			offset = CFrame.new(0, 0.15, -(l * (0.5 - g.grip) + 1.1)) * CFrame.Angles(rad(-90), 0, 0)
 		elseif g.hold == "gun" then
 			-- mesh +Y (top) up and mesh -Z (barrel) forward, along the handle's -Y
 			local l = mesh.Size.Z
-			offset = CFrame.new(0, -l * (0.5 - g.grip), -0.9) * CFrame.Angles(math.rad(-90), 0, 0)
+			offset = CFrame.new(0, -l * (0.5 - g.grip), -0.9) * CFrame.Angles(rad(-90), 0, 0)
 		elseif g.hold == "book" then
-			offset = CFrame.new(0, 0.2, -mesh.Size.Y * 0.35) * CFrame.Angles(math.rad(-90), 0, 0)
+			offset = CFrame.new(0, 0.2, -mesh.Size.Y * 0.35) * CFrame.Angles(rad(-90), 0, 0)
 		else
-			local l = mesh.Size.Y
-			offset = CFrame.new(0, l * (0.5 - g.grip), 0)
+			-- blade: the grip point of the mesh sits in the fist
+			offset = CFrame.new(0, mesh.Size.Y * (0.5 - g.grip), 0)
 		end
 		weld(handle, mesh, offset)
 	end
@@ -143,250 +159,365 @@ local function buildWeapon(hand: BasePart, family: string): Model
 	return model
 end
 
--- build a round-ish shield anchored to one part (the arm)
-local function buildShield(arm: BasePart): (Model, Motor6D)
+-- a shield strapped to the outside of the left forearm, face outward
+local function buildShield(forearm: BasePart): Model
 	local model = Instance.new("Model")
 	model.Name = "EquippedShield"
-
-	local plate = makePart("Plate", Vector3.new(0.4, 3, 2.6), Color3.fromRGB(120, 90, 60), Enum.Material.Metal)
+	-- the plate's front is +X; turned to face the arm's outside (-X)
+	local plate = makePart("Plate", Vector3.new(0.35, 2.7, 2.3), Color3.fromRGB(120, 90, 60))
 	plate.Parent = model
-	local boss = makePart("Boss", Vector3.new(0.5, 1, 1), Color3.fromRGB(190, 170, 90))
+	weld(forearm, plate, CFrame.new(-forearm.Size.X / 2 - 0.25, -0.1, 0) * CFrame.Angles(0, math.pi, 0))
+	local boss = makePart("Boss", Vector3.new(0.4, 0.9, 0.9), Color3.fromRGB(190, 170, 90))
 	boss.Parent = model
-	-- the main motor we animate between "down" and "raised" poses
-	local motor = weld(arm, plate, CFrame.new(-0.6, -0.5, -0.4) * CFrame.Angles(0, math.rad(90), 0))
-	weld(plate, boss, CFrame.new(0.3, 0, 0))
+	weld(plate, boss, CFrame.new(0.25, 0, 0))
 
-	-- generated shield: the plate keeps driving the raise/lower pose, the mesh
-	-- rides on it with its face turned outward (mesh front is -Z, plate front +X)
-	local mesh = gearMesh("Shield", 2.9)
+	local mesh = gearMesh("Shield", 2.6)
 	if mesh then
 		plate.Transparency = 1; boss.Transparency = 1
 		mesh.Parent = model
-		weld(plate, mesh, CFrame.new(0.15, 0, 0) * CFrame.Angles(0, math.rad(-90), 0))
+		-- the mesh's face is -Z; the plate's is +X
+		weld(plate, mesh, CFrame.new(0.15, 0, 0) * CFrame.Angles(0, rad(-90), 0))
 	end
-
-	model.Parent = arm.Parent
-	return model, motor
+	model.Parent = forearm.Parent
+	return model
 end
 
-local LOWER_C0 = CFrame.new(-0.6, -0.5, -0.4) * CFrame.Angles(0, math.rad(90), 0)
-local RAISE_C0 = CFrame.new(-0.5, 0.2, -1.4) * CFrame.Angles(math.rad(-10), math.rad(90), 0)
+-- ===== poses ===============================================================
+-- A joint rotation is { pitch, yaw, twist } in degrees: twist about the limb's
+-- own axis first, then pitch (raise forward), then yaw (swing toward the
+-- body's left, + , or right, -). Elbows and wrists only bend (pitch).
+type Rot = { number }
+type Pose = { [string]: Rot }
 
--- character setup: build sword + shield, then animate shield from Blocking attr
-local function setup(char: Model)
-	local rightHand, leftArm
+local function rotOf(v: Rot): CFrame
+	return CFrame.Angles(0, rad(v[2] or 0), 0) * CFrame.Angles(rad(v[1] or 0), 0, 0) * CFrame.Angles(0, rad(v[3] or 0), 0)
+end
+
+local function lerpRot(a: Rot, b: Rot, t: number): Rot
+	return {
+		(a[1] or 0) + ((b[1] or 0) - (a[1] or 0)) * t,
+		(a[2] or 0) + ((b[2] or 0) - (a[2] or 0)) * t,
+		(a[3] or 0) + ((b[3] or 0) - (a[3] or 0)) * t,
+	}
+end
+
+local ZERO: Rot = { 0, 0, 0 }
+
+-- weapon held ready: sword arm bent with the blade up, shield carried forward
+-- on the off arm. (The shield faces wherever the shoulder turns the arm's
+-- outside: turning the upper arm inward, negative yaw, swings it to the front.)
+local STANCE: Pose = {
+	rs = { 18, -8, 0 }, re = { 62, 0, 0 }, rw = { -8, 0, 0 },
+	ls = { 22, -68, 0 }, le = { 50, 0, 0 },
+}
+-- ranged/magic stance: weapon hand lower, off hand relaxed
+local STANCE_RANGED: Pose = {
+	rs = { 12, -6, 0 }, re = { 40, 0, 0 },
+}
+-- shield squared up in front of the chest, forearm upright
+local GUARD: Pose = {
+	ls = { 60, -90, 0 }, le = { 115, 0, 0 },
+	rs = { 8, -18, 0 }, re = { 72, 0, 0 },
+	waist = { 0, 8, 0 },
+}
+
+-- Swing keyframes: { t, pose }, t from 0 to 1 across the attack; the first and
+-- last frames blend from and back to the stance. Through a cut the wrist cocks
+-- (rw about -80) so the blade runs on from the forearm and sweeps flat.
+type Key = { t: number, p: Pose }
+local OFF_ARM_BACK = { -14, 10, -30 }
+local SWINGS: { [string]: { Key } } = {
+	-- forehand: blade raised over the right shoulder, cut down across to the left
+	slashR = {
+		{ t = 0.0, p = {} },
+		{ t = 0.22, p = { rs = { 115, -72, -10 }, re = { 72, 0, 0 }, rw = { -45, 0, 0 },
+			ls = { 30, 30, -20 }, le = { 40, 0, 0 }, waist = { 0, -28, 0 }, neck = { 0, 10, 0 } } },
+		{ t = 0.48, p = { rs = { 92, 48, 0 }, re = { 12, 0, 0 }, rw = { -80, 0, 0 },
+			ls = OFF_ARM_BACK, le = { 25, 0, 0 }, waist = { 0, 26, 0 }, neck = { 0, -10, 0 } } },
+		{ t = 0.62, p = { rs = { 80, 75, 0 }, re = { 20, 0, 0 }, rw = { -80, 0, 0 },
+			ls = { -16, 10, -30 }, le = { 25, 0, 0 }, waist = { 0, 30, 0 }, neck = { 0, -12, 0 } } },
+		{ t = 1.0, p = {} },
+	},
+	-- backhand: wound up over the left shoulder, cut back out to the right
+	slashL = {
+		{ t = 0.0, p = {} },
+		{ t = 0.22, p = { rs = { 95, 62, 0 }, re = { 75, 0, 0 }, rw = { -45, 0, 0 },
+			ls = OFF_ARM_BACK, le = { 25, 0, 0 }, waist = { 0, 30, 0 }, neck = { 0, -10, 0 } } },
+		{ t = 0.48, p = { rs = { 90, -58, 0 }, re = { 10, 0, 0 }, rw = { -80, 0, 0 },
+			ls = { 26, 20, -20 }, le = { 40, 0, 0 }, waist = { 0, -26, 0 }, neck = { 0, 10, 0 } } },
+		{ t = 0.62, p = { rs = { 82, -78, 0 }, re = { 20, 0, 0 }, rw = { -80, 0, 0 },
+			ls = { 26, 24, -20 }, le = { 40, 0, 0 }, waist = { 0, -30, 0 }, neck = { 0, 12, 0 } } },
+		{ t = 1.0, p = {} },
+	},
+	-- overhead chop: cocked behind the head, brought straight down in front
+	chop = {
+		{ t = 0.0, p = {} },
+		{ t = 0.26, p = { rs = { 168, -10, 0 }, re = { 70, 0, 0 }, rw = { -35, 0, 0 },
+			ls = { 40, 10, -20 }, le = { 50, 0, 0 }, waist = { -10, -6, 0 }, neck = { -8, 0, 0 } } },
+		{ t = 0.5, p = { rs = { 62, 4, 0 }, re = { 6, 0, 0 }, rw = { -70, 0, 0 },
+			ls = { 18, 0, -24 }, le = { 40, 0, 0 }, waist = { 14, 4, 0 }, neck = { 8, 0, 0 } } },
+		{ t = 0.64, p = { rs = { 34, 4, 0 }, re = { 10, 0, 0 }, rw = { -60, 0, 0 },
+			ls = { 18, 0, -24 }, le = { 40, 0, 0 }, waist = { 18, 4, 0 }, neck = { 8, 0, 0 } } },
+		{ t = 1.0, p = {} },
+	},
+	-- cast / shoot: the weapon thrust out toward the target, then drawn back
+	cast = {
+		{ t = 0.0, p = {} },
+		{ t = 0.2, p = { rs = { 60, -10, 0 }, re = { 80, 0, 0 }, waist = { 0, -12, 0 } } },
+		{ t = 0.42, p = { rs = { 92, 6, 0 }, re = { 4, 0, 0 }, rw = { 0, 0, 0 }, waist = { 0, 10, 0 } } },
+		{ t = 0.6, p = { rs = { 90, 6, 0 }, re = { 8, 0, 0 }, waist = { 0, 10, 0 } } },
+		{ t = 1.0, p = {} },
+	},
+}
+-- each attack animation's combo order
+local COMBOS: { [string]: { string } } = {
+	slash = { "slashR", "slashL", "chop" },
+	heavy = { "chop", "slashR" },
+	cast = { "cast" },
+}
+-- the slash arc for each swing: start and end angles across the front (+ is
+-- the hero's left), tilt of the plane, and the moment in the swing it plays
+local ARCS: { [string]: { from: number, to: number, tilt: number, at: number, span: number } } = {
+	slashR = { from = -95, to = 95, tilt = 24, at = 0.24, span = 0.3 },
+	slashL = { from = 95, to = -95, tilt = -20, at = 0.24, span = 0.3 },
+	chop = { from = -80, to = 80, tilt = 90, at = 0.28, span = 0.28 },
+}
+
+local JOINTS = {
+	rs = { "RightUpperArm", "RightShoulder" }, re = { "RightLowerArm", "RightElbow" }, rw = { "RightHand", "RightWrist" },
+	ls = { "LeftUpperArm", "LeftShoulder" }, le = { "LeftLowerArm", "LeftElbow" }, lw = { "LeftHand", "LeftWrist" },
+	waist = { "UpperTorso", "Waist" }, neck = { "Head", "Neck" },
+}
+-- arm joints take the pose over the walk (weight); the torso adds onto it
+local ARM = { rs = true, re = true, rw = true, ls = true, le = true, lw = true }
+
+local function smooth(t: number): number
+	return t * t * (3 - 2 * t)
+end
+
+-- the swing's pose at time a (0..1), blended from and to `base`
+local function sample(keys: { Key }, a: number, base: Pose): Pose
+	local out: Pose = {}
+	local k0, k1 = keys[1], keys[#keys]
+	for i = 1, #keys - 1 do
+		if a >= keys[i].t and a <= keys[i + 1].t then
+			k0, k1 = keys[i], keys[i + 1]
+			break
+		end
+	end
+	local span = k1.t - k0.t
+	local w = span > 0 and smooth((a - k0.t) / span) or 1
+	for key in JOINTS do
+		local r0 = k0.p[key] or base[key] or ZERO
+		local r1 = k1.p[key] or base[key] or ZERO
+		out[key] = lerpRot(r0, r1, w)
+	end
+	return out
+end
+
+-- ===== slash arc ===========================================================
+-- A thin glowing blade sweeps the swing's arc in front of the hero, and two
+-- Trails between its pivot and tip paint a crescent that fades out.
+local function spawnArc(root: BasePart, arc, duration: number, color: Color3?)
+	local REACH = 6.5
+	local blade = Instance.new("Part")
+	blade.Name = "SwingBlade"
+	blade.Anchored = true; blade.CanCollide = false; blade.CanQuery = false; blade.CanTouch = false
+	blade.Material = Enum.Material.Neon
+	blade.Color = Color3.fromRGB(255, 240, 214)
+	blade.Transparency = 1
+	blade.Size = Vector3.new(0.2, 0.2, REACH)
+	local a0 = Instance.new("Attachment")
+	a0.Position = Vector3.new(0, 0, REACH * 0.15)
+	a0.Parent = blade
+	local a1 = Instance.new("Attachment")
+	a1.Position = Vector3.new(0, 0, -REACH / 2)
+	a1.Parent = blade
+
+	local glow = Instance.new("Trail")
+	glow.Attachment0 = a0; glow.Attachment1 = a1
+	glow.Lifetime = 0.28; glow.MinLength = 0
+	glow.LightEmission = 1; glow.LightInfluence = 0; glow.FaceCamera = false
+	glow.Color = ColorSequence.new(color or Color3.fromRGB(240, 150, 70))
+	glow.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
+	glow.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.05) })
+	glow.Parent = blade
+	local core = Instance.new("Trail")
+	core.Attachment0 = a0; core.Attachment1 = a1
+	core.Lifetime = 0.18; core.MinLength = 0
+	core.LightEmission = 1; core.LightInfluence = 0; core.FaceCamera = false
+	core.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 206, 140))
+	core.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.7, 0.45), NumberSequenceKeypoint.new(1, 1),
+	})
+	core.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.05) })
+	core.Parent = blade
+
+	local PIVOT = CFrame.new(0, 1.1, -0.6)
+	local TILT = CFrame.Angles(0, 0, rad(arc.tilt))
+	local function at(t: number): CFrame
+		local theta = rad(arc.from + (arc.to - arc.from) * t)
+		return PIVOT * TILT * CFrame.Angles(0, theta, 0) * CFrame.new(0, 0, -REACH / 2)
+	end
+	blade.CFrame = root.CFrame * at(0)
+	blade.Parent = workspace
+
 	local t0 = os.clock()
-	repeat
-		rightHand = findLimb(char, "RightHand", "Right Arm")
-		leftArm = findLimb(char, "LeftHand", "Left Arm")
-		if rightHand and leftArm then break end
-		task.wait(0.1)
-	until os.clock() - t0 > 5
-	if not rightHand or not leftArm then return end
-
-	-- weapon + shield, rebuilt whenever the run hands the hero a different family
-	local shieldMotor: Motor6D? = nil
-	local function equip()
-		for _, name in { "EquippedWeapon", "EquippedShield" } do
-			local old = char:FindFirstChild(name)
-			if old then old:Destroy() end
+	local conn
+	conn = RunService.RenderStepped:Connect(function()
+		if not root.Parent then
+			conn:Disconnect()
+			blade:Destroy()
+			return
 		end
-		local family = familyOf(char)
-		pcall(buildWeapon, rightHand, family)
-		shieldMotor = nil
-		if (GRIPS[family] or GRIPS.Sword).shield then
-			local ok, m = pcall(function()
-				local _, motor = buildShield(leftArm)
-				return motor
-			end)
-			if ok then shieldMotor = m end
+		local raw = (os.clock() - t0) / duration
+		if raw >= 1 then
+			blade.CFrame = root.CFrame * at(1)
+			conn:Disconnect()
+			glow.Enabled = false
+			core.Enabled = false
+			task.delay(0.35, function() blade:Destroy() end)
+			return
 		end
-	end
-	equip()
-	char:GetAttributeChangedSignal("WeaponFamily"):Connect(equip)
-
-	local TweenService = game:GetService("TweenService")
-
-	-- ===== swing arc VFX: a smooth semicircle slash drawn with Trails =====
-	-- A thin glowing blade is swept ~180° across the front of the player along a
-	-- slightly tilted plane. Two Trails run between an inner attachment that stays
-	-- at the pivot and a tip attachment that sweeps the wide arc, painting a smooth
-	-- crescent (warm white core + ember glow) that fades out. The sweep is driven per
-	-- frame so it always travels the intended front arc (a single CFrame tween would
-	-- slerp the short way around and go backwards), and the blade's CFrame is set
-	-- directly each frame so the trail renders cleanly and follows the player.
-	local lastArc = 0
-	local function spawnArc()
-		local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not root then return end
-		local RunService = game:GetService("RunService")
-		local REACH = 7
-
-		local blade = Instance.new("Part")
-		blade.Name = "SwingBlade"
-		blade.Anchored = true; blade.CanCollide = false; blade.CanQuery = false; blade.Massless = true
-		blade.Material = Enum.Material.Neon
-		blade.Color = Color3.fromRGB(255, 240, 214)
-		blade.Transparency = 0.3
-		blade.Size = Vector3.new(0.22, 0.22, REACH)
-
-		local a0 = Instance.new("Attachment")  -- inner (stays at the pivot)
-		a0.Position = Vector3.new(0, 0, REACH / 2)
-		a0.Parent = blade
-		local a1 = Instance.new("Attachment")  -- tip (sweeps the wide arc)
-		a1.Position = Vector3.new(0, 0, -REACH / 2)
-		a1.Parent = blade
-
-		-- wide soft cyan glow
-		local glow = Instance.new("Trail")
-		glow.Attachment0 = a0; glow.Attachment1 = a1
-		glow.Lifetime = 0.32; glow.MinLength = 0
-		glow.LightEmission = 1; glow.LightInfluence = 0; glow.FaceCamera = false
-		glow.Color = ColorSequence.new(Color3.fromRGB(240, 150, 70))
-		glow.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.45),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		glow.WidthScale = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 1),
-			NumberSequenceKeypoint.new(1, 0.05),
-		})
-		glow.Parent = blade
-
-		-- bright white core
-		local core = Instance.new("Trail")
-		core.Attachment0 = a0; core.Attachment1 = a1
-		core.Lifetime = 0.22; core.MinLength = 0
-		core.LightEmission = 1; core.LightInfluence = 0; core.FaceCamera = false
-		core.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
-			ColorSequenceKeypoint.new(1, Color3.fromRGB(255, 206, 140)),
-		})
-		core.Transparency = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.05),
-			NumberSequenceKeypoint.new(0.7, 0.4),
-			NumberSequenceKeypoint.new(1, 1),
-		})
-		core.WidthScale = NumberSequence.new({
-			NumberSequenceKeypoint.new(0, 0.7),
-			NumberSequenceKeypoint.new(1, 0.05),
-		})
-		core.Parent = blade
-
-		-- swing path: pivot in front at chest height, tilted for a diagonal slash
-		local PIVOT = CFrame.new(0, 1.2, -1.0)
-		local TILT = CFrame.Angles(0, 0, math.rad(28))
-		local HALF = math.rad(92)               -- ~184° total (a touch past semicircle)
-		local function localC0(t)
-			local theta = HALF * (1 - 2 * t)     -- +HALF -> -HALF
-			return PIVOT * TILT * CFrame.Angles(0, theta, 0) * CFrame.new(0, 0, -REACH / 2)
-		end
-
-		blade.CFrame = root.CFrame * localC0(0)
-		blade.Parent = workspace
-
-		local DURATION = 0.19
-		local t0 = os.clock()
-		local conn
-		conn = RunService.RenderStepped:Connect(function()
-			local r = root.Parent and root or nil
-			if not r then
-				conn:Disconnect()
-				if blade then blade:Destroy() end
-				return
-			end
-			local raw = (os.clock() - t0) / DURATION
-			if raw >= 1 then
-				blade.CFrame = r.CFrame * localC0(1)
-				conn:Disconnect()
-				glow.Enabled = false
-				core.Enabled = false
-				TweenService:Create(blade, TweenInfo.new(0.1), { Transparency = 1 }):Play()
-				task.delay(0.42, function() if blade then blade:Destroy() end end)
-				return
-			end
-			local e = 1 - (1 - raw) * (1 - raw)  -- ease-out: snappy slash
-			blade.CFrame = r.CFrame * localC0(e)
-		end)
-	end
-
-	-- ===== body poses layered over the default animations =====
-	-- PreSimulation runs after the Animator has written this frame's joint
-	-- Transforms, so composing onto them keeps the walk and idle playing
-	-- underneath. R15 only (R6 joints use other axes). Joints are looked up
-	-- each frame: they can replicate after the hands do. Newer avatars use
-	-- AnimationConstraint joints instead of Motor6D; both expose Transform.
-	local function joint(partName: string, name: string): any
-		local p = char:FindFirstChild(partName)
-		local m = p and p:FindFirstChild(name)
-		if m and (m:IsA("Motor6D") or m:IsA("AnimationConstraint")) then return m end
-		return nil
-	end
-
-	local SWING_TIME = 0.34
-	local swingAt = -math.huge
-	local guard = 0 -- 0..1, eases toward the Blocking attribute
-	local function lerp(a: number, b: number, t: number): number return a + (b - a) * t end
-	local poseConn = RunService.PreSimulation:Connect(function(dt)
-		local rShoulder = joint("RightUpperArm", "RightShoulder")
-		local lShoulder = joint("LeftUpperArm", "LeftShoulder")
-		local waist = joint("UpperTorso", "Waist")
-		-- sword arm: cock back to the right, sweep across to the left, settle
-		local a = (os.clock() - swingAt) / SWING_TIME
-		local pitch, yaw, twist = 0, 0, 0
-		if a < 1 then
-			local w
-			if a < 0.15 then -- quick cock-back
-				w = a / 0.15
-				pitch, yaw, twist = lerp(0, 105, w), lerp(0, -55, w), lerp(0, -18, w)
-			elseif a < 0.6 then -- the cut
-				w = (a - 0.15) / 0.45
-				w = 1 - (1 - w) * (1 - w)
-				pitch, yaw, twist = lerp(105, 70, w), lerp(-55, 65, w), lerp(-18, 22, w)
-			else -- recover
-				w = (a - 0.6) / 0.4
-				w = w * w * (3 - 2 * w)
-				pitch, yaw, twist = lerp(70, 0, w), lerp(65, 0, w), lerp(22, 0, w)
-			end
-		end
-		if rShoulder and (pitch ~= 0 or yaw ~= 0) then
-			rShoulder.Transform = CFrame.Angles(0, math.rad(yaw), 0) * CFrame.Angles(math.rad(pitch), 0, 0)
-				* rShoulder.Transform
-		end
-		if waist and twist ~= 0 then
-			waist.Transform = CFrame.Angles(0, math.rad(twist), 0) * waist.Transform
-		end
-		-- shield arm: brought up and across the chest while blocking
-		local want = char:GetAttribute("Blocking") == true and 1 or 0
-		guard += (want - guard) * math.min(1, dt * 14)
-		if lShoulder and guard > 0.01 then
-			lShoulder.Transform = CFrame.Angles(0, math.rad(-28 * guard), 0) * CFrame.Angles(math.rad(62 * guard), 0, 0)
-				* lShoulder.Transform
-		end
+		blade.CFrame = root.CFrame * at(1 - (1 - raw) * (1 - raw))
 	end)
-	-- (not AncestryChanged: the character can be briefly un-parented on teleport)
-	char.Destroying:Connect(function() poseConn:Disconnect() end)
+end
 
-	local function playSwing()
-		local now = os.clock()
-		if now - lastArc < 0.12 then return end
-		lastArc = now
-		swingAt = now
-		spawnArc()
+-- ===== per-character rig ===================================================
+
+type Rig = {
+	char: Model,
+	family: string,
+	swingAt: number,
+	swingKind: string?,
+	swingTime: number,
+	combo: number,
+	lastSwing: number,
+	guard: number,
+	stance: number,
+	arcDone: boolean,
+}
+local rigs: { [Model]: Rig } = {}
+
+local function joint(char: Model, key: string): any
+	local spec = JOINTS[key]
+	local p = char:FindFirstChild(spec[1])
+	local m = p and p:FindFirstChild(spec[2])
+	if m and (m:IsA("Motor6D") or m:IsA("AnimationConstraint")) then return m end
+	return nil
+end
+
+local function equip(rig: Rig)
+	local char = rig.char
+	for _, name in { "EquippedWeapon", "EquippedShield" } do
+		local old = char:FindFirstChild(name)
+		if old then old:Destroy() end
+	end
+	local hand = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
+	local forearm = (char:FindFirstChild("LeftLowerArm") or char:FindFirstChild("Left Arm")) :: BasePart?
+	if not hand then return end
+	rig.family = familyOf(char)
+	local g = GRIPS[rig.family] or GRIPS.Sword
+	pcall(buildWeapon, hand, rig.family)
+	if g.shield and forearm then pcall(buildShield, forearm) end
+end
+
+local function playSwing(rig: Rig)
+	local now = os.clock()
+	local g = GRIPS[rig.family] or GRIPS.Sword
+	local order = COMBOS[g.anim] or COMBOS.slash
+	local interval = (rig.char:GetAttribute("AttackInterval") :: number?) or 0.45
+	-- the combo carries on while attacks keep coming, and starts over after a pause
+	if now - rig.lastSwing > interval + 0.6 then rig.combo = 0 end
+	rig.combo = rig.combo % #order + 1
+	rig.lastSwing = now
+	rig.swingKind = order[rig.combo]
+	rig.swingAt = now
+	rig.swingTime = math.clamp(interval * 0.9, 0.24, 0.6)
+	rig.arcDone = false
+end
+
+local function stepRig(rig: Rig, dt: number)
+	local char = rig.char
+	local g = GRIPS[rig.family] or GRIPS.Sword
+	local melee = g.anim ~= "cast"
+	local now = os.clock()
+
+	-- armed stance fades in while in a run (Hub heroes walk relaxed)
+	local armed = char:GetAttribute("WeaponFamily") ~= nil
+	rig.stance += ((armed and 1 or 0) - rig.stance) * math.min(1, dt * 6)
+	local want = (char:GetAttribute("Blocking") == true and g.shield) and 1 or 0
+	rig.guard += (want - rig.guard) * math.min(1, dt * 16)
+
+	-- base pose: stance, blended toward the guard while blocking
+	local stance = melee and STANCE or STANCE_RANGED
+	local base: Pose = {}
+	for key in JOINTS do
+		local s = stance[key] or ZERO
+		local gd = GUARD[key]
+		base[key] = gd and lerpRot(s, gd, rig.guard) or s
 	end
 
-	-- ===== shield raise on block (welded prop, tweens fine) =====
-	local function refreshBlock()
-		local blocking = char:GetAttribute("Blocking") == true
-		if shieldMotor then
-			TweenService:Create(shieldMotor, TweenInfo.new(0.15), { C0 = blocking and RAISE_C0 or LOWER_C0 }):Play()
+	-- the swing, if one is playing
+	local pose = base
+	local swingW = 0
+	if rig.swingKind then
+		local a = (now - rig.swingAt) / rig.swingTime
+		if a >= 1 then
+			rig.swingKind = nil
+		else
+			local keys = SWINGS[rig.swingKind]
+			pose = sample(keys, a, base)
+			swingW = 1
+			local arc = ARCS[rig.swingKind]
+			if arc and not rig.arcDone and a >= arc.at then
+				rig.arcDone = true
+				local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root then
+					task.spawn(spawnArc, root, arc, math.max(0.1, rig.swingTime * arc.span))
+				end
+			end
 		end
 	end
-	char:GetAttributeChangedSignal("Blocking"):Connect(refreshBlock)
-	refreshBlock()
 
-	char:GetAttributeChangedSignal("Swing"):Connect(function() task.spawn(playSwing) end)
-	if ctx then ctx.triggerSwing = function() task.spawn(playSwing) end end
+	local armW = math.max(rig.stance * 0.85, rig.guard, swingW)
+	if armW < 0.01 then return end
+	for key in JOINTS do
+		local j = joint(char, key)
+		if not j then continue end
+		local r = pose[key]
+		if not r then continue end
+		local cf = rotOf(r)
+		if ARM[key] then
+			j.Transform = j.Transform:Lerp(cf, armW)
+		elseif r[1] ~= 0 or r[2] ~= 0 or r[3] ~= 0 then
+			-- torso and head: add the lean and twist on top of the walk
+			j.Transform = CFrame.new():Lerp(cf, armW) * j.Transform
+		end
+	end
+end
+
+local function setup(char: Model)
+	if rigs[char] then return end
+	local t0 = os.clock()
+	while not (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) do
+		if os.clock() - t0 > 6 or not char.Parent then return end
+		task.wait(0.1)
+	end
+	local rig: Rig = {
+		char = char, family = "Sword", swingAt = -math.huge, swingKind = nil, swingTime = 0.4,
+		combo = 0, lastSwing = -math.huge, guard = 0, stance = 0, arcDone = true,
+	}
+	rigs[char] = rig
+	equip(rig)
+	char:GetAttributeChangedSignal("WeaponFamily"):Connect(function() equip(rig) end)
+	-- (not AncestryChanged: the character can be briefly un-parented on teleport)
+	char.Destroying:Connect(function() rigs[char] = nil end)
+end
+
+local function watchPlayer(plr: Player)
+	if plr.Character then task.spawn(setup, plr.Character) end
+	plr.CharacterAdded:Connect(function(char) task.spawn(setup, char) end)
 end
 
 -- a soft warm light around the player, as strong as the biome is unexplored
@@ -425,16 +556,35 @@ function EquipmentController:Init(c)
 		end
 		pcall(function() game:GetService("ContentProvider"):PreloadAsync(list) end)
 	end)
-	if player.Character then
-		task.spawn(setup, player.Character)
+
+	for _, plr in Players:GetPlayers() do watchPlayer(plr) end
+	Players.PlayerAdded:Connect(watchPlayer)
+
+	RunService.PreSimulation:Connect(function(dt)
+		for _, rig in rigs do
+			if rig.char.Parent then stepRig(rig, dt) end
+		end
+	end)
+
+	-- the local hero swings at once (prediction); others when the server says so
+	if ctx then
+		ctx.triggerSwing = function()
+			local rig = player.Character and rigs[player.Character]
+			if rig then playSwing(rig) end
+		end
+		ctx.playSwingFor = function(char: Model)
+			local rig = rigs[char]
+			if rig then playSwing(rig) end
+		end
 	end
+
 	player.CharacterAdded:Connect(function(char)
-		task.spawn(setup, char)
 		char:WaitForChild("HumanoidRootPart", 10)
 		updateCarryLight()
 	end)
 	Lighting:GetAttributeChangedSignal("CarryLight"):Connect(updateCarryLight)
 	task.spawn(updateCarryLight)
 end
+
 
 return EquipmentController

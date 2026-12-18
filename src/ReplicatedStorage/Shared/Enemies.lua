@@ -18,6 +18,9 @@ export type Enemy = {
 	Tier: number,        -- minimum floor "tier" this enemy belongs to
 	IsBoss: boolean?,
 	Ranged: boolean?,    -- if true, attacks from AttackRange with a projectile
+	Behavior: string?,   -- special move (see EnemyMoves): charge, leap, stomp, fan, blink, summon, split
+	Visual: string?,     -- asset name under Assets/Enemies when it differs from Id
+	Minion: boolean?,    -- spawned by another enemy; never in floor pools, never elite
 }
 
 local Enemies: { [string]: Enemy } = {
@@ -211,6 +214,28 @@ local Enemies: { [string]: Enemy } = {
 		Size = Vector3.new(11, 15, 11), Tier = 10, IsBoss = true,
 	},
 }
+
+-- small slimes a Slime splits into (and the Slime King calls up)
+Enemies.Slimelet = {
+	Id = "Slimelet", Name = "Slimelet", MaxHealth = 12, Damage = 4,
+	MoveSpeed = 12, AttackRange = 4, AttackCooldown = 1.0,
+	XP = 3, Gold = 1, Color = Color3.fromRGB(130, 235, 140),
+	Size = Vector3.new(1.8, 1.8, 1.8), Tier = 1, Visual = "Slime", Minion = true,
+}
+
+-- each enemy's special move; plain fodder (Bat, Skeleton, Archer, Imp) has none
+local BEHAVIOR = {
+	Slime = "split",
+	Spider = "leap", Ghoul = "leap",
+	Hellhound = "charge", Brute = "charge", Wendigo = "charge", Revenant = "charge",
+	Crystalback = "stomp", Golem = "stomp", Troll = "stomp", Abomination = "stomp",
+	Cultist = "fan", Sorcerer = "fan", Banshee = "fan",
+	Wraith = "blink", Wisp = "blink",
+	Necromancer = "summon",
+}
+for id, b in BEHAVIOR do
+	(Enemies[id] :: Enemy).Behavior = b
+end
 
 -- Pools used by the dungeon generator, keyed loosely by floor band.
 function Enemies.poolForFloor(floor: number): { string }

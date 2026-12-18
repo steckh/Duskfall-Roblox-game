@@ -18,7 +18,7 @@ local EnemyAnimator = {}
 
 -- how each enemy moves; anything not listed walks on two legs
 local GAIT: { [string]: string } = {
-	Slime = "hop", Boss_SlimeKing = "hop",
+	Slime = "hop", Slimelet = "hop", Boss_SlimeKing = "hop",
 	Bat = "flap", Imp = "flap",
 	Wraith = "float", Banshee = "float", Wisp = "float", Boss_Nightmare = "float",
 	Spider = "quad", Hellhound = "quad", Crystalback = "quad", Boss_SpiderQueen = "quad",
@@ -37,6 +37,7 @@ type State = {
 	root: BasePart,
 	joint: Motor6D,
 	rest: CFrame,          -- joint.C0 at registration
+	fading: boolean?,      -- mid-blink: the mesh is ghosted out
 	h: number,             -- hitbox height
 	reach: number,         -- hitbox depth/width, scales lunges
 	gait: string,
@@ -253,6 +254,15 @@ local function step(dt: number)
 		if not st.deadAt and model:GetAttribute("Dead") == true then
 			st.deadAt = now
 			st.attackAt = nil
+		end
+		-- a blinking enemy ghosts out while it vanishes and reappears
+		local fading = model:GetAttribute("Fading") == true
+		if fading ~= (st.fading == true) then
+			st.fading = fading
+			local vis = model:FindFirstChild("Visual")
+			for _, d in (vis or model):GetDescendants() do
+				if d:IsA("BasePart") then d.LocalTransparencyModifier = fading and 0.85 or 0 end
+			end
 		end
 		-- outline the enemy while it winds up, so attacks can be read and dodged
 		local w = st.boss and BOSS_WINDUP or WINDUP

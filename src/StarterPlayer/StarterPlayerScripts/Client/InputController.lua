@@ -44,8 +44,13 @@ local function tryAttack()
 	if not ctx.state.inRun then return end
 	if ctx.state.choosingUpgrade then return end  -- frozen during level-up choice
 	-- light client-side throttle; server is the real gate
+	-- pace requests (and the swing animation) by the weapon's real attack
+	-- interval, which the server publishes on the character; the server still
+	-- has the final say
 	local now = os.clock()
-	if now - lastAttackSend < 0.08 then return end
+	local char = player.Character
+	local interval = (char and char:GetAttribute("AttackInterval") :: number?) or 0.45
+	if now - lastAttackSend < interval * 0.92 then return end
 	lastAttackSend = now
 	Net:Get(Net.Names.RequestAttack):FireServer(aimDirection())
 	-- trigger local swing arm animation + arc (cosmetic)

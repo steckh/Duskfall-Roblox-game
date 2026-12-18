@@ -69,6 +69,16 @@ Net:Get(Net.Names.Notify):FireClient(player, {
 text = ("Found: %s%s"):format(w.Name, isNew and " (added to your armory)" or ""), rarity = w.Rarity,
 })
 end
+-- seconds between attacks with the current weapon and attack speed; clients
+-- pace the swing animation (and their attack requests) by it
+function RunManager:PublishAttackInterval(runState)
+local char = runState.Player and runState.Player.Character
+local w = Weapons[runState.WeaponId]
+local speed = runState.DerivedStats and runState.DerivedStats.AttackSpeed
+if char and w and speed and speed > 0 then
+char:SetAttribute("AttackInterval", w.Cooldown / speed)
+end
+end
 -- swap the run's weapon (from loot or the shop)
 function RunManager:EquipWeapon(player: Player, weaponId: string)
 local runState = runs[player]
@@ -78,6 +88,7 @@ runState.WeaponId = weaponId
 if player.Character then
 player.Character:SetAttribute("WeaponFamily", Weapons.familyOf(weaponId))
 end
+RunManager:PublishAttackInterval(runState)
 Net:Get(Net.Names.Notify):FireClient(player, { text = "Equipped: " .. w.Name, rarity = w.Rarity })
 RunManager:PushHUD(player)
 end
@@ -170,6 +181,7 @@ MaxMana = 100 + (mod.MaxManaAdd or 0),
 }
 runState.DerivedStats = stats
 runState.Mana = math.min(runState.Mana or stats.MaxMana, stats.MaxMana)
+RunManager:PublishAttackInterval(runState)
 local hum = Util.getHumanoid(runState.Player.Character)
 if hum then
 local ratio = hum.MaxHealth > 0 and (hum.Health / hum.MaxHealth) or 1
@@ -318,8 +330,8 @@ end
 -- weapon loot: bosses always drop one, others sometimes; deeper floors roll
 -- better. It lands on the floor, where the player can equip it for this run,
 -- and it is kept in the class's armory either way.
-if info.isBoss or math.random() < 0.08 then
-local minRank = info.isBoss and 3 or (runState.Floor >= 10 and 3 or (runState.Floor >= 4 and 2 or 1))
+if info.isBoss or math.random() < (info.isElite and 0.4 or 0.08) then
+local minRank = info.isBoss and 3 or math.max(info.isElite and 2 or 1, runState.Floor >= 10 and 3 or (runState.Floor >= 4 and 2 or 1))
 local wid = Weapons.randomDropId(nil, minRank) or Weapons.randomDropId()
 if wid then
 RunManager:AddWeapon(owner, runState.ClassId, wid)

@@ -62,6 +62,43 @@ red ring on the ground marking where it will land, and ranged bosses fire a
 **volley** fan of bolts. Below half health they **enrage**: faster, with
 specials more often and wider volleys.
 
+**Enemy moves.** Most enemies have a special move on top of their basic
+attack, always telegraphed by a ground marker or a wind-up:
+- **Charge** (Hellhound, Brute, Wendigo, Revenant): dashes down a marked lane.
+- **Leap** (Spider, Ghoul): jumps onto a marked ring.
+- **Stomp** (Crystalback, Golem, Troll, Abomination): pounds a ring around itself.
+- **Fan** (Cultist, Sorcerer, Banshee): fires a spread of three bolts.
+- **Blink** (Wraith, Wisp): vanishes and reappears out of reach.
+- **Summon** (Necromancer): raises skeletons, at most three at a time.
+- **Split** (Slime): bursts into two Slimelets when it dies.
+
+Summoned and split enemies count toward clearing the room.
+
+**Elites.** From floor 3, some enemies (up to 15% at depth) spawn as elites.
+They are marked by a coloured nameplate and aura, have 2.2× health and +25%
+damage, give triple XP and gold, and have a 40% chance to drop a weapon. Each
+carries one affix:
+- **Swift:** faster movement and attacks.
+- **Regenerating:** heals over time.
+- **Volatile:** explodes shortly after dying.
+- **Shielded:** takes 45% less damage.
+- **Frenzied:** below half health, hits harder and attacks faster.
+
+**Boss signatures.** Each boss alternates its slam or volley with a move of its
+own:
+
+| Boss | Signature move |
+| --- | --- |
+| Slime King | spawns a brood of Slimelets |
+| Bone Lord | raises skeletons |
+| Spider Queen | leaps, then calls spiders |
+| Brute Chieftain | charges (three times in a row when enraged) |
+| Lich | fires a ring of bolts (two rings when enraged) |
+| Archmage | blinks, then fires a ring of bolts |
+| Stone Titan | drops boulders on marked rings |
+| Dusk Wyrm | sweeps a fire breath across the room |
+| Nightmare | blinks behind you and slams |
+
 **Combat.** Left-click swings your weapon in a forward wedge with a smooth
 semicircle slash effect. Hold **right-mouse** to raise your shield and **block**
 — but only hits coming from the frontal arc you're facing are negated, so
@@ -211,10 +248,23 @@ With API access on, profiles load and save normally and joins are instant.
 
   Every consumer falls back to primitive Parts when an asset is missing, so a
   fresh Rojo sync still plays. Keep the `.rbxl` saved alongside the code.
-- Animation is procedural, with no uploaded Animation assets. The hero's pose
-  layer composes onto the joints' `.Transform` every `PreSimulation` step; it
-  handles both `Motor6D` and the `AnimationConstraint` joints current R15 avatars
-  use. Enemies hang their visual mesh off the hitbox on a `VisualJoint` Motor6D,
+- Animation is procedural, with no uploaded Animation assets.
+  - `EquipmentController` builds every player's gear on each client.
+  - It layers keyframed poses onto the arm, torso and head joints'
+    `.Transform` every `PreSimulation` step, over the default walk. It handles
+    both `Motor6D` and the `AnimationConstraint` joints current R15 avatars use.
+  - The poses are:
+    - an armed stance (blade up, shield carried forward)
+    - a three-hit melee combo (forehand, backhand, overhead chop), each with a
+      matching slash arc
+    - a cast motion for ranged weapons
+    - a block pose that squares the shield in front of the chest
+  - Swing length follows the `AttackInterval` the server publishes on the
+    character, and the client paces attack requests by it.
+  - Other players' swings play from the server's `Swing` effect.
+  - Pose angles are `{pitch, yaw, twist}` on each joint. A shield's facing
+    depends only on the shoulder rotation, so turn the upper arm inward to
+    bring it to the front. Enemies hang their visual mesh off the hitbox on a `VisualJoint` Motor6D,
   and `EnemyAnimator` drives it from the gait type, the `AttackSeq` / `HitSeq`
   counters and the `Dead` attribute that `EnemyService` sets.
 - The held weapon follows the run weapon's family (`Weapons.familyOf`, exposed

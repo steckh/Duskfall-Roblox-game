@@ -100,6 +100,8 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	local hum = enemy:FindFirstChildOfClass("Humanoid")
 	local root = enemy.PrimaryPart
 	if not hum or hum.Health <= 0 or not root then return end
+	-- Shielded elites shrug off part of every hit
+	amount *= (enemy:GetAttribute("DamageTakenMult") :: number?) or 1
 
 	-- record last attacker for kill credit
 	if opts.attacker then
@@ -218,6 +220,7 @@ function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?
 	local weapon = Weapons[runState.WeaponId] or Weapons.Sword
 	local cooldown = weapon.Cooldown / runState.DerivedStats.AttackSpeed
 	nextAttackTime[player] = now + cooldown
+	if player.Character then player.Character:SetAttribute("AttackInterval", cooldown) end
 
 	local dir = (aimDirection and aimDirection.Magnitude > 0)
 		and aimDirection.Unit
@@ -235,7 +238,7 @@ function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?
 	if flatDir.Magnitude < 0.01 then flatDir = root.CFrame.LookVector end
 	flatDir = flatDir.Unit
 	Net:Get(Net.Names.PlayEffect):FireAllClients({
-		name = "Swing", weaponType = weapon.Type,
+		name = "Swing", weaponType = weapon.Type, userId = player.UserId,
 		position = root.Position + flatDir * ((weapon.Range or 9) * 0.5) + Vector3.new(0, 1, 0),
 		dirX = flatDir.X, dirZ = flatDir.Z,
 		range = weapon.Range or 9,
