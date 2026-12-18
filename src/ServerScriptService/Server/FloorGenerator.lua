@@ -851,6 +851,10 @@ local SHRINES = {
 		title = "Cursed Chest", hint = "[E] Great loot, but you will be cursed",
 		stone = Color3.fromRGB(40, 34, 52), glow = Color3.fromRGB(150, 60, 255),
 	},
+	trial = {
+		title = "Combat Shrine", hint = "[E] Summon a trial of elites",
+		stone = Color3.fromRGB(70, 46, 40), glow = Color3.fromRGB(255, 110, 50),
+	},
 }
 
 local function buildShrine(model: Model, center: Vector3, roomId: number, kind: string)
@@ -1113,6 +1117,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	if floor >= 2 then
 		table.insert(pool, "pact")
 		table.insert(pool, "cursed")
+		table.insert(pool, "trial")
 	end
 	for i = 1, maxSpecials do
 		specialType[candidates[i]] = rng:Pick(pool)

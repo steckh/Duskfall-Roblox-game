@@ -138,7 +138,7 @@ the Hub's **Gear** screen. Every piece has a main stat from its base (Iron
 pieces reduce damage, Leather adds health or speed, Cloth adds dodge or crits,
 charms add XP, gold, life steal or faster skills), up to three random bonus
 stats by rarity, and can be upgraded to +5 with Echoes (+12% per level) or
-salvaged for Echoes. There are 36 bases in seven looks (Iron, Leather, Cloth,
+salvaged for Echoes. There are 34 bases in seven looks (Iron, Leather, Cloth,
 Bone, Gilded, Crystal and gem charms). Epic and Legendary pieces may belong to
 one of twelve sets with 2- and 4-piece bonuses, and Legendaries can instead be
 one of twelve **uniques**: named pieces with fixed stats and a line of lore
@@ -147,10 +147,23 @@ can also roll Thorns, Skill Damage and Heal on Kill. Worn armor shows on the
 hero, shaped by its look (horns and spikes for Bone, a crest and cape for
 Gilded, a shard circlet for Crystal) and trimmed in rarity or set colour.
 
+Every piece, set and unique you find is logged in the Codex's **Gear** tab.
+
 **The Smith.** A blacksmith works the anvil by the castle forge; press E by
 him to open his wares. He sells six pieces a day (one per slot plus a better
 one on the end, scaled to your deepest floor) and can **reforge** a piece's
-bonus stats for Echoes. Uniques can't be reforged.
+bonus stats for Echoes. Uniques can't be reforged. He also talks when you
+walk up: his first line after a run is about that run (a new record, what
+killed you, the gear you brought back), then general advice.
+
+**Door previews.** Once a room is safe, a sign over each doorway to an
+unexplored room says what lies beyond (Foes, Merchant, Treasure, a shrine,
+the Way Down or the Boss), and the minimap shows those rooms dimmed, so you
+can choose your route.
+
+**Combat Shrine.** From floor 2, a shrine room may summon a trial: the room
+seals and a wave with two guaranteed elites attacks. Clear it for a
+Rare-or-better gear piece, gold and a Rare boon.
 Damage reduction from gear is capped at 50%. Data lives in `Shared/Gear.lua`;
 the stash, drops and the Smith actions in `GearService`.
 

@@ -19,6 +19,7 @@ local SkillTreeUI = require(controllers.SkillTreeUI)
 local AudioController = require(controllers.AudioController)
 local IntroCinematic = require(controllers.IntroCinematic)
 local Tutorial = require(controllers.Tutorial)
+local HubBanter = require(controllers.HubBanter)
 
 -- shared client context
 local ctx = {
@@ -38,6 +39,7 @@ BossBar:Init()
 SkillTreeUI:Init(ctx)
 InputController:Init(ctx)
 Tutorial:Init(ctx) -- after Input: wraps ctx.onAction
+HubBanter:Init(ctx)
 
 -- ===== wire server -> client remotes =====
 local function on(remoteName: string, handler: (...any) -> ())
@@ -71,6 +73,7 @@ local introChecked = false
 on(Net.Names.ProfileSync, function(profile)
 	UIController:RefreshHub(profile)
 	Tutorial:SetProfile(profile)
+	HubBanter:SetProfile(profile)
 	-- a hero's first visit opens with the story, then the hero pick
 	if not introChecked then
 		introChecked = true

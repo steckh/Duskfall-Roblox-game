@@ -38,7 +38,7 @@ that loop compelling.
 - [x] **Audio:** sword swings, hits, crits, block clangs, pickups, level-up,
       enemy deaths, boss stingers; music per biome and for bosses (Audio API)
 - [x] **Dodge roll** (Shift / gamepad X) with brief i-frames (Dead Cells,
-      Hades). Still to do: a cooldown pip on the HUD
+      Hades), with a cooldown pip on the HUD
 - [x] **Hitstop:** a 40–70 ms freeze on heavy hits and crits, plus a small
       camera kick
 
@@ -49,10 +49,10 @@ that loop compelling.
       Rare-or-better boon of your choice
 - [x] **Cursed Chest** (Dead Cells): an Epic boon and gold, but you take
       triple damage until you have slain ten foes
-- [ ] **Combat Shrine** (Risk of Rain 2): summon an extra wave for a
-      guaranteed elite drop
-- [ ] Door reward previews (Hades): icons over doors showing what kind of room
-      lies beyond
+- [x] **Combat Shrine** (Risk of Rain 2): summon a wave with two elites for
+      a guaranteed Rare+ gear piece, gold and a Rare boon
+- [x] Door previews (Hades): signs over doorways naming the room beyond,
+      and those rooms shown dimmed on the minimap
 
 ### Phase 3 — Replay
 - [x] **Pacts of the Deep** (Hades' Heat): once you reach floor 10, bind
@@ -70,9 +70,9 @@ that loop compelling.
 
 - [x] **Gear:** five armor/charm slots with random stats, rarities, sets,
       upgrades and salvage; armor drawn on the hero
-- [x] **Smith and more gear:** Smith NPC with daily wares and reforging; 36
-      bases, 12 sets, 12 uniques, Bone/Gilded/Crystal armor shapes. Next: gear
-      in the Codex
+- [x] **Smith and more gear:** Smith NPC with daily wares and reforging; 34
+      bases, 12 sets, 12 uniques, Bone/Gilded/Crystal armor shapes; all of
+      it logged in the Codex's Gear tab
 
 ### Phase 4 — Story and onboarding
 - [x] **Narrated intro** using Roblox text-to-speech, which auto-translates
@@ -83,8 +83,8 @@ that loop compelling.
       apse throne room, courtyard, mountains, dusk sky)
 - [x] First-run training coach: move, attack, block, dodge, skill, clear a
       room, descend, plus a one-time boon explainer; text follows the device
-- [ ] Hub characters with lines that react to your deaths and records
-      (Hades)
+- [x] Hub characters with lines that react to your deaths and records
+      (Hades): the Smith comments on your last run. Next: more characters
 
 ### Phase 5 — Launch
 - [ ] Publish and enable DataStores; test saving and migration
@@ -99,7 +99,8 @@ that loop compelling.
   - follow PolicyService rules for any paid random items
 - [ ] Store page: icon and thumbnails. A first narrated trailer cut exists
       (media/duskfall_trailer.mp4, not in git)
-- [ ] Enemy HP still grows 18% per floor (damage is now linear, +7% per
-      floor); playtest deep floors and tune the HP curve
+- [x] Enemy HP curve: no longer compounds 18% a floor; it matches the old
+      curve to floor 10, then grows gently (10x at 20, 18x at 30). Still to
+      do: playtest deep floors to confirm
 - [ ] Performance pass on mobile (the Hub is ~7,500 parts); analytics funnel (first run, first boss,
       return rate)

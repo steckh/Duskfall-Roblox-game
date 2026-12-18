@@ -603,7 +603,7 @@ refs.hud = hud
 end
 local MAP_CELL = 34
 local MAP_GAP = 5
-local ROOM_ICON = { shop = "$", treasure = "▣", altar = "♦", chance = "?", pact = "♥", cursed = "☠" }
+local ROOM_ICON = { shop = "$", treasure = "▣", altar = "♦", chance = "?", pact = "♥", cursed = "☠", trial = "⚔" }
 function UIController:UpdateMinimap(d)
 if not refs.mapCanvas then return end
 for _, c in refs.mapCanvas:GetChildren() do
@@ -640,6 +640,7 @@ elseif c.roomType == "altar" then color = Color3.fromRGB(190, 110, 255)
 elseif c.roomType == "chance" then color = Color3.fromRGB(255, 200, 80)
 elseif c.roomType == "pact" then color = Color3.fromRGB(220, 40, 60)
 elseif c.roomType == "cursed" then color = Color3.fromRGB(150, 60, 255)
+elseif c.roomType == "trial" then color = Color3.fromRGB(255, 110, 50)
 elseif c.cleared then color = COL.good end
 local px = originX + (c.gx - minX) * step
 local py = originY + (maxY - c.gy) * step
@@ -648,7 +649,7 @@ BackgroundColor3 = color, BorderSizePixel = 0,
 Size = UDim2.new(0, cellSize, 0, cellSize),
 Position = UDim2.new(0, px, 0, py),
 }, { corner(4) }) :: Frame
-cell.BackgroundTransparency = c.current and 0 or 0.25
+cell.BackgroundTransparency = c.current and 0 or (c.known and 0.72 or 0.25)
 cell.Parent = refs.mapCanvas
 local icon = ROOM_ICON[c.roomType]
 if icon then
@@ -1490,7 +1491,7 @@ refs.dailyOverlay.Visible = true
 end
 
 -- The Codex: a bestiary, armory and boon book that fills in as you play
-local CODEX_TABS = { "Foes", "Arsenal", "Boons" }
+local CODEX_TABS = { "Foes", "Arsenal", "Boons", "Gear" }
 local codexTab = "Foes"
 local function buildCodexOverlay()
 local overlay = create("TextButton", {
@@ -1517,7 +1518,7 @@ Position = UDim2.new(0, 0, 0, 38), ZIndex = 32,
 refs.codexSub.Parent = panel
 refs.codexTabs = {}
 for i, name in CODEX_TABS do
-local b = makeButton(name, COL.panel2, UDim2.new(0, 116, 0, 34), UDim2.new(1, -372 + (i - 1) * 124, 0, 0))
+local b = makeButton(name, COL.panel2, UDim2.new(0, 104, 0, 34), UDim2.new(1, -440 + (i - 1) * 112, 0, 0))
 b.TextSize = 16
 b.ZIndex = 32
 b.Parent = panel
@@ -1642,6 +1643,46 @@ string.find(rarity, "^[aeiou]") and "An" or "A", rarity, string.lower(TYPE_WORD[
 footer = have and Weapons.statLine(id) or nil
 end
 codexCard(i, have, rc, w.Name, string.upper(w.Rarity) .. (w.Relic and "  RELIC" or "") .. "  ·  " .. Weapons.familyOf(id), body, footer)
+end
+elseif codexTab == "Gear" then
+-- uniques first, then sets, then every base piece
+local gearSeen, uniqueSeen, setSeen = book.gear or {}, book.uniques or {}, book.sets or {}
+local order = 0
+for _, uid in Gear.UNIQUE_ORDER do
+local u = Gear.UNIQUES[uid]
+local base = Gear.BASES[u.Base]
+local have = uniqueSeen[uid] == true
+total += 1; order += 1
+if have then found += 1 end
+local stats = {}
+for _, st in Gear.statsOf({ base = u.Base, rarity = "Legendary", plus = 0, unique = uid, affixes = {} }) do
+table.insert(stats, Gear.describe(st.s, st.v))
+end
+codexCard(order, have, Util.rarityColor("Legendary"), u.Name, "UNIQUE  ·  " .. string.upper(base.Slot),
+have and (u.Lore .. "\n" .. table.concat(stats, ", ")) or "A unique piece. Only the deep knows where it lies.", nil)
+end
+for _, sid in Gear.SET_ORDER do
+local set = Gear.SETS[sid]
+local have = setSeen[sid] == true
+total += 1; order += 1
+if have then found += 1 end
+codexCard(order, have, set.Color, set.Name, "ARMOR SET",
+have and ("(2) " .. set.TwoText .. "\n(4) " .. set.FourText) or "An armor set. Its pieces drop as Epic or Legendary.", nil)
+end
+local bases = {}
+for id in Gear.BASES do table.insert(bases, id) end
+table.sort(bases, function(a, b)
+local ba, bb = Gear.BASES[a], Gear.BASES[b]
+if ba.Slot ~= bb.Slot then return (table.find(Gear.SLOTS, ba.Slot) or 0) < (table.find(Gear.SLOTS, bb.Slot) or 0) end
+return ba.Name < bb.Name
+end)
+for _, id in bases do
+local b = Gear.BASES[id]
+local have = gearSeen[id] == true
+total += 1; order += 1
+if have then found += 1 end
+codexCard(order, have, Color3.fromRGB(200, 180, 150), b.Name, string.upper(b.Slot) .. "  ·  " .. string.upper(b.Look),
+have and ("Main stat: " .. Gear.STATS[b.Main].name) or "A piece of gear you have not found yet.", nil)
 end
 else
 local ids = {}

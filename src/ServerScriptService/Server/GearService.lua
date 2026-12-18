@@ -91,6 +91,8 @@ function GearService:Add(player: Player, item): any
 	end
 	table.insert(g.Stash, item)
 	services.DataService:Discover(player, "Gear", item.base)
+	if item.unique then services.DataService:Discover(player, "Uniques", item.unique) end
+	if item.set then services.DataService:Discover(player, "Sets", item.set) end
 	return item
 end
 

@@ -40,6 +40,8 @@ local DIR_OFFSET = {
 
 -- raise a solid stone gate from the floor across each doorway of a room
 local GATE_RISE_TIME = 0.5
+local showPreviews: (Player, any, any) -> () -- defined with the door previews below
+
 local function sealRoom(room)
 	local TweenService = game:GetService("TweenService")
 	for _, dw in room.doorways do
@@ -146,7 +148,11 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 	if room.enemyCount <= 0 then
 		room.cleared = true
 		unsealRoom(room)
-		if room.isExit then
+		showPreviews(player, st, room)
+		if room.trial then
+			room.trial = nil
+			services.SpecialRooms:TrialReward(player, room)
+		elseif room.isExit then
 			-- light the exit door fully + tell client it's usable
 			if room.exitDoor then room.exitDoor.Transparency = 0 end
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "The exit is open. Step through the door.", rarity = "Rare" })
@@ -157,19 +163,132 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 	end
 end
 
+-- ===== door previews (Hades) ================================================
+-- Once a room is safe, each doorway to an unexplored room shows a sign naming
+-- what lies beyond, so the player can choose a route.
+local PREVIEW = {
+	combat = { "⚔", "Foes", Color3.fromRGB(230, 220, 205) },
+	shop = { "$", "Merchant", Color3.fromRGB(246, 196, 98) },
+	treasure = { "▣", "Treasure", Color3.fromRGB(120, 230, 255) },
+	altar = { "♦", "Altar", Color3.fromRGB(190, 110, 255) },
+	chance = { "?", "Shrine of Chance", Color3.fromRGB(255, 200, 80) },
+	pact = { "♥", "Blood Pact", Color3.fromRGB(230, 50, 70) },
+	cursed = { "☠", "Cursed Chest", Color3.fromRGB(160, 80, 255) },
+	trial = { "⚔", "Combat Shrine", Color3.fromRGB(255, 120, 60) },
+	exit = { "↓", "Way Down", Color3.fromRGB(110, 230, 255) },
+	boss = { "☠", "Boss", Color3.fromRGB(255, 70, 70) },
+}
+local function previewFor(st, room)
+	if room.isExit then
+		return GameConfig.IsBossFloor(st.floor) and PREVIEW.boss or PREVIEW.exit
+	end
+	return PREVIEW[room.roomType] or PREVIEW.combat
+end
+
+function showPreviews(player: Player, st, room)
+	if not room.doorways or not room.doorCenters then return end
+	room.previewed = true
+	for _, dw in room.doorways do
+		local to = st.floorData.rooms[dw.toId]
+		local door = room.doorCenters[dw.dir]
+		if to and door and not to.entered and not to.signed then
+			to.signed = true
+			to.known = true
+			local info = previewFor(st, to)
+			local inward = (room.center - door) * Vector3.new(1, 0, 1)
+			inward = inward.Magnitude > 0 and inward.Unit or Vector3.zero
+			local floorY = room.center.Y
+			local anchor = Instance.new("Part")
+			anchor.Name = "DoorPreview"
+			anchor.Size = Vector3.new(1, 1, 1)
+			anchor.Transparency = 1
+			anchor.Anchored = true
+			anchor.CanCollide = false; anchor.CanQuery = false; anchor.CanTouch = false
+			anchor.Position = Vector3.new(door.X, floorY + 13, door.Z) + inward * 5
+			anchor:SetAttribute("PreviewFor", to.id)
+			local bb = Instance.new("BillboardGui")
+			bb.Size = UDim2.new(0, 150, 0, 70)
+			bb.MaxDistance = 140
+			bb.LightInfluence = 0
+			bb.Parent = anchor
+			local icon = Instance.new("TextLabel")
+			icon.BackgroundTransparency = 1
+			icon.Size = UDim2.new(1, 0, 0.62, 0)
+			icon.Font = Enum.Font.GothamBlack
+			icon.TextScaled = true
+			icon.Text = info[1]
+			icon.TextColor3 = info[3]
+			icon.TextStrokeTransparency = 0.2
+			icon.Parent = bb
+			local name = Instance.new("TextLabel")
+			name.BackgroundTransparency = 1
+			name.Position = UDim2.new(0, 0, 0.62, 0)
+			name.Size = UDim2.new(1, 0, 0.38, 0)
+			name.Font = Enum.Font.GothamBold
+			name.TextScaled = true
+			name.Text = info[2]
+			name.TextColor3 = info[3]
+			name.TextStrokeTransparency = 0.3
+			name.Parent = bb
+			local glow = Instance.new("PointLight")
+			glow.Color = info[3]; glow.Brightness = 1.5; glow.Range = 12
+			glow.Parent = anchor
+			anchor.Parent = st.floorData.model
+		end
+	end
+end
+
+local function clearPreviews(st, room)
+	for _, d in st.floorData.model:GetChildren() do
+		if d.Name == "DoorPreview" and d:GetAttribute("PreviewFor") == room.id then d:Destroy() end
+	end
+end
+
+-- Combat Shrine (Risk of Rain 2): seal the room and summon a wave with two
+-- guaranteed elites; clearing it pays out through SpecialRooms:TrialReward
+function RoomController:StartTrial(player: Player, room)
+	local st = active[player]
+	if not st then return end
+	local floor = st.floor
+	room.cleared = false
+	room.trial = true
+	sealRoom(room)
+	local pool = Enemies.poolForFloor(floor)
+	local total = 0
+	local count = math.min(12, 4 + math.floor(floor * 0.5))
+	for i = 1, count do
+		local sp = room.spawnPoints[((i - 1) % #room.spawnPoints) + 1]
+		local e = services.EnemyService:Spawn(pool[math.random(1, #pool)], sp, floor, player.UserId, { forceElite = i <= 2 })
+		if e then e:SetAttribute("RoomId", room.id); total += 1 end
+	end
+	room.enemyCount = total
+	if total == 0 then
+		room.cleared = true
+		room.trial = nil
+		unsealRoom(room)
+	end
+	Net:Get(Net.Names.Notify):FireClient(player, { text = "THE TRIAL BEGINS", rarity = "Epic" })
+	RoomController:_pushMinimap(player)
+end
+
 local function enterRoom(player: Player, st, room)
 	room.entered = true
 	st.currentRoomId = room.id
-	RoomController:_pushMinimap(player)
+	clearPreviews(st, room)
 
 	if room.isSpawn then
 		-- spawn room is safe; mark cleared, no seal
 		room.cleared = true
+		showPreviews(player, st, room)
+		RoomController:_pushMinimap(player)
 		return
 	end
+	RoomController:_pushMinimap(player)
 	if room.roomType and room.roomType ~= "combat" then
 		-- special room: no seal, no enemies; reveal its prop now that we're in
 		room.cleared = true
+		showPreviews(player, st, room)
+		RoomController:_pushMinimap(player)
 		for _, d in st.floorData.model:GetChildren() do
 			if d:GetAttribute("SpecialPiece") == room.id then
 				local shown = d:GetAttribute("ShownT")
@@ -189,6 +308,7 @@ local function enterRoom(player: Player, st, room)
 			chance = "A Shrine of Chance. Fortune favours the bold.",
 			pact = "A Blood Pact altar. Power, for a price.",
 			cursed = "A Cursed Chest. Its treasure is real; so is the curse.",
+			trial = "A Combat Shrine. Call the trial, if you dare.",
 		}
 		Net:Get(Net.Names.Notify):FireClient(player, {
 			text = ROOM_TEXT[room.roomType] or "Approach and press E.", rarity = "Rare",
@@ -247,6 +367,8 @@ function RoomController:StartFloor(player: Player, floorData, floor: number)
 		room.barriers = room.barriers or {}
 		room.entered = false
 		room.cleared = false
+		room.signed = false
+		room.known = false
 	end
 
 	local st = { floorData = floorData, currentRoomId = floorData.spawnRoomId, floor = floor }
@@ -312,7 +434,7 @@ function RoomController:HandleInteract(player: Player)
 		end
 		room.used = true
 		services.SpecialRooms:GiveTreasure(player, room, pedestal)
-	elseif room.roomType == "chance" or room.roomType == "pact" or room.roomType == "cursed" then
+	elseif room.roomType == "chance" or room.roomType == "pact" or room.roomType == "cursed" or room.roomType == "trial" then
 		services.SpecialRooms:UseShrine(player, room, pedestal)
 	elseif room.roomType == "altar" then
 		if room.used then
@@ -330,12 +452,13 @@ function RoomController:_pushMinimap(player: Player)
 	if not st then return end
 	local cells = {}
 	for id, room in st.floorData.rooms do
-		if room.entered then
+		if room.entered or room.known then
 			table.insert(cells, {
+				known = not room.entered,
 				id = id, gx = room.gridX, gy = room.gridY,
 				current = (id == st.currentRoomId),
 				cleared = room.cleared,
-				isExit = room.isExit and room.cleared,  -- only reveal exit once cleared/known
+				isExit = room.isExit and (room.cleared or room.known),
 				isSpawn = room.isSpawn,
 				roomType = room.roomType,
 			})

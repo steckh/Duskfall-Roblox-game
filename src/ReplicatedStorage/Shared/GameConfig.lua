@@ -14,7 +14,7 @@ GameConfig.StartingClass = "Warrior"
 GameConfig.FloorsPerBoss = 5                   -- a boss spawns on every Nth floor
 GameConfig.BaseEnemiesPerFloor = 6
 GameConfig.EnemiesPerFloorGrowth = 1.35        -- multiplier of count scaling per floor
-GameConfig.FloorDifficultyGrowth = 1.18        -- enemy HP/damage multiplier per floor
+GameConfig.FloorDifficultyGrowth = 1.18        -- old compounding HP growth (unused; see GetFloorDifficulty)
 GameConfig.HealOnFloorClearPct = 0.25          -- heal % of max HP after clearing a floor
 GameConfig.UpgradeChoicesPerLevel = 3          -- how many boons offered on level up
 
@@ -30,8 +30,15 @@ GameConfig.ProjectileLifetime = 4               -- seconds before a projectile d
 GameConfig.DamageNumberLifetime = 1.0
 
 -- ===== Difficulty / scaling helpers =====
+-- Enemy HP multiplier. It used to compound 18% a floor (4.4x at floor 10,
+-- 23x at 20, 121x at 30), which outran any build: deep foes became sponges.
+-- This curve matches the old one through floor 10, then grows gently
+-- (about 10x at floor 20, 18x at 30, 29x at 40).
+GameConfig.FloorHealthLinear = 0.25
+GameConfig.FloorHealthQuad = 0.012
 function GameConfig.GetFloorDifficulty(floor: number): number
-	return GameConfig.FloorDifficultyGrowth ^ (floor - 1)
+	local f = math.max(floor - 1, 0)
+	return 1 + GameConfig.FloorHealthLinear * f + GameConfig.FloorHealthQuad * f * f
 end
 
 -- Enemy damage grows linearly, not with the HP curve: hero health only grows

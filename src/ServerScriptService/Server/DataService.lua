@@ -101,6 +101,8 @@ function DataService:Codex(player: Player)
 	c.Weapons = c.Weapons or {}
 	c.Boons = c.Boons or {}
 	c.Gear = c.Gear or {}
+	c.Uniques = c.Uniques or {}
+	c.Sets = c.Sets or {}
 	return c
 end
 

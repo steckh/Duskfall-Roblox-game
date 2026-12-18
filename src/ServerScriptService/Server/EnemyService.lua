@@ -381,7 +381,7 @@ local nextUID = 0
 
 -- Spawn one enemy at a position, scaled to the floor. opts.noElite keeps it
 -- plain (minions, scripted spawns).
-function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean? }?): Model?
+function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean?, forceElite: boolean? }?): Model?
 	local def = Enemies[enemyId]
 	if not def then return nil end
 
@@ -412,7 +412,7 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 		model:SetAttribute("RunOwnerUserId", ownerUserId)
 	end
 	if ownerUserId and not def.IsBoss and not def.Minion and not (opts and opts.noElite)
-		and math.random() < eliteChance(floor) * (pacts.Teeming and 3 or 1) then
+		and ((opts and opts.forceElite) or math.random() < eliteChance(floor) * (pacts.Teeming and 3 or 1)) then
 		makeElite(model, def, AFFIX_IDS[math.random(1, #AFFIX_IDS)])
 	end
 	if pacts.Restless then

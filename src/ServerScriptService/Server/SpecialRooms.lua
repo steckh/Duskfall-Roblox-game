@@ -370,7 +370,29 @@ function SpecialRooms:UseShrine(player, room, pedestal)
 		services.CombatService:Curse(player, 10)
 		burst(player, pos, Color3.fromRGB(150, 60, 255))
 		spend(pedestal, room)
+
+	elseif kind == "trial" then
+		-- the reward comes when the summoned wave is cleared
+		room.trialPos = pos
+		burst(player, pos, Color3.fromRGB(255, 110, 50))
+		spend(pedestal, room)
+		setHint(pedestal, "Survive the trial")
+		services.RoomController:StartTrial(player, room)
 	end
+	services.RunManager:PushHUD(player)
+end
+
+-- the Combat Shrine's prize: gear (Rare or better), gold and a Rare boon
+function SpecialRooms:TrialReward(player, room)
+	local runState = services.RunManager:GetRunState(player)
+	if not runState then return end
+	local pos = room.trialPos or room.center
+	services.GearService:Drop(player, runState.Floor or 1, 3)
+	services.DropService:SpawnDrops(player.UserId, pos, 60 + 10 * (runState.Floor or 1), false)
+	local boon = pickBoons(runState, 1, 3)[1]
+	if boon then services.UpgradeService:Grant(player, runState, boon.Id, "The trial rewards you with") end
+	burst(player, pos, Color3.fromRGB(255, 200, 80))
+	notify(player, "Trial complete!", "Legendary")
 	services.RunManager:PushHUD(player)
 end
 

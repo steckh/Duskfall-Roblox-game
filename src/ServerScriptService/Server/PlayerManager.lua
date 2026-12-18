@@ -86,10 +86,19 @@ local function buildProfilePayload(player: Player)
 			for _, list in profile.Inventory or {} do
 				for _, wid in list do weapons[wid] = true end
 			end
-			return { foes = c.Foes or {}, weapons = weapons, boons = c.Boons or {} }
+			-- anything in the stash counts as found too (older profiles)
+			local gear, uniques, sets = table.clone(c.Gear or {}), table.clone(c.Uniques or {}), table.clone(c.Sets or {})
+			local g = profile.Gear
+			for _, it in (type(g) == "table" and g.Stash) or {} do
+				gear[it.base] = true
+				if it.unique then uniques[it.unique] = true end
+				if it.set then sets[it.set] = true end
+			end
+			return { foes = c.Foes or {}, weapons = weapons, boons = c.Boons or {}, gear = gear, uniques = uniques, sets = sets }
 		end)(),
 		totalRuns = profile.TotalRuns,
 		totalKills = profile.TotalKills,
+		lastRun = profile.LastRun,
 		lastDailyClaim = profile.LastDailyClaim,
 		classes = classList,
 	}

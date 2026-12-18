@@ -261,6 +261,20 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		end
 	end
 
+	-- remember who hit last, for the Smith's remarks after a death
+	if runState and fromPos then
+		local near = services.EnemyService:GetEnemiesNear(fromPos, 80)
+		local best, bestD = nil, math.huge
+		for _, e in near do
+			local r = e.PrimaryPart
+			local d = r and (r.Position - fromPos).Magnitude or math.huge
+			if d < bestD then best = e; bestD = d end
+		end
+		if best then
+			runState.LastHitBy = best.Name
+			runState.LastHitBoss = best:GetAttribute("IsBoss") == true or best:GetAttribute("Boss") == true
+		end
+	end
 	hum:TakeDamage(amount)
 	ServerEvents.PlayerDamaged:Fire(player, amount, fromPos)
 

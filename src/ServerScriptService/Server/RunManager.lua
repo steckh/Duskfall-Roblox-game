@@ -456,6 +456,12 @@ text = ("+%d skill points (%s)"):format(earned, runState.ClassId), rarity = "Unc
 })
 end
 end
+profile.LastRun = {
+floor = runState.Floor, class = runState.ClassId, reason = reason,
+killedBy = runState.LastHitBy, byBoss = runState.LastHitBoss,
+newBest = runState.Floor > (profile.BestFloor or 0) and (profile.TotalRuns or 0) > 1,
+kills = runState.Kills or 0, gear = runState.GearFound or 0, heat = runState.Heat or 0,
+}
 if runState.Floor > (profile.BestFloor or 0) then
 profile.BestFloor = runState.Floor
 end
