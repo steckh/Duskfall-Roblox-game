@@ -19,15 +19,19 @@ local services
 local atmosphere: Atmosphere
 local grade: ColorCorrectionEffect
 local bloom: BloomEffect
+local sunRays: SunRaysEffect
+local clouds: Clouds?
 
 local HUB = {
-	-- the hall is enclosed, so ambient carries it; braziers add the warmth
-	Ambient = Color3.fromRGB(90, 80, 88),
-	OutdoorAmbient = Color3.fromRGB(128, 112, 118),
-	Brightness = 2,
-	ClockTime = 17.4, -- late golden hour
-	EnvDiffuse = 0.5,
-	EnvSpecular = 0.6,
+	-- golden hour over the cathedral: a low warm sun rakes the west front and
+	-- the west windows; inside, ambient stays low so the stained glass,
+	-- chandeliers and braziers do the colouring
+	Ambient = Color3.fromRGB(74, 64, 76),
+	OutdoorAmbient = Color3.fromRGB(150, 118, 112),
+	Brightness = 2.6,
+	ClockTime = 17.35,
+	EnvDiffuse = 0.6,
+	EnvSpecular = 0.8,
 }
 
 -- get exactly one instance of `className` under Lighting, removing duplicates
@@ -52,10 +56,22 @@ function LightingController:Init(s)
 	-- over from experiments; keep one sky and drop effects that fight the caves
 	single("Sky")
 	for _, child in Lighting:GetChildren() do
-		if child:IsA("SunRaysEffect") or child:IsA("DepthOfFieldEffect") then
+		if child:IsA("DepthOfFieldEffect") then
 			child:Destroy()
 		end
 	end
+	sunRays = single("SunRaysEffect") :: SunRaysEffect
+	sunRays.Intensity = 0.06
+	sunRays.Spread = 0.7
+	clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if not clouds then
+		clouds = Instance.new("Clouds")
+		clouds.Parent = workspace.Terrain
+	end
+	local c = clouds :: Clouds
+	c.Cover = 0.58
+	c.Density = 0.55
+	c.Color = Color3.fromRGB(255, 214, 196)
 	atmosphere = single("Atmosphere") :: Atmosphere
 	grade = single("ColorCorrectionEffect") :: ColorCorrectionEffect
 	bloom = single("BloomEffect") :: BloomEffect
@@ -79,16 +95,18 @@ function LightingController:ApplyHub()
 	Lighting.FogEnd = 100000
 	Lighting.ExposureCompensation = 0
 	atmosphere.Parent = Lighting
-	atmosphere.Density = 0.32
-	atmosphere.Offset = 0.1
-	atmosphere.Color = Color3.fromRGB(198, 160, 150)
-	atmosphere.Decay = Color3.fromRGB(92, 70, 96)
-	atmosphere.Glare = 0.3
-	atmosphere.Haze = 1.2
-	grade.TintColor = Color3.fromRGB(255, 244, 232)
-	grade.Brightness = 0
-	grade.Contrast = 0.08
-	grade.Saturation = -0.05
+	atmosphere.Density = 0.34
+	atmosphere.Offset = 0.18
+	atmosphere.Color = Color3.fromRGB(214, 168, 150)
+	atmosphere.Decay = Color3.fromRGB(96, 74, 110)
+	atmosphere.Glare = 0.45
+	atmosphere.Haze = 1.6
+	grade.TintColor = Color3.fromRGB(255, 242, 228)
+	grade.Brightness = 0.02
+	grade.Contrast = 0.12
+	grade.Saturation = 0.04
+	sunRays.Enabled = true
+	if clouds then clouds.Enabled = true end
 	Lighting:SetAttribute("CarryLight", 0)
 end
 
@@ -114,6 +132,8 @@ function LightingController:ApplyCave(floor: number?)
 	grade.Contrast = 0.16
 	grade.Saturation = -0.08
 	-- in caves nobody has lit, the player carries a soft light (client side)
+	sunRays.Enabled = false
+	if clouds then clouds.Enabled = false end
 	Lighting:SetAttribute("CarryLight", b.Wild)
 end
 

@@ -1,663 +1,1358 @@
+-- Hub
+-- The Last Lit Hall: a gothic cathedral-citadel on a cliff above the mine.
+--
+-- Plan (north = +Z):
+--   courtyard (parvis) on the cliff edge, south of the west front
+--   west front: twin spired towers, a deep portal, a rose window
+--   nave with side aisles, clustered piers, pointed arcades, a triforium,
+--   stained-glass clerestory and a ribbed vault
+--   the Rift (the way down) in the middle of the nave
+--   apse at the north end with tall windows, a fan vault and the throne
+--
+-- Everything is built from parts at server start, with generated props from
+-- ReplicatedStorage.Assets.Hub and material variants from MaterialService
+-- when the place has them (plain materials otherwise). The terrain plateau and
+-- mountains are generated once and saved in the place (see buildTerrain).
+
 local Hub = {}
+
 local ORIGIN = Vector3.new(0, 50, 0)
-local HALL_HW = 62
-local HALL_Z_S = -92
-local HALL_Z_N = 112
 local FLOOR_Y = ORIGIN.Y
-local CEIL_Y = ORIGIN.Y + 74
+local G = FLOOR_Y + 1 -- the walking surface
+
+-- plan, in studs from ORIGIN
+local NAVE = 36 -- arcade line: pier centres at x = ±NAVE
+local AISLE = 70 -- inner face of the aisle walls
 local WALL_T = 6
+local Z_S = -120 -- inner face of the west front
+local Z_N = 150 -- where the nave opens into the apse
+local BAY = 24
+local APSE_R = 38
+local FRONT = Z_S - 8 -- outer face of the west front
+-- heights above G
+local ARC_SPRING, ARC_RISE = 28, 16
+local AISLE_CEIL = 48
+local TRI_TOP = 62
+local CLER_BOT, CLER_H = 66, 20
+local VAULT_SPRING, VAULT_RISE = 92, 44
+local WALL_TOP = 100
+local ROOF_RIDGE = 160
+
+local STAIR_HW = 18
+local STAIR_HD = 16
+local RIFT_Z = 10
+
 Hub.points = {
-spawn = Vector3.new(ORIGIN.X, FLOOR_Y + 5, ORIGIN.Z + HALL_Z_S + 12),
-heroSelect = Vector3.new(ORIGIN.X - 34, FLOOR_Y, ORIGIN.Z - 40),
-forge = Vector3.new(ORIGIN.X + 30, FLOOR_Y, ORIGIN.Z - 40),
-dungeonEntry = Vector3.new(ORIGIN.X, FLOOR_Y, ORIGIN.Z + 6),
+	spawn = Vector3.new(ORIGIN.X, G + 4, ORIGIN.Z - 100),
+	heroSelect = Vector3.new(ORIGIN.X - 54, FLOOR_Y, ORIGIN.Z - 42),
+	forge = Vector3.new(ORIGIN.X + 54, FLOOR_Y, ORIGIN.Z - 42),
+	dungeonEntry = Vector3.new(ORIGIN.X, FLOOR_Y, ORIGIN.Z + RIFT_Z),
+	-- landmarks for the intro camera
+	fountain = Vector3.new(ORIGIN.X, G, ORIGIN.Z - 236),
+	throne = Vector3.new(ORIGIN.X, G, ORIGIN.Z + 176),
+	front = Vector3.new(ORIGIN.X, G, ORIGIN.Z + FRONT),
 }
+
 function Hub.spawnCFrame(): CFrame
-return CFrame.lookAt(Hub.points.spawn, Hub.points.spawn + Vector3.new(0, 0, 1))
+	return CFrame.lookAt(Hub.points.spawn, Hub.points.spawn + Vector3.new(0, 0, 1))
 end
-local function part(props): BasePart
-local p = Instance.new("Part")
-p.Anchored = true
-p.CanCollide = true
-for k, v in props do
-(p :: any)[k] = v
-end
-return p
-end
-local function wedge(props): BasePart
-local p = Instance.new("WedgePart")
-p.Anchored = true
-p.CanCollide = true
-for k, v in props do
-(p :: any)[k] = v
-end
-return p
-end
-local STONE = Color3.fromRGB(96, 96, 108)
+
+local model: Model
+local rng = Random.new(1517)
+
+-- ===== palette ===============================================================
+
+local MaterialService = game:GetService("MaterialService")
+local variants: { [string]: boolean } = {}
+
+local ASHLAR = { Material = Enum.Material.Limestone, Color = Color3.fromRGB(206, 194, 176), Variant = "HubAshlar" }
+local ASHLAR_IN = { Material = Enum.Material.Limestone, Color = Color3.fromRGB(168, 156, 146), Variant = "HubAshlar" }
+local TRIM = { Material = Enum.Material.Limestone, Color = Color3.fromRGB(186, 172, 152) }
+local TRIM_DARK = { Material = Enum.Material.Slate, Color = Color3.fromRGB(66, 62, 70) }
+local GOLDS = { Material = Enum.Material.Metal, Color = Color3.fromRGB(212, 172, 86), Reflectance = 0.12 }
+local FLOORS = { Material = Enum.Material.Marble, Color = Color3.fromRGB(236, 228, 216), Variant = "HubMarbleFloor" }
+local FLOORS_DARK = { Material = Enum.Material.Marble, Color = Color3.fromRGB(120, 112, 112), Variant = "HubMarbleFloor" }
+local ROOF = { Material = Enum.Material.Slate, Color = Color3.fromRGB(92, 100, 120), Variant = "HubRoofSlate" }
+local COBBLE = { Material = Enum.Material.Cobblestone, Color = Color3.fromRGB(196, 186, 172), Variant = "HubCobble" }
+local WOOD = Color3.fromRGB(74, 52, 32)
+local CARPET = Color3.fromRGB(96, 18, 30)
 local STONE_DARK = Color3.fromRGB(64, 64, 74)
 local STONE_DARKER = Color3.fromRGB(44, 44, 52)
-local STONE_LIGHT = Color3.fromRGB(126, 126, 138)
-local MARBLE = Color3.fromRGB(58, 54, 56)
-local MARBLE_LIGHT = Color3.fromRGB(70, 70, 84)
-local GOLD = Color3.fromRGB(196, 160, 78)
-local CARPET = Color3.fromRGB(66, 20, 28)
-local CARPET_TRIM = Color3.fromRGB(150, 120, 60)
-local WOOD = Color3.fromRGB(74, 52, 32)
-local BANNER_RED = Color3.fromRGB(120, 30, 40)
-local BANNER_BLUE = Color3.fromRGB(40, 56, 120)
-local GRASS = Color3.fromRGB(70, 104, 52)
-local HEDGE = Color3.fromRGB(46, 86, 44)
-local model: Model
+local BANNER_RED = Color3.fromRGB(120, 24, 36)
+local BANNER_BLUE = Color3.fromRGB(28, 40, 104)
 
--- place a generated prop from ReplicatedStorage.Assets.Hub, standing on
--- `ground` and turned to `yaw` degrees; false when the asset isn't there
-local function prop(name: string, ground: Vector3, yaw: number?, scale: number?): boolean
+local GLASS = {
+	Color3.fromRGB(34, 64, 170), Color3.fromRGB(26, 44, 120), Color3.fromRGB(64, 110, 200),
+	Color3.fromRGB(150, 26, 44), Color3.fromRGB(200, 150, 46), Color3.fromRGB(96, 40, 150),
+	Color3.fromRGB(34, 110, 80),
+}
+local GLASS_WARM = {
+	Color3.fromRGB(210, 130, 40), Color3.fromRGB(170, 40, 40), Color3.fromRGB(230, 180, 70),
+	Color3.fromRGB(120, 30, 60), Color3.fromRGB(60, 80, 170),
+}
+
+-- ===== part helpers ==========================================================
+
+local function P(props, cls: string?): BasePart
+	local p = Instance.new(cls or "Part") :: BasePart
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	local v = nil
+	for k, val in props do
+		if k == "Variant" then v = val else (p :: any)[k] = val end
+	end
+	if v and variants[v] then p.MaterialVariant = v end
+	p.Parent = model
+	return p
+end
+
+-- kept for the older builders below
+local function part(props): BasePart return P(props) end
+local function wedge(props): BasePart return P(props, "WedgePart") end
+
+local function box(name: string, size: Vector3, cf: CFrame, style, extra, cls: string?): BasePart
+	local t = { Name = name, Size = size, CFrame = cf }
+	for k, v in style do t[k] = v end
+	if extra then for k, v in extra do t[k] = v end end
+	return P(t, cls)
+end
+
+local DECOR = { CanCollide = false, CanQuery = false, CanTouch = false }
+local GLOW = { CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false }
+
+-- a beam from a to b, `t` thick across and `d` deep along n (n ⟂ b - a)
+local function seg(name: string, a: Vector3, b: Vector3, t: number, d: number, n: Vector3, style, extra): BasePart
+	local along = b - a
+	local len = along.Magnitude
+	along = along / len
+	local y = n:Cross(along).Unit
+	return box(name, Vector3.new(len, t, d), CFrame.fromMatrix((a + b) / 2, along, y), style, extra)
+end
+
+-- the left half of a pointed arch: springer at (-a, 0), apex at (0, r)
+local function archProfile(a: number, r: number, n: number)
+	local c = (r * r - a * a) / (2 * a)
+	local R = a + c
+	local phi1 = math.acos(math.clamp(c / R, -1, 1))
+	local pts = {}
+	for i = 0, n do
+		local f = phi1 * i / n
+		table.insert(pts, Vector2.new(c - R * math.cos(f), R * math.sin(f)))
+	end
+	return pts, c, R
+end
+
+-- an arch rib in base's X (span) / Y (up) plane, extruded d along base's Z;
+-- `t` is the rib's depth from the intrados outwards
+local function arch(name: string, base: CFrame, a: number, r: number, t: number, d: number, n: number, style, extra)
+	local pts, c = archProfile(a, r, n)
+	for _, side in { 1, -1 } do
+		for i = 1, #pts - 1 do
+			local p0, p1 = pts[i], pts[i + 1]
+			local mid = (p0 + p1) / 2
+			local rad = (mid - Vector2.new(c, 0)).Unit * (t / 2)
+			local A = base * Vector3.new(side * (p0.X + rad.X), p0.Y + rad.Y, 0)
+			local B = base * Vector3.new(side * (p1.X + rad.X), p1.Y + rad.Y, 0)
+			local dir = (B - A).Unit
+			local ext = t * 0.3 + 0.1
+			seg(name, A - dir * ext, B + dir * ext, t, d, base.ZVector, style, extra)
+		end
+	end
+end
+
+-- solid wall around a pointed opening: x in ±hw, y from 0 (springing) to top
+local function spandrels(name: string, base: CFrame, a: number, r: number, hw: number, top: number, d: number, steps: number, style)
+	local c = (r * r - a * a) / (2 * a)
+	local R = a + c
+	for k = 0, steps - 1 do
+		local y0, y1 = r * k / steps, r * (k + 1) / steps
+		local ym = (y0 + y1) / 2
+		local w = math.sqrt(math.max(R * R - ym * ym, 0)) - c
+		local sw = hw - w
+		if sw > 0.05 then
+			for _, side in { 1, -1 } do
+				box(name, Vector3.new(sw, y1 - y0, d), base * CFrame.new(side * (w + sw / 2), ym, 0), style)
+			end
+		end
+	end
+	if top > r then
+		box(name, Vector3.new(hw * 2, top - r, d), base * CFrame.new(0, (r + top) / 2, 0), style)
+	end
+end
+
+-- square pyramid from four corner wedges
+local function pyramid(name: string, baseCenter: Vector3, half: number, h: number, style, extra)
+	for k = 0, 3 do
+		local cf = CFrame.new(baseCenter) * CFrame.Angles(0, k * math.pi / 2, 0) * CFrame.new(-half / 2, h / 2, half / 2)
+		box(name, Vector3.new(half, h, half), cf, style, extra, "CornerWedgePart")
+	end
+end
+
+-- upright isosceles triangle: base centred at `base`, ±halfW along `across`
+local function gable(name: string, base: Vector3, across: Vector3, halfW: number, h: number, thick: number, style)
+	local up = Vector3.yAxis
+	for _, s in { 1, -1 } do
+		local z = -across * s
+		local x = up:Cross(z)
+		local center = base + across * s * (halfW / 2) + up * (h / 2)
+		box(name, Vector3.new(thick, h, halfW), CFrame.fromMatrix(center, x, up), style, nil, "WedgePart")
+	end
+end
+
+local function cylinder(name: string, center: Vector3, axis: Vector3, length: number, dia: number, style, extra): BasePart
+	-- a cylinder part's axis is its local X
+	local x = axis.Unit
+	local ref = math.abs(x.Y) < 0.9 and Vector3.yAxis or Vector3.xAxis
+	local z = x:Cross(ref).Unit
+	local y = z:Cross(x)
+	local t = { Shape = Enum.PartType.Cylinder }
+	if extra then for k, v in extra do t[k] = v end end
+	return box(name, Vector3.new(length, dia, dia), CFrame.fromMatrix(center, x, y), style, t)
+end
+
+-- ===== props =================================================================
+
+local function asset(name: string): Model?
 	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
 	local folder = assets and assets:FindFirstChild("Hub")
 	local src = folder and folder:FindFirstChild(name)
-	if not (src and src:IsA("Model")) then return false end
+	if src and src:IsA("Model") then return src end
+	return nil
+end
+
+local function placeModel(src: Model, scale: number?): Model
 	local m = src:Clone()
 	if scale and scale ~= 1 then m:ScaleTo(m:GetScale() * scale) end
 	for _, d in m:GetDescendants() do
 		if d:IsA("BasePart") then d.Anchored = true end
 	end
+	return m
+end
+
+-- a generated prop standing on `ground`, turned `yaw` degrees; nil if missing
+local function prop(name: string, ground: Vector3, yaw: number?, scale: number?): Model?
+	local src = asset(name)
+	if not src then return nil end
+	local m = placeModel(src, scale)
 	local cf, size = m:GetBoundingBox()
 	local pivotOffset = m:GetPivot().Position - cf.Position
-	local target = CFrame.new(ground + Vector3.new(0, size.Y / 2, 0) + pivotOffset)
-		* CFrame.Angles(0, math.rad(yaw or 0), 0)
-	m:PivotTo(target)
+	m:PivotTo(CFrame.new(ground + Vector3.new(0, size.Y / 2, 0) + pivotOffset) * CFrame.Angles(0, math.rad(yaw or 0), 0))
 	m.Parent = model
-	return true
+	return m
 end
+
+-- a generated prop hanging with the top of its bounds at `top`
+local function hang(name: string, top: Vector3, scale: number?): Model?
+	local src = asset(name)
+	if not src then return nil end
+	local m = placeModel(src, scale)
+	local cf, size = m:GetBoundingBox()
+	local pivotOffset = m:GetPivot().Position - cf.Position
+	m:PivotTo(CFrame.new(top - Vector3.new(0, size.Y / 2, 0) + pivotOffset))
+	m.Parent = model
+	return m, size
+end
+
+local function light(at: Vector3, color: Color3, brightness: number, range: number, shadows: boolean?): BasePart
+	local a = P({ Name = "LightAnchor", Size = Vector3.new(0.4, 0.4, 0.4), Position = at, Transparency = 1,
+		CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	local pl = Instance.new("PointLight")
+	pl.Color = color; pl.Brightness = brightness; pl.Range = range; pl.Shadows = shadows == true
+	pl.Parent = a
+	return a
+end
+
+local function flame(at: Vector3, size: number, withLight: boolean?)
+	local f = P({ Name = "Flame", Shape = Enum.PartType.Ball, Size = Vector3.new(size * 0.7, size, size * 0.7), Position = at,
+		Color = Color3.fromRGB(255, 170, 70), Material = Enum.Material.Neon, Transparency = 0.15,
+		CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	if withLight then
+		local pl = Instance.new("PointLight")
+		pl.Color = Color3.fromRGB(255, 170, 90); pl.Brightness = 1.6; pl.Range = 14
+		pl.Parent = f
+	end
+	return f
+end
+
 local function torch(pos: Vector3, faceDir: Vector3)
-local bracket = part({ Name = "Sconce", Size = Vector3.new(0.8, 0.8, 1),
-CFrame = CFrame.lookAt(pos, pos + faceDir), Color = Color3.fromRGB(40, 34, 28),
-Material = Enum.Material.Metal, CanCollide = false })
-bracket.Parent = model
-local hp = pos + faceDir * 1.0 + Vector3.new(0, 0.6, 0)
-part({ Name = "TorchHandle", Size = Vector3.new(0.35, 2.2, 0.35),
-CFrame = CFrame.lookAt(hp, hp + faceDir) * CFrame.Angles(math.rad(58), 0, 0),
-Color = WOOD, Material = Enum.Material.Wood, CanCollide = false }).Parent = model
-local flame = part({ Name = "TorchFlame", Shape = Enum.PartType.Ball, Size = Vector3.new(1.1, 1.5, 1.1),
-Position = hp + faceDir * 0.7 + Vector3.new(0, 1.5, 0), Color = Color3.fromRGB(255, 150, 40),
-Material = Enum.Material.Neon, Transparency = 0.1, CanCollide = false })
-local fire = Instance.new("Fire"); fire.Heat = 6; fire.Size = 4
-fire.Color = Color3.fromRGB(255, 170, 60); fire.SecondaryColor = Color3.fromRGB(255, 80, 20); fire.Parent = flame
-local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255, 160, 70); pl.Brightness = 3.5; pl.Range = 26; pl.Parent = flame
-flame.Parent = model
+	box("Sconce", Vector3.new(0.8, 0.8, 1), CFrame.lookAt(pos, pos + faceDir), { Color = Color3.fromRGB(40, 34, 28), Material = Enum.Material.Metal }, DECOR)
+	local hp = pos + faceDir * 1.0 + Vector3.new(0, 0.6, 0)
+	box("TorchHandle", Vector3.new(0.35, 2.2, 0.35), CFrame.lookAt(hp, hp + faceDir) * CFrame.Angles(math.rad(58), 0, 0),
+		{ Color = WOOD, Material = Enum.Material.Wood }, DECOR)
+	local fl = flame(hp + faceDir * 0.7 + Vector3.new(0, 1.5, 0), 1.5)
+	local fire = Instance.new("Fire"); fire.Heat = 6; fire.Size = 4
+	fire.Color = Color3.fromRGB(255, 170, 60); fire.SecondaryColor = Color3.fromRGB(255, 80, 20); fire.Parent = fl
+	local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255, 160, 70); pl.Brightness = 3; pl.Range = 24; pl.Parent = fl
 end
+
 local function brazier(pos: Vector3, scale: number?)
-local s = scale or 1
-part({ Name = "BrazierStand", Size = Vector3.new(1.4*s, 5*s, 1.4*s), Position = pos + Vector3.new(0, 2.5*s, 0),
-Color = STONE_DARK, Material = Enum.Material.Metal }).Parent = model
-local bowl = part({ Name = "BrazierBowl", Shape = Enum.PartType.Cylinder, Size = Vector3.new(2*s, 4*s, 4*s),
-CFrame = CFrame.new(pos + Vector3.new(0, 5.2*s, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-Color = STONE_DARKER, Material = Enum.Material.Metal })
-bowl.Parent = model
-local fl = part({ Name = "BrazierFire", Shape = Enum.PartType.Ball, Size = Vector3.new(3.5*s, 3.5*s, 3.5*s),
-Position = pos + Vector3.new(0, 6.5*s, 0), Color = Color3.fromRGB(255, 140, 50),
-Material = Enum.Material.Neon, Transparency = 0.2, CanCollide = false })
-local fire = Instance.new("Fire"); fire.Heat = 12; fire.Size = 9*s
-fire.Color = Color3.fromRGB(255, 165, 55); fire.SecondaryColor = Color3.fromRGB(255, 70, 15); fire.Parent = fl
-local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255, 150, 60); pl.Brightness = 5; pl.Range = 40*s; pl.Parent = fl
-fl.Parent = model
+	local s = scale or 1
+	local m = prop("Brazier", pos, rng:NextInteger(0, 359), 1.3 * s)
+	local topY
+	if m then
+		local cf, size = m:GetBoundingBox()
+		topY = cf.Position.Y + size.Y / 2
+	else
+		box("BrazierStand", Vector3.new(1.4 * s, 5 * s, 1.4 * s), CFrame.new(pos + Vector3.new(0, 2.5 * s, 0)), { Color = STONE_DARK, Material = Enum.Material.Metal })
+		cylinder("BrazierBowl", pos + Vector3.new(0, 5.2 * s, 0), Vector3.yAxis, 2 * s, 4 * s, { Color = STONE_DARKER, Material = Enum.Material.Metal })
+		topY = pos.Y + 6 * s
+	end
+	local fl = P({ Name = "BrazierFire", Shape = Enum.PartType.Ball, Size = Vector3.new(2.6 * s, 2.6 * s, 2.6 * s),
+		Position = Vector3.new(pos.X, topY + 0.6 * s, pos.Z), Color = Color3.fromRGB(255, 140, 50),
+		Material = Enum.Material.Neon, Transparency = 0.25, CanCollide = false, CanQuery = false, CastShadow = false })
+	local fire = Instance.new("Fire"); fire.Heat = 12; fire.Size = 8 * s
+	fire.Color = Color3.fromRGB(255, 165, 55); fire.SecondaryColor = Color3.fromRGB(255, 70, 15); fire.Parent = fl
+	local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255, 150, 60); pl.Brightness = 4; pl.Range = 34 * s; pl.Parent = fl
 end
-local function column(pos: Vector3, height: number, radius: number)
-part({ Name = "ColBase", Size = Vector3.new(radius*2.6, 3, radius*2.6), Position = pos + Vector3.new(0, 1.5, 0),
-Color = STONE_DARK, Material = Enum.Material.Marble }).Parent = model
-part({ Name = "ColShaft", Shape = Enum.PartType.Cylinder, Size = Vector3.new(height-6, radius*2, radius*2),
-CFrame = CFrame.new(pos + Vector3.new(0, height/2, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-Color = STONE_LIGHT, Material = Enum.Material.Marble }).Parent = model
-for i = 0, 7 do
-local a = (i/8) * math.pi * 2
-part({ Name = "ColFlute", Size = Vector3.new(0.5, height-8, 0.5),
-Position = pos + Vector3.new(math.cos(a)*radius, height/2, math.sin(a)*radius),
-Color = STONE, Material = Enum.Material.Marble, CanCollide = false }).Parent = model
+
+local function candelabra(ground: Vector3, yaw: number?)
+	local m = prop("Candelabra", ground, yaw, 1.25)
+	if not m then return end
+	local cf, size = m:GetBoundingBox()
+	local top = cf.Position + Vector3.new(0, size.Y / 2 + 0.3, 0)
+	flame(top, 0.8)
+	light(top, Color3.fromRGB(255, 180, 100), 1.4, 16)
 end
-part({ Name = "ColCap", Size = Vector3.new(radius*2.8, 3.5, radius*2.8), Position = pos + Vector3.new(0, height-1.5, 0),
-Color = STONE_DARK, Material = Enum.Material.Marble }).Parent = model
-part({ Name = "ColCapTop", Size = Vector3.new(radius*3.2, 1.5, radius*3.2), Position = pos + Vector3.new(0, height+0.7, 0),
-Color = GOLD, Material = Enum.Material.Metal, Transparency = 0.05 }).Parent = model
-end
-local function banner(topPos: Vector3, length: number, width: number, color: Color3)
-part({ Name = "Banner", Size = Vector3.new(width, length, 0.4), Position = topPos + Vector3.new(0, -length/2, 0),
-Color = color, Material = Enum.Material.Fabric, CanCollide = false }).Parent = model
-part({ Name = "BannerRod", Size = Vector3.new(width+1.5, 0.5, 0.5), Position = topPos,
-Color = GOLD, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
-for _, sx in { -1, 1 } do
-wedge({ Name = "BannerTip", Size = Vector3.new(width/2, 3, 0.4),
-CFrame = CFrame.new(topPos + Vector3.new(sx*width/4, -length - 1.5, 0)) * CFrame.Angles(0, sx>0 and 0 or math.rad(180), 0),
-Color = color, Material = Enum.Material.Fabric, CanCollide = false }).Parent = model
-end
-part({ Name = "BannerEmblem", Size = Vector3.new(width*0.4, width*0.4, 0.5),
-CFrame = CFrame.new(topPos + Vector3.new(0, -length*0.45, -0.3)) * CFrame.Angles(0, 0, math.rad(45)),
-Color = GOLD, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
-end
-local function chandelier(centerTop: Vector3, drop: number, ringR: number)
-part({ Name = "Chain", Size = Vector3.new(0.3, drop, 0.3), Position = centerTop + Vector3.new(0, -drop/2, 0),
-Color = STONE_DARK, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
-local hubY = centerTop.Y - drop
-part({ Name = "ChandRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.6, ringR*2, ringR*2),
-CFrame = CFrame.new(Vector3.new(centerTop.X, hubY, centerTop.Z)) * CFrame.Angles(0, 0, math.rad(90)),
-Color = STONE_DARKER, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
-for i = 0, 7 do
-local a = (i/8) * math.pi * 2
-local cp = Vector3.new(centerTop.X + math.cos(a)*ringR, hubY+1.5, centerTop.Z + math.sin(a)*ringR)
-part({ Name = "Candle", Size = Vector3.new(0.4, 1.4, 0.4), Position = cp, Color = Color3.fromRGB(225,220,200),
-Material = Enum.Material.SmoothPlastic, CanCollide = false }).Parent = model
-local fl = part({ Name = "CandleFire", Shape = Enum.PartType.Ball, Size = Vector3.new(0.7,1,0.7),
-Position = cp + Vector3.new(0, 1.1, 0), Color = Color3.fromRGB(255,180,80), Material = Enum.Material.Neon,
-Transparency = 0.2, CanCollide = false })
-fl.Parent = model
-end
-local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255,190,110); pl.Brightness = 4; pl.Range = 50
-local anchor = part({ Name="ChandLight", Size=Vector3.new(1,1,1), Position=Vector3.new(centerTop.X, hubY, centerTop.Z), Transparency=1, CanCollide=false })
-pl.Parent = anchor; anchor.Parent = model
-end
-local function barrel(pos: Vector3)
-part({ Name = "Barrel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3.5, 2.4, 2.4),
-CFrame = CFrame.new(pos + Vector3.new(0, 1.75, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-Color = WOOD, Material = Enum.Material.Wood }).Parent = model
-for _, yy in { 0.6, 1.75, 2.9 } do
-part({ Name = "BarrelHoop", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3.6, 2.5, 2.5),
-CFrame = CFrame.new(pos + Vector3.new(0, yy, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-Color = Color3.fromRGB(50,40,28), Material = Enum.Material.Metal, CanCollide=false }).Parent = model
-end
-end
-local function crate(pos: Vector3, s: number?)
-local sz = s or 3
-part({ Name = "Crate", Size = Vector3.new(sz, sz, sz), Position = pos + Vector3.new(0, sz/2, 0),
-Color = Color3.fromRGB(96,68,38), Material = Enum.Material.WoodPlanks,
-Orientation = Vector3.new(0, math.random(0,90), 0) }).Parent = model
-end
-local function weaponRack(pos: Vector3)
-part({ Name="RackFrame", Size=Vector3.new(6,0.5,1.5), Position=pos+Vector3.new(0,6,0), Color=WOOD, Material=Enum.Material.Wood }).Parent=model
-part({ Name="RackFrame", Size=Vector3.new(6,0.5,1.5), Position=pos+Vector3.new(0,1,0), Color=WOOD, Material=Enum.Material.Wood }).Parent=model
-for _, sx in { -2.5, 2.5 } do
-part({ Name="RackPost", Size=Vector3.new(0.5,6,0.5), Position=pos+Vector3.new(sx,3.5,0), Color=WOOD, Material=Enum.Material.Wood }).Parent=model
-end
-for i=-2,2 do
-part({ Name="Spear", Size=Vector3.new(0.25,7,0.25), Position=pos+Vector3.new(i*1.1, 3.5, 0.3),
-Color=Color3.fromRGB(120,120,128), Material=Enum.Material.Metal, CanCollide=false }).Parent=model
-part({ Name="SpearTip", Size=Vector3.new(0.5,1,0.5), Position=pos+Vector3.new(i*1.1, 7.2, 0.3),
-Color=Color3.fromRGB(160,160,170), Material=Enum.Material.Metal, CanCollide=false }).Parent=model
-end
-end
-local function statue(pos: Vector3, faceYaw: number)
-local c = STONE
-part({ Name="StatuePedestal", Size=Vector3.new(6,4,6), Position=pos+Vector3.new(0,2,0), Color=STONE_DARK, Material=Enum.Material.Marble }).Parent=model
-local cf = CFrame.new(pos+Vector3.new(0,4,0)) * CFrame.Angles(0, math.rad(faceYaw), 0)
-local function p(name,size,off,mat)
-part({ Name=name, Size=size, CFrame=cf*CFrame.new(off), Color=c, Material=mat or Enum.Material.Concrete, CanCollide=false }).Parent=model
-end
-p("StatueLegL", Vector3.new(1.4,6,1.6), Vector3.new(-1.1,3,0))
-p("StatueLegR", Vector3.new(1.4,6,1.6), Vector3.new(1.1,3,0))
-p("StatueTorso", Vector3.new(4,6,2.4), Vector3.new(0,8.5,0))
-p("StatueHead", Vector3.new(2,2.2,2), Vector3.new(0,12.6,0))
-p("StatueArmL", Vector3.new(1.2,5,1.2), Vector3.new(-2.6,8.5,0))
-p("StatueArmR", Vector3.new(1.2,5,1.2), Vector3.new(2.6,8.5,0))
-p("StatueSword", Vector3.new(0.4,8,1.2), Vector3.new(0,5,1.6), Enum.Material.Metal)
-p("StatueGuard", Vector3.new(2.4,0.5,1.4), Vector3.new(0,8.6,1.6), Enum.Material.Metal)
-end
-local function archWindow(centerPos: Vector3, faceAxis: string, w: number, h: number, color: Color3)
-local fw = faceAxis == "Z" and Vector3.new(w+2, h+2, 1) or Vector3.new(1, h+2, w+2)
-part({ Name="WindowFrame", Size=fw, Position=centerPos, Color=STONE_DARK, Material=Enum.Material.Brick, CanCollide=false }).Parent=model
-local gw = faceAxis == "Z" and Vector3.new(w, h, 0.4) or Vector3.new(0.4, h, w)
-local glass = part({ Name="WindowGlass", Size=gw, Position=centerPos, Color=color, Material=Enum.Material.Neon, Transparency=0.45, CanCollide=false })
-glass.Parent=model
-if faceAxis=="Z" then
-part({ Name="Mullion", Size=Vector3.new(0.4,h,0.5), Position=centerPos, Color=STONE_DARKER, CanCollide=false }).Parent=model
-part({ Name="Mullion", Size=Vector3.new(w,0.4,0.5), Position=centerPos, Color=STONE_DARKER, CanCollide=false }).Parent=model
-else
-part({ Name="Mullion", Size=Vector3.new(0.5,h,0.4), Position=centerPos, Color=STONE_DARKER, CanCollide=false }).Parent=model
-part({ Name="Mullion", Size=Vector3.new(0.5,0.4,w), Position=centerPos, Color=STONE_DARKER, CanCollide=false }).Parent=model
-end
-local pl = Instance.new("PointLight"); pl.Color = color; pl.Brightness = 1.2; pl.Range = 22
-pl.Parent = glass
-end
-local function cobweb(pos: Vector3)
-for i=0,2 do
-wedge({ Name="Cobweb", Size=Vector3.new(4-i, 4-i, 0.1), CFrame=CFrame.new(pos)*CFrame.Angles(0, math.rad(i*30), math.rad(45)),
-Color=Color3.fromRGB(210,210,215), Material=Enum.Material.SmoothPlastic, Transparency=0.6, CanCollide=false }).Parent=model
-end
-end
-local function heroPedestal(pos: Vector3)
-part({ Name="HeroDais", Shape=Enum.PartType.Cylinder, Size=Vector3.new(2,14,14),
-CFrame=CFrame.new(pos+Vector3.new(0,1,0))*CFrame.Angles(0,0,math.rad(90)), Color=STONE_DARK, Material=Enum.Material.Marble }).Parent=model
-local base = part({ Name="HubInteract", Size=Vector3.new(5,6,5), Position=pos+Vector3.new(0,5,0),
-Color=Color3.fromRGB(60,80,130), Material=Enum.Material.Marble })
-base:SetAttribute("HubInteract","hero"); base.Parent=model
-local orb = part({ Name="HeroOrb", Shape=Enum.PartType.Ball, Size=Vector3.new(3.4,3.4,3.4), Position=pos+Vector3.new(0,10,0),
-Color=Color3.fromRGB(120,180,255), Material=Enum.Material.Neon, Transparency=0.1, CanCollide=false })
-local pl=Instance.new("PointLight"); pl.Color=Color3.fromRGB(120,180,255); pl.Brightness=4; pl.Range=30; pl.Parent=orb
-orb.Parent=model
-local bb=Instance.new("BillboardGui"); bb.Size=UDim2.new(0,160,0,44); bb.StudsOffset=Vector3.new(0,4,0)
-bb.AlwaysOnTop=false; bb.MaxDistance=70; bb.Adornee=orb; bb.Parent=orb
-local lbl=Instance.new("TextLabel"); lbl.BackgroundTransparency=1; lbl.Size=UDim2.new(1,0,1,0)
-lbl.Font=Enum.Font.GothamBold; lbl.TextSize=18; lbl.TextColor3=Color3.fromRGB(180,215,255); lbl.TextStrokeTransparency=0.4
-lbl.Text="HEROES — press E"; lbl.Parent=bb
-end
-local function forgeSmithy(pos: Vector3)
-local furnace = part({ Name="HubInteract", Size=Vector3.new(7,6,5), Position=pos+Vector3.new(0,3,2),
-Color=Color3.fromRGB(86,82,80), Material=Enum.Material.Slate })
-furnace:SetAttribute("HubInteract","forge"); furnace.Parent=model
-local mouth = part({ Name="ForgeMouth", Size=Vector3.new(3.4,2.6,1), Position=pos+Vector3.new(0,3,-0.6),
-Color=Color3.fromRGB(255,130,40), Material=Enum.Material.Neon, Transparency=0.05, CanCollide=false })
-local fire=Instance.new("Fire"); fire.Heat=10; fire.Size=6; fire.Color=Color3.fromRGB(255,160,50); fire.SecondaryColor=Color3.fromRGB(255,70,10); fire.Parent=mouth
-local fl=Instance.new("PointLight"); fl.Color=Color3.fromRGB(255,150,60); fl.Brightness=5; fl.Range=30; fl.Parent=mouth
-mouth.Parent=model
-part({ Name="Chimney", Size=Vector3.new(3,16,3), Position=pos+Vector3.new(0,14,3), Color=Color3.fromRGB(74,70,68), Material=Enum.Material.Slate }).Parent=model
-local smokeP=part({ Name="ChimneyTop", Size=Vector3.new(2,1,2), Position=pos+Vector3.new(0,22,3), Transparency=1, CanCollide=false })
-local smoke=Instance.new("Smoke"); smoke.Size=3; smoke.Opacity=0.22; smoke.RiseVelocity=6; smoke.Color=Color3.fromRGB(90,90,95); smoke.Parent=smokeP
-smokeP.Parent=model
-part({ Name="AnvilStump", Size=Vector3.new(2.4,3,2.4), Position=pos+Vector3.new(-5,1.5,-2), Color=WOOD, Material=Enum.Material.Wood }).Parent=model
-part({ Name="AnvilBody", Size=Vector3.new(3,1.1,1.5), Position=pos+Vector3.new(-5,3.5,-2), Color=Color3.fromRGB(48,48,54), Material=Enum.Material.Metal }).Parent=model
-part({ Name="AnvilHorn", Size=Vector3.new(1.4,0.8,1), Position=pos+Vector3.new(-6.6,3.5,-2), Color=Color3.fromRGB(48,48,54), Material=Enum.Material.Metal }).Parent=model
-part({ Name="Ingot", Size=Vector3.new(1.2,0.3,0.6), Position=pos+Vector3.new(-5,4.2,-2), Color=Color3.fromRGB(255,150,60), Material=Enum.Material.Neon, Transparency=0.1, CanCollide=false }).Parent=model
-part({ Name="Trough", Size=Vector3.new(4,1.6,2), Position=pos+Vector3.new(5,0.8,-2), Color=Color3.fromRGB(70,52,34), Material=Enum.Material.Wood }).Parent=model
-part({ Name="TroughWater", Size=Vector3.new(3.6,0.4,1.7), Position=pos+Vector3.new(5,1.5,-2), Color=Color3.fromRGB(60,110,140), Material=Enum.Material.Glass, Transparency=0.35, CanCollide=false }).Parent=model
-weaponRack(pos+Vector3.new(8.5,0,1))
-local sign=part({ Name="ForgeSign", Size=Vector3.new(5,2.5,0.3), Position=pos+Vector3.new(0,9.5,-4.3), Color=Color3.fromRGB(50,38,26), Material=Enum.Material.Wood, CanCollide=false })
-local bb=Instance.new("BillboardGui"); bb.Size=UDim2.new(0,160,0,50); bb.AlwaysOnTop=false; bb.MaxDistance=70; bb.Adornee=sign; bb.Parent=sign
-local lbl=Instance.new("TextLabel"); lbl.BackgroundTransparency=1; lbl.Size=UDim2.new(1,0,1,0)
-lbl.Font=Enum.Font.GothamBold; lbl.TextSize=20; lbl.TextColor3=Color3.fromRGB(255,200,120); lbl.TextStrokeTransparency=0.3
-lbl.Text="⚒ FORGE — press E"; lbl.Parent=bb
-end
-local STAIR_HW = 18
-local STAIR_HD = 16
-local function greatStair(centerXZ: Vector3)
-local topY = FLOOR_Y + 1
-local cx, cz = centerXZ.X, centerXZ.Z
-local southZ = cz - STAIR_HD
-local northZ = cz + STAIR_HD
-local function blackFace(p: BasePart, face: Enum.NormalId)
-local sg = Instance.new("SurfaceGui")
-sg.Face = face
-sg.LightInfluence = 0
-sg.AlwaysOnTop = false
-sg.CanvasSize = Vector2.new(100, 100)
-sg.Adornee = p
-local f = Instance.new("Frame")
-f.Size = UDim2.new(1, 0, 1, 0); f.BorderSizePixel = 0
-f.BackgroundColor3 = Color3.new(0, 0, 0)
-f.Parent = sg
-sg.Parent = p
-end
-local DROP = 46
-local botY = topY - DROP
-local vfloor = part({ Name="VoidFloor", Size=Vector3.new(STAIR_HW*2+2, 4, STAIR_HD*2+2),
-Position=Vector3.new(cx, botY, cz), Color=Color3.new(0,0,0), Material=Enum.Material.SmoothPlastic })
-vfloor.Parent=model; blackFace(vfloor, Enum.NormalId.Top)
-local wW = part({ Name="PitWall", Size=Vector3.new(2, DROP, STAIR_HD*2+2),
-Position=Vector3.new(cx - STAIR_HW, topY - DROP/2, cz), Color=Color3.new(0,0,0), Material=Enum.Material.SmoothPlastic })
-wW.Parent=model; blackFace(wW, Enum.NormalId.Right)
-local wE = part({ Name="PitWall", Size=Vector3.new(2, DROP, STAIR_HD*2+2),
-Position=Vector3.new(cx + STAIR_HW, topY - DROP/2, cz), Color=Color3.new(0,0,0), Material=Enum.Material.SmoothPlastic })
-wE.Parent=model; blackFace(wE, Enum.NormalId.Left)
-local wN = part({ Name="PitWall", Size=Vector3.new(STAIR_HW*2+2, DROP, 2),
-Position=Vector3.new(cx, topY - DROP/2, northZ), Color=Color3.new(0,0,0), Material=Enum.Material.SmoothPlastic })
-wN.Parent=model; blackFace(wN, Enum.NormalId.Front)
-local wS = part({ Name="PitWall", Size=Vector3.new(STAIR_HW*2+2, DROP, 2),
-Position=Vector3.new(cx, topY - DROP/2, southZ), Color=Color3.new(0,0,0), Material=Enum.Material.SmoothPlastic })
-wS.Parent=model; blackFace(wS, Enum.NormalId.Back)
-local capY = topY - (5 * 2.4) - 4
-local cap = part({ Name="VoidCap", Size=Vector3.new(STAIR_HW*2-1, 0.4, STAIR_HD*2-1),
-Position=Vector3.new(cx, capY, cz + 3), Color=Color3.new(0,0,0), Material=Enum.Material.SmoothPlastic, CanCollide=true })
-cap.Parent=model
--- the way down: a faint violet glow and a slow mist rising out of the dark,
--- so the descent reads as a passage rather than a hole in the floor
-cap.Color = Color3.fromRGB(34, 18, 52)
-cap.Material = Enum.Material.Neon
-cap.Transparency = 0.35
-local glow = Instance.new("PointLight")
-glow.Color = Color3.fromRGB(150, 96, 220)
-glow.Brightness = 1.6
-glow.Range = 30
-glow.Parent = cap
-local mist = Instance.new("ParticleEmitter")
-mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
-mist.Color = ColorSequence.new(Color3.fromRGB(120, 80, 170), Color3.fromRGB(40, 24, 60))
-mist.LightEmission = 0.4
-mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 9) })
-mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.75), NumberSequenceKeypoint.new(1, 1) })
-mist.Lifetime = NumberRange.new(4, 6)
-mist.Rate = 6
-mist.Speed = NumberRange.new(1.5, 3)
-mist.SpreadAngle = Vector2.new(25, 25)
-mist.EmissionDirection = Enum.NormalId.Top
-mist.Parent = cap
-local steps = 5
-local stepH = 2.4
-local stepDepth = 5
-for i = 0, steps-1 do
-local z = southZ + stepDepth/2 + i*stepDepth
-local y = topY - i*stepH - stepH/2
-part({ Name="GreatStep", Size=Vector3.new(STAIR_HW*2-1, stepH, stepDepth),
-Position=Vector3.new(cx, y, z), Color=STONE_LIGHT, Material=Enum.Material.Marble }).Parent=model
-end
-local function lip(sx, sy, sz, px, pz)
-part({ Name="StairLip", Size=Vector3.new(sx, sy, sz), Position=Vector3.new(px, topY+0.75, pz),
-Color=STONE, Material=Enum.Material.Marble }).Parent=model
-end
-lip(STAIR_HW*2+8, 1.5, 3, cx, northZ+1.5)
-lip(STAIR_HW*2+8, 1.5, 3, cx, southZ-1.5)
-for _, sx in { -1, 1 } do
-lip(3, 1.5, STAIR_HD*2+8, cx + sx*(STAIR_HW+1.5), cz)
-end
-for _, sx in { -1, 1 } do
-part({ Name="Newel", Size=Vector3.new(4,10,4), Position=Vector3.new(cx + sx*(STAIR_HW+3), topY+5, southZ-1),
-Color=STONE_DARK, Material=Enum.Material.Marble }).Parent=model
-part({ Name="NewelCap", Size=Vector3.new(5,1.5,5), Position=Vector3.new(cx + sx*(STAIR_HW+3), topY+10.5, southZ-1),
-Color=GOLD, Material=Enum.Material.Metal }).Parent=model
-brazier(Vector3.new(cx + sx*(STAIR_HW+3), topY+11, southZ-1), 0.8)
-end
-Hub.entryTrigger = {
-yBelow = topY - 3,
-cx = cx, hw = STAIR_HW + 2,
-zMin = southZ - 2, zMax = northZ + 2,
-}
-end
-local function buildHall()
-local hw, zs, zn = HALL_HW, HALL_Z_S, HALL_Z_N
-local cz = (zs+zn)/2
-local depth = zn - zs
-local cxS = ORIGIN.Z + Hub.points.dungeonEntry.Z - ORIGIN.Z
-local sX, sZ = Hub.points.dungeonEntry.X, Hub.points.dungeonEntry.Z
-local function floorSlab(cx, czz, sx, sz)
-if sx<=0 or sz<=0 then return end
-part({ Name="HallFloor", Size=Vector3.new(sx,2,sz), Position=Vector3.new(ORIGIN.X+cx, FLOOR_Y, ORIGIN.Z+czz),
-Color=MARBLE, Material=Enum.Material.Slate }).Parent=model
-end
-local oxh, ozh = STAIR_HW, STAIR_HD
-local oz = sZ
-floorSlab(0, ((zs) + (oz-ozh))/2, hw*2, (oz-ozh)-zs)
-floorSlab(0, ((oz+ozh) + zn)/2, hw*2, zn-(oz+ozh))
-floorSlab(-(oxh + (hw-oxh)/2), oz, (hw-oxh), ozh*2)
-floorSlab((oxh + (hw-oxh)/2), oz, (hw-oxh), ozh*2)
-part({ Name="Carpet", Size=Vector3.new(14,0.3, (oz-ozh)-zs-4), Position=Vector3.new(ORIGIN.X, FLOOR_Y+1.15, ORIGIN.Z+((zs+2)+(oz-ozh))/2),
-Color=CARPET, Material=Enum.Material.Fabric, CanCollide=false }).Parent=model
-part({ Name="Carpet", Size=Vector3.new(14,0.3, zn-(oz+ozh)-4), Position=Vector3.new(ORIGIN.X, FLOOR_Y+1.15, ORIGIN.Z+((oz+ozh)+(zn-2))/2),
-Color=CARPET, Material=Enum.Material.Fabric, CanCollide=false }).Parent=model
-part({ Name="Ceiling", Size=Vector3.new(hw*2+WALL_T*2, 4, depth+WALL_T*2), Position=Vector3.new(ORIGIN.X, CEIL_Y, ORIGIN.Z+cz),
-Color=STONE_DARKER, Material=Enum.Material.Slate }).Parent=model
-for z = zs+16, zn-16, 24 do
-part({ Name="CeilRib", Size=Vector3.new(hw*2, 2.5, 3), Position=Vector3.new(ORIGIN.X, CEIL_Y-3, ORIGIN.Z+z),
-Color=STONE_DARK, Material=Enum.Material.Slate, CanCollide=false }).Parent=model
-end
-local wallH = CEIL_Y - FLOOR_Y
-for _, sx in { -1, 1 } do
-part({ Name="HallWall", Size=Vector3.new(WALL_T, wallH, depth+WALL_T*2),
-Position=Vector3.new(ORIGIN.X + sx*(hw+WALL_T/2), (FLOOR_Y+CEIL_Y)/2, ORIGIN.Z+cz),
-Color=STONE, Material=Enum.Material.Brick }).Parent=model
-end
-local doorW = 18
-for _, sgn in { -1, 1 } do
-local segW = (hw*2 - doorW)/2
-part({ Name="HallWall", Size=Vector3.new(segW, wallH, WALL_T),
-Position=Vector3.new(ORIGIN.X + sgn*(doorW/2 + segW/2), (FLOOR_Y+CEIL_Y)/2, ORIGIN.Z+zn+WALL_T/2),
-Color=STONE, Material=Enum.Material.Brick }).Parent=model
-end
-part({ Name="HallWall", Size=Vector3.new(doorW, wallH-22, WALL_T), Position=Vector3.new(ORIGIN.X, FLOOR_Y+22+(wallH-22)/2, ORIGIN.Z+zn+WALL_T/2),
-Color=STONE, Material=Enum.Material.Brick }).Parent=model
-local sDoorW = 22
-for _, sgn in { -1, 1 } do
-local segW = (hw*2 - sDoorW)/2
-part({ Name="HallWall", Size=Vector3.new(segW, wallH, WALL_T),
-Position=Vector3.new(ORIGIN.X + sgn*(sDoorW/2 + segW/2), (FLOOR_Y+CEIL_Y)/2, ORIGIN.Z+zs-WALL_T/2),
-Color=STONE, Material=Enum.Material.Brick }).Parent=model
-end
-part({ Name="HallWall", Size=Vector3.new(sDoorW, wallH-26, WALL_T), Position=Vector3.new(ORIGIN.X, FLOOR_Y+26+(wallH-26)/2, ORIGIN.Z+zs-WALL_T/2),
-Color=STONE, Material=Enum.Material.Brick }).Parent=model
-for _, sx in { -1, 1 } do
-part({ Name="EntryPost", Size=Vector3.new(4, 28, 8), Position=Vector3.new(ORIGIN.X + sx*(sDoorW/2+2), FLOOR_Y+14, ORIGIN.Z+zs-WALL_T/2),
-Color=STONE_DARK, Material=Enum.Material.Brick }).Parent=model
-end
-for z = zs+14, zn-14, 24 do
-for _, sx in { -1, 1 } do
-local px = ORIGIN.X + sx*(hw-1)
-part({ Name="Pilaster", Size=Vector3.new(2, wallH, 6), Position=Vector3.new(px, (FLOOR_Y+CEIL_Y)/2, ORIGIN.Z+z),
-Color=STONE_DARK, Material=Enum.Material.Brick, CanCollide=false }).Parent=model
-torch(Vector3.new(ORIGIN.X + sx*(hw-3), FLOOR_Y+16, ORIGIN.Z+z), Vector3.new(-sx,0,0))
-archWindow(Vector3.new(ORIGIN.X + sx*(hw-0.5), FLOOR_Y+34, ORIGIN.Z+z+12), "X", 10, 22,
-(z % 48 == (zs+14) % 48) and Color3.fromRGB(120,60,180) or Color3.fromRGB(60,110,180))
-end
-end
-for z = zs+20, zn-20, 26 do
-if math.abs((ORIGIN.Z+z) - (ORIGIN.Z+sZ)) > (ozh+6) then
-for _, sx in { -1, 1 } do
-column(Vector3.new(ORIGIN.X + sx*36, FLOOR_Y+1, ORIGIN.Z+z), wallH-6, 3)
-end
-end
-end
-for z = zs+24, zn-24, 34 do
-if math.abs((ORIGIN.Z+z) - (ORIGIN.Z+sZ)) > (ozh+8) then
-chandelier(Vector3.new(ORIGIN.X, CEIL_Y-4, ORIGIN.Z+z), 14, 6)
-end
-end
-for z = zs+24, zn-24, 52 do
-for _, sx in { -1, 1 } do
-banner(Vector3.new(ORIGIN.X + sx*40, FLOOR_Y+44, ORIGIN.Z+z), 22, 7, (sx<0) and BANNER_RED or BANNER_BLUE)
-end
-end
-end
-local function buildThrone()
-local tz = ORIGIN.Z + HALL_Z_N - 14
-for i = 0, 2 do
-part({ Name="DaisStep", Size=Vector3.new(40-i*6, 2, 18-i*4), Position=Vector3.new(ORIGIN.X, FLOOR_Y+1+i*2, tz),
-Color=STONE_DARK, Material=Enum.Material.Marble }).Parent=model
-end
-local seatY = FLOOR_Y + 7
-part({ Name="ThroneSeat", Size=Vector3.new(10,2,8), Position=Vector3.new(ORIGIN.X, seatY+2, tz+2), Color=STONE_DARKER, Material=Enum.Material.Marble }).Parent=model
-part({ Name="ThroneBack", Size=Vector3.new(10,18,2), Position=Vector3.new(ORIGIN.X, seatY+10, tz+6), Color=STONE_DARKER, Material=Enum.Material.Marble }).Parent=model
-for _, sx in { -1, 1 } do
-part({ Name="ThroneArm", Size=Vector3.new(2,4,8), Position=Vector3.new(ORIGIN.X + sx*6, seatY+4, tz+2), Color=STONE_DARK, Material=Enum.Material.Marble }).Parent=model
-part({ Name="ThroneSpire", Size=Vector3.new(2,6,2), Position=Vector3.new(ORIGIN.X + sx*4.5, seatY+20, tz+6), Color=GOLD, Material=Enum.Material.Metal }).Parent=model
-end
-banner(Vector3.new(ORIGIN.X, FLOOR_Y+58, tz+8.5), 40, 14, BANNER_RED)
-brazier(Vector3.new(ORIGIN.X-16, FLOOR_Y+3, tz-2), 1.3)
-brazier(Vector3.new(ORIGIN.X+16, FLOOR_Y+3, tz-2), 1.3)
-statue(Vector3.new(ORIGIN.X-24, FLOOR_Y+1, tz-6), 180)
-statue(Vector3.new(ORIGIN.X+24, FLOOR_Y+1, tz-6), 180)
-end
-local function scatterProps()
-local spots = {
-Vector3.new(-52, 0, -78), Vector3.new(-46, 0, -78), Vector3.new(52, 0, -78),
-Vector3.new(-54, 0, 60), Vector3.new(54, 0, 64), Vector3.new(48, 0, 90),
-Vector3.new(-50, 0, -10), Vector3.new(50, 0, -20),
-}
-for i, s in spots do
-local p = ORIGIN + s
-if i % 2 == 0 then barrel(p) else crate(p, 3 + (i%3)) end
-end
-crate(ORIGIN + Vector3.new(-49, 0, -74), 2.5)
-crate(ORIGIN + Vector3.new(49, 3, 88), 2.5)
-weaponRack(ORIGIN + Vector3.new(-58, 0, -30))
-weaponRack(ORIGIN + Vector3.new(58, 0, 30))
-statue(ORIGIN + Vector3.new(-46, 0, -55), 90)
-statue(ORIGIN + Vector3.new(46, 0, -55), -90)
-statue(ORIGIN + Vector3.new(-46, 0, 70), 90)
-statue(ORIGIN + Vector3.new(46, 0, 70), -90)
-cobweb(ORIGIN + Vector3.new(-58, CEIL_Y-FLOOR_Y-6, -86))
-cobweb(ORIGIN + Vector3.new(58, CEIL_Y-FLOOR_Y-6, -86))
-cobweb(ORIGIN + Vector3.new(-58, CEIL_Y-FLOOR_Y-6, 106))
-cobweb(ORIGIN + Vector3.new(58, CEIL_Y-FLOOR_Y-6, 106))
-brazier(ORIGIN + Vector3.new(-20, 0, -70))
-brazier(ORIGIN + Vector3.new(20, 0, -70))
-end
-local function buildCourtyard()
-local cBase = ORIGIN + Vector3.new(0, 0, HALL_Z_N + WALL_T + 70)
-local CW = 120
-local CL = 120
-local half = CW/2
-part({ Name="CourtPath", Size=Vector3.new(18, 2, (HALL_Z_N + WALL_T + 10) - (HALL_Z_N) + 24),
-Position=Vector3.new(ORIGIN.X, FLOOR_Y, ORIGIN.Z + HALL_Z_N + WALL_T + 12), Color=Color3.fromRGB(120,118,120), Material=Enum.Material.Cobblestone }).Parent=model
-part({ Name="CourtGrass", Size=Vector3.new(CW+30, 3, CL+30), Position=cBase, Color=GRASS, Material=Enum.Material.Grass }).Parent=model
-part({ Name="CourtFloor", Size=Vector3.new(CW, 2, CL), Position=cBase+Vector3.new(0,0.6,0), Color=Color3.fromRGB(104,98,96), Material=Enum.Material.Cobblestone }).Parent=model
-local WALL_H2 = 22
-local function cwall(cx,cz,sx,sz)
-part({ Name="CourtWall", Size=Vector3.new(sx, WALL_H2, sz), Position=cBase+Vector3.new(cx, WALL_H2/2, cz), Color=STONE, Material=Enum.Material.Brick }).Parent=model
-local along = sx>sz and sx or sz
-local horiz = sx>sz
-local n = math.floor(along/8)
-for i=0,n-1 do
-local off = -(n-1)*8/2 + i*8
-local mp = horiz and Vector3.new(cx+off, WALL_H2+2, cz) or Vector3.new(cx, WALL_H2+2, cz+off)
-local msz = horiz and Vector3.new(3.5,4,sz) or Vector3.new(sx,4,3.5)
-part({ Name="Merlon", Size=msz, Position=cBase+mp, Color=STONE_LIGHT, Material=Enum.Material.Brick }).Parent=model
-end
-end
-cwall(0, half, CW, WALL_T)
-cwall(-half, 0, WALL_T, CL)
-cwall(half, 0, WALL_T, CL)
-local gap = 22
-local segL = (CW-gap)/2
-for _, s in { -1, 1 } do
-cwall(s*(gap/2+segL/2), -half, segL, WALL_T)
-end
-local function ctower(cx,cz)
-local H=WALL_H2+16
-part({ Name="CTower", Shape=Enum.PartType.Cylinder, Size=Vector3.new(H,16,16), CFrame=CFrame.new(cBase+Vector3.new(cx,H/2,cz))*CFrame.Angles(0,0,math.rad(90)), Color=STONE, Material=Enum.Material.Brick }).Parent=model
-for i=0,4 do
-local r=16-i*3
-part({ Name="CTowerRoof", Shape=Enum.PartType.Cylinder, Size=Vector3.new(3,r,r), CFrame=CFrame.new(cBase+Vector3.new(cx,H+2+i*2,cz))*CFrame.Angles(0,0,math.rad(90)), Color=Color3.fromRGB(80,50,60), Material=Enum.Material.Slate }).Parent=model
-end
-part({ Name="CFlag", Size=Vector3.new(0.3,3,4), Position=cBase+Vector3.new(cx, H+14, cz+2), Color=BANNER_RED, Material=Enum.Material.Fabric }).Parent=model
-end
-ctower(half, half); ctower(-half, half); ctower(half, -half); ctower(-half, -half)
-local fy = cBase.Y + 1.6
-if prop("Fountain", Vector3.new(cBase.X, fy, cBase.Z), 0, 2.2) then
-	local spray = Instance.new("Part")
-	spray.Name = "FountainSpray"; spray.Anchored = true; spray.CanCollide = false
-	spray.Transparency = 1; spray.Size = Vector3.new(1, 1, 1)
-	spray.Position = cBase + Vector3.new(0, 18.5, 0); spray.Parent = model
-	local pe = Instance.new("ParticleEmitter")
-	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-	pe.Color = ColorSequence.new(Color3.fromRGB(190, 225, 255))
-	pe.Size = NumberSequence.new(0.35, 0.1)
-	pe.Transparency = NumberSequence.new(0.3, 1)
-	pe.Lifetime = NumberRange.new(1, 1.4); pe.Rate = 40
-	pe.Speed = NumberRange.new(8, 11); pe.SpreadAngle = Vector2.new(18, 18)
-	pe.Acceleration = Vector3.new(0, -24, 0)
-	pe.Parent = spray
-else
-part({ Name="FountainBase", Shape=Enum.PartType.Cylinder, Size=Vector3.new(2,22,22), CFrame=CFrame.new(cBase+Vector3.new(0,1,0))*CFrame.Angles(0,0,math.rad(90)), Color=STONE_LIGHT, Material=Enum.Material.Marble }).Parent=model
-part({ Name="FountainWater", Shape=Enum.PartType.Cylinder, Size=Vector3.new(1,18,18), CFrame=CFrame.new(cBase+Vector3.new(0,2,0))*CFrame.Angles(0,0,math.rad(90)), Color=Color3.fromRGB(70,120,160), Material=Enum.Material.Glass, Transparency=0.3, CanCollide=false }).Parent=model
-part({ Name="FountainPillar", Size=Vector3.new(3,8,3), Position=cBase+Vector3.new(0,5,0), Color=STONE_LIGHT, Material=Enum.Material.Marble }).Parent=model
-part({ Name="FountainTop", Shape=Enum.PartType.Ball, Size=Vector3.new(4,4,4), Position=cBase+Vector3.new(0,10,0), Color=Color3.fromRGB(90,140,180), Material=Enum.Material.Glass, Transparency=0.25, CanCollide=false }).Parent=model
-end
-for _, c in { Vector3.new(-38,0,38), Vector3.new(38,0,38), Vector3.new(-38,0,-38), Vector3.new(38,0,-38) } do
-part({ Name="Hedge", Size=Vector3.new(20,6,6), Position=cBase+c+Vector3.new(0,3,0), Color=HEDGE, Material=Enum.Material.Grass }).Parent=model
-part({ Name="Hedge", Size=Vector3.new(6,6,20), Position=cBase+c+Vector3.new(0,3,0), Color=HEDGE, Material=Enum.Material.Grass }).Parent=model
-end
-local function dummy(off)
-local p = cBase + off
-part({ Name="DummyPost", Size=Vector3.new(1,8,1), Position=p+Vector3.new(0,4,0), Color=WOOD, Material=Enum.Material.Wood }).Parent=model
-part({ Name="DummyBody", Size=Vector3.new(3,5,2), Position=p+Vector3.new(0,7,0), Color=Color3.fromRGB(150,120,80), Material=Enum.Material.Fabric }).Parent=model
-part({ Name="DummyHead", Shape=Enum.PartType.Ball, Size=Vector3.new(2,2,2), Position=p+Vector3.new(0,10.5,0), Color=Color3.fromRGB(150,120,80), Material=Enum.Material.Fabric }).Parent=model
-end
-dummy(Vector3.new(-44, 0, 0)); dummy(Vector3.new(44, 0, 0)); dummy(Vector3.new(-30, 0, 30))
-barrel(cBase+Vector3.new(-50,0,-44)); barrel(cBase+Vector3.new(50,0,-44)); crate(cBase+Vector3.new(46,0,46),3)
--- life in the yard: autumn trees in the corners, market stalls along the
--- east wall, lamps lining the path, benches round the fountain
-local gy = cBase.Y + 1.6
-for _, c in { Vector3.new(-44,0,44), Vector3.new(44,0,44) } do
-	prop("OakTree", Vector3.new(cBase.X + c.X, gy, cBase.Z + c.Z), math.random(0, 359), 1.3)
-end
-prop("OakTree", Vector3.new(cBase.X - 48, gy, cBase.Z - 22), 140, 1.1)
-for i, z in { -20, 0, 20 } do
-	prop("MarketStall", Vector3.new(cBase.X + half - 10, gy, cBase.Z + z), -90 + (i - 2) * 4)
-end
-for _, z in { -46, -26 } do
+
+local function banner(topPos: Vector3, length: number, width: number, color: Color3, facing: Vector3)
+	-- hangs in the plane perpendicular to `facing` (the direction it shows to)
+	local cf = CFrame.lookAt(topPos, topPos + facing)
+	box("Banner", Vector3.new(width, length, 0.4), cf * CFrame.new(0, -length / 2, 0), { Color = color, Material = Enum.Material.Fabric }, DECOR)
 	for _, sx in { -1, 1 } do
-		local base = Vector3.new(cBase.X + sx * 12, gy, cBase.Z + z)
-		if prop("LampPost", base, 0, 1.5) then
-			local glow = Instance.new("Part")
-			glow.Name = "LampGlow"; glow.Anchored = true; glow.CanCollide = false
-			glow.Transparency = 1; glow.Size = Vector3.new(1, 1, 1)
-			glow.Position = base + Vector3.new(0, 9.3, 0); glow.Parent = model
-			local pl = Instance.new("PointLight")
-			pl.Color = Color3.fromRGB(255, 190, 110); pl.Brightness = 1.4; pl.Range = 18
-			pl.Parent = glow
+		box("BannerTrim", Vector3.new(0.6, length, 0.5), cf * CFrame.new(sx * (width / 2 - 0.3), -length / 2, -0.05), GOLDS, DECOR)
+		box("BannerTip", Vector3.new(0.4, 3, width / 2), cf * CFrame.new(sx * width / 4, -length - 1.5, 0) * CFrame.Angles(0, sx * math.pi / 2, 0),
+			{ Color = color, Material = Enum.Material.Fabric }, DECOR, "WedgePart")
+	end
+	box("BannerRod", Vector3.new(width + 2, 0.6, 0.6), cf, GOLDS, DECOR)
+	box("BannerEmblem", Vector3.new(width * 0.42, width * 0.42, 0.5), cf * CFrame.new(0, -length * 0.4, -0.3) * CFrame.Angles(0, 0, math.rad(45)), GOLDS, DECOR)
+	box("BannerEmblemCore", Vector3.new(width * 0.22, width * 0.22, 0.6), cf * CFrame.new(0, -length * 0.4, -0.35) * CFrame.Angles(0, 0, math.rad(45)),
+		{ Color = color, Material = Enum.Material.Fabric }, DECOR)
+end
+
+local function barrel(pos: Vector3)
+	cylinder("Barrel", pos + Vector3.new(0, 1.75, 0), Vector3.yAxis, 3.5, 2.4, { Color = WOOD, Material = Enum.Material.Wood })
+	for _, yy in { 0.6, 1.75, 2.9 } do
+		cylinder("BarrelHoop", pos + Vector3.new(0, yy, 0), Vector3.yAxis, 0.25, 2.5, { Color = Color3.fromRGB(50, 40, 28), Material = Enum.Material.Metal }, DECOR)
+	end
+end
+
+local function crate(pos: Vector3, s: number?)
+	local sz = s or 3
+	box("Crate", Vector3.new(sz, sz, sz), CFrame.new(pos + Vector3.new(0, sz / 2, 0)) * CFrame.Angles(0, math.rad(rng:NextInteger(0, 90)), 0),
+		{ Color = Color3.fromRGB(96, 68, 38), Material = Enum.Material.WoodPlanks })
+end
+
+local function weaponRack(pos: Vector3, yaw: number?)
+	local cf = CFrame.new(pos) * CFrame.Angles(0, math.rad(yaw or 0), 0)
+	local W = { Color = WOOD, Material = Enum.Material.Wood }
+	box("RackFrame", Vector3.new(6, 0.5, 1.5), cf * CFrame.new(0, 6, 0), W)
+	box("RackFrame", Vector3.new(6, 0.5, 1.5), cf * CFrame.new(0, 1, 0), W)
+	for _, sx in { -2.5, 2.5 } do box("RackPost", Vector3.new(0.5, 6, 0.5), cf * CFrame.new(sx, 3.5, 0), W) end
+	for i = -2, 2 do
+		box("Spear", Vector3.new(0.25, 7, 0.25), cf * CFrame.new(i * 1.1, 3.5, 0.3), { Color = Color3.fromRGB(120, 120, 128), Material = Enum.Material.Metal }, DECOR)
+		box("SpearTip", Vector3.new(0.5, 1, 0.5), cf * CFrame.new(i * 1.1, 7.2, 0.3), { Color = Color3.fromRGB(170, 170, 180), Material = Enum.Material.Metal }, DECOR)
+	end
+end
+
+local function statue(ground: Vector3, faceYaw: number, scale: number?)
+	local s = scale or 1
+	box("StatuePlinth", Vector3.new(7 * s, 3 * s, 7 * s), CFrame.new(ground + Vector3.new(0, 1.5 * s, 0)), TRIM)
+	box("StatuePlinthCap", Vector3.new(7.8 * s, 0.6 * s, 7.8 * s), CFrame.new(ground + Vector3.new(0, 3.1 * s, 0)), TRIM_DARK)
+	if not prop("KnightStatue", ground + Vector3.new(0, 3.4 * s, 0), faceYaw, s) then
+		box("StatueBody", Vector3.new(4 * s, 12 * s, 2.4 * s), CFrame.new(ground + Vector3.new(0, 9.4 * s, 0)) * CFrame.Angles(0, math.rad(faceYaw), 0), TRIM)
+	end
+end
+
+-- ===== windows ===============================================================
+
+-- a stained-glass lancet on a wall face. `face` sits at the bottom centre of the
+-- opening with its LookVector pointing away from the wall (into the space it
+-- shows to). Lit windows glow; unlit ones are dark leaded glass.
+local function lancet(face: CFrame, w: number, h: number, palette, lit: boolean)
+	local cols = w >= 9 and 3 or (w >= 4 and 2 or 1)
+	local rows = math.max(2, math.floor(h / 4.5))
+	local pw, ph = w / cols, h / rows
+	local glass = lit and { Material = Enum.Material.Neon, Transparency = 0.32 } or { Material = Enum.Material.Glass, Transparency = 0, Reflectance = 0.25 }
+	local function pane(size: Vector3, cf: CFrame, color: Color3)
+		local t = { Color = lit and color or color:Lerp(Color3.new(0, 0, 0), 0.55) }
+		for k, v in glass do t[k] = v end
+		return box("Glass", size, cf, t, GLOW)
+	end
+	for c = 0, cols - 1 do
+		for r = 0, rows - 1 do
+			local col = palette[rng:NextInteger(1, #palette)]
+			pane(Vector3.new(pw, ph, 0.2), face * CFrame.new(-w / 2 + pw * (c + 0.5), ph * (r + 0.5), -0.15), col)
+		end
+	end
+	-- the pointed head: a diamond whose upper half closes the opening
+	local d = w / math.sqrt(2)
+	pane(Vector3.new(d, d, 0.2), face * CFrame.new(0, h, -0.08) * CFrame.Angles(0, 0, math.rad(45)), palette[1])
+	if w >= 6 then
+		local oc = face * CFrame.new(0, h + w * 0.18, -0.25)
+		box("Tracery", Vector3.new(w * 0.32, w * 0.32, 0.3), oc * CFrame.Angles(0, 0, math.rad(45)), TRIM_DARK, GLOW)
+		pane(Vector3.new(w * 0.2, w * 0.2, 0.3), oc * CFrame.new(0, 0, -0.05) * CFrame.Angles(0, 0, math.rad(45)), Color3.fromRGB(230, 180, 70))
+	end
+	local lead = { Color = Color3.fromRGB(30, 28, 32), Material = Enum.Material.Metal }
+	for c = 1, cols - 1 do
+		box("Lead", Vector3.new(0.35, h, 0.35), face * CFrame.new(-w / 2 + pw * c, h / 2, -0.3), lead, GLOW)
+	end
+	for r = 1, rows - 1 do
+		box("Lead", Vector3.new(w, 0.25, 0.3), face * CFrame.new(0, ph * r, -0.3), lead, GLOW)
+	end
+	-- stone frame and pointed hood
+	local fw = math.max(0.8, w * 0.1)
+	for _, sx in { -1, 1 } do
+		box("WindowJamb", Vector3.new(fw, h, 1.2), face * CFrame.new(sx * (w / 2 + fw / 2), h / 2, -0.4), TRIM, DECOR)
+		seg("WindowHood", (face * CFrame.new(sx * (w / 2 + fw), h, -0.4)).Position, (face * CFrame.new(0, h + w / 2 + fw * 1.4, -0.4)).Position,
+			fw, 1.2, face.LookVector, TRIM, DECOR)
+	end
+	box("WindowSill", Vector3.new(w + fw * 3, fw, 1.6), face * CFrame.new(0, -fw / 2, -0.6), TRIM, DECOR)
+end
+
+-- a lit stained-glass window that also throws a little coloured light inwards
+local function litLancet(face: CFrame, w: number, h: number, palette, lightRange: number?)
+	lancet(face, w, h, palette, true)
+	local anchor = light((face * CFrame.new(0, h * 0.55, -4)).Position, palette[rng:NextInteger(1, #palette)]:Lerp(Color3.new(1, 0.85, 0.65), 0.5),
+		0.9, lightRange or math.clamp(h * 1.1, 16, 40))
+	return anchor
+end
+
+-- a round rose window on a wall face; face.LookVector points into the space it shows to
+local function rose(face: CFrame, R: number, lit: boolean)
+	local glass = lit and { Material = Enum.Material.Neon, Transparency = 0.3 } or { Material = Enum.Material.Glass, Reflectance = 0.25 }
+	local function tint(c: Color3) return lit and c or c:Lerp(Color3.new(0, 0, 0), 0.55) end
+	local base = { Color = tint(Color3.fromRGB(26, 40, 130)) }
+	for k, v in glass do base[k] = v end
+	cylinder("RoseGlass", (face * CFrame.new(0, 0, -0.1)).Position, face.LookVector, 0.2, R * 2, base, GLOW)
+	local n = 16
+	local petals = { Color3.fromRGB(160, 26, 44), Color3.fromRGB(40, 70, 190), Color3.fromRGB(210, 160, 50), Color3.fromRGB(110, 40, 160) }
+	for i = 0, n - 1 do
+		local a = (i + 0.5) / n * math.pi * 2
+		local cf = face * CFrame.Angles(0, 0, a) * CFrame.new(0, R * 0.62, -0.2)
+		local t = { Color = tint(petals[(i % #petals) + 1]) }
+		for k, v in glass do t[k] = v end
+		box("RosePetal", Vector3.new(R * 0.26, R * 0.5, 0.2), cf, t, GLOW)
+		local spoke = face * CFrame.Angles(0, 0, i / n * math.pi * 2) * CFrame.new(0, R * 0.62, -0.35)
+		box("RoseSpoke", Vector3.new(0.5, R * 0.78, 0.4), spoke, TRIM_DARK, GLOW)
+	end
+	-- rings
+	for _, rr in { R, R * 0.24 } do
+		local m = 28
+		for i = 0, m - 1 do
+			local a0, a1 = i / m * math.pi * 2, (i + 1) / m * math.pi * 2
+			local A = (face * CFrame.new(math.cos(a0) * rr, math.sin(a0) * rr, -0.45)).Position
+			local B = (face * CFrame.new(math.cos(a1) * rr, math.sin(a1) * rr, -0.45)).Position
+			seg("RoseRing", A, B, rr == R and 1.6 or 0.8, 1.2, face.LookVector, rr == R and TRIM or TRIM_DARK, GLOW)
+		end
+	end
+	local core = { Color = tint(Color3.fromRGB(230, 180, 70)) }
+	for k, v in glass do core[k] = v end
+	cylinder("RoseCore", (face * CFrame.new(0, 0, -0.3)).Position, face.LookVector, 0.3, R * 0.44, core, GLOW)
+end
+
+-- a soft volumetric shaft of window light (camera-facing beam)
+local function lightShaft(from: Vector3, to: Vector3, width: number, color: Color3)
+	local a = P({ Name = "ShaftAnchor", Size = Vector3.new(0.2, 0.2, 0.2), Position = from, Transparency = 1,
+		CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	local a0 = Instance.new("Attachment"); a0.Parent = a
+	local a1 = Instance.new("Attachment"); a1.WorldPosition = to; a1.Parent = a
+	local b = Instance.new("Beam")
+	b.Attachment0 = a0; b.Attachment1 = a1
+	b.FaceCamera = true
+	b.Width0 = width; b.Width1 = width * 1.6
+	b.LightEmission = 1; b.LightInfluence = 0
+	b.Color = ColorSequence.new(color)
+	b.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.93), NumberSequenceKeypoint.new(0.5, 0.86), NumberSequenceKeypoint.new(1, 1),
+	})
+	b.Segments = 1
+	b.Parent = a
+end
+
+-- ===== the nave ==============================================================
+
+local PIER_ZS = {}
+for k = 0, 10 do table.insert(PIER_ZS, Z_S + 18 + k * BAY) end
+
+local function clusteredPier(x: number, z: number, height: number)
+	local c = Vector3.new(x, G, z)
+	box("PierBase", Vector3.new(8.5, 2.4, 8.5), CFrame.new(c + Vector3.new(0, 1.2, 0)), TRIM_DARK)
+	box("PierPlinth", Vector3.new(7.4, 1.2, 7.4), CFrame.new(c + Vector3.new(0, 3, 0)), TRIM)
+	box("PierCore", Vector3.new(5, height, 5), CFrame.new(c + Vector3.new(0, height / 2, 0)), ASHLAR_IN)
+	for _, o in { Vector3.new(2.6, 0, 0), Vector3.new(-2.6, 0, 0), Vector3.new(0, 0, 2.6), Vector3.new(0, 0, -2.6) } do
+		cylinder("PierShaft", c + o + Vector3.new(0, height / 2, 0), Vector3.yAxis, height - 4, 2.4, TRIM)
+	end
+	box("PierCapital", Vector3.new(7.6, 1.6, 7.6), CFrame.new(c + Vector3.new(0, height - 1.4, 0)), TRIM)
+	box("PierCapitalBand", Vector3.new(7.9, 0.5, 7.9), CFrame.new(c + Vector3.new(0, height - 2.4, 0)), GOLDS)
+	box("PierAbacus", Vector3.new(8.4, 1, 8.4), CFrame.new(c + Vector3.new(0, height, 0)), TRIM_DARK)
+end
+
+local function buildFloor()
+	local hw = AISLE
+	local x0, x1 = -hw, hw
+	local holeX, holeZ0, holeZ1 = STAIR_HW, RIFT_Z - STAIR_HD, RIFT_Z + STAIR_HD
+	local function slab(cx, cz, sx, sz, style)
+		if sx <= 0 or sz <= 0 then return end
+		box("HallFloor", Vector3.new(sx, 2, sz), CFrame.new(ORIGIN.X + cx, FLOOR_Y, ORIGIN.Z + cz), style)
+	end
+	-- nave (light marble) around the rift
+	slab(0, (Z_S + holeZ0) / 2, NAVE * 2, holeZ0 - Z_S, FLOORS)
+	slab(0, (holeZ1 + Z_N) / 2, NAVE * 2, Z_N - holeZ1, FLOORS)
+	for _, s in { -1, 1 } do
+		slab(s * (holeX + (NAVE - holeX) / 2), RIFT_Z, NAVE - holeX, STAIR_HD * 2, FLOORS)
+		-- aisles (darker)
+		slab(s * (NAVE + (hw - NAVE) / 2), (Z_S + Z_N) / 2, hw - NAVE, Z_N - Z_S, FLOORS_DARK)
+	end
+	-- apse floor (a little beyond the walls; the terrain hides the corners)
+	slab(0, Z_N + APSE_R / 2 + 2, APSE_R * 2 + 4, APSE_R + 4, FLOORS)
+	-- inlaid border strips down the nave
+	for _, s in { -1, 1 } do
+		box("FloorInlay", Vector3.new(1.2, 0.1, Z_N - Z_S), CFrame.new(s * (NAVE - 6), G + 0.05, (Z_S + Z_N) / 2), GOLDS, GLOW)
+	end
+	-- carpet runner: door to rift, rift to the throne
+	local function runner(z0: number, z1: number)
+		local len, mid = z1 - z0, (z0 + z1) / 2
+		box("Carpet", Vector3.new(14, 0.3, len), CFrame.new(0, G + 0.15, mid), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
+		for _, s in { -1, 1 } do
+			box("CarpetTrim", Vector3.new(1, 0.32, len), CFrame.new(s * 6.6, G + 0.16, mid), GOLDS, GLOW)
+		end
+	end
+	runner(Z_S + 2, holeZ0 - 4)
+	runner(holeZ1 + 4, Z_N + 14)
+	-- a gold rose medallion where heroes arrive
+	local sp = Hub.points.spawn
+	cylinder("ArrivalSeal", Vector3.new(sp.X, G + 0.33, sp.Z), Vector3.yAxis, 0.1, 13, GOLDS, GLOW)
+	cylinder("ArrivalSealInner", Vector3.new(sp.X, G + 0.36, sp.Z), Vector3.yAxis, 0.1, 10.6, { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
+	for i = 0, 3 do
+		box("ArrivalStar", Vector3.new(9, 0.1, 1.2), CFrame.new(sp.X, G + 0.4, sp.Z) * CFrame.Angles(0, i * math.pi / 4, 0), GOLDS, GLOW)
+	end
+end
+
+local function buildArcades()
+	local springY = G + ARC_SPRING
+	for _, sx in { -1, 1 } do
+		local x = ORIGIN.X + sx * NAVE
+		for i, z in PIER_ZS do
+			clusteredPier(x, z, ARC_SPRING)
+			-- a slender shaft running up the nave face to carry the vault rib
+			cylinder("VaultShaft", Vector3.new(x - sx * 2.9, G + (ARC_SPRING + VAULT_SPRING) / 2, z), Vector3.yAxis, VAULT_SPRING - ARC_SPRING, 1.8, TRIM)
+			box("VaultShaftCap", Vector3.new(3, 1.2, 3), CFrame.new(x - sx * 2.9, G + VAULT_SPRING - 0.6, z), GOLDS)
+			if i < #PIER_ZS then
+				local zm = z + BAY / 2
+				local base = CFrame.fromMatrix(Vector3.new(x, springY, zm), Vector3.zAxis, Vector3.yAxis)
+				arch("ArcadeArch", base, BAY / 2 - 3, ARC_RISE, 2.2, 4.4, 7, TRIM)
+				spandrels("ArcadeWall", base, BAY / 2 - 2, ARC_RISE + 1, BAY / 2, ARC_RISE, 4, 7, ASHLAR_IN)
+			end
+		end
+		-- solid end bays (before the first pier / after the last)
+		local first, last = PIER_ZS[1], PIER_ZS[#PIER_ZS]
+		box("NaveEndWall", Vector3.new(4, ARC_SPRING + ARC_RISE, first - Z_S), CFrame.new(x, G + (ARC_SPRING + ARC_RISE) / 2, (Z_S + first) / 2), ASHLAR_IN)
+		box("NaveEndWall", Vector3.new(4, ARC_SPRING + ARC_RISE, Z_N - last), CFrame.new(x, G + (ARC_SPRING + ARC_RISE) / 2, (last + Z_N) / 2), ASHLAR_IN)
+
+		-- upper wall: triforium band and clerestory
+		local upH = WALL_TOP - (ARC_SPRING + ARC_RISE)
+		box("NaveUpperWall", Vector3.new(4, upH, Z_N - Z_S), CFrame.new(x, G + ARC_SPRING + ARC_RISE + upH / 2, (Z_S + Z_N) / 2), ASHLAR_IN)
+		for _, y in { ARC_SPRING + ARC_RISE, TRI_TOP, VAULT_SPRING } do
+			box("StringCourse", Vector3.new(1.6, 1.2, Z_N - Z_S), CFrame.new(x - sx * 2.6, G + y, (Z_S + Z_N) / 2), TRIM)
+		end
+		for i = 1, #PIER_ZS - 1 do
+			local zm = PIER_ZS[i] + BAY / 2
+			local inner = CFrame.lookAt(Vector3.new(x - sx * 2.05, 0, zm), Vector3.new(x - sx * 10, 0, zm))
+			-- blind triforium arcade: four dark lancets
+			for k = -1.5, 1.5 do
+				lancet(inner * CFrame.new(k * 4.6, G + ARC_SPRING + ARC_RISE + 3, 0), 3, 9, { Color3.fromRGB(40, 34, 44) }, false)
+			end
+			-- clerestory: tall lit glass, sunlit on the west side
+			litLancet(inner * CFrame.new(0, G + CLER_BOT, 0), 11, CLER_H, GLASS)
+			-- outside face: dark glass above the aisle roofs
+			local outer = CFrame.lookAt(Vector3.new(x + sx * 2.05, 0, zm), Vector3.new(x + sx * 10, 0, zm))
+			lancet(outer * CFrame.new(0, G + CLER_BOT, 0), 11, CLER_H, GLASS, false)
+			-- banners hang in front of alternate piers, under the clerestory
+			if i % 2 == 1 and math.abs(PIER_ZS[i] - RIFT_Z) > 20 then
+				banner(Vector3.new(x - sx * 4.4, G + TRI_TOP - 1, PIER_ZS[i]), 20, 7, (sx < 0) and BANNER_RED or BANNER_BLUE, Vector3.new(-sx, 0, 0))
+			end
 		end
 	end
 end
-for a = 45, 315, 90 do
-	local r = math.rad(a)
-	local pos = Vector3.new(cBase.X + math.cos(r) * 19, gy, cBase.Z + math.sin(r) * 19)
-	prop("Bench", pos, -a + 90, 1.5)
+
+local function buildVault()
+	local span = NAVE - 2 -- inner face of the nave walls
+	local len = Z_N - Z_S
+	local base = CFrame.fromMatrix(Vector3.new(0, G + VAULT_SPRING, (Z_S + Z_N) / 2), Vector3.xAxis, Vector3.yAxis)
+	arch("Vault", base, span, VAULT_RISE, 2, len, 10, ASHLAR_IN)
+	for _, z in PIER_ZS do
+		local rb = CFrame.fromMatrix(Vector3.new(0, G + VAULT_SPRING, z), Vector3.xAxis, Vector3.yAxis)
+		arch("VaultRib", rb, span - 1.2, VAULT_RISE - 1.4, 2, 2.4, 10, TRIM)
+		box("VaultBoss", Vector3.new(3.4, 3.4, 3.4), CFrame.new(0, G + VAULT_SPRING + VAULT_RISE - 2.2, z) * CFrame.Angles(0, math.rad(45), 0), GOLDS, DECOR)
+	end
+	box("RidgeRib", Vector3.new(2, 1.6, len), CFrame.new(0, G + VAULT_SPRING + VAULT_RISE - 1.6, (Z_S + Z_N) / 2), TRIM, DECOR)
+	-- diagonal ribs across each bay, laid on the vault as straight chords
+	local pts = archProfile(span - 1.2, VAULT_RISE - 1.4, 10)
+	for i = 1, #PIER_ZS - 1 do
+		local z0, z1 = PIER_ZS[i], PIER_ZS[i + 1]
+		for _, s in { 1, -1 } do
+			local prev = nil
+			for k = 1, #pts do
+				local f = (k - 1) / (#pts - 1)
+				local p = pts[k]
+				local zz = z0 + (z1 - z0) * (s > 0 and f / 2 or 1 - f / 2)
+				local q = Vector3.new(-p.X * (s), G + VAULT_SPRING + p.Y - 0.6, zz)
+				local q2 = Vector3.new(p.X * (s), G + VAULT_SPRING + p.Y - 0.6, zz)
+				if prev then
+					seg("VaultDiagonal", prev[1], q, 1.4, 1.4, (q - prev[1]):Cross(Vector3.yAxis).Unit, TRIM, DECOR)
+					seg("VaultDiagonal", prev[2], q2, 1.4, 1.4, (q2 - prev[2]):Cross(Vector3.yAxis).Unit, TRIM, DECOR)
+				end
+				prev = { q, q2 }
+			end
+		end
+	end
 end
-torch(cBase+Vector3.new(-gap/2-2, 12, -half+WALL_T), Vector3.new(0,0,1))
-torch(cBase+Vector3.new(gap/2+2, 12, -half+WALL_T), Vector3.new(0,0,1))
+
+local function buildAisles()
+	for _, sx in { -1, 1 } do
+		local xIn = ORIGIN.X + sx * AISLE
+		local xm = ORIGIN.X + sx * (NAVE + AISLE) / 2
+		-- outer wall
+		box("AisleWall", Vector3.new(WALL_T, AISLE_CEIL + 6, Z_N - Z_S + WALL_T * 2),
+			CFrame.new(xIn + sx * WALL_T / 2, G + (AISLE_CEIL + 6) / 2, (Z_S + Z_N) / 2), ASHLAR)
+		box("AisleWallInner", Vector3.new(0.4, AISLE_CEIL, Z_N - Z_S), CFrame.new(xIn + sx * 0.2, G + AISLE_CEIL / 2, (Z_S + Z_N) / 2), ASHLAR_IN, DECOR)
+		box("AisleCeiling", Vector3.new(AISLE - NAVE, 2, Z_N - Z_S), CFrame.new(xm, G + AISLE_CEIL + 1, (Z_S + Z_N) / 2), ASHLAR_IN)
+		box("AisleDado", Vector3.new(1, 3, Z_N - Z_S), CFrame.new(xIn - sx * 0.5, G + 1.5, (Z_S + Z_N) / 2), TRIM_DARK)
+		-- north wall closing the aisle
+		box("AisleEndWall", Vector3.new(AISLE - NAVE, AISLE_CEIL + 6, WALL_T), CFrame.new(xm, G + (AISLE_CEIL + 6) / 2, Z_N + WALL_T / 2), ASHLAR)
+		for i, z in PIER_ZS do
+			-- transverse arch across the aisle, half-column on the wall
+			local base = CFrame.fromMatrix(Vector3.new(xm, G + 30, z), Vector3.xAxis, Vector3.yAxis)
+			arch("AisleArch", base, (AISLE - NAVE) / 2 - 1, 15, 1.8, 2.4, 6, TRIM)
+			cylinder("WallShaft", Vector3.new(xIn - sx * 1, G + 15, z), Vector3.yAxis, 30, 2, TRIM)
+			box("WallShaftCap", Vector3.new(2.6, 1, 3), CFrame.new(xIn - sx * 1.2, G + 30, z), GOLDS)
+			if i < #PIER_ZS then
+				local zm = z + BAY / 2
+				local inner = CFrame.lookAt(Vector3.new(xIn - sx * 0.45, 0, zm), Vector3.new(xIn - sx * 10, 0, zm))
+				litLancet(inner * CFrame.new(0, G + 16, 0), 9, 18, GLASS, 26)
+				local outer = CFrame.lookAt(Vector3.new(xIn + sx * (WALL_T + 0.05), 0, zm), Vector3.new(xIn + sx * 20, 0, zm))
+				lancet(outer * CFrame.new(0, G + 16, 0), 9, 18, GLASS, false)
+				-- evening sun slants in through the west aisle
+				if sx < 0 then
+					local from = Vector3.new(xIn + 1, G + 28, zm)
+					lightShaft(from, from + Vector3.new(34, -27, 14), 7, Color3.fromRGB(255, 206, 140))
+				end
+			end
+		end
+	end
+	-- sun through the west clerestory
+	for i = 1, #PIER_ZS - 1, 2 do
+		local zm = PIER_ZS[i] + BAY / 2
+		local from = Vector3.new(-NAVE + 2, G + CLER_BOT + 8, zm)
+		lightShaft(from, from + Vector3.new(58, -70, 22), 9, Color3.fromRGB(255, 214, 150))
+	end
 end
+
+local function buildWestFront()
+	local inner, outer = Z_S, FRONT
+	local thick = inner - outer
+	local zc = (inner + outer) / 2
+	local DOOR_A, DOOR_SPRING, DOOR_R = 10, 20, 12
+	-- wall around the portal
+	local sideW = NAVE + 4 - DOOR_A
+	for _, s in { -1, 1 } do
+		box("FrontWall", Vector3.new(sideW, WALL_TOP, thick), CFrame.new(s * (DOOR_A + sideW / 2), G + WALL_TOP / 2, zc), ASHLAR)
+		box("FrontWallInner", Vector3.new(sideW, WALL_TOP, 0.4), CFrame.new(s * (DOOR_A + sideW / 2), G + WALL_TOP / 2, inner - 0.2), ASHLAR_IN, DECOR)
+		box("DoorJamb", Vector3.new(0.4, DOOR_SPRING, thick), CFrame.new(s * (DOOR_A + 0.2), G + DOOR_SPRING / 2, zc), TRIM)
+	end
+	local base = CFrame.fromMatrix(Vector3.new(0, G + DOOR_SPRING, zc), Vector3.xAxis, Vector3.yAxis)
+	spandrels("FrontWall", base, DOOR_A, DOOR_R, DOOR_A, WALL_TOP - DOOR_SPRING, thick, 8, ASHLAR)
+	-- aisle sections of the front (behind the towers outside)
+	for _, s in { -1, 1 } do
+		box("FrontWall", Vector3.new(AISLE + WALL_T - NAVE - 4, AISLE_CEIL + 6, thick), CFrame.new(s * (NAVE + 4 + (AISLE + WALL_T - NAVE - 4) / 2), G + (AISLE_CEIL + 6) / 2, zc), ASHLAR)
+	end
+	-- the portal: stepped archivolts with jamb columns
+	for k = 0, 3 do
+		local a = DOOR_A + 1 + k * 2.4
+		local zk = outer - 0.8 - k * 1.6
+		local b = CFrame.fromMatrix(Vector3.new(0, G + DOOR_SPRING, zk), Vector3.xAxis, Vector3.yAxis)
+		arch("Archivolt", b, a, DOOR_R + k * 2.4, 2.4, 1.8 + k * 0.2, 8, (k % 2 == 0) and TRIM or ASHLAR)
+		for _, s in { -1, 1 } do
+			box("PortalJamb", Vector3.new(2.4, DOOR_SPRING, 1.8 + 1.6 * k), CFrame.new(s * (a + 1.2), G + DOOR_SPRING / 2, outer - (1.8 + 1.6 * k) / 2), ASHLAR)
+			cylinder("PortalColumn", Vector3.new(s * (a + 1.2), G + DOOR_SPRING / 2, zk - 1.2), Vector3.yAxis, DOOR_SPRING - 2, 1.6, TRIM)
+			box("PortalCapital", Vector3.new(2.6, 1, 2.6), CFrame.new(s * (a + 1.2), G + DOOR_SPRING - 0.5, zk - 1.2), GOLDS)
+		end
+		if k == 3 then
+			-- a projecting porch around the outermost archivolt
+			local depth = 1.8 + 1.6 * k + 0.8
+			local pb = CFrame.fromMatrix(Vector3.new(0, G + DOOR_SPRING, outer - depth / 2), Vector3.xAxis, Vector3.yAxis)
+			local rr = DOOR_R + k * 2.4
+			spandrels("PortalSurround", pb, a + 2.2, rr + 2.2, a + 4.6, rr + 3.4, depth, 6, ASHLAR)
+			for _, s in { -1, 1 } do
+				box("PortalPier", Vector3.new(2.4, DOOR_SPRING, depth), CFrame.new(s * (a + 3.4), G + DOOR_SPRING / 2, outer - depth / 2), ASHLAR)
+				pyramid("PortalPinnacle", Vector3.new(s * (a + 3.4), G + DOOR_SPRING + rr + 3.4, outer - depth / 2), 1.6, 8, ROOF)
+			end
+		end
+	end
+	-- doors swung open into the hall
+	for _, s in { -1, 1 } do
+		local hinge = Vector3.new(s * DOOR_A, G, inner)
+		local cf = CFrame.new(hinge) * CFrame.Angles(0, -s * math.rad(72), 0)
+		box("Door", Vector3.new(DOOR_A, DOOR_SPRING, 1), cf * CFrame.new(-s * DOOR_A / 2, DOOR_SPRING / 2, 0.5), { Color = Color3.fromRGB(70, 44, 28), Material = Enum.Material.WoodPlanks })
+		for _, y in { 4, 12, 20 } do
+			box("DoorStrap", Vector3.new(DOOR_A - 1, 0.6, 1.2), cf * CFrame.new(-s * DOOR_A / 2, y, 0.5), { Color = Color3.fromRGB(34, 32, 36), Material = Enum.Material.Metal }, DECOR)
+		end
+	end
+	-- rose window, both faces
+	rose(CFrame.lookAt(Vector3.new(0, G + 70, inner + 0.05), Vector3.new(0, G + 70, inner + 10)), 18, true)
+	rose(CFrame.lookAt(Vector3.new(0, G + 70, outer - 0.05), Vector3.new(0, G + 70, outer - 10)), 18, false)
+	light(Vector3.new(0, G + 66, inner + 10), Color3.fromRGB(170, 140, 230), 1.4, 46)
+	-- gallery of kings across the front
+	box("KingsLedge", Vector3.new(NAVE * 2 + 6, 1.6, 5), CFrame.new(0, G + 44, outer - 2.5), TRIM)
+	for i = -2, 2 do
+		if i ~= 0 then
+			statue(Vector3.new(i * 13, G + 44.8, outer - 2.6), 180, 0.42)
+		end
+	end
+	box("FrontCornice", Vector3.new(NAVE * 2 + 8, 1.6, 3), CFrame.new(0, G + 92, outer - 1.5), TRIM)
+	-- open arcaded gallery and the gable
+	for k = -6, 6 do
+		box("GalleryColumn", Vector3.new(1.4, 7, 1.4), CFrame.new(k * 5.6, G + 96.5, outer - 1.6), TRIM)
+	end
+	box("GalleryRail", Vector3.new(NAVE * 2 + 8, 1.4, 3), CFrame.new(0, G + 100.7, outer - 1.5), TRIM)
+	gable("FrontGable", Vector3.new(0, G + WALL_TOP, zc), Vector3.xAxis, NAVE + 6, ROOF_RIDGE - WALL_TOP, thick, ASHLAR)
+	lancet(CFrame.lookAt(Vector3.new(0, 0, outer - 0.05), Vector3.new(0, 0, outer - 10)) * CFrame.new(0, G + 108, 0), 6, 16, GLASS, false)
+	box("GableCross", Vector3.new(1.4, 10, 1.4), CFrame.new(0, G + ROOF_RIDGE + 5, zc), GOLDS)
+	box("GableCross", Vector3.new(6, 1.4, 1.4), CFrame.new(0, G + ROOF_RIDGE + 7, zc), GOLDS)
+	-- portal lanterns
+	for _, s in { -1, 1 } do
+		brazier(Vector3.new(s * 22, G, outer - 8), 1.3)
+	end
+end
+
+local function tower(cx: number)
+	local x0, z0 = cx, FRONT - 16 -- centre of the tower
+	local half = 18
+	local H = 136
+	box("Tower", Vector3.new(half * 2, H, half * 2), CFrame.new(x0, G + H / 2, z0), ASHLAR)
+	-- corner buttresses that step back as they rise
+	for _, cxs in { -1, 1 } do
+		for _, czs in { -1, 1 } do
+			for k, step in { { 0, 60, 6 }, { 60, 104, 4.6 }, { 104, H + 6, 3.4 } } do
+				local y0, y1, w = step[1], step[2], step[3]
+				box("TowerButtress", Vector3.new(w, y1 - y0, w), CFrame.new(x0 + cxs * (half + w / 2 - 1), G + (y0 + y1) / 2, z0 + czs * (half + w / 2 - 1)), ASHLAR)
+				if k == 3 then
+					pyramid("TowerPinnacle", Vector3.new(x0 + cxs * (half + w / 2 - 1), G + y1, z0 + czs * (half + w / 2 - 1)), w / 2 + 0.4, 16, ROOF)
+					box("PinnacleFinial", Vector3.new(0.8, 3, 0.8), CFrame.new(x0 + cxs * (half + w / 2 - 1), G + y1 + 17, z0 + czs * (half + w / 2 - 1)), GOLDS)
+				end
+			end
+		end
+	end
+	for _, y in { 44, 92, H } do
+		box("TowerCourse", Vector3.new(half * 2 + 2, 1.6, half * 2 + 2), CFrame.new(x0, G + y, z0), TRIM)
+	end
+	-- windows: a lit one low on the front, tall dark belfry openings up top
+	local faces = {
+		CFrame.lookAt(Vector3.new(x0, 0, z0 - half - 0.05), Vector3.new(x0, 0, z0 - half - 10)),
+		CFrame.lookAt(Vector3.new(x0 + (cx > 0 and half or -half) + (cx > 0 and 0.05 or -0.05), 0, z0), Vector3.new(x0 + (cx > 0 and 100 or -100), 0, z0)),
+	}
+	for i, f in faces do
+		lancet(f * CFrame.new(0, G + 52, 0), 8, 30, GLASS, false)
+		for k = -1, 1, 2 do
+			lancet(f * CFrame.new(k * 6, G + 100, 0), 5, 26, { Color3.fromRGB(30, 28, 34) }, false)
+		end
+		if i == 1 then lancet(f * CFrame.new(0, G + 14, 0), 6, 18, GLASS_WARM, true) end
+	end
+	-- parapet and spire
+	for k = -3, 3 do
+		for _, sd in { { 1, 0 }, { -1, 0 }, { 0, 1 }, { 0, -1 } } do
+			local px = x0 + (sd[1] ~= 0 and sd[1] * (half + 0.4) or k * 5)
+			local pz = z0 + (sd[2] ~= 0 and sd[2] * (half + 0.4) or k * 5)
+			box("Merlon", Vector3.new(2.4, 4, 2.4), CFrame.new(px, G + H + 2.8, pz), ASHLAR)
+		end
+	end
+	pyramid("Spire", Vector3.new(x0, G + H, z0), half - 2, 96, ROOF)
+	-- spire lucarnes
+	for i = 0, 3 do
+		local cf = CFrame.new(x0, G + H + 22, z0) * CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, 0, -(half - 6))
+		box("Lucarne", Vector3.new(4, 8, 4), cf, ASHLAR)
+		pyramid("LucarneRoof", (cf * CFrame.new(0, 4, 0)).Position, 2.6, 6, ROOF)
+	end
+	box("SpireFinial", Vector3.new(1.2, 10, 1.2), CFrame.new(x0, G + H + 100, z0), GOLDS)
+	box("SpireFinialBar", Vector3.new(5, 1, 1), CFrame.new(x0, G + H + 102, z0), GOLDS)
+	local beacon = flame(Vector3.new(x0, G + H + 106, z0), 1.6)
+	beacon.Color = Color3.fromRGB(255, 200, 120)
+end
+
+local function buildRoofs()
+	local len = Z_N - FRONT + 2
+	local zc = (FRONT + Z_N) / 2
+	local rise = ROOF_RIDGE - WALL_TOP
+	local run = NAVE + 6
+	for _, s in { -1, 1 } do
+		local a = Vector3.new(s * run, G + WALL_TOP, zc)
+		local b = Vector3.new(0, G + ROOF_RIDGE, zc)
+		local out = Vector3.new(s * rise, run, 0).Unit
+		local along = (b - a).Unit
+		seg("NaveRoof", a - along * 3 + out, b + along * 0.6 + out, 2, len, Vector3.zAxis, ROOF)
+		-- aisle lean-tos
+		local a2 = Vector3.new(s * (AISLE + WALL_T + 3), G + AISLE_CEIL + 5, (Z_S + Z_N) / 2)
+		local b2 = Vector3.new(s * (NAVE + 2), G + TRI_TOP + 2, (Z_S + Z_N) / 2)
+		seg("AisleRoof", a2, b2, 1.6, Z_N - Z_S + WALL_T * 2, Vector3.zAxis, ROOF)
+		box("WallCornice", Vector3.new(2.4, 1.4, len), CFrame.new(s * (NAVE + 2.6), G + WALL_TOP - 0.7, zc), TRIM)
+	end
+	box("RoofRidge", Vector3.new(1.4, 1.4, len - 4), CFrame.new(0, G + ROOF_RIDGE + 1.2, zc), GOLDS)
+	-- hipped end over the apse
+	for k = 0, 1 do
+		local cf = CFrame.new(0, G + WALL_TOP, Z_N) * CFrame.Angles(0, k * math.pi / 2, 0) * CFrame.new(-run / 2, rise / 2, run / 2)
+		box("ApseRoof", Vector3.new(run, rise, run), cf, ROOF, nil, "CornerWedgePart")
+	end
+	-- flèche over the rift
+	local fz = RIFT_Z
+	box("FlecheBase", Vector3.new(10, 14, 10), CFrame.new(0, G + ROOF_RIDGE + 6, fz), ASHLAR)
+	for i = 0, 3 do
+		box("FlecheOpening", Vector3.new(4, 9, 0.4), CFrame.new(0, G + ROOF_RIDGE + 7, fz) * CFrame.Angles(0, i * math.pi / 2, 0) * CFrame.new(0, 0, -5.1),
+			{ Color = Color3.fromRGB(150, 96, 220), Material = Enum.Material.Neon, Transparency = 0.2 }, GLOW)
+	end
+	pyramid("Fleche", Vector3.new(0, G + ROOF_RIDGE + 13, fz), 5.5, 46, ROOF)
+	box("FlecheFinial", Vector3.new(0.8, 6, 0.8), CFrame.new(0, G + ROOF_RIDGE + 62, fz), GOLDS)
+end
+
+local function buildButtresses()
+	for _, sx in { -1, 1 } do
+		local xo = sx * (AISLE + WALL_T)
+		for _, z in PIER_ZS do
+			box("Buttress", Vector3.new(10, AISLE_CEIL + 14, 5), CFrame.new(xo + sx * 5, G + (AISLE_CEIL + 14) / 2, z), ASHLAR)
+			box("ButtressStep", Vector3.new(6, 6, 5.4), CFrame.new(xo + sx * 9, G + 26, z) * CFrame.Angles(0, 0, sx * math.rad(30)), ASHLAR)
+			pyramid("ButtressPinnacle", Vector3.new(xo + sx * 5, G + AISLE_CEIL + 14, z), 2.8, 14, ROOF)
+			box("PinnacleFinial", Vector3.new(0.6, 2.4, 0.6), CFrame.new(xo + sx * 5, G + AISLE_CEIL + 29, z), GOLDS)
+			-- flying buttress to the clerestory
+			seg("FlyingButtress", Vector3.new(xo + sx * 2, G + AISLE_CEIL + 10, z), Vector3.new(sx * (NAVE + 2), G + VAULT_SPRING - 4, z), 2.6, 2.8, Vector3.zAxis, ASHLAR)
+			seg("FlyingButtressCap", Vector3.new(xo + sx * 2, G + AISLE_CEIL + 11.8, z), Vector3.new(sx * (NAVE + 2), G + VAULT_SPRING - 2.2, z), 0.8, 3.2, Vector3.zAxis, TRIM)
+			prop("Gargoyle", Vector3.new(xo + sx * 8.6, G + AISLE_CEIL + 14, z), sx > 0 and -90 or 90, 1.2)
+		end
+	end
+end
+
+local function buildApse()
+	local cz = Z_N
+	local function vertex(k: number, r: number)
+		local a = math.rad(k * 36)
+		return Vector3.new(math.cos(a) * r, 0, cz + math.sin(a) * r)
+	end
+	for k = 0, 4 do
+		local v0, v1 = vertex(k, APSE_R), vertex(k + 1, APSE_R)
+		local mid = (v0 + v1) / 2
+		local len = (v1 - v0).Magnitude + 1.5
+		local inward = (Vector3.new(0, 0, cz) - mid).Unit
+		local cf = CFrame.lookAt(mid + Vector3.new(0, G + WALL_TOP / 2, 0), mid + Vector3.new(0, G + WALL_TOP / 2, 0) + inward)
+		box("ApseWall", Vector3.new(len, WALL_TOP, 4), cf, ASHLAR)
+		local face = CFrame.lookAt(mid + inward * 2.05, mid + inward * 12)
+		litLancet(face * CFrame.new(0, G + 16, 0), 11, 52, GLASS_WARM, 36)
+		lancet(CFrame.lookAt(mid - inward * 2.05, mid - inward * 12) * CFrame.new(0, G + 16, 0), 11, 52, GLASS_WARM, false)
+		box("ApseCourse", Vector3.new(len, 1.2, 1.6), cf * CFrame.new(0, 12 - WALL_TOP / 2, -2.6), TRIM)
+		-- sunlight pours in from the high windows on to the dais
+		lightShaft((face * CFrame.new(0, G + 50, -2)).Position, Vector3.new(0, G + 4, cz + 24), 8, Color3.fromRGB(255, 196, 120))
+	end
+	for k = 1, 4 do
+		local v = vertex(k, APSE_R)
+		local out = (v - Vector3.new(0, 0, cz)).Unit
+		local p = v + out * 5
+		box("ApseButtress", Vector3.new(5, AISLE_CEIL + 20, 10), CFrame.lookAt(p + Vector3.new(0, G + (AISLE_CEIL + 20) / 2, 0), p + Vector3.new(0, G + (AISLE_CEIL + 20) / 2, 0) + out), ASHLAR)
+		pyramid("ApsePinnacle", p + Vector3.new(0, G + AISLE_CEIL + 20, 0), 3, 16, ROOF)
+		cylinder("ApseShaft", v - out * 3 + Vector3.new(0, G + VAULT_SPRING / 2, 0), Vector3.yAxis, VAULT_SPRING, 1.8, TRIM)
+	end
+	-- fan vault: the nave's vault profile swept round the apse
+	local pts = archProfile(NAVE - 2, VAULT_RISE, 10)
+	local steps = 16
+	for k = 0, steps - 1 do
+		local a0 = math.pi * k / steps
+		local am = math.pi * (k + 0.5) / steps
+		local dirm = Vector3.new(math.cos(am), 0, math.sin(am))
+		local tang = Vector3.new(-math.sin(am), 0, math.cos(am))
+		for i = 1, #pts - 1 do
+			local p0, p1 = pts[i], pts[i + 1]
+			local r0, r1 = -p0.X, -p1.X
+			local A = Vector3.new(0, G + VAULT_SPRING + p0.Y, cz) + dirm * r0 + Vector3.new(0, 1, 0)
+			local B = Vector3.new(0, G + VAULT_SPRING + p1.Y, cz) + dirm * r1 + Vector3.new(0, 1, 0)
+			local w = math.max((r0 + r1) / 2 * (math.pi / steps) * 1.15, 1)
+			seg("ApseVault", A, B, 2, w, tang, ASHLAR_IN)
+		end
+		if k % 3 == 0 or k == steps - 1 then
+			local ar = (k == steps - 1) and math.pi or a0
+			local dir = Vector3.new(math.cos(ar), 0, math.sin(ar))
+			for i = 1, #pts - 1 do
+				local p0, p1 = pts[i], pts[i + 1]
+				seg("ApseRib", Vector3.new(0, G + VAULT_SPRING + p0.Y - 0.4, cz) + dir * -p0.X, Vector3.new(0, G + VAULT_SPRING + p1.Y - 0.4, cz) + dir * -p1.X,
+					1.6, 1.6, Vector3.new(-dir.Z, 0, dir.X), TRIM, DECOR)
+			end
+		end
+	end
+	-- the throne dais
+	local tz = Hub.points.throne.Z
+	for i = 0, 3 do
+		box("DaisStep", Vector3.new(44 - i * 8, 1.5, 26 - i * 5), CFrame.new(0, G + 0.75 + i * 1.5, tz - 2 + i * 1.5), i % 2 == 0 and TRIM or FLOORS)
+	end
+	box("DaisCarpet", Vector3.new(14, 0.3, 10), CFrame.new(0, G + 6.15, tz + 3), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
+	if not prop("Throne", Vector3.new(0, G + 6, tz + 5), 180, 1.5) then
+		box("ThroneBack", Vector3.new(10, 18, 2), CFrame.new(0, G + 15, tz + 8), TRIM_DARK)
+	end
+	for _, s in { -1, 1 } do
+		statue(Vector3.new(s * 19, G + 1.5, tz - 4), 180, 0.9)
+		candelabra(Vector3.new(s * 9, G + 6, tz + 1), 0)
+		brazier(Vector3.new(s * 16, G, tz - 16), 1.3)
+	end
+	light(Vector3.new(0, G + 26, tz - 4), Color3.fromRGB(255, 190, 120), 2.2, 50, true)
+end
+
+local function buildRift()
+	local cx, cz = 0, RIFT_Z
+	local topY = G
+	local southZ, northZ = cz - STAIR_HD, cz + STAIR_HD
+	local DROP = 46
+	local rock = { Color = Color3.fromRGB(36, 30, 44), Material = Enum.Material.Basalt }
+	box("VoidFloor", Vector3.new(STAIR_HW * 2 + 2, 4, STAIR_HD * 2 + 2), CFrame.new(cx, topY - DROP, cz), { Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic })
+	box("PitWall", Vector3.new(2, DROP, STAIR_HD * 2 + 2), CFrame.new(cx - STAIR_HW, topY - DROP / 2, cz), rock)
+	box("PitWall", Vector3.new(2, DROP, STAIR_HD * 2 + 2), CFrame.new(cx + STAIR_HW, topY - DROP / 2, cz), rock)
+	box("PitWall", Vector3.new(STAIR_HW * 2 + 2, DROP, 2), CFrame.new(cx, topY - DROP / 2, northZ), rock)
+	box("PitWall", Vector3.new(STAIR_HW * 2 + 2, DROP, 2), CFrame.new(cx, topY - DROP / 2, southZ), rock)
+	local capY = topY - (5 * 2.4) - 4
+	local cap = box("VoidCap", Vector3.new(STAIR_HW * 2 - 1, 0.4, STAIR_HD * 2 - 1), CFrame.new(cx, capY, cz + 3),
+		{ Color = Color3.fromRGB(46, 20, 74), Material = Enum.Material.Neon, Transparency = 0.3 })
+	local glow = Instance.new("PointLight")
+	glow.Color = Color3.fromRGB(160, 100, 240); glow.Brightness = 3; glow.Range = 44; glow.Parent = cap
+	local mist = Instance.new("ParticleEmitter")
+	mist.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	mist.Color = ColorSequence.new(Color3.fromRGB(150, 100, 210), Color3.fromRGB(50, 26, 80))
+	mist.LightEmission = 0.5
+	mist.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 11) })
+	mist.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.3, 0.7), NumberSequenceKeypoint.new(1, 1) })
+	mist.Lifetime = NumberRange.new(5, 7); mist.Rate = 8
+	mist.Speed = NumberRange.new(2, 4); mist.SpreadAngle = Vector2.new(25, 25)
+	mist.EmissionDirection = Enum.NormalId.Top
+	mist.Parent = cap
+	local motes = Instance.new("ParticleEmitter")
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.Color = ColorSequence.new(Color3.fromRGB(200, 160, 255))
+	motes.LightEmission = 1
+	motes.Size = NumberSequence.new(0.35, 0)
+	motes.Lifetime = NumberRange.new(6, 9); motes.Rate = 14
+	motes.Speed = NumberRange.new(3, 6); motes.SpreadAngle = Vector2.new(20, 20)
+	motes.EmissionDirection = Enum.NormalId.Top
+	motes.Parent = cap
+	-- a faint column of dusk rising out of the rift up into the vault
+	lightShaft(Vector3.new(cx, capY, cz), Vector3.new(cx, G + 120, cz), 22, Color3.fromRGB(150, 100, 230))
+	for i = 0, 4 do
+		local y = topY - i * 2.4 - 1.2
+		box("GreatStep", Vector3.new(STAIR_HW * 2 - 1, 2.4, 5), CFrame.new(cx, y, southZ + 2.5 + i * 5), FLOORS)
+		box("StepNosing", Vector3.new(STAIR_HW * 2 - 1, 0.5, 0.6), CFrame.new(cx, y + 1.25, southZ + 0.3 + i * 5), GOLDS, GLOW)
+	end
+	-- violet crystals growing out of the pit walls
+	if asset("Crystals") then
+		for _, c in { { -11, 13, 20 }, { 11, 13, 200 }, { 0, 15, 90 } } do
+			prop("Crystals", Vector3.new(cx + c[1], capY - 1, cz + c[2]), c[3], 1.3)
+		end
+	end
+	-- kerb, balustrade, newels
+	local function kerb(sx, sz, px, pz)
+		box("RiftKerb", Vector3.new(sx, 1.4, sz), CFrame.new(px, topY + 0.7, pz), TRIM_DARK)
+	end
+	kerb(STAIR_HW * 2 + 8, 3, cx, northZ + 1.5)
+	kerb(STAIR_HW * 2 + 8, 3, cx, southZ - 1.5)
+	for _, sx in { -1, 1 } do kerb(3, STAIR_HD * 2 + 8, cx + sx * (STAIR_HW + 1.5), cz) end
+	local function rail(a: Vector3, b: Vector3)
+		local len = (b - a).Magnitude
+		local dir = (b - a).Unit
+		local n = math.floor(len / 2.2)
+		for i = 0, n do
+			cylinder("Baluster", a + dir * (len * i / n) + Vector3.new(0, 2.4, 0), Vector3.yAxis, 2.8, 0.9, TRIM)
+		end
+		seg("Handrail", a + Vector3.new(0, 4.2, 0), b + Vector3.new(0, 4.2, 0), 0.8, 1.6, Vector3.yAxis:Cross(dir).Unit, TRIM)
+	end
+	local hw, n, s = STAIR_HW + 1.5, northZ + 1.5, southZ - 1.5
+	rail(Vector3.new(cx - hw, topY + 1, n), Vector3.new(cx + hw, topY + 1, n))
+	rail(Vector3.new(cx - hw, topY + 1, s), Vector3.new(cx - hw, topY + 1, n))
+	rail(Vector3.new(cx + hw, topY + 1, s), Vector3.new(cx + hw, topY + 1, n))
+	for _, c in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
+		local px, pz = cx + c[1] * (STAIR_HW + 3), (c[2] < 0) and (southZ - 2) or (northZ + 2)
+		box("Newel", Vector3.new(4, 8, 4), CFrame.new(px, topY + 4, pz), ASHLAR)
+		box("NewelCap", Vector3.new(5, 1.2, 5), CFrame.new(px, topY + 8.6, pz), GOLDS)
+		brazier(Vector3.new(px, topY + 9.2, pz), 0.75)
+	end
+	-- the great chandelier above the rift
+	local top = Vector3.new(cx, G + VAULT_SPRING + VAULT_RISE - 3, cz)
+	local m, size = hang("Chandelier", Vector3.new(cx, G + 64, cz), 2.2)
+	if m then
+		box("Chain", Vector3.new(0.6, top.Y - (G + 64), 0.6), CFrame.new(cx, (top.Y + G + 64) / 2, cz), { Color = STONE_DARKER, Material = Enum.Material.Metal }, GLOW)
+		light(Vector3.new(cx, G + 64 - size.Y * 0.6, cz), Color3.fromRGB(255, 190, 110), 2.5, 60, true)
+	end
+	Hub.entryTrigger = {
+		yBelow = topY - 3,
+		cx = cx, hw = STAIR_HW + 2,
+		zMin = southZ - 2, zMax = northZ + 2,
+	}
+end
+
+local function buildNaveDressing()
+	-- chandeliers down the nave
+	for _, z in { -78, -42, 58, 106 } do
+		local top = G + VAULT_SPRING + VAULT_RISE - 4
+		local m, size = hang("Chandelier", Vector3.new(0, G + 54, z), 1.5)
+		if m then
+			box("Chain", Vector3.new(0.4, top - (G + 54), 0.4), CFrame.new(0, (top + G + 54) / 2, z), { Color = STONE_DARKER, Material = Enum.Material.Metal }, GLOW)
+			light(Vector3.new(0, G + 54 - size.Y * 0.6, z), Color3.fromRGB(255, 186, 110), 2.4, 58, z == -78 or z == 106)
+		end
+	end
+	-- knight statues facing the nave on alternate piers
+	for i, z in PIER_ZS do
+		if i % 2 == 0 and math.abs(z - RIFT_Z) > 20 then
+			for _, sx in { -1, 1 } do
+				statue(Vector3.new(sx * (NAVE - 7.5), G, z), sx < 0 and 90 or -90, 0.85)
+			end
+		end
+	end
+	-- candelabras along the nave
+	for i, z in PIER_ZS do
+		if i % 2 == 1 and math.abs(z - RIFT_Z) > 20 then
+			for _, sx in { -1, 1 } do candelabra(Vector3.new(sx * (NAVE - 6), G, z), 0) end
+		end
+	end
+	-- the hall's library (west aisle, north) and armoury (east aisle)
+	for _, z in { 18, 42, 66, 90, 114, 138 } do
+		prop("Bookshelf", Vector3.new(-AISLE + 2.2, G, z - 12), 90, 1.7)
+		if z < 130 then
+			prop("ArmorStand", Vector3.new(AISLE - 3, G, z - 12), -90, 1.3)
+			weaponRack(Vector3.new(AISLE - 2.5, G, z - 4), -90)
+		end
+	end
+	for _, z in { 70, 106 } do
+		for _, sx in { -1, 1 } do
+			if prop("BanquetTable", Vector3.new(sx * 54, G, z), 90, 2.4) then
+				prop("Bench", Vector3.new(sx * 54 - 7, G, z), 90, 1.6)
+				prop("Bench", Vector3.new(sx * 54 + 7, G, z), -90, 1.6)
+				light(Vector3.new(sx * 54, G + 8, z), Color3.fromRGB(255, 180, 100), 1.2, 18)
+			end
+		end
+	end
+	-- crates and barrels by the doors
+	barrel(Vector3.new(-60, G, -112)); barrel(Vector3.new(-57, G, -114)); crate(Vector3.new(-63, G, -108), 3)
+	barrel(Vector3.new(60, G, -112)); crate(Vector3.new(62, G, -106), 3.5); crate(Vector3.new(58, G, -108), 2.4)
+	-- dust drifting in the light
+	local dust = P({ Name = "DustVolume", Size = Vector3.new(NAVE * 2, 60, Z_N - Z_S), Position = Vector3.new(0, G + 40, (Z_S + Z_N) / 2),
+		Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	local pe = Instance.new("ParticleEmitter")
+	pe.Shape = Enum.ParticleEmitterShape.Box; pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(Color3.fromRGB(255, 226, 170))
+	pe.LightEmission = 0.8
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.18), NumberSequenceKeypoint.new(1, 0) })
+	pe.Transparency = NumberSequence.new(0.3)
+	pe.Lifetime = NumberRange.new(8, 12); pe.Rate = 40
+	pe.Speed = NumberRange.new(0.2, 0.6); pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Parent = dust
+	-- torches on the aisle walls
+	for i, z in PIER_ZS do
+		if i % 2 == 0 then
+			for _, sx in { -1, 1 } do
+				torch(Vector3.new(sx * (AISLE - 0.6), G + 12, z + 5), Vector3.new(-sx, 0, 0))
+			end
+		end
+	end
+end
+
+-- ===== stations ==============================================================
+
+local function heroPedestal(pos: Vector3)
+	cylinder("HeroDais", pos + Vector3.new(0, 1, 0), Vector3.yAxis, 2, 16, TRIM)
+	cylinder("HeroDaisRing", pos + Vector3.new(0, 2.05, 0), Vector3.yAxis, 0.1, 14, GOLDS, GLOW)
+	local base = box("HubInteract", Vector3.new(5, 6, 5), CFrame.new(pos + Vector3.new(0, 5, 0)), { Color = Color3.fromRGB(60, 80, 130), Material = Enum.Material.Marble })
+	base:SetAttribute("HubInteract", "hero")
+	box("HeroPlinthCap", Vector3.new(6, 0.8, 6), CFrame.new(pos + Vector3.new(0, 8.4, 0)), GOLDS)
+	local orb = P({ Name = "HeroOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(3.4, 3.4, 3.4), Position = pos + Vector3.new(0, 10.6, 0),
+		Color = Color3.fromRGB(120, 180, 255), Material = Enum.Material.Neon, Transparency = 0.1, CanCollide = false })
+	local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(120, 180, 255); pl.Brightness = 4; pl.Range = 30; pl.Parent = orb
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 170, 0, 44); bb.StudsOffset = Vector3.new(0, 4, 0)
+	bb.AlwaysOnTop = false; bb.MaxDistance = 80; bb.Adornee = orb; bb.Parent = orb
+	local lbl = Instance.new("TextLabel"); lbl.BackgroundTransparency = 1; lbl.Size = UDim2.new(1, 0, 1, 0)
+	lbl.Font = Enum.Font.Fondamento; lbl.TextSize = 22; lbl.TextColor3 = Color3.fromRGB(190, 220, 255); lbl.TextStrokeTransparency = 0.4
+	lbl.Text = "Heroes — press E"; lbl.Parent = bb
+	-- the heroes' hall: armour and statues in a ring behind the orb
+	statue(Vector3.new(pos.X - 11, G, pos.Z), 90, 0.75)
+	for _, dz in { -8, 8 } do
+		prop("ArmorStand", Vector3.new(pos.X - 9, G, pos.Z + dz), 90, 1.3)
+	end
+end
+
+local function forgeSmithy(pos: Vector3)
+	local furnace = box("HubInteract", Vector3.new(7, 6, 6), CFrame.new(pos + Vector3.new(0, 3, 2)), { Color = Color3.fromRGB(86, 82, 80), Material = Enum.Material.Slate })
+	furnace:SetAttribute("HubInteract", "forge")
+	local m = prop("Forge", pos + Vector3.new(0, 0, 3), 180, 1.4)
+	if m then furnace.Transparency = 1 end
+	local mouth = P({ Name = "ForgeMouth", Size = Vector3.new(3.4, 2.4, 1), Position = pos + Vector3.new(0, 2.6, -1.4),
+		Color = Color3.fromRGB(255, 130, 40), Material = Enum.Material.Neon, Transparency = 0.1, CanCollide = false })
+	if m then mouth.Transparency = 1 end
+	local fire = Instance.new("Fire"); fire.Heat = 9; fire.Size = 5; fire.Color = Color3.fromRGB(255, 160, 50); fire.SecondaryColor = Color3.fromRGB(255, 70, 10); fire.Parent = mouth
+	local fl = Instance.new("PointLight"); fl.Color = Color3.fromRGB(255, 150, 60); fl.Brightness = 5; fl.Range = 30; fl.Shadows = true; fl.Parent = mouth
+	-- hood and flue up through the aisle vault
+	box("ForgeHood", Vector3.new(10, 3, 9), CFrame.new(pos + Vector3.new(0, 15, 3)), { Color = Color3.fromRGB(60, 56, 56), Material = Enum.Material.Slate })
+	box("ForgeFlue", Vector3.new(4, AISLE_CEIL - 16, 4), CFrame.new(pos + Vector3.new(0, 16 + (AISLE_CEIL - 16) / 2, 3)), { Color = Color3.fromRGB(70, 66, 64), Material = Enum.Material.Brick })
+	box("AnvilStump", Vector3.new(2.4, 3, 2.4), CFrame.new(pos + Vector3.new(-6, 1.5, -3)), { Color = WOOD, Material = Enum.Material.Wood })
+	box("AnvilBody", Vector3.new(3, 1.1, 1.5), CFrame.new(pos + Vector3.new(-6, 3.5, -3)), { Color = Color3.fromRGB(48, 48, 54), Material = Enum.Material.Metal })
+	box("AnvilHorn", Vector3.new(1.4, 0.8, 1), CFrame.new(pos + Vector3.new(-7.6, 3.5, -3)), { Color = Color3.fromRGB(48, 48, 54), Material = Enum.Material.Metal })
+	box("Ingot", Vector3.new(1.2, 0.3, 0.6), CFrame.new(pos + Vector3.new(-6, 4.2, -3)), { Color = Color3.fromRGB(255, 150, 60), Material = Enum.Material.Neon }, GLOW)
+	box("Trough", Vector3.new(4, 1.6, 2), CFrame.new(pos + Vector3.new(6, 0.8, -3)), { Color = Color3.fromRGB(70, 52, 34), Material = Enum.Material.Wood })
+	box("TroughWater", Vector3.new(3.6, 0.4, 1.7), CFrame.new(pos + Vector3.new(6, 1.5, -3)), { Color = Color3.fromRGB(60, 110, 140), Material = Enum.Material.Glass, Transparency = 0.35 }, GLOW)
+	weaponRack(pos + Vector3.new(10, 0, 4), -90)
+	prop("ArmorStand", Vector3.new(pos.X + 10, G, pos.Z - 6), -90, 1.3)
+	local sign = box("ForgeSign", Vector3.new(6, 2.5, 0.3), CFrame.new(pos + Vector3.new(0, 11, -2)), { Color = Color3.fromRGB(50, 38, 26), Material = Enum.Material.Wood }, DECOR)
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 170, 0, 50); bb.AlwaysOnTop = false; bb.MaxDistance = 80; bb.Adornee = sign; bb.Parent = sign
+	local lbl = Instance.new("TextLabel"); lbl.BackgroundTransparency = 1; lbl.Size = UDim2.new(1, 0, 1, 0)
+	lbl.Font = Enum.Font.Fondamento; lbl.TextSize = 24; lbl.TextColor3 = Color3.fromRGB(255, 205, 130); lbl.TextStrokeTransparency = 0.3
+	lbl.Text = "⚒ Forge — press E"; lbl.Parent = bb
+end
+
+-- ===== the courtyard =========================================================
+
+local COURT_Z0, COURT_Z1 = FRONT - 34, FRONT - 230
+local COURT_HW = 120
+
+local function buildCourtyard()
+	local zc = (COURT_Z0 + COURT_Z1) / 2
+	local len = COURT_Z0 - COURT_Z1
+	box("CourtFloor", Vector3.new(COURT_HW * 2, 2, len + 40), CFrame.new(0, FLOOR_Y, zc + 20), COBBLE)
+	-- paved processional way to the portal
+	box("CourtPath", Vector3.new(22, 2.1, FRONT - COURT_Z1), CFrame.new(0, FLOOR_Y + 0.06, (FRONT + COURT_Z1) / 2), FLOORS_DARK)
+	for _, s in { -1, 1 } do
+		box("CourtPathEdge", Vector3.new(1.4, 2.2, FRONT - COURT_Z1), CFrame.new(s * 11.7, FLOOR_Y + 0.1, (FRONT + COURT_Z1) / 2), TRIM)
+	end
+	-- the fountain at the heart of the yard
+	local fc = Hub.points.fountain
+	cylinder("FountainBasin", fc + Vector3.new(0, 1.2, 0), Vector3.yAxis, 2.4, 40, TRIM)
+	cylinder("FountainWater", fc + Vector3.new(0, 2.1, 0), Vector3.yAxis, 0.8, 37, { Color = Color3.fromRGB(56, 96, 130), Material = Enum.Material.Glass, Transparency = 0.25, Reflectance = 0.3 }, GLOW)
+	for i = 0, 15 do
+		local a = i / 16 * math.pi * 2
+		box("FountainRim", Vector3.new(2.4, 1, 8), CFrame.new(fc + Vector3.new(math.cos(a) * 19.5, 2.9, math.sin(a) * 19.5)) * CFrame.Angles(0, -a, 0), TRIM)
+	end
+	if prop("Fountain", fc + Vector3.new(0, 1.6, 0), 0, 2.4) then
+		local spray = P({ Name = "FountainSpray", Size = Vector3.new(1, 1, 1), Position = fc + Vector3.new(0, 19, 0), Transparency = 1, CanCollide = false, CanQuery = false })
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		pe.Color = ColorSequence.new(Color3.fromRGB(190, 225, 255))
+		pe.Size = NumberSequence.new(0.35, 0.1); pe.Transparency = NumberSequence.new(0.3, 1)
+		pe.Lifetime = NumberRange.new(1, 1.4); pe.Rate = 40
+		pe.Speed = NumberRange.new(8, 11); pe.SpreadAngle = Vector2.new(18, 18)
+		pe.Acceleration = Vector3.new(0, -24, 0)
+		pe.Parent = spray
+	end
+	statue(fc + Vector3.new(0, 0, -34), 0, 1.4)
+	-- lamps along the way, benches round the fountain
+	for z = FRONT - 30, COURT_Z1 + 20, -26 do
+		if math.abs(z - fc.Z) > 26 then
+			for _, s in { -1, 1 } do
+				local base = Vector3.new(s * 15, G, z)
+				if prop("LampPost", base, 0, 1.6) then
+					local g = flame(base + Vector3.new(0, 9.8, 0), 1)
+					local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255, 190, 110); pl.Brightness = 1.6; pl.Range = 22; pl.Parent = g
+				end
+			end
+		end
+	end
+	for a = 45, 315, 90 do
+		local r = math.rad(a)
+		prop("Bench", Vector3.new(fc.X + math.cos(r) * 27, G, fc.Z + math.sin(r) * 27), -a + 90, 1.6)
+	end
+	-- trees and the market
+	for _, c in { { -90, -170 }, { 90, -170 }, { -96, -300 }, { 96, -300 }, { -60, -330 }, { 60, -330 } } do
+		cylinder("Planter", Vector3.new(c[1], G + 1.5, c[2]), Vector3.yAxis, 3, 22, TRIM)
+		box("PlanterSoil", Vector3.new(14, 0.4, 14), CFrame.new(c[1], G + 3, c[2]), { Color = Color3.fromRGB(60, 44, 30), Material = Enum.Material.Ground }, GLOW)
+		prop("OakTree", Vector3.new(c[1], G + 3, c[2]), rng:NextInteger(0, 359), 1.4)
+	end
+	for i, z in { -190, -214, -238, -262 } do
+		prop("MarketStall", Vector3.new(COURT_HW - 14, G, z), -90 + (i % 2 == 0 and 4 or -4), 1.2)
+		crate(Vector3.new(COURT_HW - 6, G, z + 7), 2.6)
+		barrel(Vector3.new(COURT_HW - 6, G, z - 8))
+	end
+	for _, z in { -200, -250 } do
+		weaponRack(Vector3.new(-COURT_HW + 10, G, z), 90)
+		barrel(Vector3.new(-COURT_HW + 8, G, z + 10))
+	end
+	-- balustrade on the cliff edges, with corner bastions
+	local function balustrade(a: Vector3, b: Vector3)
+		local len = (b - a).Magnitude
+		local dir = (b - a).Unit
+		local n = math.floor(len / 2.6)
+		local side = Vector3.yAxis:Cross(dir).Unit
+		seg("Parapet", a + Vector3.new(0, 0.8, 0), b + Vector3.new(0, 0.8, 0), 1.6, 3.4, side, TRIM_DARK)
+		for i = 0, n do
+			cylinder("Baluster", a + dir * (len * i / n) + Vector3.new(0, 3, 0), Vector3.yAxis, 3, 1.1, TRIM)
+		end
+		seg("Handrail", a + Vector3.new(0, 5, 0), b + Vector3.new(0, 5, 0), 1, 2.6, side, TRIM)
+		for i = 0, math.floor(len / 24) do
+			box("RailPost", Vector3.new(3, 6, 3), CFrame.new(a + dir * math.min(i * 24, len) + Vector3.new(0, 3, 0)), ASHLAR)
+		end
+	end
+	local zEnd = COURT_Z1 - 20
+	balustrade(Vector3.new(-COURT_HW, G, COURT_Z0 + 40), Vector3.new(-COURT_HW, G, zEnd))
+	balustrade(Vector3.new(COURT_HW, G, COURT_Z0 + 40), Vector3.new(COURT_HW, G, zEnd))
+	balustrade(Vector3.new(-COURT_HW, G, zEnd), Vector3.new(-14, G, zEnd))
+	balustrade(Vector3.new(14, G, zEnd), Vector3.new(COURT_HW, G, zEnd))
+	-- an overlook at the end of the processional way
+	box("Overlook", Vector3.new(28, 2, 16), CFrame.new(0, FLOOR_Y, zEnd - 8), COBBLE)
+	balustrade(Vector3.new(-14, G, zEnd - 16), Vector3.new(14, G, zEnd - 16))
+	balustrade(Vector3.new(-14, G, zEnd), Vector3.new(-14, G, zEnd - 16))
+	balustrade(Vector3.new(14, G, zEnd), Vector3.new(14, G, zEnd - 16))
+	for _, s in { -1, 1 } do brazier(Vector3.new(s * 11, G, zEnd - 13), 1) end
+	for _, c in { { -1, zEnd }, { 1, zEnd } } do
+		local p = Vector3.new(c[1] * COURT_HW, G, c[2])
+		cylinder("Bastion", p + Vector3.new(0, 14, 0), Vector3.yAxis, 28, 22, ASHLAR)
+		for i = 0, 11 do
+			local a = i / 12 * math.pi * 2
+			box("Merlon", Vector3.new(3, 4, 3), CFrame.new(p + Vector3.new(math.cos(a) * 10, 30, math.sin(a) * 10)), ASHLAR)
+		end
+		pyramid("BastionRoof", p + Vector3.new(0, 28, 0), 9, 22, ROOF)
+		box("BastionFlagPole", Vector3.new(0.6, 14, 0.6), CFrame.new(p + Vector3.new(0, 57, 0)), GOLDS)
+		box("BastionFlag", Vector3.new(0.3, 4, 7), CFrame.new(p + Vector3.new(0, 61, 3.6)), { Color = BANNER_RED, Material = Enum.Material.Fabric }, DECOR)
+	end
+	-- low curtain walls joining the towers to the courtyard sides
+	for _, s in { -1, 1 } do
+		local x0 = s * (NAVE + 4 + 36)
+		box("CurtainWall", Vector3.new(COURT_HW - math.abs(x0), 18, 6), CFrame.new(s * (math.abs(x0) + (COURT_HW - math.abs(x0)) / 2), G + 9, FRONT - 20), ASHLAR)
+		for i = 0, math.floor((COURT_HW - math.abs(x0)) / 6) do
+			box("Merlon", Vector3.new(3, 3.6, 6.4), CFrame.new(s * (math.abs(x0) + 3 + i * 6), G + 19.8, FRONT - 20), ASHLAR)
+		end
+	end
+end
+
+-- ===== terrain ===============================================================
+
+local TERRAIN_VERSION = 2
+
+function Hub.buildTerrain(force: boolean?)
+	local T = workspace.Terrain
+	if not force and T:GetAttribute("HubTerrain") == TERRAIN_VERSION then return end
+	local M = Enum.Material
+	T:Clear()
+	local r = Random.new(77)
+	local top = FLOOR_Y - 1.2
+	-- the plateau the citadel stands on
+	local x0, x1, z0, z1 = -150, 150, -400, 250
+	T:FillBlock(CFrame.new((x0 + x1) / 2, top - 120, (z0 + z1) / 2), Vector3.new(x1 - x0, 240, z1 - z0), M.Rock)
+	T:FillBlock(CFrame.new((x0 + x1) / 2, top - 3, (z0 + z1) / 2), Vector3.new(x1 - x0, 6, z1 - z0), M.Ground)
+	T:FillBlock(CFrame.new((x0 + x1) / 2, top - 1, (z0 + z1) / 2), Vector3.new(x1 - x0 - 8, 2, z1 - z0 - 8), M.Grass)
+	-- bare earth under the paving and the hall, so no grass pokes through
+	T:FillBlock(CFrame.new(0, top - 3, -85), Vector3.new(256, 6, 560), M.Ground)
+	-- broken cliff faces round the edge
+	local function edge(px, pz)
+		local rr = r:NextNumber(18, 40)
+		T:FillBall(Vector3.new(px, top - r:NextNumber(10, 150), pz), rr, r:NextNumber() < 0.5 and M.Rock or M.Slate)
+	end
+	for z = z0, z1, 22 do edge(x0 - r:NextNumber(-6, 14), z); edge(x1 + r:NextNumber(-6, 14), z) end
+	for x = x0, x1, 22 do edge(x, z0 - r:NextNumber(-6, 14)); edge(x, z1 + r:NextNumber(-6, 14)) end
+	-- the valley far below
+	local vy = -170
+	T:FillBlock(CFrame.new(0, vy - 10, 0), Vector3.new(2600, 20, 2600), M.Ground)
+	T:FillBlock(CFrame.new(0, vy, 0), Vector3.new(2600, 2, 2600), M.Grass)
+	T:FillBlock(CFrame.new(-260, vy, -760), Vector3.new(900, 4, 460), M.Water)
+	-- mountains, peaked and capped with snow
+	local peaks = {
+		{ -520, -1250, 340 }, { 260, -1450, 420 }, { -1250, -260, 420 }, { -1050, 620, 320 },
+		{ -320, 1300, 380 }, { 380, 1420, 340 }, { 60, -980, 200 }, { -760, -820, 260 },
+	}
+	for _, pk in peaks do
+		local px, pz, rr = pk[1], pk[2], pk[3]
+		T:FillBall(Vector3.new(px, vy, pz), rr, M.Rock)
+		T:FillBall(Vector3.new(px + rr * 0.1, vy + rr * 0.55, pz), rr * 0.62, M.Rock)
+		T:FillBall(Vector3.new(px + rr * 0.15, vy + rr * 0.95, pz - rr * 0.05), rr * 0.32, M.Slate)
+		T:FillBall(Vector3.new(px + rr * 0.15, vy + rr * 1.12, pz - rr * 0.05), rr * 0.2, M.Snow)
+	end
+	T:SetAttribute("HubTerrain", TERRAIN_VERSION)
+end
+
+-- ===== build =================================================================
+
 function Hub.build()
-if workspace:FindFirstChild("Hub") then return end
-model = Instance.new("Model")
-model.Name = "Hub"
-buildHall()
-greatStair(Hub.points.dungeonEntry)
-buildThrone()
-heroPedestal(Hub.points.heroSelect)
-forgeSmithy(Hub.points.forge)
-scatterProps()
-buildCourtyard()
-local spawn = Instance.new("SpawnLocation")
-spawn.Name="HubSpawn"; spawn.Size=Vector3.new(12,1,12)
-spawn.Position=Hub.points.spawn + Vector3.new(0,-4,0)
--- a dark marble dais that sits in the hall's palette (was a glowing cyan slab)
-spawn.Color=MARBLE_LIGHT; spawn.Material=Enum.Material.Marble
-spawn.Transparency=0; spawn.Anchored=true; spawn.Neutral=true; spawn.Parent=model
-model.Parent = workspace
+	if workspace:FindFirstChild("Hub") then return end
+	for _, v in MaterialService:GetDescendants() do
+		if v:IsA("MaterialVariant") then variants[v.Name] = true end
+	end
+	model = Instance.new("Model")
+	model.Name = "Hub"
+	Hub.buildTerrain()
+	buildFloor()
+	buildArcades()
+	buildVault()
+	buildAisles()
+	buildWestFront()
+	tower(-(NAVE + 4 + 18))
+	tower(NAVE + 4 + 18)
+	buildRoofs()
+	buildButtresses()
+	buildApse()
+	buildRift()
+	buildNaveDressing()
+	heroPedestal(Hub.points.heroSelect)
+	forgeSmithy(Hub.points.forge)
+	buildCourtyard()
+	local spawn = Instance.new("SpawnLocation")
+	spawn.Name = "HubSpawn"; spawn.Size = Vector3.new(12, 1, 12)
+	spawn.Position = Hub.points.spawn + Vector3.new(0, -4.4, 0)
+	spawn.Transparency = 1; spawn.CanCollide = false; spawn.CanQuery = false
+	spawn.Anchored = true; spawn.Neutral = true
+	for _, d in spawn:GetChildren() do d:Destroy() end
+	spawn.Parent = model
+	model.Parent = workspace
 end
+
 local services
 local RunServiceSvc = game:GetService("RunService")
 local Players = game:GetService("Players")
 local entryCooldown: { [number]: number } = {}
+
 function Hub:Init(s)
-services = s
-Hub.build()
-RunServiceSvc.Heartbeat:Connect(function()
-local trig = Hub.entryTrigger
-if not trig then return end
-for _, player in Players:GetPlayers() do
-if services.RunManager:GetRunState(player) then continue end
-local char = player.Character
-local root = char and char:FindFirstChild("HumanoidRootPart")
-if not root then continue end
-local inFootprint = math.abs(root.Position.X - trig.cx) <= trig.hw
-and root.Position.Z >= trig.zMin and root.Position.Z <= trig.zMax
-if inFootprint and root.Position.Y <= trig.yBelow then
-local now = os.clock()
-if (entryCooldown[player.UserId] or 0) > now then continue end
-entryCooldown[player.UserId] = now + 3
-Hub:StartFromEntry(player)
+	services = s
+	Hub.build()
+	RunServiceSvc.Heartbeat:Connect(function()
+		local trig = Hub.entryTrigger
+		if not trig then return end
+		for _, player in Players:GetPlayers() do
+			if services.RunManager:GetRunState(player) then continue end
+			local char = player.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart")
+			if not root then continue end
+			local inFootprint = math.abs(root.Position.X - trig.cx) <= trig.hw
+				and root.Position.Z >= trig.zMin and root.Position.Z <= trig.zMax
+			if inFootprint and root.Position.Y <= trig.yBelow then
+				local now = os.clock()
+				if (entryCooldown[player.UserId] or 0) > now then continue end
+				entryCooldown[player.UserId] = now + 3
+				Hub:StartFromEntry(player)
+			end
+		end
+	end)
 end
-end
-end)
-end
+
 function Hub:StartFromEntry(player: Player)
-local classId = services.RunManager:GetSelectedClass(player)
-services.RunManager:StartRun(player, classId, nil)
+	local classId = services.RunManager:GetSelectedClass(player)
+	services.RunManager:StartRun(player, classId, nil)
 end
+
 function Hub:HandleInteract(player: Player)
-local char = player.Character
-local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-if not root then return end
-local hubModel = workspace:FindFirstChild("Hub")
-if not hubModel then return end
-local best, bestKind, bestDist = nil, nil, 14
-for _, d in hubModel:GetDescendants() do
-if d:GetAttribute("HubInteract") then
-local dist = (root.Position - d.Position).Magnitude
-if dist < bestDist then best=d; bestKind=d:GetAttribute("HubInteract"); bestDist=dist end
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then return end
+	local hubModel = workspace:FindFirstChild("Hub")
+	if not hubModel then return end
+	local best, bestKind, bestDist = nil, nil, 14
+	for _, d in hubModel:GetDescendants() do
+		if d:GetAttribute("HubInteract") then
+			local dist = (root.Position - d.Position).Magnitude
+			if dist < bestDist then best = d; bestKind = d:GetAttribute("HubInteract"); bestDist = dist end
+		end
+	end
+	if best then
+		local Net = require(game:GetService("ReplicatedStorage").Shared.Net)
+		if bestKind == "forge" and services.SkillService then
+			services.SkillService:OpenFor(player)
+		else
+			Net:Get(Net.Names.OpenHub):FireClient(player, { focus = bestKind })
+		end
+	end
 end
-end
-if best then
-local Net = require(game:GetService("ReplicatedStorage").Shared.Net)
-if bestKind == "forge" and services.SkillService then
-services.SkillService:OpenFor(player)
-else
-Net:Get(Net.Names.OpenHub):FireClient(player, { focus = bestKind })
-end
-end
-end
+
 return Hub

@@ -729,6 +729,8 @@ end
 end
 end
 function UIController:OnFloorChanged(d)
+-- a new floor means a run is on: never leave the last run's summary up
+if refs.runEnd then refs.runEnd.Visible = false end
 if d.isBoss then
 self:Toast("⚔  BOSS FLOOR " .. tostring(d.floor) .. "  ⚔", "Epic")
 end
@@ -1229,6 +1231,8 @@ t:Destroy()
 end)
 end
 function UIController:Notify(d)
+-- some notices only carry data (the ability cooldown); nothing to show
+if typeof(d.text) ~= "string" or d.text == "" then return end
 self:Toast(d.text, d.rarity)
 end
 function UIController:Init(c)
