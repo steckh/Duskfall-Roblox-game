@@ -320,7 +320,7 @@ local function banner(topPos: Vector3, length: number, width: number, color: Col
 	local cf = CFrame.lookAt(topPos, topPos + facing)
 	box("Banner", Vector3.new(width, length, 0.4), cf * CFrame.new(0, -length / 2, 0), { Color = color, Material = Enum.Material.Fabric }, DECOR)
 	for _, sx in { -1, 1 } do
-		box("BannerTrim", Vector3.new(0.6, length, 0.5), cf * CFrame.new(sx * (width / 2 - 0.3), -length / 2, -0.05), GOLDS, DECOR)
+		box("BannerTrim", Vector3.new(0.6, length, 0.5), cf * CFrame.new(sx * (width / 2 - 0.34), -length / 2 - 0.05, -0.1), GOLDS, DECOR)
 		box("BannerTip", Vector3.new(0.4, 3, width / 2), cf * CFrame.new(sx * width / 4, -length - 1.5, 0) * CFrame.Angles(0, sx * math.pi / 2, 0),
 			{ Color = color, Material = Enum.Material.Fabric }, DECOR, "WedgePart")
 	end
@@ -398,7 +398,7 @@ local function lancet(face: CFrame, w: number, h: number, palette, lit: boolean)
 		box("Lead", Vector3.new(0.35, h, 0.35), face * CFrame.new(-w / 2 + pw * c, h / 2, -0.3), lead, GLOW)
 	end
 	for r = 1, rows - 1 do
-		box("Lead", Vector3.new(w, 0.25, 0.3), face * CFrame.new(0, ph * r, -0.3), lead, GLOW)
+		box("Lead", Vector3.new(w - 0.05, 0.25, 0.26), face * CFrame.new(0, ph * r, -0.34), lead, GLOW)
 	end
 	-- stone frame and pointed hood
 	local fw = math.max(0.8, w * 0.1)
@@ -407,7 +407,7 @@ local function lancet(face: CFrame, w: number, h: number, palette, lit: boolean)
 		seg("WindowHood", (face * CFrame.new(sx * (w / 2 + fw), h, -0.4)).Position, (face * CFrame.new(0, h + w / 2 + fw * 1.4, -0.4)).Position,
 			fw, 1.2, face.LookVector, TRIM, DECOR)
 	end
-	box("WindowSill", Vector3.new(w + fw * 3, fw, 1.6), face * CFrame.new(0, -fw / 2, -0.6), TRIM, DECOR)
+	box("WindowSill", Vector3.new(w + fw * 2 - 0.1, fw, 1.6), face * CFrame.new(0, -fw / 2, -0.6), TRIM, DECOR)
 end
 
 -- a lit stained-glass window that also throws a little coloured light inwards
@@ -513,9 +513,9 @@ local function buildFloor()
 	-- carpet runner: door to rift, rift to the throne
 	local function runner(z0: number, z1: number)
 		local len, mid = z1 - z0, (z0 + z1) / 2
-		box("Carpet", Vector3.new(14, 0.3, len), CFrame.new(0, G + 0.15, mid), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
+		box("Carpet", Vector3.new(14, 0.3, len - 0.2), CFrame.new(0, G + 0.15, mid), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
 		for _, s in { -1, 1 } do
-			box("CarpetTrim", Vector3.new(1, 0.32, len), CFrame.new(s * 6.6, G + 0.16, mid), GOLDS, GLOW)
+			box("CarpetTrim", Vector3.new(1, 0.3, len - 0.1), CFrame.new(s * 6.6, G + 0.22, mid), GOLDS, GLOW)
 		end
 	end
 	runner(Z_S + 2, holeZ0 - 4)
@@ -525,7 +525,7 @@ local function buildFloor()
 	cylinder("ArrivalSeal", Vector3.new(sp.X, G + 0.33, sp.Z), Vector3.yAxis, 0.1, 13, GOLDS, GLOW)
 	cylinder("ArrivalSealInner", Vector3.new(sp.X, G + 0.36, sp.Z), Vector3.yAxis, 0.1, 10.6, { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
 	for i = 0, 3 do
-		box("ArrivalStar", Vector3.new(9, 0.1, 1.2), CFrame.new(sp.X, G + 0.4, sp.Z) * CFrame.Angles(0, i * math.pi / 4, 0), GOLDS, GLOW)
+		box("ArrivalStar", Vector3.new(9, 0.1, 1.2), CFrame.new(sp.X, G + 0.4 + i * 0.035, sp.Z) * CFrame.Angles(0, i * math.pi / 4, 0), GOLDS, GLOW)
 	end
 end
 
@@ -542,7 +542,7 @@ local function buildArcades()
 				local zm = z + BAY / 2
 				local base = CFrame.fromMatrix(Vector3.new(x, springY, zm), Vector3.zAxis, Vector3.yAxis)
 				arch("ArcadeArch", base, BAY / 2 - 3, ARC_RISE, 2.2, 4.4, 7, TRIM)
-				spandrels("ArcadeWall", base, BAY / 2 - 2, ARC_RISE + 1, BAY / 2, ARC_RISE, 4, 7, ASHLAR_IN)
+				spandrels("ArcadeWall", base, BAY / 2 - 2, ARC_RISE + 1, BAY / 2, ARC_RISE, 3.8, 7, ASHLAR_IN)
 			end
 		end
 		-- solid end bays (before the first pier / after the last)
@@ -616,7 +616,7 @@ local function buildAisles()
 		-- outer wall
 		box("AisleWall", Vector3.new(WALL_T, AISLE_CEIL + 6, Z_N - Z_S + WALL_T * 2),
 			CFrame.new(xIn + sx * WALL_T / 2, G + (AISLE_CEIL + 6) / 2, (Z_S + Z_N) / 2), ASHLAR)
-		box("AisleWallInner", Vector3.new(0.4, AISLE_CEIL, Z_N - Z_S), CFrame.new(xIn + sx * 0.2, G + AISLE_CEIL / 2, (Z_S + Z_N) / 2), ASHLAR_IN, DECOR)
+		box("AisleWallInner", Vector3.new(0.4, AISLE_CEIL - 0.1, Z_N - Z_S - 0.2), CFrame.new(xIn - sx * 0.2, G + AISLE_CEIL / 2, (Z_S + Z_N) / 2), ASHLAR_IN, DECOR)
 		box("AisleCeiling", Vector3.new(AISLE - NAVE, 2, Z_N - Z_S), CFrame.new(xm, G + AISLE_CEIL + 1, (Z_S + Z_N) / 2), ASHLAR_IN)
 		box("AisleDado", Vector3.new(1, 3, Z_N - Z_S), CFrame.new(xIn - sx * 0.5, G + 1.5, (Z_S + Z_N) / 2), TRIM_DARK)
 		-- north wall closing the aisle
@@ -658,14 +658,14 @@ local function buildWestFront()
 	local sideW = NAVE + 4 - DOOR_A
 	for _, s in { -1, 1 } do
 		box("FrontWall", Vector3.new(sideW, WALL_TOP, thick), CFrame.new(s * (DOOR_A + sideW / 2), G + WALL_TOP / 2, zc), ASHLAR)
-		box("FrontWallInner", Vector3.new(sideW, WALL_TOP, 0.4), CFrame.new(s * (DOOR_A + sideW / 2), G + WALL_TOP / 2, inner - 0.2), ASHLAR_IN, DECOR)
-		box("DoorJamb", Vector3.new(0.4, DOOR_SPRING, thick), CFrame.new(s * (DOOR_A + 0.2), G + DOOR_SPRING / 2, zc), TRIM)
+		box("FrontWallInner", Vector3.new(sideW - 0.2, WALL_TOP - 0.2, 0.4), CFrame.new(s * (DOOR_A + sideW / 2), G + WALL_TOP / 2, inner + 0.2), ASHLAR_IN, DECOR)
+		box("DoorJamb", Vector3.new(0.4, DOOR_SPRING, thick + 0.12), CFrame.new(s * (DOOR_A + 0.12), G + DOOR_SPRING / 2, zc), TRIM)
 	end
 	local base = CFrame.fromMatrix(Vector3.new(0, G + DOOR_SPRING, zc), Vector3.xAxis, Vector3.yAxis)
 	spandrels("FrontWall", base, DOOR_A, DOOR_R, DOOR_A, WALL_TOP - DOOR_SPRING, thick, 8, ASHLAR)
 	-- aisle sections of the front (behind the towers outside)
 	for _, s in { -1, 1 } do
-		box("FrontWall", Vector3.new(AISLE + WALL_T - NAVE - 4, AISLE_CEIL + 6, thick), CFrame.new(s * (NAVE + 4 + (AISLE + WALL_T - NAVE - 4) / 2), G + (AISLE_CEIL + 6) / 2, zc), ASHLAR)
+		box("FrontWall", Vector3.new(AISLE + WALL_T - NAVE - 4 - 0.3, AISLE_CEIL + 6 - 0.2, thick - 0.1), CFrame.new(s * (NAVE + 4 + (AISLE + WALL_T - NAVE - 4) / 2), G + (AISLE_CEIL + 6) / 2, zc), ASHLAR)
 	end
 	-- the portal: stepped archivolts with jamb columns
 	for k = 0, 3 do
@@ -676,7 +676,7 @@ local function buildWestFront()
 		for _, s in { -1, 1 } do
 			box("PortalJamb", Vector3.new(2.4, DOOR_SPRING, 1.8 + 1.6 * k), CFrame.new(s * (a + 1.2), G + DOOR_SPRING / 2, outer - (1.8 + 1.6 * k) / 2), ASHLAR)
 			cylinder("PortalColumn", Vector3.new(s * (a + 1.2), G + DOOR_SPRING / 2, zk - 1.2), Vector3.yAxis, DOOR_SPRING - 2, 1.6, TRIM)
-			box("PortalCapital", Vector3.new(2.6, 1, 2.6), CFrame.new(s * (a + 1.2), G + DOOR_SPRING - 0.5, zk - 1.2), GOLDS)
+			box("PortalCapital", Vector3.new(2.6, 1, 2.6), CFrame.new(s * (a + 1.2), G + DOOR_SPRING - 0.4, zk - 1.2 - k * 0.03), GOLDS)
 		end
 		if k == 3 then
 			-- a projecting porch around the outermost archivolt
@@ -685,7 +685,7 @@ local function buildWestFront()
 			local rr = DOOR_R + k * 2.4
 			spandrels("PortalSurround", pb, a + 2.2, rr + 2.2, a + 4.6, rr + 3.4, depth, 6, ASHLAR)
 			for _, s in { -1, 1 } do
-				box("PortalPier", Vector3.new(2.4, DOOR_SPRING, depth), CFrame.new(s * (a + 3.4), G + DOOR_SPRING / 2, outer - depth / 2), ASHLAR)
+				box("PortalPier", Vector3.new(2.4, DOOR_SPRING - 0.1, depth - 0.1), CFrame.new(s * (a + 3.4), G + (DOOR_SPRING - 0.1) / 2, outer - depth / 2 - 0.05), ASHLAR)
 				pyramid("PortalPinnacle", Vector3.new(s * (a + 3.4), G + DOOR_SPRING + rr + 3.4, outer - depth / 2), 1.6, 8, ROOF)
 			end
 		end
@@ -710,7 +710,7 @@ local function buildWestFront()
 			statue(Vector3.new(i * 13, G + 44.8, outer - 2.6), 180, 0.42)
 		end
 	end
-	box("FrontCornice", Vector3.new(NAVE * 2 + 8, 1.6, 3), CFrame.new(0, G + 92, outer - 1.5), TRIM)
+	box("FrontCornice", Vector3.new(NAVE * 2 + 8, 1.6, 3), CFrame.new(0, G + 92.15, outer - 1.5), TRIM)
 	-- open arcaded gallery and the gable
 	for k = -6, 6 do
 		box("GalleryColumn", Vector3.new(1.4, 7, 1.4), CFrame.new(k * 5.6, G + 96.5, outer - 1.6), TRIM)
@@ -718,8 +718,8 @@ local function buildWestFront()
 	box("GalleryRail", Vector3.new(NAVE * 2 + 8, 1.4, 3), CFrame.new(0, G + 100.7, outer - 1.5), TRIM)
 	gable("FrontGable", Vector3.new(0, G + WALL_TOP, zc), Vector3.xAxis, NAVE + 6, ROOF_RIDGE - WALL_TOP, thick, ASHLAR)
 	lancet(CFrame.lookAt(Vector3.new(0, 0, outer - 0.05), Vector3.new(0, 0, outer - 10)) * CFrame.new(0, G + 108, 0), 6, 16, GLASS, false)
-	box("GableCross", Vector3.new(1.4, 10, 1.4), CFrame.new(0, G + ROOF_RIDGE + 5, zc), GOLDS)
-	box("GableCross", Vector3.new(6, 1.4, 1.4), CFrame.new(0, G + ROOF_RIDGE + 7, zc), GOLDS)
+	box("GableCross", Vector3.new(1.2, 10, 1.2), CFrame.new(0, G + ROOF_RIDGE + 5, zc), GOLDS)
+	box("GableCross", Vector3.new(6, 1.3, 1.3), CFrame.new(0, G + ROOF_RIDGE + 7, zc), GOLDS)
 	-- portal lanterns
 	for _, s in { -1, 1 } do
 		brazier(Vector3.new(s * 22, G, outer - 8), 1.3)
@@ -795,7 +795,7 @@ local function buildRoofs()
 		local a2 = Vector3.new(s * (AISLE + WALL_T + 3), G + AISLE_CEIL + 5, (Z_S + Z_N) / 2)
 		local b2 = Vector3.new(s * (NAVE + 2), G + TRI_TOP + 2, (Z_S + Z_N) / 2)
 		seg("AisleRoof", a2, b2, 1.6, Z_N - Z_S + WALL_T * 2, Vector3.zAxis, ROOF)
-		box("WallCornice", Vector3.new(2.4, 1.4, len), CFrame.new(s * (NAVE + 2.6), G + WALL_TOP - 0.7, zc), TRIM)
+		box("WallCornice", Vector3.new(2.4, 1.4, len), CFrame.new(s * (NAVE + 2.6), G + WALL_TOP - 0.8, zc), TRIM)
 	end
 	box("RoofRidge", Vector3.new(1.4, 1.4, len - 4), CFrame.new(0, G + ROOF_RIDGE + 1.2, zc), GOLDS)
 	-- hipped end over the apse
@@ -907,11 +907,11 @@ local function buildRift()
 	local southZ, northZ = cz - STAIR_HD, cz + STAIR_HD
 	local DROP = 46
 	local rock = { Color = Color3.fromRGB(36, 30, 44), Material = Enum.Material.Basalt }
-	box("VoidFloor", Vector3.new(STAIR_HW * 2 + 2, 4, STAIR_HD * 2 + 2), CFrame.new(cx, topY - DROP, cz), { Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic })
-	box("PitWall", Vector3.new(2, DROP, STAIR_HD * 2 + 2), CFrame.new(cx - STAIR_HW, topY - DROP / 2, cz), rock)
-	box("PitWall", Vector3.new(2, DROP, STAIR_HD * 2 + 2), CFrame.new(cx + STAIR_HW, topY - DROP / 2, cz), rock)
-	box("PitWall", Vector3.new(STAIR_HW * 2 + 2, DROP, 2), CFrame.new(cx, topY - DROP / 2, northZ), rock)
-	box("PitWall", Vector3.new(STAIR_HW * 2 + 2, DROP, 2), CFrame.new(cx, topY - DROP / 2, southZ), rock)
+	box("VoidFloor", Vector3.new(STAIR_HW * 2 - 2.2, 4, STAIR_HD * 2 - 2.2), CFrame.new(cx, topY - DROP, cz), { Color = Color3.new(0, 0, 0), Material = Enum.Material.SmoothPlastic })
+	box("PitWall", Vector3.new(2, DROP, STAIR_HD * 2 + 2), CFrame.new(cx - STAIR_HW, topY - DROP / 2 - 0.3, cz), rock)
+	box("PitWall", Vector3.new(2, DROP, STAIR_HD * 2 + 2), CFrame.new(cx + STAIR_HW, topY - DROP / 2 - 0.3, cz), rock)
+	box("PitWall", Vector3.new(STAIR_HW * 2 - 2.1, DROP - 0.1, 2), CFrame.new(cx, topY - DROP / 2 - 0.3, northZ), rock)
+	box("PitWall", Vector3.new(STAIR_HW * 2 - 2.1, DROP - 0.1, 2), CFrame.new(cx, topY - DROP / 2 - 0.3, southZ), rock)
 	local capY = topY - (5 * 2.4) - 4
 	local cap = box("VoidCap", Vector3.new(STAIR_HW * 2 - 1, 0.4, STAIR_HD * 2 - 1), CFrame.new(cx, capY, cz + 3),
 		{ Color = Color3.fromRGB(46, 20, 74), Material = Enum.Material.Neon, Transparency = 0.3 })
@@ -941,7 +941,7 @@ local function buildRift()
 	for i = 0, 4 do
 		local y = topY - i * 2.4 - 1.2
 		box("GreatStep", Vector3.new(STAIR_HW * 2 - 1, 2.4, 5), CFrame.new(cx, y, southZ + 2.5 + i * 5), FLOORS)
-		box("StepNosing", Vector3.new(STAIR_HW * 2 - 1, 0.5, 0.6), CFrame.new(cx, y + 1.25, southZ + 0.3 + i * 5), GOLDS, GLOW)
+		box("StepNosing", Vector3.new(STAIR_HW * 2 - 1.1, 0.5, 0.6), CFrame.new(cx, y + 1.25, southZ + 0.2 + i * 5), GOLDS, GLOW)
 	end
 	-- violet crystals growing out of the pit walls
 	if asset("Crystals") then
@@ -950,12 +950,13 @@ local function buildRift()
 		end
 	end
 	-- kerb, balustrade, newels
-	local function kerb(sx, sz, px, pz)
-		box("RiftKerb", Vector3.new(sx, 1.4, sz), CFrame.new(px, topY + 0.7, pz), TRIM_DARK)
+	local function kerb(sx, sz, px, pz, h)
+		h = h or 1.4
+		box("RiftKerb", Vector3.new(sx, h, sz), CFrame.new(px, topY + h / 2, pz), TRIM_DARK)
 	end
 	kerb(STAIR_HW * 2 + 8, 3, cx, northZ + 1.5)
 	kerb(STAIR_HW * 2 + 8, 3, cx, southZ - 1.5)
-	for _, sx in { -1, 1 } do kerb(3, STAIR_HD * 2 + 8, cx + sx * (STAIR_HW + 1.5), cz) end
+	for _, sx in { -1, 1 } do kerb(2.96, STAIR_HD * 2 + 1.9, cx + sx * (STAIR_HW + 1.5), cz, 1.36) end
 	local function rail(a: Vector3, b: Vector3)
 		local len = (b - a).Magnitude
 		local dir = (b - a).Unit
@@ -967,10 +968,10 @@ local function buildRift()
 	end
 	local hw, n, s = STAIR_HW + 1.5, northZ + 1.5, southZ - 1.5
 	rail(Vector3.new(cx - hw, topY + 1, n), Vector3.new(cx + hw, topY + 1, n))
-	rail(Vector3.new(cx - hw, topY + 1, s), Vector3.new(cx - hw, topY + 1, n))
-	rail(Vector3.new(cx + hw, topY + 1, s), Vector3.new(cx + hw, topY + 1, n))
+	rail(Vector3.new(cx - hw, topY + 0.95, s + 1.6), Vector3.new(cx - hw, topY + 0.95, n - 1.6))
+	rail(Vector3.new(cx + hw, topY + 0.95, s + 1.6), Vector3.new(cx + hw, topY + 0.95, n - 1.6))
 	for _, c in { { -1, -1 }, { 1, -1 }, { -1, 1 }, { 1, 1 } } do
-		local px, pz = cx + c[1] * (STAIR_HW + 3), (c[2] < 0) and (southZ - 2) or (northZ + 2)
+		local px, pz = cx + c[1] * (STAIR_HW + 3), (c[2] < 0) and (southZ - 2.15) or (northZ + 2.15)
 		box("Newel", Vector3.new(4, 8, 4), CFrame.new(px, topY + 4, pz), ASHLAR)
 		box("NewelCap", Vector3.new(5, 1.2, 5), CFrame.new(px, topY + 8.6, pz), GOLDS)
 		brazier(Vector3.new(px, topY + 9.2, pz), 0.75)
@@ -1117,9 +1118,9 @@ local function buildCourtyard()
 	local len = COURT_Z0 - COURT_Z1
 	box("CourtFloor", Vector3.new(COURT_HW * 2, 2, len + 40), CFrame.new(0, FLOOR_Y, zc + 20), COBBLE)
 	-- paved processional way to the portal
-	box("CourtPath", Vector3.new(22, 2.1, FRONT - COURT_Z1), CFrame.new(0, FLOOR_Y + 0.06, (FRONT + COURT_Z1) / 2), FLOORS_DARK)
+	box("CourtPath", Vector3.new(22, 2.1, FRONT - COURT_Z1 - 0.2), CFrame.new(0, FLOOR_Y + 0.06, (FRONT + COURT_Z1) / 2), FLOORS_DARK)
 	for _, s in { -1, 1 } do
-		box("CourtPathEdge", Vector3.new(1.4, 2.2, FRONT - COURT_Z1), CFrame.new(s * 11.7, FLOOR_Y + 0.1, (FRONT + COURT_Z1) / 2), TRIM)
+		box("CourtPathEdge", Vector3.new(1.4, 2.2, FRONT - COURT_Z1 - 0.3), CFrame.new(s * 11.7, FLOOR_Y + 0.1, (FRONT + COURT_Z1) / 2), TRIM)
 	end
 	-- the fountain at the heart of the yard
 	local fc = Hub.points.fountain
@@ -1173,18 +1174,25 @@ local function buildCourtyard()
 		barrel(Vector3.new(-COURT_HW + 8, G, z + 10))
 	end
 	-- balustrade on the cliff edges, with corner bastions
+	local postsAt = {}
 	local function balustrade(a: Vector3, b: Vector3)
 		local len = (b - a).Magnitude
 		local dir = (b - a).Unit
 		local n = math.floor(len / 2.6)
 		local side = Vector3.yAxis:Cross(dir).Unit
-		seg("Parapet", a + Vector3.new(0, 0.8, 0), b + Vector3.new(0, 0.8, 0), 1.6, 3.4, side, TRIM_DARK)
+		seg("Parapet", a + dir * 1.6 + Vector3.new(0, 0.8, 0), b - dir * 1.6 + Vector3.new(0, 0.8, 0), 1.6, 3.4, side, TRIM_DARK)
 		for i = 0, n do
 			cylinder("Baluster", a + dir * (len * i / n) + Vector3.new(0, 3, 0), Vector3.yAxis, 3, 1.1, TRIM)
 		end
-		seg("Handrail", a + Vector3.new(0, 5, 0), b + Vector3.new(0, 5, 0), 1, 2.6, side, TRIM)
-		for i = 0, math.floor(len / 24) do
-			box("RailPost", Vector3.new(3, 6, 3), CFrame.new(a + dir * math.min(i * 24, len) + Vector3.new(0, 3, 0)), ASHLAR)
+		seg("Handrail", a + dir * 1.6 + Vector3.new(0, 5, 0), b - dir * 1.6 + Vector3.new(0, 5, 0), 1, 2.6, side, TRIM)
+		local stops = math.floor(len / 24)
+		for i = 0, stops + 1 do
+			local at = a + dir * math.min(i * 24, len)
+			local key = string.format("%d,%d", math.floor(at.X + 0.5), math.floor(at.Z + 0.5))
+			if not postsAt[key] then
+				postsAt[key] = true
+				box("RailPost", Vector3.new(3, 6, 3), CFrame.new(at + Vector3.new(0, 3, 0)), ASHLAR)
+			end
 		end
 	end
 	local zEnd = COURT_Z1 - 20
@@ -1221,7 +1229,7 @@ end
 
 -- ===== terrain ===============================================================
 
-local TERRAIN_VERSION = 2
+local TERRAIN_VERSION = 3
 
 function Hub.buildTerrain(force: boolean?)
 	local T = workspace.Terrain
@@ -1239,8 +1247,10 @@ function Hub.buildTerrain(force: boolean?)
 	T:FillBlock(CFrame.new(0, top - 3, -85), Vector3.new(256, 6, 560), M.Ground)
 	-- broken cliff faces round the edge
 	local function edge(px, pz)
+		-- keep every boulder's crown a few studs under the plateau top, so none
+		-- bulge up through the courtyard or the hall floor
 		local rr = r:NextNumber(18, 40)
-		T:FillBall(Vector3.new(px, top - r:NextNumber(10, 150), pz), rr, r:NextNumber() < 0.5 and M.Rock or M.Slate)
+		T:FillBall(Vector3.new(px, top - rr - r:NextNumber(4, 110), pz), rr, r:NextNumber() < 0.5 and M.Rock or M.Slate)
 	end
 	for z = z0, z1, 22 do edge(x0 - r:NextNumber(-6, 14), z); edge(x1 + r:NextNumber(-6, 14), z) end
 	for x = x0, x1, 22 do edge(x, z0 - r:NextNumber(-6, 14)); edge(x, z1 + r:NextNumber(-6, 14)) end

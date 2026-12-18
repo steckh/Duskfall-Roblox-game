@@ -47,8 +47,8 @@ local SHOTS: { Shot } = {
 	{
 		line = "Beneath the old workings they found crystal that sang in the dark. And something that sang back.",
 		-- high in the vault, looking down the nave at the Rift
-		from = look(Vector3.new(0, 150, -100), PIT),
-		to = look(Vector3.new(0, 118, -56), PIT + Vector3.new(0, -8, 0)),
+		from = look(Vector3.new(-17, 146, -100), PIT),
+		to = look(Vector3.new(-15, 116, -58), PIT + Vector3.new(0, -8, 0)),
 		min = 7,
 	},
 	{
@@ -61,8 +61,8 @@ local SHOTS: { Shot } = {
 	{
 		line = "Now the hollows are waking. Every night, the dark climbs a little higher.",
 		-- through the arcade toward the heroes' alcove
-		from = look(Vector3.new(-14, 66, -78), HEROES + Vector3.new(0, 4, 0)),
-		to = look(Vector3.new(-30, 60, -62), HEROES + Vector3.new(0, 4, 0)),
+		from = look(Vector3.new(-50, 63, -84), HEROES + Vector3.new(0, 2, 0)),
+		to = look(Vector3.new(-53, 60, -66), HEROES + Vector3.new(0, 1, 0)),
 		min = 6,
 	},
 	{
