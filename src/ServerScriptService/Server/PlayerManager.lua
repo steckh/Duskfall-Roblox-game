@@ -62,6 +62,8 @@ local function buildProfilePayload(player: Player)
 		bestFloor = profile.BestFloor,
 		bestHeat = profile.BestHeat or 0,
 		seenIntro = profile.SeenIntro == true,
+		-- veterans from before the tutorial existed skip it
+		tutorialDone = profile.TutorialDone == true or (profile.TotalRuns or 0) >= 2,
 		totalRuns = profile.TotalRuns,
 		totalKills = profile.TotalKills,
 		lastDailyClaim = profile.LastDailyClaim,

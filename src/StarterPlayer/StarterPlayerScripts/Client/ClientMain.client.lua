@@ -18,6 +18,7 @@ local BossBar = require(controllers.BossBar)
 local SkillTreeUI = require(controllers.SkillTreeUI)
 local AudioController = require(controllers.AudioController)
 local IntroCinematic = require(controllers.IntroCinematic)
+local Tutorial = require(controllers.Tutorial)
 
 -- shared client context
 local ctx = {
@@ -36,6 +37,7 @@ EnemyAnimator:Init()
 BossBar:Init()
 SkillTreeUI:Init(ctx)
 InputController:Init(ctx)
+Tutorial:Init(ctx) -- after Input: wraps ctx.onAction
 
 -- ===== wire server -> client remotes =====
 local function on(remoteName: string, handler: (...any) -> ())
@@ -49,6 +51,7 @@ on(Net.Names.UpdateHUD, function(d) UIController:UpdateHUD(d) end)
 on(Net.Names.ShowUpgradeChoices, function(choices)
 	AudioController:Play("Chime")
 	UIController:ShowUpgradeChoices(choices)
+	Tutorial:OnUpgradeChoices()
 end)
 on(Net.Names.CombatFeedback, function(d)
 	CombatFeedback:Handle(d)
@@ -67,6 +70,7 @@ end)
 local introChecked = false
 on(Net.Names.ProfileSync, function(profile)
 	UIController:RefreshHub(profile)
+	Tutorial:SetProfile(profile)
 	-- a hero's first visit opens with the story
 	if not introChecked then
 		introChecked = true

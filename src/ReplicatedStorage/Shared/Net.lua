@@ -35,6 +35,7 @@ Net.Names = {
 	EquipWeapon = "EquipWeapon",
 	RequestDodge = "RequestDodge",
 	MarkIntroSeen = "MarkIntroSeen",
+	MarkTutorialDone = "MarkTutorialDone",
 
 	-- server -> client
 	UpdateHUD = "UpdateHUD",

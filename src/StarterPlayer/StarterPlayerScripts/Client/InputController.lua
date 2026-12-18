@@ -143,6 +143,7 @@ local function tryAttack()
 	end
 	Net:Get(Net.Names.RequestAttack):FireServer(dir)
 	if ctx.triggerSwing then ctx.triggerSwing() end
+	if ctx.onAction then ctx.onAction("Attack") end
 end
 
 local function setBlocking(on: boolean)
@@ -150,6 +151,7 @@ local function setBlocking(on: boolean)
 	if isBlocking == on then return end
 	isBlocking = on
 	Net:Get(Net.Names.SetBlocking):FireServer(on, on and aimDirection() or nil)
+	if on and ctx.onAction then ctx.onAction("Block") end
 end
 
 -- dodge roll: the client moves its own character (it owns the physics) and the
@@ -174,6 +176,7 @@ local function tryDodge()
 	Net:Get(Net.Names.RequestDodge):FireServer(dir)
 	ctx.dodgeReadyAt = now + DODGE_COOLDOWN
 	ctx.dodgeCooldown = DODGE_COOLDOWN
+	if ctx.onAction then ctx.onAction("Dodge") end
 
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
 	local att = Instance.new("Attachment")
@@ -215,6 +218,7 @@ local function tryAbility()
 	end
 	Net:Get(Net.Names.RequestAbility):FireServer()
 	if ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
+	if ctx.onAction then ctx.onAction("Ability") end
 end
 
 local function usePotion(slot: number)

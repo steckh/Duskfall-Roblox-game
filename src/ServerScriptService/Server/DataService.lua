@@ -79,6 +79,7 @@ local function defaultProfile()
 		BestFloor = 0,
 		BestHeat = 0,
 		SeenIntro = false,
+		TutorialDone = false,
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,

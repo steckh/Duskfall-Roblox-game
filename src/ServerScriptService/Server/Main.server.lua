@@ -193,6 +193,11 @@ onServer(Net.Names.MarkIntroSeen, function(player)
 	if profile then profile.SeenIntro = true end
 end)
 
+onServer(Net.Names.MarkTutorialDone, function(player)
+	local profile = services.DataService:Get(player)
+	if profile then profile.TutorialDone = true end
+end)
+
 onServer(Net.Names.RequestDodge, function(player, dir)
 	local clean = nil
 	if typeof(dir) == "Vector3" and dir.Magnitude == dir.Magnitude and dir.Magnitude < math.huge then

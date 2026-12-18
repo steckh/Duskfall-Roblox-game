@@ -663,6 +663,8 @@ refs.xpLabel.Text = string.format("XP  %d / %d", d.xp, d.xpToNext)
 refs.floorLabel.Text = string.format("Floor %d  ·  %s", d.floor, Theme.biomeFor(d.floor).Name)
 refs.goldLabel.Text = string.format("● %s Gold", Util.abbreviate(d.gold))
 refs.enemiesLabel.Text = "Enemies: " .. tostring(d.enemiesRemaining or 0)
+ctx.enemiesRemaining = d.enemiesRemaining or 0
+ctx.floor = d.floor
 refs.seedLabel.Text = "Seed: " .. tostring(d.seed)
 refs.weaponLabel.RichText = true
 refs.lastWeapon = { name = d.weaponName or "", rarity = d.weaponRarity or "Common" }
