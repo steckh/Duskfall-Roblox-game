@@ -1010,7 +1010,7 @@ return refs.heroPick ~= nil and refs.heroPick.Parent ~= nil
 end
 
 -- ===== Gear: armor and charms ==============================================
-local gearState = { classId = nil :: string?, slot = nil :: string?, selected = nil :: string?, confirmSalvage = nil :: string? }
+local gearState = { classId = nil :: string?, slot = nil :: string?, selected = nil :: string?, confirmSalvage = nil :: string?, mode = "stash" }
 
 local function gearLabel(parent: Instance, props)
 local l = create("TextLabel", {
@@ -1059,9 +1059,23 @@ BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 380, 1, -100), Position = UDi
 BorderSizePixel = 0, ZIndex = 32,
 }, { corner(10), pad(10) }) :: Frame
 mid.Parent = panel
-refs.gearStashTitle = gearLabel(mid, { Text = "", Font = FONT, TextSize = 14, TextColor3 = COL.dim, Size = UDim2.new(1, 0, 0, 18), ZIndex = 33 })
+refs.gearModeTabs = {}
+for i, m in { { "stash", "Stash" }, { "wares", "⚒ Smith's Wares" } } do
+local b = makeButton(m[2], COL.panel, UDim2.new(0, i == 1 and 90 or 150, 0, 28), UDim2.new(0, i == 1 and 0 or 96, 0, 0))
+b.TextSize = 14
+b.ZIndex = 34
+b.Parent = mid
+b.Activated:Connect(function()
+gearState.mode = m[1]
+gearState.selected = nil
+UIController:ShowGear()
+end)
+refs.gearModeTabs[m[1]] = b
+end
+refs.gearStashTitle = gearLabel(mid, { Text = "", Font = FONT, TextSize = 12, TextColor3 = COL.dim, TextXAlignment = Enum.TextXAlignment.Right,
+Size = UDim2.new(1, -250, 0, 28), Position = UDim2.new(0, 250, 0, 0), ZIndex = 33 })
 local list = create("ScrollingFrame", {
-BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -24), Position = UDim2.new(0, 0, 0, 24),
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -36), Position = UDim2.new(0, 0, 0, 36),
 BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 ScrollBarImageColor3 = COL.gold, ZIndex = 33,
 }, { create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }) }) :: ScrollingFrame
@@ -1087,6 +1101,13 @@ if it.id == id then return it end
 end
 return nil
 end
+local function wareById(id: string?)
+if not id or not lastProfile or not lastProfile.gear then return nil end
+for _, it in lastProfile.gear.wares or {} do
+if it.id == id then return it end
+end
+return nil
+end
 
 local function wornBy(classId: string): { [string]: string }
 local eq = lastProfile and lastProfile.gear and lastProfile.gear.equip
@@ -1107,9 +1128,12 @@ local right = refs.gearDetail
 for _, c in right:GetChildren() do
 if not c:IsA("UICorner") and not c:IsA("UIPadding") then c:Destroy() end
 end
-local item = gearById(gearState.selected)
+local ware = gearState.mode == "wares" and wareById(gearState.selected) or nil
+local item = ware or gearById(gearState.selected)
 if not item then
-gearLabel(right, { Text = "Pick a piece from your stash to see it here.\n\nGear drops in runs: bosses always drop one, elites often, other foes now and then. Deeper floors drop rarer pieces.",
+gearLabel(right, { Text = gearState.mode == "wares"
+and "The Smith forges a fresh rack every day: one piece for each slot, and something special on the end.\n\nPick a piece to see it."
+or "Pick a piece from your stash to see it here.\n\nGear drops in runs: bosses always drop one, elites often, other foes now and then. Deeper floors drop rarer pieces. The Smith by the forge sells more.",
 TextColor3 = COL.dim, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 1, 0), ZIndex = 33 })
 return
 end
@@ -1123,6 +1147,11 @@ local lines = {}
 for i, st in Gear.statsOf(item) do
 table.insert(lines, (i == 1 and "<b>%s</b>" or "%s"):format(Gear.describe(st.s, st.v)))
 end
+local u = item.unique and Gear.UNIQUES[item.unique]
+if u then
+table.insert(lines, "")
+table.insert(lines, ('<font color="#F2C868"><i>%s</i></font>'):format(u.Lore))
+end
 local set = item.set and Gear.SETS[item.set]
 if set then
 table.insert(lines, "")
@@ -1131,10 +1160,20 @@ table.insert(lines, "(2) " .. set.TwoText)
 table.insert(lines, "(4) " .. set.FourText)
 end
 gearLabel(right, { Text = table.concat(lines, "\n"), RichText = true, TextWrapped = true, TextSize = 14,
-TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 1, -230), Position = UDim2.new(0, 0, 0, 78), ZIndex = 33 })
+TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 1, -276), Position = UDim2.new(0, 0, 0, 78), ZIndex = 33 })
+local echoes = (lastProfile and lastProfile.echoes) or 0
+if ware then
+local price = Gear.price(ware)
+local buy = gearButton(right, ware.sold and "Sold" or ("Buy  ·  %d ◈"):format(price), ware.sold and COL.panel or COL.accent,
+UDim2.new(1, 0, 0, 42), UDim2.new(0, 0, 1, -42), function()
+if not ware.sold then Net:Get(Net.Names.GearAction):FireServer("buy", ware.id) end
+end)
+buy.TextColor3 = ware.sold and COL.dim or (echoes >= price and COL.bg or COL.bad)
+return
+end
 local classId = gearState.classId or "Warrior"
 local worn = base and wornBy(classId)[base.Slot] == item.id
-local wear = gearButton(right, worn and "Take off" or "Wear", worn and COL.panel or COL.accent, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -134), function()
+local wear = gearButton(right, worn and "Take off" or "Wear", worn and COL.panel or COL.accent, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -180), function()
 if worn then
 Net:Get(Net.Names.GearAction):FireServer("unequip", classId, base.Slot)
 else
@@ -1143,12 +1182,17 @@ end
 end)
 wear.TextColor3 = worn and COL.text or COL.bg
 local cost = Gear.upgradeCost(item)
-local echoes = (lastProfile and lastProfile.echoes) or 0
 local up = gearButton(right, cost and ("Upgrade to +%d  ·  %d ◈"):format((item.plus or 0) + 1, cost) or "Fully upgraded",
-COL.panel, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -88), function()
+COL.panel, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -134), function()
 if cost then Net:Get(Net.Names.GearAction):FireServer("upgrade", item.id) end
 end)
 up.TextColor3 = (cost and echoes >= cost) and COL.echo or COL.dim
+local rcost = Gear.reforgeCost(item)
+local rf = gearButton(right, rcost and ("Reforge bonus stats  ·  %d ◈"):format(rcost) or (item.unique and "Uniques can't be reforged" or "No bonus stats to reforge"),
+COL.panel, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -88), function()
+if rcost then Net:Get(Net.Names.GearAction):FireServer("reforge", item.id) end
+end)
+rf.TextColor3 = (rcost and echoes >= rcost) and COL.echo or COL.dim
 local confirming = gearState.confirmSalvage == item.id
 local sv = gearButton(right, confirming and ("Really salvage? +%d ◈"):format(Gear.salvageValue(item)) or ("Salvage  ·  +%d ◈"):format(Gear.salvageValue(item)),
 confirming and COL.bad or COL.panel, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -42), function()
@@ -1164,8 +1208,13 @@ end)
 sv.TextColor3 = confirming and COL.bg or COL.dim
 end
 
-function UIController:ShowGear()
+function UIController:ShowGear(mode: string?)
 if not refs.gearOverlay or not lastProfile then return end
+if mode then gearState.mode = mode; gearState.selected = nil end
+for m, b in refs.gearModeTabs do
+b.BackgroundColor3 = gearState.mode == m and COL.gold or COL.panel
+b.TextColor3 = gearState.mode == m and COL.bg or COL.text
+end
 gearState.classId = gearState.classId or selectedClassId or lastProfile.selectedClass or "Warrior"
 local classId = gearState.classId :: string
 refs.gearEchoes.Text = ("◈ %s Echoes"):format(Util.abbreviate(lastProfile.echoes or 0))
@@ -1217,7 +1266,7 @@ row.Parent = refs.gearSlots
 end
 local totals, sets = Gear.totals(wornItems)
 local lines = { '<font color="#F2C868"><b>WORN BONUSES</b></font>' }
-for _, key in { "Health", "Guard", "Power", "Haste", "Swift", "Crit", "CritDmg", "Dodge", "Leech", "Focus", "Greed", "Wisdom", "Mana" } do
+for _, key in Gear.STAT_ORDER do
 if totals[key] and totals[key] > 0 then table.insert(lines, Gear.describe(key, totals[key])) end
 end
 if #lines == 1 then table.insert(lines, '<font color="#8C8478">Nothing worn yet.</font>') end
@@ -1233,18 +1282,23 @@ for _, c in refs.gearStash:GetChildren() do
 if c:IsA("TextButton") then c:Destroy() end
 end
 local stash = (lastProfile.gear and lastProfile.gear.stash) or {}
+local wares = gearState.mode == "wares"
+local source = wares and ((lastProfile.gear and lastProfile.gear.wares) or {}) or stash
 local shown = {}
-for _, it in stash do
+for _, it in source do
 local base = Gear.BASES[it.base]
 if base and (not gearState.slot or base.Slot == gearState.slot) then table.insert(shown, it) end
 end
 table.sort(shown, function(a, b)
+if wares then return a.id < b.id end
 local ra, rb = Gear.RANK[a.rarity] or 1, Gear.RANK[b.rarity] or 1
 if ra ~= rb then return ra > rb end
 if (a.plus or 0) ~= (b.plus or 0) then return (a.plus or 0) > (b.plus or 0) end
 return a.id > b.id
 end)
-refs.gearStashTitle.Text = ("STASH  ·  %s  ·  %d / %d"):format(gearState.slot and string.upper(gearState.slot) or "ALL SLOTS", #stash, Gear.STASH_CAP)
+local reset = lastProfile.gear and lastProfile.gear.waresReset or 0
+refs.gearStashTitle.Text = wares and ("NEW STOCK IN %dh %02dm"):format(math.floor(reset / 3600), math.floor(reset % 3600 / 60))
+or ("%s  ·  %d / %d"):format(gearState.slot and string.upper(gearState.slot) or "ALL", #stash, Gear.STASH_CAP)
 local wornAny = {}
 for cid, loadout in (lastProfile.gear and lastProfile.gear.equip) or {} do
 for _, id in loadout do wornAny[id] = cid end
@@ -1264,9 +1318,11 @@ Size = UDim2.new(1, -130, 0, 18), Position = UDim2.new(0, 36, 0, 3), ZIndex = 35
 local first = Gear.statsOf(it)[1]
 gearLabel(row, { Text = first and Gear.describe(first.s, first.v) or "", TextSize = 12, TextColor3 = COL.dim,
 Size = UDim2.new(1, -130, 0, 14), Position = UDim2.new(0, 36, 0, 22), ZIndex = 35 })
-local who = wornAny[it.id]
-gearLabel(row, { Text = who and (who == classId and "WORN" or "WORN · " .. who) or string.upper(it.rarity), Font = FONT, TextSize = 11,
-TextColor3 = who == classId and COL.gold or rc, TextXAlignment = Enum.TextXAlignment.Right,
+local who = not wares and wornAny[it.id] or nil
+local tag = who and (who == classId and "WORN" or "WORN · " .. who) or string.upper(it.unique and "Unique" or it.rarity)
+if wares then tag = it.sold and "SOLD" or (Gear.price(it) .. " ◈") end
+gearLabel(row, { Text = tag, Font = FONT, TextSize = 11,
+TextColor3 = (wares and it.sold) and COL.dim or (wares and COL.echo) or (who == classId and COL.gold or rc), TextXAlignment = Enum.TextXAlignment.Right,
 Size = UDim2.new(0, 90, 1, 0), Position = UDim2.new(1, -96, 0, 0), ZIndex = 35 })
 row.Activated:Connect(function()
 gearState.selected = it.id
@@ -1277,7 +1333,7 @@ row.Parent = refs.gearStash
 end
 if #shown == 0 then
 local row = create("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 40), ZIndex = 34 })
-gearLabel(row, { Text = "No gear here yet. Descend and bring some back.", TextColor3 = COL.dim, Size = UDim2.new(1, 0, 1, 0), ZIndex = 35 })
+gearLabel(row, { Text = wares and "The rack is empty for this slot." or "No gear here yet. Descend and bring some back.", TextColor3 = COL.dim, Size = UDim2.new(1, 0, 1, 0), ZIndex = 35 })
 row.Parent = refs.gearStash
 end
 renderGearDetail()

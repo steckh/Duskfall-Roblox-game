@@ -421,6 +421,9 @@ local LOOKS = {
 	Iron = { color = Color3.fromRGB(150, 156, 168), mat = Enum.Material.Metal },
 	Cloth = { color = Color3.fromRGB(64, 56, 82), mat = Enum.Material.Fabric },
 	Gem = { color = Color3.fromRGB(200, 200, 210), mat = Enum.Material.Neon },
+	Bone = { color = Color3.fromRGB(222, 212, 186), mat = Enum.Material.Limestone },
+	Gilded = { color = Color3.fromRGB(214, 170, 72), mat = Enum.Material.Foil },
+	Crystal = { color = Color3.fromRGB(170, 120, 240), mat = Enum.Material.Glass },
 }
 local RARITY_TRIM = {
 	Common = Color3.fromRGB(150, 140, 125), Uncommon = Color3.fromRGB(110, 200, 110),
@@ -429,6 +432,10 @@ local RARITY_TRIM = {
 local SET_TRIM = {
 	LanternWarden = Color3.fromRGB(246, 196, 98), Gravecloak = Color3.fromRGB(150, 140, 200),
 	Emberforged = Color3.fromRGB(255, 120, 60), Duskwoven = Color3.fromRGB(170, 110, 255),
+	Ossuary = Color3.fromRGB(226, 216, 190), Packrunner = Color3.fromRGB(150, 190, 120),
+	Thunderborn = Color3.fromRGB(120, 200, 255), GuildRegalia = Color3.fromRGB(255, 214, 110),
+	Frostbound = Color3.fromRGB(160, 230, 255), Bloodsworn = Color3.fromRGB(210, 50, 70),
+	Starlit = Color3.fromRGB(200, 180, 255), Deepdelver = Color3.fromRGB(200, 150, 90),
 }
 
 local function parseLook(text: any): { [string]: { look: string, rarity: string, set: string? } }
@@ -471,7 +478,15 @@ local function buildArmor(char: Model)
 		local l, trim, trimMat = style(helm)
 		local hs = head.Size
 		local d = math.max(hs.X, hs.Z) * 1.18
-		if helm.look == "Cloth" then
+		if helm.look == "Crystal" then
+			-- a circlet of shards instead of a dome
+			piece(model, head, "Circlet", Vector3.new(hs.Y * 0.12, d * 0.98, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.32, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			for i = 0, 4 do
+				local a = math.rad(-60 + i * 30)
+				piece(model, head, "Shard", Vector3.new(hs.X * 0.12, hs.Y * (i == 2 and 0.55 or 0.36), hs.X * 0.12), l.color, Enum.Material.Neon,
+					CFrame.Angles(0, a, 0) * CFrame.new(0, hs.Y * 0.55, -d * 0.48) * CFrame.Angles(math.rad(-12), 0, math.rad(45)))
+			end
+		elseif helm.look == "Cloth" then
 			-- a hood: drapes over the back of the head
 			piece(model, head, "Hood", Vector3.new(d * 1.08, hs.Y * 1.15, d * 1.08), l.color, l.mat, CFrame.new(0, hs.Y * 0.12, hs.Z * 0.12), Enum.PartType.Ball)
 		else
@@ -479,7 +494,20 @@ local function buildArmor(char: Model)
 			piece(model, head, "HelmBand", Vector3.new(d * 0.98, hs.Y * 0.16, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
 			if helm.look == "Iron" then
 				piece(model, head, "Nasal", Vector3.new(hs.X * 0.1, hs.Y * 0.5, hs.Z * 0.08), l.color, l.mat, CFrame.new(0, -hs.Y * 0.05, -d * 0.5))
+			elseif helm.look == "Bone" then
+				-- curling horns
+				for side = -1, 1, 2 do
+					piece(model, head, "Horn", Vector3.new(hs.X * 0.16, hs.Y * 0.6, hs.X * 0.16), l.color, l.mat,
+						CFrame.new(side * d * 0.42, hs.Y * 0.62, 0) * CFrame.Angles(0, 0, math.rad(-side * 35)))
+					piece(model, head, "HornTip", Vector3.new(hs.X * 0.1, hs.Y * 0.32, hs.X * 0.1), trim, trimMat,
+						CFrame.new(side * d * 0.62, hs.Y * 0.98, 0) * CFrame.Angles(0, 0, math.rad(-side * 60)))
+				end
+			elseif helm.look == "Gilded" then
+				-- a crest and a visor slit
+				piece(model, head, "Crest", Vector3.new(hs.X * 0.12, hs.Y * 0.4, d * 0.9), trim, trimMat, CFrame.new(0, hs.Y * 0.82, 0))
+				piece(model, head, "Visor", Vector3.new(d * 0.8, hs.Y * 0.08, hs.Z * 0.1), Color3.fromRGB(20, 16, 12), Enum.Material.SmoothPlastic, CFrame.new(0, hs.Y * 0.08, -d * 0.5))
 			end
+
 		end
 		-- hair and hats would poke through the helm
 		for _, acc in char:GetChildren() do
@@ -511,6 +539,15 @@ local function buildArmor(char: Model)
 		local ts = torso.Size
 		piece(model, torso, "Cuirass", Vector3.new(ts.X * 1.08, ts.Y * 0.92, ts.Z * 1.18), l.color, l.mat, CFrame.new(0, ts.Y * 0.02, 0))
 		piece(model, torso, "Belt", Vector3.new(ts.X * 1.12, ts.Y * 0.14, ts.Z * 1.24), trim, trimMat, CFrame.new(0, -ts.Y * 0.4, 0))
+		if chest.look == "Gilded" or chest.look == "Cloth" then
+			-- a short cape down the back
+			local capeCol = chest.look == "Gilded" and Color3.fromRGB(130, 26, 34) or l.color
+			piece(model, torso, "Cape", Vector3.new(ts.X * 0.95, ts.Y * 1.6, 0.08), capeCol, Enum.Material.Fabric, CFrame.new(0, -ts.Y * 0.32, ts.Z * 0.64) * CFrame.Angles(math.rad(-6), 0, 0))
+		elseif chest.look == "Bone" then
+			for k = 0, 2 do
+				piece(model, torso, "Rib", Vector3.new(ts.X * 1.12, ts.Y * 0.07, 0.12), l.color, l.mat, CFrame.new(0, ts.Y * (0.22 - k * 0.18), -ts.Z * 0.62))
+			end
+		end
 		for side = -1, 1, 2 do
 			local arm = part(side < 0 and "LeftUpperArm" or "RightUpperArm") or part(side < 0 and "Left Arm" or "Right Arm")
 			if arm then
@@ -518,6 +555,15 @@ local function buildArmor(char: Model)
 				local up = arm.Name:find("Upper") and as.Y * 0.32 or as.Y * 0.38
 				piece(model, arm, "Pauldron", Vector3.new(as.X * 1.7, as.X * 1.2, as.Z * 1.7), l.color, l.mat, CFrame.new(side * as.X * 0.12, up, 0), Enum.PartType.Ball)
 				piece(model, arm, "PauldronTrim", Vector3.new(as.X * 1.5, as.X * 0.18, as.Z * 1.5), trim, trimMat, CFrame.new(side * as.X * 0.12, up - as.X * 0.25, 0))
+				if chest.look == "Bone" then
+					for k = -1, 1 do
+						piece(model, arm, "Spike", Vector3.new(as.X * 0.18, as.X * 0.7, as.X * 0.18), l.color, l.mat,
+							CFrame.new(side * as.X * 0.3, up + as.X * 0.55, k * as.Z * 0.35) * CFrame.Angles(0, 0, math.rad(-side * 25)))
+					end
+				elseif chest.look == "Crystal" then
+					piece(model, arm, "Shard", Vector3.new(as.X * 0.3, as.X * 0.9, as.X * 0.3), l.color, Enum.Material.Neon,
+						CFrame.new(side * as.X * 0.35, up + as.X * 0.6, 0) * CFrame.Angles(0, 0, math.rad(-side * 20)))
+				end
 			end
 		end
 	end

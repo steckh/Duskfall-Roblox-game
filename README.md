@@ -138,9 +138,19 @@ the Hub's **Gear** screen. Every piece has a main stat from its base (Iron
 pieces reduce damage, Leather adds health or speed, Cloth adds dodge or crits,
 charms add XP, gold, life steal or faster skills), up to three random bonus
 stats by rarity, and can be upgraded to +5 with Echoes (+12% per level) or
-salvaged for Echoes. Epic and Legendary pieces may belong to one of four
-sets (Lantern Warden, Gravecloak, Emberforged, Duskwoven) with 2- and 4-piece
-bonuses. Worn armor shows on the hero, its trim coloured by rarity or set.
+salvaged for Echoes. There are 36 bases in seven looks (Iron, Leather, Cloth,
+Bone, Gilded, Crystal and gem charms). Epic and Legendary pieces may belong to
+one of twelve sets with 2- and 4-piece bonuses, and Legendaries can instead be
+one of twelve **uniques**: named pieces with fixed stats and a line of lore
+(Crown of the Last King, Seven-League Boots, the Lich's Phylactery...). Gear
+can also roll Thorns, Skill Damage and Heal on Kill. Worn armor shows on the
+hero, shaped by its look (horns and spikes for Bone, a crest and cape for
+Gilded, a shard circlet for Crystal) and trimmed in rarity or set colour.
+
+**The Smith.** A blacksmith works the anvil by the castle forge; press E by
+him to open his wares. He sells six pieces a day (one per slot plus a better
+one on the end, scaled to your deepest floor) and can **reforge** a piece's
+bonus stats for Echoes. Uniques can't be reforged.
 Damage reduction from gear is capped at 50%. Data lives in `Shared/Gear.lua`;
 the stash, drops and the Smith actions in `GearService`.
 

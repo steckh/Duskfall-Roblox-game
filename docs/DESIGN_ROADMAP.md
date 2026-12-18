@@ -69,8 +69,10 @@ that loop compelling.
       stars), an arsenal with relic recipes, and a boon book
 
 - [x] **Gear:** five armor/charm slots with random stats, rarities, sets,
-      upgrades and salvage; armor drawn on the hero. Next: show gear in the
-      Codex, a Smith NPC in the castle, and set-specific armor shapes
+      upgrades and salvage; armor drawn on the hero
+- [x] **Smith and more gear:** Smith NPC with daily wares and reforging; 36
+      bases, 12 sets, 12 uniques, Bone/Gilded/Crystal armor shapes. Next: gear
+      in the Codex
 
 ### Phase 4 — Story and onboarding
 - [x] **Narrated intro** using Roblox text-to-speech, which auto-translates

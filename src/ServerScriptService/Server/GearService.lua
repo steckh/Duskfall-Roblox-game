@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Gear = require(ReplicatedStorage.Shared.Gear)
 local Classes = require(ReplicatedStorage.Shared.Classes)
+local Daily = require(ReplicatedStorage.Shared.Daily)
 
 local GearService = {}
 local services
@@ -182,10 +183,67 @@ function GearService:Salvage(player: Player, id: string)
 	sync(player)
 end
 
+-- reroll a piece's bonus stats for Echoes
+function GearService:Reforge(player: Player, id: string)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	local item = find(gearOf(profile), id)
+	if not item then return end
+	local cost = Gear.reforgeCost(item)
+	if not cost then return end
+	if profile.Echoes < cost then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = ("Need %d Echoes."):format(cost), rarity = "Common" })
+		return
+	end
+	profile.Echoes -= cost
+	Gear.reforge(rng, item)
+	Net:Get(Net.Names.Notify):FireClient(player, { text = "Reforged: " .. Gear.nameOf(item), rarity = item.rarity })
+	sync(player)
+end
+
+-- the Smith's daily wares, with what this player already bought today
+local function wares(player: Player, profile)
+	local day = Daily.day()
+	local bought = profile.SmithBought
+	if type(bought) ~= "table" or bought.day ~= day then
+		bought = { day = day, ids = {} }
+		profile.SmithBought = bought
+	end
+	local list = Gear.waresFor(day, player.UserId, profile.BestFloor or 0)
+	for _, item in list do item.sold = bought.ids[item.id] == true end
+	return list
+end
+
+function GearService:Buy(player: Player, wareId: string)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	for _, item in wares(player, profile) do
+		if item.id == wareId and not item.sold then
+			local price = Gear.price(item)
+			if profile.Echoes < price then
+				Net:Get(Net.Names.Notify):FireClient(player, { text = ("Need %d Echoes."):format(price), rarity = "Common" })
+				return
+			end
+			profile.Echoes -= price
+			profile.SmithBought.ids[wareId] = true
+			item.id, item.sold = nil, nil
+			local added = self:Add(player, item)
+			Net:Get(Net.Names.Notify):FireClient(player, { text = "Bought: " .. Gear.nameOf(added), rarity = added.rarity })
+			sync(player)
+			return
+		end
+	end
+end
+
 -- what the client's Gear screen needs
-function GearService:Payload(profile)
+function GearService:Payload(player: Player, profile)
 	local g = gearOf(profile)
-	return { stash = g.Stash, equip = g.Equip }
+	return {
+		stash = g.Stash, equip = g.Equip, wares = wares(player, profile),
+		waresReset = Daily.secondsLeft(),
+	}
 end
 
 function GearService:Init(s)
@@ -200,6 +258,10 @@ function GearService:Init(s)
 			GearService:Upgrade(player, a)
 		elseif action == "salvage" and typeof(a) == "string" then
 			GearService:Salvage(player, a)
+		elseif action == "reforge" and typeof(a) == "string" then
+			GearService:Reforge(player, a)
+		elseif action == "buy" and typeof(a) == "string" then
+			GearService:Buy(player, a)
 		end
 	end)
 end

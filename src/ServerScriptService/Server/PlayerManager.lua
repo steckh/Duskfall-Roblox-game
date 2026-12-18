@@ -68,7 +68,7 @@ local function buildProfilePayload(player: Player)
 		-- veterans who already played a run skip the first-join hero pick
 		heroPicked = profile.HeroPicked == true or (profile.TotalRuns or 0) >= 1,
 		selectedClass = services.RunManager:GetSelectedClass(player),
-		gear = services.GearService:Payload(profile),
+		gear = services.GearService:Payload(player, profile),
 		daily = (function()
 			local day = Daily.day()
 			local best = profile.DailyBest

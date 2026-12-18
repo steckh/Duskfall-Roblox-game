@@ -1309,6 +1309,136 @@ function Hub.build()
 	model.Parent = workspace
 end
 
+-- ===== the Smith =============================================================
+-- A blacksmith at the forge's anvil. Built at server start (the Hub itself is
+-- saved in the place), so it's skipped if already there. Press E by him to
+-- open the Gear screen on his wares.
+function Hub.buildSmith()
+	local hub = workspace:FindFirstChild("Hub")
+	if not hub or hub:FindFirstChild("Smith") then return end
+	local pos = Hub.points.forge
+	local anvil = pos + Vector3.new(-6, 0, -3)
+	-- behind the anvil, facing out into the nave where players walk in
+	local stand = anvil + Vector3.new(3.3, 0, 0)
+
+	local desc = Instance.new("HumanoidDescription")
+	local skin = Color3.fromRGB(196, 140, 100)
+	desc.HeadColor, desc.LeftArmColor, desc.RightArmColor = skin, skin, skin
+	desc.TorsoColor = Color3.fromRGB(120, 48, 36)
+	desc.LeftLegColor, desc.RightLegColor = Color3.fromRGB(58, 46, 38), Color3.fromRGB(58, 46, 38)
+	desc.HeightScale, desc.WidthScale, desc.DepthScale, desc.HeadScale = 1.15, 1.3, 1.2, 1.1
+	local ok, npc = pcall(function()
+		return game:GetService("Players"):CreateHumanoidModelFromDescription(desc, Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not npc then warn("[Hub] Smith not built: " .. tostring(npc)) return end
+	npc.Name = "Smith"
+	local hum = npc:FindFirstChildOfClass("Humanoid") :: Humanoid
+	hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
+	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart
+	local hip = hum.HipHeight + root.Size.Y / 2
+	-- stand on the real floor surface (the hall floor sits above FLOOR_Y)
+	local rp = RaycastParams.new(); rp.FilterDescendantsInstances = { npc }
+	local hit = workspace:Raycast(stand + Vector3.new(0, 12, 0), Vector3.new(0, -30, 0), rp)
+	if hit then stand = Vector3.new(stand.X, hit.Position.Y, stand.Z) end
+	root.Anchored = true
+	npc:PivotTo(CFrame.lookAt(stand + Vector3.new(0, hip, 0), Vector3.new(anvil.X, stand.Y + hip, anvil.Z)))
+	root:SetAttribute("HubInteract", "smith")
+
+	local function weldTo(partName: string, name: string, size: Vector3, color: Color3, mat: Enum.Material, offset: CFrame, shape: Enum.PartType?)
+		local host = npc:FindFirstChild(partName) :: BasePart?
+		if not host then return nil end
+		local p = Instance.new("Part")
+		p.Name = name; p.Size = size; p.Color = color; p.Material = mat
+		p.CanCollide = false; p.CanQuery = false; p.CanTouch = false; p.Massless = true
+		if shape then p.Shape = shape end
+		p.CFrame = host.CFrame * offset
+		local w = Instance.new("WeldConstraint"); w.Part0 = host; w.Part1 = p; w.Parent = p
+		p.Parent = npc
+		return p
+	end
+	local leather = Color3.fromRGB(92, 62, 40)
+	local ut = npc:FindFirstChild("UpperTorso") :: BasePart
+	local lt = npc:FindFirstChild("LowerTorso") :: BasePart
+	local head = npc:FindFirstChild("Head") :: BasePart
+	-- leather apron, front and skirt, with a strap
+	weldTo("UpperTorso", "Apron", Vector3.new(ut.Size.X * 0.8, ut.Size.Y * 0.9, 0.12), leather, Enum.Material.Leather, CFrame.new(0, -0.05, -ut.Size.Z / 2 - 0.06))
+	weldTo("LowerTorso", "ApronSkirt", Vector3.new(lt.Size.X * 0.85, lt.Size.Y + 1.2, 0.12), leather, Enum.Material.Leather, CFrame.new(0, -0.55, -lt.Size.Z / 2 - 0.08))
+	weldTo("UpperTorso", "Strap", Vector3.new(ut.Size.X * 1.02, 0.2, ut.Size.Z * 1.05), Color3.fromRGB(60, 40, 26), Enum.Material.Leather, CFrame.new(0, ut.Size.Y * 0.32, 0))
+	-- beard, brows and a headband
+	weldTo("Head", "Beard", Vector3.new(head.Size.X * 0.8, head.Size.Y * 0.55, head.Size.Z * 0.35), Color3.fromRGB(150, 70, 40), Enum.Material.Fabric, CFrame.new(0, -head.Size.Y * 0.38, -head.Size.Z * 0.38))
+	weldTo("Head", "Moustache", Vector3.new(head.Size.X * 0.55, head.Size.Y * 0.1, head.Size.Z * 0.12), Color3.fromRGB(150, 70, 40), Enum.Material.Fabric, CFrame.new(0, -head.Size.Y * 0.08, -head.Size.Z * 0.5))
+	weldTo("Head", "Headband", Vector3.new(head.Size.X * 1.06, head.Size.Y * 0.14, head.Size.Z * 1.06), Color3.fromRGB(150, 40, 34), Enum.Material.Fabric, CFrame.new(0, head.Size.Y * 0.26, 0))
+	-- heavy forearm guards
+	for _, n in { "LeftLowerArm", "RightLowerArm" } do
+		local a = npc:FindFirstChild(n) :: BasePart?
+		if a then weldTo(n, "Guard", a.Size * Vector3.new(1.2, 0.6, 1.2), leather, Enum.Material.Leather, CFrame.new(0, -a.Size.Y * 0.1, 0)) end
+	end
+	-- the hammer, held head-forward
+	local hand = npc:FindFirstChild("RightHand") :: BasePart
+	local haft = weldTo("RightHand", "HammerHaft", Vector3.new(0.25, 2.4, 0.25), Color3.fromRGB(96, 66, 40), Enum.Material.Wood,
+		CFrame.new(0, -0.1, -0.9) * CFrame.Angles(math.rad(-90), 0, 0))
+	if haft then
+		local h = Instance.new("Part")
+		h.Name = "HammerHead"; h.Size = Vector3.new(0.6, 0.6, 1.2); h.Color = Color3.fromRGB(70, 70, 78); h.Material = Enum.Material.Metal
+		h.CanCollide = false; h.CanQuery = false; h.CanTouch = false; h.Massless = true
+		h.CFrame = haft.CFrame * CFrame.new(0, 1.1, 0)
+		local w = Instance.new("WeldConstraint"); w.Part0 = haft; w.Part1 = h; w.Parent = h
+		h.Parent = npc
+	end
+	for _, d in npc:GetDescendants() do
+		if d:IsA("BasePart") and d ~= root then d.CanCollide = false end
+	end
+	-- name over his head (the client rewrites "press E" for each device)
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 200, 0, 50); bb.StudsOffset = Vector3.new(0, 1.4, 0)
+	bb.AlwaysOnTop = false; bb.MaxDistance = 70; bb.Adornee = head; bb.Parent = head
+	local lbl = Instance.new("TextLabel"); lbl.BackgroundTransparency = 1; lbl.Size = UDim2.new(1, 0, 1, 0)
+	lbl.Font = Enum.Font.Fondamento; lbl.TextSize = 24; lbl.TextColor3 = Color3.fromRGB(255, 205, 130); lbl.TextStrokeTransparency = 0.3
+	lbl.Text = "⚒ Smith — press E"; lbl.Parent = bb
+	npc.Parent = hub
+
+	-- he works the anvil: raise, strike, sparks
+	-- the joint may be a Motor6D or (newer rigs) an AnimationConstraint: both
+	-- take a Transform, which nothing else drives here
+	local shoulder = (npc:FindFirstChild("RightUpperArm") :: BasePart):FindFirstChild("RightShoulder") :: any
+	local sparkAt = Instance.new("Attachment"); sparkAt.Parent = workspace.Terrain
+	sparkAt.WorldPosition = anvil + Vector3.new(0, 4.3, 0)
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 200, 90), Color3.fromRGB(255, 90, 20))
+	sparks.LightEmission = 1; sparks.Size = NumberSequence.new(0.25, 0)
+	sparks.Lifetime = NumberRange.new(0.3, 0.6); sparks.Speed = NumberRange.new(8, 16); sparks.SpreadAngle = Vector2.new(70, 70)
+	sparks.Acceleration = Vector3.new(0, -40, 0); sparks.Rate = 0; sparks.Parent = sparkAt
+	if shoulder then
+		local rest = CFrame.identity
+		local raised = CFrame.Angles(math.rad(150), 0, 0)
+		local down = CFrame.Angles(math.rad(55), 0, 0)
+		-- eased by hand: Transform can't be tweened
+		local function swing(to: CFrame, t: number, ease: (number) -> number)
+			local from = shoulder.Transform
+			local start = os.clock()
+			while true do
+				local k = math.min(1, (os.clock() - start) / t)
+				shoulder.Transform = from:Lerp(to, ease(k))
+				if k >= 1 then break end
+				task.wait()
+			end
+		end
+		local smooth = function(k) return (1 - math.cos(k * math.pi)) / 2 end
+		local accel = function(k) return k * k end
+		task.spawn(function()
+			while npc.Parent do
+				swing(raised, 0.55, smooth)
+				task.wait(0.05)
+				swing(down, 0.12, accel)
+				sparks:Emit(14)
+				task.wait(0.35)
+				swing(rest, 0.4, smooth)
+				task.wait(0.9)
+			end
+		end)
+	end
+end
+
 local services
 local RunServiceSvc = game:GetService("RunService")
 local Players = game:GetService("Players")
@@ -1317,6 +1447,7 @@ local entryCooldown: { [number]: number } = {}
 function Hub:Init(s)
 	services = s
 	Hub.build()
+	task.spawn(Hub.buildSmith)
 	RunServiceSvc.Heartbeat:Connect(function()
 		local trig = Hub.entryTrigger
 		if not trig then return end
@@ -1357,7 +1488,9 @@ function Hub:HandleInteract(player: Player)
 	end
 	if best then
 		local Net = require(game:GetService("ReplicatedStorage").Shared.Net)
-		if bestKind == "forge" and services.SkillService then
+		if bestKind == "smith" then
+			Net:Get(Net.Names.OpenHub):FireClient(player, { focus = "smith" })
+		elseif bestKind == "forge" and services.SkillService then
 			services.SkillService:OpenFor(player)
 		else
 			Net:Get(Net.Names.OpenHub):FireClient(player, { focus = bestKind })

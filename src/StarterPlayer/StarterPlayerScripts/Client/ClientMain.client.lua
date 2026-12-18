@@ -100,6 +100,10 @@ on(Net.Names.OpenShop, function(d) UIController:ShowShop(d) end)
 on(Net.Names.SkillData, function(d) SkillTreeUI:Show(d) end)
 on(Net.Names.OpenHub, function(d)
 	AudioController:SetInRun(false)
+	if d and d.focus == "smith" then
+		UIController:ShowGear("wares")
+		return
+	end
 	UIController:ShowHub()
 end)
 on(Net.Names.ShowRespawnChoice, function(d) UIController:ShowRespawnChoice() end)
