@@ -179,6 +179,7 @@ AbilityDamageMult = 1,
 MaxManaAdd = 0,
 BerserkerActive = false,
 KillHealPct = 0, AbilityCooldownMult = 1, ExtraChoices = 0,
+DamageReductionPct = 0,
 }
 end
 local function applyMetaUpgrades(profile, modifiers): number
@@ -253,6 +254,8 @@ local startLevel = applyMetaUpgrades(profile, modifiers)
 if services.SkillService then
 services.SkillService:ApplyToModifiers(profile, classId, modifiers)
 end
+-- the hero's worn armor and charm
+services.GearService:ApplyToRun(profile, classId, modifiers)
 arenaIndexCounter += 1
 local origin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
 services.DataService:Discover(player, "Weapons", startWeapon)
@@ -304,6 +307,7 @@ runState.Pacts, runState.Heat = Pacts.sanitize(pactIds)
 end
 runs[player] = runState
 character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
+character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId))
 RunManager:DeriveStats(runState)
 if hum then hum.Health = hum.MaxHealth end
 local diedConn
@@ -375,6 +379,7 @@ local gold = math.floor((info.gold or 0) * floorMult * runState.Modifiers.GoldMu
 RunManager:_awardXP(owner, runState, xp)
 services.CombatService:OnKill(owner)
 services.DataService:Discover(owner, "Foes", enemy:GetAttribute("EnemyId"))
+services.GearService:OnKill(owner, runState.Floor, info)
 -- Sanguine set bonus: kills heal
 if (runState.Modifiers.KillHealPct or 0) > 0 then
 local hum = Util.getHumanoid(owner.Character)
@@ -473,7 +478,7 @@ services.SpecialRooms:Clear(player)
 Net:Get(Net.Names.RunEnded):FireClient(player, {
 floor = runState.Floor, level = runState.Level,
 gold = runState.Gold, echoes = echoes, seed = runState.Seed,
-reason = reason, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
+reason = reason, gearFound = runState.GearFound or 0, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
 })
 runs[player] = nil
 services.DataService:Save(player)

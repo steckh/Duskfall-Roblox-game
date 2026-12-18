@@ -68,6 +68,10 @@ that loop compelling.
 - [x] **Codex:** a bestiary (with field notes, kill tallies and mastery
       stars), an arsenal with relic recipes, and a boon book
 
+- [x] **Gear:** five armor/charm slots with random stats, rarities, sets,
+      upgrades and salvage; armor drawn on the hero. Next: show gear in the
+      Codex, a Smith NPC in the castle, and set-specific armor shapes
+
 ### Phase 4 — Story and onboarding
 - [x] **Narrated intro** using Roblox text-to-speech, which auto-translates
       for each player: the fall of the old mine, the Dusk below, why heroes

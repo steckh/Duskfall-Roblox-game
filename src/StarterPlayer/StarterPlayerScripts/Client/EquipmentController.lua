@@ -411,6 +411,161 @@ local function joint(char: Model, key: string): any
 	return nil
 end
 
+-- ===== armor ===============================================================
+-- The character's GearLook attribute ("Helm=Iron:Rare:SetId;Chest=...") is
+-- set by the server from the hero's worn gear. Each piece is a few simple
+-- parts welded over the body: the base's look picks colour and material, and
+-- the rarity (or set) colours the trim.
+local LOOKS = {
+	Leather = { color = Color3.fromRGB(112, 76, 48), mat = Enum.Material.Leather },
+	Iron = { color = Color3.fromRGB(150, 156, 168), mat = Enum.Material.Metal },
+	Cloth = { color = Color3.fromRGB(64, 56, 82), mat = Enum.Material.Fabric },
+	Gem = { color = Color3.fromRGB(200, 200, 210), mat = Enum.Material.Neon },
+}
+local RARITY_TRIM = {
+	Common = Color3.fromRGB(150, 140, 125), Uncommon = Color3.fromRGB(110, 200, 110),
+	Rare = Color3.fromRGB(90, 160, 255), Epic = Color3.fromRGB(180, 100, 255), Legendary = Color3.fromRGB(255, 196, 70),
+}
+local SET_TRIM = {
+	LanternWarden = Color3.fromRGB(246, 196, 98), Gravecloak = Color3.fromRGB(150, 140, 200),
+	Emberforged = Color3.fromRGB(255, 120, 60), Duskwoven = Color3.fromRGB(170, 110, 255),
+}
+
+local function parseLook(text: any): { [string]: { look: string, rarity: string, set: string? } }
+	local out = {}
+	if type(text) ~= "string" then return out end
+	for slot, look, rarity, set in string.gmatch(text, "(%w+)=(%w+):(%w+):(%w*)") do
+		out[slot] = { look = look, rarity = rarity, set = set ~= "" and set or nil }
+	end
+	return out
+end
+
+local function piece(model: Model, attach: BasePart, name: string, size: Vector3, color: Color3, mat: Enum.Material, offset: CFrame, shape: Enum.PartType?)
+	local p = makePart(name, size, color, mat)
+	if shape then (p :: Part).Shape = shape end
+	p.CastShadow = false
+	p.Parent = model
+	weld(attach, p, offset)
+	return p
+end
+
+local function buildArmor(char: Model)
+	local old = char:FindFirstChild("EquippedArmor")
+	if old then old:Destroy() end
+	local worn = parseLook(char:GetAttribute("GearLook"))
+	local model = Instance.new("Model")
+	model.Name = "EquippedArmor"
+	local function part(n: string): BasePart?
+		return char:FindFirstChild(n) :: BasePart?
+	end
+	local function style(w)
+		local l = LOOKS[w.look] or LOOKS.Leather
+		local trim = (w.set and SET_TRIM[w.set]) or RARITY_TRIM[w.rarity] or RARITY_TRIM.Common
+		local trimMat = (w.rarity == "Legendary" or w.set) and Enum.Material.Neon or Enum.Material.Metal
+		return l, trim, trimMat
+	end
+
+	local head = part("Head")
+	local helm = worn.Helm
+	if helm and head then
+		local l, trim, trimMat = style(helm)
+		local hs = head.Size
+		local d = math.max(hs.X, hs.Z) * 1.18
+		if helm.look == "Cloth" then
+			-- a hood: drapes over the back of the head
+			piece(model, head, "Hood", Vector3.new(d * 1.08, hs.Y * 1.15, d * 1.08), l.color, l.mat, CFrame.new(0, hs.Y * 0.12, hs.Z * 0.12), Enum.PartType.Ball)
+		else
+			piece(model, head, "HelmDome", Vector3.new(d, hs.Y * 0.95, d), l.color, l.mat, CFrame.new(0, hs.Y * 0.28, 0), Enum.PartType.Ball)
+			piece(model, head, "HelmBand", Vector3.new(d * 0.98, hs.Y * 0.16, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			if helm.look == "Iron" then
+				piece(model, head, "Nasal", Vector3.new(hs.X * 0.1, hs.Y * 0.5, hs.Z * 0.08), l.color, l.mat, CFrame.new(0, -hs.Y * 0.05, -d * 0.5))
+			end
+		end
+		-- hair and hats would poke through the helm
+		for _, acc in char:GetChildren() do
+			if acc:IsA("Accessory") then
+				local t = acc.AccessoryType
+				if t == Enum.AccessoryType.Hair or t == Enum.AccessoryType.Hat then
+					local h = acc:FindFirstChild("Handle") :: BasePart?
+					if h and not h:GetAttribute("HelmHid") then
+						h:SetAttribute("HelmHid", h.Transparency)
+						h.Transparency = 1
+					end
+				end
+			end
+		end
+	else
+		-- no helm: show anything a helm hid
+		for _, d in char:GetDescendants() do
+			if d:IsA("BasePart") and d:GetAttribute("HelmHid") ~= nil then
+				d.Transparency = d:GetAttribute("HelmHid")
+				d:SetAttribute("HelmHid", nil)
+			end
+		end
+	end
+
+	local torso = part("UpperTorso") or part("Torso")
+	local chest = worn.Chest
+	if chest and torso then
+		local l, trim, trimMat = style(chest)
+		local ts = torso.Size
+		piece(model, torso, "Cuirass", Vector3.new(ts.X * 1.08, ts.Y * 0.92, ts.Z * 1.18), l.color, l.mat, CFrame.new(0, ts.Y * 0.02, 0))
+		piece(model, torso, "Belt", Vector3.new(ts.X * 1.12, ts.Y * 0.14, ts.Z * 1.24), trim, trimMat, CFrame.new(0, -ts.Y * 0.4, 0))
+		for side = -1, 1, 2 do
+			local arm = part(side < 0 and "LeftUpperArm" or "RightUpperArm") or part(side < 0 and "Left Arm" or "Right Arm")
+			if arm then
+				local as = arm.Size
+				local up = arm.Name:find("Upper") and as.Y * 0.32 or as.Y * 0.38
+				piece(model, arm, "Pauldron", Vector3.new(as.X * 1.7, as.X * 1.2, as.Z * 1.7), l.color, l.mat, CFrame.new(side * as.X * 0.12, up, 0), Enum.PartType.Ball)
+				piece(model, arm, "PauldronTrim", Vector3.new(as.X * 1.5, as.X * 0.18, as.Z * 1.5), trim, trimMat, CFrame.new(side * as.X * 0.12, up - as.X * 0.25, 0))
+			end
+		end
+	end
+
+	local gloves = worn.Gloves
+	if gloves then
+		local l, trim, trimMat = style(gloves)
+		for _, n in { "LeftLowerArm", "RightLowerArm", "Left Arm", "Right Arm" } do
+			local arm = part(n)
+			if arm and (n:find("Lower") or not part("LeftLowerArm")) then
+				local as = arm.Size
+				local y = n:find("Lower") and -as.Y * 0.1 or -as.Y * 0.28
+				piece(model, arm, "Bracer", Vector3.new(as.X * 1.18, as.Y * (n:find("Lower") and 0.7 or 0.36), as.Z * 1.18), l.color, l.mat, CFrame.new(0, y, 0))
+				piece(model, arm, "BracerTrim", Vector3.new(as.X * 1.24, as.Y * 0.1, as.Z * 1.24), trim, trimMat, CFrame.new(0, y + as.Y * (n:find("Lower") and 0.32 or 0.16), 0))
+			end
+		end
+	end
+
+	local boots = worn.Boots
+	if boots then
+		local l, trim, trimMat = style(boots)
+		for _, n in { "LeftLowerLeg", "RightLowerLeg", "Left Leg", "Right Leg" } do
+			local leg = part(n)
+			if leg and (n:find("Lower") or not part("LeftLowerLeg")) then
+				local ls = leg.Size
+				local y = n:find("Lower") and -ls.Y * 0.05 or -ls.Y * 0.28
+				piece(model, leg, "Greave", Vector3.new(ls.X * 1.16, ls.Y * (n:find("Lower") and 0.85 or 0.42), ls.Z * 1.16), l.color, l.mat, CFrame.new(0, y, 0))
+				piece(model, leg, "GreaveTrim", Vector3.new(ls.X * 1.22, ls.Y * 0.1, ls.Z * 1.22), trim, trimMat, CFrame.new(0, y + ls.Y * (n:find("Lower") and 0.4 or 0.2), 0))
+			end
+		end
+	end
+
+	local charm = worn.Charm
+	if charm and torso then
+		local _, trim = style(charm)
+		local ts = torso.Size
+		local gem = piece(model, torso, "Charm", Vector3.new(0.34, 0.34, 0.34), trim, Enum.Material.Neon,
+			CFrame.new(0, ts.Y * 0.22, -ts.Z * (chest and 0.62 or 0.52)) * CFrame.Angles(0, 0, math.rad(45)))
+		local light = Instance.new("PointLight")
+		light.Color = trim
+		light.Range = 5
+		light.Brightness = 0.8
+		light.Parent = gem
+	end
+
+	model.Parent = char
+end
+
 local function equip(rig: Rig)
 	local char = rig.char
 	for _, name in { "EquippedWeapon", "EquippedShield" } do
@@ -556,6 +711,8 @@ local function setup(char: Model)
 	equip(rig)
 	char:GetAttributeChangedSignal("WeaponFamily"):Connect(function() equip(rig) end)
 	char:GetAttributeChangedSignal("HeroFamily"):Connect(function() equip(rig) end)
+	pcall(buildArmor, char)
+	char:GetAttributeChangedSignal("GearLook"):Connect(function() pcall(buildArmor, char) end)
 	-- (not AncestryChanged: the character can be briefly un-parented on teleport)
 	char.Destroying:Connect(function() rigs[char] = nil end)
 end

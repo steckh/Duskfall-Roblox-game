@@ -247,6 +247,9 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		end
 		-- armor (flat reduction, min 1 dmg)
 		amount = math.max(1, amount - runState.DerivedStats.Armor)
+		-- gear's damage reduction (percent, capped in Gear)
+		local dr = runState.Modifiers.DamageReductionPct or 0
+		if dr > 0 then amount = math.max(1, amount * (1 - dr)) end
 		if curseKills[player] then amount *= CURSE_MULT end
 		-- thorns reflect to attacker source (handled where enemies hit; reflect on the nearest enemy)
 		if runState.Modifiers.ThornsPct > 0 and fromPos then

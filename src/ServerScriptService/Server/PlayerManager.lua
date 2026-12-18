@@ -68,6 +68,7 @@ local function buildProfilePayload(player: Player)
 		-- veterans who already played a run skip the first-join hero pick
 		heroPicked = profile.HeroPicked == true or (profile.TotalRuns or 0) >= 1,
 		selectedClass = services.RunManager:GetSelectedClass(player),
+		gear = services.GearService:Payload(profile),
 		daily = (function()
 			local day = Daily.day()
 			local best = profile.DailyBest
@@ -141,6 +142,7 @@ function PlayerManager:ApplyHeroLook(player: Player)
 	if chosen and services.RunManager:OwnsWeapon(profile, classId, chosen) then weaponId = chosen end
 	character:SetAttribute("WeaponFamily", nil) -- relaxed, unarmed stance in the Hub
 	character:SetAttribute("HeroFamily", Weapons.familyOf(weaponId))
+	if profile then character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId)) end
 end
 
 local function onCharacterAdded(player: Player, character: Model)

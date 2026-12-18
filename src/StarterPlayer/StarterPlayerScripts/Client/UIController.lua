@@ -13,6 +13,7 @@ local Util = require(ReplicatedStorage.Shared.Util)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local Daily = require(ReplicatedStorage.Shared.Daily)
+local Gear = require(ReplicatedStorage.Shared.Gear)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local player = Players.LocalPlayer
 local UIController = {}
@@ -260,11 +261,11 @@ Size = UDim2.new(0, 130, 1, 0), Position = UDim2.new(0, 4, 0, 0),
 }).Parent = bottom
 refs.seedBox = create("TextBox", {
 PlaceholderText = "random", Text = "", Font = FONT_R, TextSize = 15, TextColor3 = COL.text,
-BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 180, 0, 36), Position = UDim2.new(0, 140, 0.5, -18),
+BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 120, 0, 36), Position = UDim2.new(0, 140, 0.5, -18),
 ClearTextOnFocus = false, BorderSizePixel = 0,
 }, { corner(8) }) :: TextBox
 refs.seedBox.Parent = bottom
-refs.startBtn = makeButton("▶  DESCEND", COL.accent, UDim2.new(0, 220, 0, 40), UDim2.new(1, -228, 0.5, -20))
+refs.startBtn = makeButton("▶  DESCEND", COL.accent, UDim2.new(0, 196, 0, 40), UDim2.new(1, -196, 0.5, -20))
 refs.startBtn.TextColor3 = COL.bg
 refs.startBtn.TextSize = 20
 refs.startBtn.Parent = bottom
@@ -292,14 +293,19 @@ if selectedPacts[p.Id] then table.insert(pactList, p.Id) end
 end
 Net:Get(Net.Names.StartRun):FireServer(classId, seed, pactList)
 end)
-refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 150, 0, 40), UDim2.new(0, 334, 0.5, -20))
+refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 128, 0, 40), UDim2.new(0, 270, 0.5, -20))
 refs.pactsBtn.TextSize = 17
 refs.pactsBtn.Parent = bottom
 refs.pactsBtn.Activated:Connect(function() UIController:ShowPacts() end)
-local codexBtn = makeButton("📖  Codex", COL.panel2, UDim2.new(0, 150, 0, 40), UDim2.new(0, 494, 0.5, -20))
+local codexBtn = makeButton("📖  Codex", COL.panel2, UDim2.new(0, 128, 0, 40), UDim2.new(0, 406, 0.5, -20))
 codexBtn.TextSize = 17
 codexBtn.Parent = bottom
 codexBtn.Activated:Connect(function() UIController:ShowCodex() end)
+local gearBtn = makeButton("🛡  Gear", COL.panel2, UDim2.new(0, 128, 0, 40), UDim2.new(0, 542, 0.5, -20))
+gearBtn.TextSize = 17
+gearBtn.TextColor3 = COL.gold
+gearBtn.Parent = bottom
+gearBtn.Activated:Connect(function() UIController:ShowGear() end)
 refs.hubScreen = screen
 local closeBtn = create("TextButton", {
 Text = "×  Close", Font = FONT, TextSize = 18, TextColor3 = COL.text,
@@ -340,6 +346,7 @@ refs.dailyBtn.Parent = screen
 end
 function UIController:RefreshHub(profile)
 lastProfile = profile
+if refs.gearOverlay and refs.gearOverlay.Visible then task.defer(function() UIController:ShowGear() end) end
 if not selectedClassId and profile.selectedClass then selectedClassId = profile.selectedClass end
 if refs.armoryOverlay and refs.armoryOverlay.Visible and refs.armoryClass then
 for _, c in profile.classes do
@@ -1000,6 +1007,281 @@ end
 end
 function UIController:IsPickingHero(): boolean
 return refs.heroPick ~= nil and refs.heroPick.Parent ~= nil
+end
+
+-- ===== Gear: armor and charms ==============================================
+local gearState = { classId = nil :: string?, slot = nil :: string?, selected = nil :: string?, confirmSalvage = nil :: string? }
+
+local function gearLabel(parent: Instance, props)
+local l = create("TextLabel", {
+BackgroundTransparency = 1, Font = props.Font or FONT_R, TextSize = props.TextSize or 14,
+TextColor3 = props.TextColor3 or COL.text, TextXAlignment = props.TextXAlignment or Enum.TextXAlignment.Left,
+TextYAlignment = props.TextYAlignment or Enum.TextYAlignment.Center, TextWrapped = props.TextWrapped == true,
+RichText = props.RichText == true, Text = props.Text or "", Size = props.Size, Position = props.Position or UDim2.new(),
+ZIndex = props.ZIndex or 33, TextTruncate = props.TextTruncate or Enum.TextTruncate.None,
+})
+l.Parent = parent
+return l
+end
+
+local function buildGearOverlay()
+local overlay = create("TextButton", {
+Name = "GearOverlay", Text = "", AutoButtonColor = false, BackgroundColor3 = COL.bg,
+BackgroundTransparency = 0.25, Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Visible = false, ZIndex = 30,
+}) :: TextButton
+overlay.Parent = gui
+local panel = create("Frame", {
+BackgroundColor3 = COL.panel, Size = UDim2.new(0, 1040, 0, 640),
+Position = UDim2.new(0.5, -520, 0.5, -320), BorderSizePixel = 0, ZIndex = 31,
+}, { corner(14), pad(18), edge() }) :: Frame
+panel.Parent = overlay
+gearLabel(panel, { Text = "Gear", Font = FONT_T, TextSize = 32, TextColor3 = COL.gold, Size = UDim2.new(0, 120, 0, 36), ZIndex = 32 })
+refs.gearEchoes = gearLabel(panel, { Text = "", Font = FONT, TextSize = 16, TextColor3 = COL.echo,
+TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0, 200, 0, 36), Position = UDim2.new(1, -200, 0, 0), ZIndex = 32 })
+local heroes = create("Frame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, -340, 0, 32), Position = UDim2.new(0, 130, 0, 2), ZIndex = 32,
+}, { create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+heroes.Parent = panel
+refs.gearHeroes = heroes
+local left = create("Frame", {
+BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 300, 1, -100), Position = UDim2.new(0, 0, 0, 48),
+BorderSizePixel = 0, ZIndex = 32,
+}, { corner(10), pad(10) }) :: Frame
+left.Parent = panel
+refs.gearSlots = create("Frame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 5 * 50), ZIndex = 33,
+}, { create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
+refs.gearSlots.Parent = left
+refs.gearTotals = gearLabel(left, { Text = "", TextSize = 13, RichText = true, TextWrapped = true,
+TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 1, -262), Position = UDim2.new(0, 0, 0, 262), ZIndex = 33 })
+local mid = create("Frame", {
+BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 380, 1, -100), Position = UDim2.new(0, 312, 0, 48),
+BorderSizePixel = 0, ZIndex = 32,
+}, { corner(10), pad(10) }) :: Frame
+mid.Parent = panel
+refs.gearStashTitle = gearLabel(mid, { Text = "", Font = FONT, TextSize = 14, TextColor3 = COL.dim, Size = UDim2.new(1, 0, 0, 18), ZIndex = 33 })
+local list = create("ScrollingFrame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -24), Position = UDim2.new(0, 0, 0, 24),
+BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
+ScrollBarImageColor3 = COL.gold, ZIndex = 33,
+}, { create("UIListLayout", { Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }) }) :: ScrollingFrame
+list.Parent = mid
+refs.gearStash = list
+local right = create("Frame", {
+BackgroundColor3 = COL.panel2, Size = UDim2.new(1, -704, 1, -100), Position = UDim2.new(0, 704, 0, 48),
+BorderSizePixel = 0, ZIndex = 32,
+}, { corner(10), pad(12) }) :: Frame
+right.Parent = panel
+refs.gearDetail = right
+local close = makeButton("Close", COL.panel2, UDim2.new(0, 160, 0, 40), UDim2.new(0.5, -80, 1, -40))
+close.ZIndex = 32
+close.Parent = panel
+close.Activated:Connect(function() overlay.Visible = false end)
+refs.gearOverlay = overlay
+end
+
+local function gearById(id: string?)
+if not id or not lastProfile or not lastProfile.gear then return nil end
+for _, it in lastProfile.gear.stash or {} do
+if it.id == id then return it end
+end
+return nil
+end
+
+local function wornBy(classId: string): { [string]: string }
+local eq = lastProfile and lastProfile.gear and lastProfile.gear.equip
+return (eq and eq[classId]) or {}
+end
+
+local function gearButton(parent: Instance, text: string, color: Color3, size: UDim2, pos: UDim2, onClick)
+local b = makeButton(text, color, size, pos)
+b.TextSize = 15
+b.ZIndex = 34
+b.Parent = parent
+b.Activated:Connect(onClick)
+return b
+end
+
+local function renderGearDetail()
+local right = refs.gearDetail
+for _, c in right:GetChildren() do
+if not c:IsA("UICorner") and not c:IsA("UIPadding") then c:Destroy() end
+end
+local item = gearById(gearState.selected)
+if not item then
+gearLabel(right, { Text = "Pick a piece from your stash to see it here.\n\nGear drops in runs: bosses always drop one, elites often, other foes now and then. Deeper floors drop rarer pieces.",
+TextColor3 = COL.dim, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 1, 0), ZIndex = 33 })
+return
+end
+local base = Gear.BASES[item.base]
+local rc = Util.rarityColor(item.rarity)
+gearLabel(right, { Text = Gear.nameOf(item), Font = FONT_H, TextSize = 21, TextWrapped = true,
+TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 52), ZIndex = 33 })
+gearLabel(right, { Text = ("%s %s  ·  %s"):format(string.upper(item.rarity), string.upper(base and base.Slot or ""), base and base.Look or ""),
+Font = FONT, TextSize = 12, TextColor3 = rc, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 54), ZIndex = 33 })
+local lines = {}
+for i, st in Gear.statsOf(item) do
+table.insert(lines, (i == 1 and "<b>%s</b>" or "%s"):format(Gear.describe(st.s, st.v)))
+end
+local set = item.set and Gear.SETS[item.set]
+if set then
+table.insert(lines, "")
+table.insert(lines, ('<font color="#%s"><b>%s set</b></font>'):format(set.Color:ToHex(), set.Name))
+table.insert(lines, "(2) " .. set.TwoText)
+table.insert(lines, "(4) " .. set.FourText)
+end
+gearLabel(right, { Text = table.concat(lines, "\n"), RichText = true, TextWrapped = true, TextSize = 14,
+TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 1, -230), Position = UDim2.new(0, 0, 0, 78), ZIndex = 33 })
+local classId = gearState.classId or "Warrior"
+local worn = base and wornBy(classId)[base.Slot] == item.id
+local wear = gearButton(right, worn and "Take off" or "Wear", worn and COL.panel or COL.accent, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -134), function()
+if worn then
+Net:Get(Net.Names.GearAction):FireServer("unequip", classId, base.Slot)
+else
+Net:Get(Net.Names.GearAction):FireServer("equip", classId, item.id)
+end
+end)
+wear.TextColor3 = worn and COL.text or COL.bg
+local cost = Gear.upgradeCost(item)
+local echoes = (lastProfile and lastProfile.echoes) or 0
+local up = gearButton(right, cost and ("Upgrade to +%d  ·  %d ◈"):format((item.plus or 0) + 1, cost) or "Fully upgraded",
+COL.panel, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -88), function()
+if cost then Net:Get(Net.Names.GearAction):FireServer("upgrade", item.id) end
+end)
+up.TextColor3 = (cost and echoes >= cost) and COL.echo or COL.dim
+local confirming = gearState.confirmSalvage == item.id
+local sv = gearButton(right, confirming and ("Really salvage? +%d ◈"):format(Gear.salvageValue(item)) or ("Salvage  ·  +%d ◈"):format(Gear.salvageValue(item)),
+confirming and COL.bad or COL.panel, UDim2.new(1, 0, 0, 38), UDim2.new(0, 0, 1, -42), function()
+if gearState.confirmSalvage == item.id then
+gearState.confirmSalvage = nil
+gearState.selected = nil
+Net:Get(Net.Names.GearAction):FireServer("salvage", item.id)
+else
+gearState.confirmSalvage = item.id
+renderGearDetail()
+end
+end)
+sv.TextColor3 = confirming and COL.bg or COL.dim
+end
+
+function UIController:ShowGear()
+if not refs.gearOverlay or not lastProfile then return end
+gearState.classId = gearState.classId or selectedClassId or lastProfile.selectedClass or "Warrior"
+local classId = gearState.classId :: string
+refs.gearEchoes.Text = ("◈ %s Echoes"):format(Util.abbreviate(lastProfile.echoes or 0))
+for _, c in refs.gearHeroes:GetChildren() do
+if c:IsA("TextButton") then c:Destroy() end
+end
+local order = 0
+for _, c in lastProfile.classes or {} do
+if not c.unlocked then continue end
+order += 1
+local on = c.id == classId
+local b = makeButton(c.name, on and COL.gold or COL.panel2, UDim2.new(0, 96, 1, 0), UDim2.new())
+b.TextSize = 14
+b.TextColor3 = on and COL.bg or COL.text
+b.LayoutOrder = order
+b.ZIndex = 33
+b.Parent = refs.gearHeroes
+b.Activated:Connect(function()
+gearState.classId = c.id
+UIController:ShowGear()
+end)
+end
+for _, c in refs.gearSlots:GetChildren() do
+if c:IsA("TextButton") then c:Destroy() end
+end
+local worn = wornBy(classId)
+local wornItems = {}
+for i, slot in Gear.SLOTS do
+local item = gearById(worn[slot])
+if item then table.insert(wornItems, item) end
+local on = gearState.slot == slot
+local row = create("TextButton", {
+Text = "", AutoButtonColor = true, BackgroundColor3 = on and COL.panel or COL.bg, BackgroundTransparency = on and 0 or 0.3,
+Size = UDim2.new(1, 0, 0, 44), BorderSizePixel = 0, LayoutOrder = i, ZIndex = 34,
+}, { corner(8), create("UIStroke", { Color = item and Util.rarityColor(item.rarity) or COL.stroke, Thickness = on and 2 or 1, Transparency = item and 0.2 or 0.6 }) }) :: TextButton
+gearLabel(row, { Text = Gear.SLOT_ICON[slot], TextSize = 20, TextXAlignment = Enum.TextXAlignment.Center,
+Size = UDim2.new(0, 40, 1, 0), ZIndex = 35, TextColor3 = item and Util.rarityColor(item.rarity) or COL.dim })
+gearLabel(row, { Text = string.upper(slot), Font = FONT, TextSize = 11, TextColor3 = COL.dim,
+Size = UDim2.new(1, -46, 0, 14), Position = UDim2.new(0, 44, 0, 5), ZIndex = 35 })
+gearLabel(row, { Text = item and Gear.nameOf(item) or "Empty", Font = item and FONT or FONT_R, TextSize = 14,
+TextColor3 = item and COL.text or COL.dim, TextTruncate = Enum.TextTruncate.AtEnd,
+Size = UDim2.new(1, -50, 0, 18), Position = UDim2.new(0, 44, 0, 21), ZIndex = 35 })
+row.Activated:Connect(function()
+gearState.slot = (gearState.slot == slot) and nil or slot
+if item then gearState.selected = item.id end
+UIController:ShowGear()
+end)
+row.Parent = refs.gearSlots
+end
+local totals, sets = Gear.totals(wornItems)
+local lines = { '<font color="#F2C868"><b>WORN BONUSES</b></font>' }
+for _, key in { "Health", "Guard", "Power", "Haste", "Swift", "Crit", "CritDmg", "Dodge", "Leech", "Focus", "Greed", "Wisdom", "Mana" } do
+if totals[key] and totals[key] > 0 then table.insert(lines, Gear.describe(key, totals[key])) end
+end
+if #lines == 1 then table.insert(lines, '<font color="#8C8478">Nothing worn yet.</font>') end
+for _, id in Gear.SET_ORDER do
+local n = sets[id]
+if n then
+local set = Gear.SETS[id]
+table.insert(lines, ('<font color="#%s">%s %d/4</font>'):format(set.Color:ToHex(), set.Name, n))
+end
+end
+refs.gearTotals.Text = table.concat(lines, "\n")
+for _, c in refs.gearStash:GetChildren() do
+if c:IsA("TextButton") then c:Destroy() end
+end
+local stash = (lastProfile.gear and lastProfile.gear.stash) or {}
+local shown = {}
+for _, it in stash do
+local base = Gear.BASES[it.base]
+if base and (not gearState.slot or base.Slot == gearState.slot) then table.insert(shown, it) end
+end
+table.sort(shown, function(a, b)
+local ra, rb = Gear.RANK[a.rarity] or 1, Gear.RANK[b.rarity] or 1
+if ra ~= rb then return ra > rb end
+if (a.plus or 0) ~= (b.plus or 0) then return (a.plus or 0) > (b.plus or 0) end
+return a.id > b.id
+end)
+refs.gearStashTitle.Text = ("STASH  ·  %s  ·  %d / %d"):format(gearState.slot and string.upper(gearState.slot) or "ALL SLOTS", #stash, Gear.STASH_CAP)
+local wornAny = {}
+for cid, loadout in (lastProfile.gear and lastProfile.gear.equip) or {} do
+for _, id in loadout do wornAny[id] = cid end
+end
+for i, it in shown do
+local base = Gear.BASES[it.base]
+local rc = Util.rarityColor(it.rarity)
+local on = gearState.selected == it.id
+local row = create("TextButton", {
+Text = "", AutoButtonColor = true, BackgroundColor3 = on and COL.panel or COL.bg, BackgroundTransparency = on and 0 or 0.35,
+Size = UDim2.new(1, -8, 0, 40), BorderSizePixel = 0, LayoutOrder = i, ZIndex = 34,
+}, { corner(6), create("UIStroke", { Color = rc, Thickness = on and 2 or 1, Transparency = on and 0 or 0.55 }) }) :: TextButton
+gearLabel(row, { Text = Gear.SLOT_ICON[base.Slot], TextSize = 18, TextColor3 = rc, TextXAlignment = Enum.TextXAlignment.Center,
+Size = UDim2.new(0, 34, 1, 0), ZIndex = 35 })
+gearLabel(row, { Text = Gear.nameOf(it), Font = FONT, TextSize = 14, TextTruncate = Enum.TextTruncate.AtEnd,
+Size = UDim2.new(1, -130, 0, 18), Position = UDim2.new(0, 36, 0, 3), ZIndex = 35 })
+local first = Gear.statsOf(it)[1]
+gearLabel(row, { Text = first and Gear.describe(first.s, first.v) or "", TextSize = 12, TextColor3 = COL.dim,
+Size = UDim2.new(1, -130, 0, 14), Position = UDim2.new(0, 36, 0, 22), ZIndex = 35 })
+local who = wornAny[it.id]
+gearLabel(row, { Text = who and (who == classId and "WORN" or "WORN · " .. who) or string.upper(it.rarity), Font = FONT, TextSize = 11,
+TextColor3 = who == classId and COL.gold or rc, TextXAlignment = Enum.TextXAlignment.Right,
+Size = UDim2.new(0, 90, 1, 0), Position = UDim2.new(1, -96, 0, 0), ZIndex = 35 })
+row.Activated:Connect(function()
+gearState.selected = it.id
+gearState.confirmSalvage = nil
+UIController:ShowGear()
+end)
+row.Parent = refs.gearStash
+end
+if #shown == 0 then
+local row = create("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 40), ZIndex = 34 })
+gearLabel(row, { Text = "No gear here yet. Descend and bring some back.", TextColor3 = COL.dim, Size = UDim2.new(1, 0, 1, 0), ZIndex = 35 })
+row.Parent = refs.gearStash
+end
+renderGearDetail()
+refs.gearOverlay.Visible = true
 end
 
 -- The Daily Descent: today's shared dungeon, its twist and its leaderboard
@@ -1706,7 +1988,7 @@ refs.runEndTitle.TextColor3 = win and COL.good or COL.bad
 refs.runEndBody.Text = string.format(
 "Reached Floor %d\nHero Level %d\nGold Collected: %s\n\n◈ Echoes Earned: %s%s\n\nSeed: %s",
 d.floor, d.level, Util.abbreviate(d.gold), Util.abbreviate(d.echoes),
-d.dailyRanked and ("  (×" .. Daily.ECHO_MULT .. " Daily)") or "",
+(d.dailyRanked and ("  (×" .. Daily.ECHO_MULT .. " Daily)") or "") .. ((d.gearFound or 0) > 0 and ("\n🛡 Gear found: " .. d.gearFound) or ""),
 d.daily and "Daily Descent" or tostring(d.seed)
 )
 ctx.state.inRun = false
@@ -1784,6 +2066,7 @@ buildArmoryOverlay()
 buildPactsOverlay()
 buildCodexOverlay()
 buildDailyOverlay()
+buildGearOverlay()
 buildRunEnd()
 buildToasts()
 self:EnterCastle()

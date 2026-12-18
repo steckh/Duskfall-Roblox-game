@@ -1,0 +1,207 @@
+--!strict
+-- GearService
+-- Owns each profile's gear: the shared stash, every hero's worn loadout,
+-- drops during runs, and the Smith (upgrade with Echoes, salvage for Echoes).
+-- Profile shape: Gear = { Stash = { item... }, Equip = { [classId] = { [slot] = id } }, NextId = n }
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
+local Net = require(ReplicatedStorage.Shared.Net)
+local Gear = require(ReplicatedStorage.Shared.Gear)
+local Classes = require(ReplicatedStorage.Shared.Classes)
+
+local GearService = {}
+local services
+local rng = Random.new()
+
+local function gearOf(profile)
+	local g = profile.Gear
+	if type(g) ~= "table" then g = {}; profile.Gear = g end
+	g.Stash = g.Stash or {}
+	g.Equip = g.Equip or {}
+	g.NextId = g.NextId or 1
+	return g
+end
+
+local function find(g, id: string)
+	for i, item in g.Stash do
+		if item.id == id then return item, i end
+	end
+	return nil, nil
+end
+
+-- the items a hero is wearing, in slot order
+function GearService:Worn(profile, classId: string): { any }
+	local g = gearOf(profile)
+	local loadout = g.Equip[classId] or {}
+	local out = {}
+	for _, slot in Gear.SLOTS do
+		local id = loadout[slot]
+		local item = id and find(g, id)
+		if item then table.insert(out, item) end
+	end
+	return out
+end
+
+-- fold a hero's worn gear into a run's starting modifiers
+function GearService:ApplyToRun(profile, classId: string, modifiers)
+	local totals = Gear.totals(self:Worn(profile, classId))
+	Gear.applyToModifiers(totals, modifiers)
+end
+
+-- "Helm=Iron:Rare;Chest=Leather:Epic" for the hero model's armor visuals
+function GearService:LookFor(profile, classId: string): string
+	local parts = {}
+	for _, item in self:Worn(profile, classId) do
+		local base = Gear.BASES[item.base]
+		if base then
+			table.insert(parts, ("%s=%s:%s:%s"):format(base.Slot, base.Look, item.rarity, item.set or ""))
+		end
+	end
+	return table.concat(parts, ";")
+end
+
+local function publishLook(player: Player)
+	if services.PlayerManager and services.PlayerManager.ApplyHeroLook then
+		services.PlayerManager:ApplyHeroLook(player)
+	end
+end
+
+-- put a new piece in the stash; a full stash salvages its weakest unworn piece
+function GearService:Add(player: Player, item): any
+	local profile = services.DataService:Get(player)
+	if not profile then return nil end
+	local g = gearOf(profile)
+	item.id = "g" .. g.NextId
+	g.NextId += 1
+	if #g.Stash >= Gear.STASH_CAP then
+		local worn = {}
+		for _, loadout in g.Equip do for _, id in loadout do worn[id] = true end end
+		local worst, worstIdx = nil, nil
+		for i, it in g.Stash do
+			if not worn[it.id] and (not worst or (Gear.RANK[it.rarity] or 1) < (Gear.RANK[worst.rarity] or 1)) then
+				worst, worstIdx = it, i
+			end
+		end
+		if worst and worstIdx then
+			table.remove(g.Stash, worstIdx)
+			profile.Echoes += Gear.salvageValue(worst)
+		end
+	end
+	table.insert(g.Stash, item)
+	services.DataService:Discover(player, "Gear", item.base)
+	return item
+end
+
+-- a drop during a run: straight into the stash, announced
+function GearService:Drop(player: Player, floor: number, minRank: number?)
+	local item = self:Add(player, Gear.roll(rng, floor, minRank))
+	if not item then return end
+	local runState = services.RunManager:GetRunState(player)
+	if runState then runState.GearFound = (runState.GearFound or 0) + 1 end
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("Gear found: %s %s"):format(item.rarity, Gear.nameOf(item)), rarity = item.rarity,
+	})
+end
+
+-- roll for gear when a run's enemy dies
+function GearService:OnKill(player: Player, floor: number, info)
+	if info.isBoss then
+		self:Drop(player, floor, 3)
+	elseif info.isElite then
+		if rng:NextNumber() < 0.3 then self:Drop(player, floor, 2) end
+	elseif rng:NextNumber() < 0.035 then
+		self:Drop(player, floor)
+	end
+end
+
+local function sync(player: Player)
+	services.PlayerManager:SyncProfile(player)
+end
+
+function GearService:Equip(player: Player, classId: string, id: string)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile or not Classes[classId] or not profile.UnlockedClasses[classId] then return end
+	local g = gearOf(profile)
+	local item = find(g, id)
+	local base = item and Gear.BASES[item.base]
+	if not base then return end
+	g.Equip[classId] = g.Equip[classId] or {}
+	g.Equip[classId][base.Slot] = id
+	publishLook(player)
+	sync(player)
+end
+
+function GearService:Unequip(player: Player, classId: string, slot: string)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	local g = gearOf(profile)
+	if g.Equip[classId] then g.Equip[classId][slot] = nil end
+	publishLook(player)
+	sync(player)
+end
+
+function GearService:Upgrade(player: Player, id: string)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	local item = find(gearOf(profile), id)
+	if not item then return end
+	local cost = Gear.upgradeCost(item)
+	if not cost then return end
+	if profile.Echoes < cost then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = ("Need %d Echoes."):format(cost), rarity = "Common" })
+		return
+	end
+	profile.Echoes -= cost
+	item.plus = (item.plus or 0) + 1
+	Net:Get(Net.Names.Notify):FireClient(player, { text = "Forged: " .. Gear.nameOf(item), rarity = item.rarity })
+	publishLook(player)
+	sync(player)
+end
+
+function GearService:Salvage(player: Player, id: string)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	local g = gearOf(profile)
+	local item, idx = find(g, id)
+	if not item or not idx then return end
+	for _, loadout in g.Equip do
+		for slot, wid in loadout do
+			if wid == id then loadout[slot] = nil end
+		end
+	end
+	table.remove(g.Stash, idx)
+	local value = Gear.salvageValue(item)
+	profile.Echoes += value
+	Net:Get(Net.Names.Notify):FireClient(player, { text = ("Salvaged %s for %d Echoes"):format(Gear.nameOf(item), value), rarity = "Common" })
+	publishLook(player)
+	sync(player)
+end
+
+-- what the client's Gear screen needs
+function GearService:Payload(profile)
+	local g = gearOf(profile)
+	return { stash = g.Stash, equip = g.Equip }
+end
+
+function GearService:Init(s)
+	services = s
+	Net:Get(Net.Names.GearAction).OnServerEvent:Connect(function(player, action, a, b)
+		if typeof(action) ~= "string" then return end
+		if action == "equip" and typeof(a) == "string" and typeof(b) == "string" then
+			GearService:Equip(player, a, b)
+		elseif action == "unequip" and typeof(a) == "string" and typeof(b) == "string" then
+			GearService:Unequip(player, a, b)
+		elseif action == "upgrade" and typeof(a) == "string" then
+			GearService:Upgrade(player, a)
+		elseif action == "salvage" and typeof(a) == "string" then
+			GearService:Salvage(player, a)
+		end
+	end)
+end
+
+return GearService

@@ -130,6 +130,20 @@ Staff with Arcane becomes **The Last Light**, and so on (14 relics, listed in
 `Weapons.EVOLUTIONS`). The build line shows the recipe's progress, and boon
 cards of that set are marked.
 
+**Gear.** Heroes wear armor in five slots: Helm, Chest, Gloves, Boots and a
+Charm. Pieces drop in runs (bosses always drop one, Rare or better; elites
+often; other foes now and then; deeper floors roll rarer) and go to a stash of
+up to 60 pieces shared by all heroes. Each hero wears their own loadout, set in
+the Hub's **Gear** screen. Every piece has a main stat from its base (Iron
+pieces reduce damage, Leather adds health or speed, Cloth adds dodge or crits,
+charms add XP, gold, life steal or faster skills), up to three random bonus
+stats by rarity, and can be upgraded to +5 with Echoes (+12% per level) or
+salvaged for Echoes. Epic and Legendary pieces may belong to one of four
+sets (Lantern Warden, Gravecloak, Emberforged, Duskwoven) with 2- and 4-piece
+bonuses. Worn armor shows on the hero, its trim coloured by rarity or set.
+Damage reduction from gear is capped at 50%. Data lives in `Shared/Gear.lua`;
+the stash, drops and the Smith actions in `GearService`.
+
 **Daily Descent.** Once per UTC day everyone gets the same dungeon: a shared
 seed and a featured Pact. Your first attempt of the day is ranked (x2 Echoes,
 posted to that day's leaderboard); later attempts are practice.

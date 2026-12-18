@@ -82,7 +82,8 @@ local function defaultProfile()
 		TutorialDone = false,
 		HeroPicked = false,      -- chose a hero on the first-join screen
 		SelectedClass = nil,     -- last hero picked in the Hub
-		Codex = { Foes = {}, Weapons = {}, Boons = {} }, -- see Shared/Codex
+		Codex = { Foes = {}, Weapons = {}, Boons = {}, Gear = {} }, -- see Shared/Codex
+		Gear = { Stash = {}, Equip = {}, NextId = 1 }, -- see GearService
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,
@@ -99,6 +100,7 @@ function DataService:Codex(player: Player)
 	c.Foes = c.Foes or {}
 	c.Weapons = c.Weapons or {}
 	c.Boons = c.Boons or {}
+	c.Gear = c.Gear or {}
 	return c
 end
 
