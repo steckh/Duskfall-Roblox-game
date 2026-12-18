@@ -22,6 +22,7 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 
 local player = Players.LocalPlayer
 local EquipmentController = {}
@@ -319,7 +320,7 @@ end
 -- ===== slash arc ===========================================================
 -- A thin glowing blade sweeps the swing's arc in front of the hero, and two
 -- Trails between its pivot and tip paint a crescent that fades out.
-local function spawnArc(root: BasePart, arc, duration: number, color: Color3?)
+local function spawnArc(root: BasePart, arc, duration: number, color: ColorSequence?, coreTint: Color3?)
 	local REACH = 6.5
 	local blade = Instance.new("Part")
 	blade.Name = "SwingBlade"
@@ -339,7 +340,7 @@ local function spawnArc(root: BasePart, arc, duration: number, color: Color3?)
 	glow.Attachment0 = a0; glow.Attachment1 = a1
 	glow.Lifetime = 0.28; glow.MinLength = 0
 	glow.LightEmission = 1; glow.LightInfluence = 0; glow.FaceCamera = false
-	glow.Color = ColorSequence.new(color or Color3.fromRGB(240, 150, 70))
+	glow.Color = color or ColorSequence.new(Color3.fromRGB(240, 150, 70))
 	glow.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
 	glow.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.05) })
 	glow.Parent = blade
@@ -347,7 +348,7 @@ local function spawnArc(root: BasePart, arc, duration: number, color: Color3?)
 	core.Attachment0 = a0; core.Attachment1 = a1
 	core.Lifetime = 0.18; core.MinLength = 0
 	core.LightEmission = 1; core.LightInfluence = 0; core.FaceCamera = false
-	core.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 206, 140))
+	core.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), coreTint or Color3.fromRGB(255, 206, 140))
 	core.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.7, 0.45), NumberSequenceKeypoint.new(1, 1),
 	})
@@ -612,6 +613,87 @@ local function buildArmor(char: Model)
 	model.Parent = char
 end
 
+-- ===== cosmetics: aura and trail ===========================================
+-- Looks only, set by the server as CosmeticAura / CosmeticTrail attributes.
+local function buildAura(char: Model)
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then return end
+	for _, n in { "CosmeticAura", "CosmeticAuraLight" } do
+		local old = root:FindFirstChild(n)
+		if old then old:Destroy() end
+	end
+	local oldShell = char:FindFirstChild("CosmeticAuraShell")
+	if oldShell then oldShell:Destroy() end
+	local it = Cosmetics.ITEMS[char:GetAttribute("CosmeticAura") or ""]
+	if not it or it.Free or not it.Rate then return end
+	-- an invisible shell around the body: particles start on its surface, so
+	-- they drift around the hero instead of hiding inside the torso
+	local shell = Instance.new("Part")
+	shell.Name = "CosmeticAuraShell"
+	shell.Size = Vector3.new(3.6, 5.4, 3)
+	shell.Transparency = 1
+	shell.CanCollide = false; shell.CanQuery = false; shell.CanTouch = false
+	shell.Massless = true
+	shell.CastShadow = false
+	shell.CFrame = root.CFrame * CFrame.new(0, -0.4, 0)
+	local w = Instance.new("WeldConstraint"); w.Part0 = root; w.Part1 = shell; w.Parent = shell
+	shell.Parent = char
+	local pe = Instance.new("ParticleEmitter")
+	pe.Shape = Enum.ParticleEmitterShape.Box
+	pe.ShapeStyle = Enum.ParticleEmitterShapeStyle.Surface
+	pe.Name = "CosmeticAura"
+	pe.Texture = it.Texture or "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = Cosmetics.sequence(it)
+	local smoky = it.Texture ~= nil and it.Texture:find("smoke") ~= nil
+	pe.LightEmission = smoky and 0.2 or 1
+	pe.Rate = (it.Rate or 6) * 2
+	pe.Lifetime = NumberRange.new(1.4, 2.4)
+	pe.Speed = NumberRange.new((it.Speed or 1) * 0.6, (it.Speed or 1) * 1.4)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Acceleration = Vector3.new(0, it.Rise or 1, 0)
+	pe.Size = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.25, smoky and 1.4 or 0.7), NumberSequenceKeypoint.new(1, 0),
+	})
+	pe.Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(0.25, smoky and 0.45 or 0), NumberSequenceKeypoint.new(1, 1),
+	})
+	pe.LightInfluence = 0
+	pe.Brightness = smoky and 1 or 2
+	pe.Rotation = NumberRange.new(0, 360)
+	pe.RotSpeed = NumberRange.new(-40, 40)
+	pe.Parent = shell
+	local light = Instance.new("PointLight")
+	light.Name = "CosmeticAuraLight"
+	light.Color = it.Colors[1]
+	light.Brightness = smoky and 0.3 or 1
+	light.Range = 10
+	light.Parent = root
+end
+
+local function buildTrail(char: Model)
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then return end
+	for _, n in { "CosmeticTrail", "CosmeticTrailA0", "CosmeticTrailA1" } do
+		local old = root:FindFirstChild(n)
+		if old then old:Destroy() end
+	end
+	local it = Cosmetics.ITEMS[char:GetAttribute("CosmeticTrail") or ""]
+	if not it or it.Free then return end
+	local a0 = Instance.new("Attachment"); a0.Name = "CosmeticTrailA0"; a0.Position = Vector3.new(0, 0.9, 0.3); a0.Parent = root
+	local a1 = Instance.new("Attachment"); a1.Name = "CosmeticTrailA1"; a1.Position = Vector3.new(0, -2.2, 0.3); a1.Parent = root
+	local tr = Instance.new("Trail")
+	tr.Name = "CosmeticTrail"
+	tr.Attachment0 = a0; tr.Attachment1 = a1
+	tr.Color = Cosmetics.sequence(it)
+	tr.Lifetime = 0.45
+	tr.MinLength = 0.15
+	tr.LightEmission = 0.7
+	tr.LightInfluence = 0.2
+	tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 1) })
+	tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.2) })
+	tr.Parent = root
+end
+
 local function equip(rig: Rig)
 	local char = rig.char
 	for _, name in { "EquippedWeapon", "EquippedShield" } do
@@ -717,7 +799,11 @@ local function stepRig(rig: Rig, dt: number)
 				rig.arcDone = true
 				local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 				if root then
-					task.spawn(spawnArc, root, arc, math.max(0.1, rig.swingTime * arc.span))
+					-- the hero's slash colour (a cosmetic)
+					local look = Cosmetics.ITEMS[char:GetAttribute("CosmeticSlash") or ""]
+					local seq = look and Cosmetics.sequence(look) or nil
+					local tint = look and look.Colors[1]:Lerp(Color3.new(1, 1, 1), 0.45) or nil
+					task.spawn(spawnArc, root, arc, math.max(0.1, rig.swingTime * arc.span), seq, tint)
 				end
 			end
 		end
@@ -759,6 +845,10 @@ local function setup(char: Model)
 	char:GetAttributeChangedSignal("HeroFamily"):Connect(function() equip(rig) end)
 	pcall(buildArmor, char)
 	char:GetAttributeChangedSignal("GearLook"):Connect(function() pcall(buildArmor, char) end)
+	pcall(buildAura, char)
+	pcall(buildTrail, char)
+	char:GetAttributeChangedSignal("CosmeticAura"):Connect(function() pcall(buildAura, char) end)
+	char:GetAttributeChangedSignal("CosmeticTrail"):Connect(function() pcall(buildTrail, char) end)
 	-- (not AncestryChanged: the character can be briefly un-parented on teleport)
 	char.Destroying:Connect(function() rigs[char] = nil end)
 end

@@ -156,6 +156,18 @@ bonus stats for Echoes. Uniques can't be reforged. He also talks when you
 walk up: his first line after a run is about that run (a new record, what
 killed you, the gear you brought back), then general advice.
 
+**Looks (cosmetics).** The Hub's **Looks** button opens the Wardrobe: slash
+colours, auras and trails. They are visual only and never change stats.
+Each look is free, bought with Echoes, unlocked by reaching a floor, or (a few
+premium ones) owned through a Robux Game Pass. Every price is shown and every
+purchase is a specific item; there are no paid random items. Catalog:
+`Shared/Cosmetics.lua`; ownership and equipping: `CosmeticService`.
+
+To sell the premium looks, create a Game Pass for each in the Creator
+Dashboard (Associated Items > Passes) and paste its ID into
+`Shared/Monetization.lua` (`CosmeticPass`, `SupporterPass`). Until then those
+items show "Coming soon". Pass purchases only work in a published game.
+
 **Door previews.** Once a room is safe, a sign over each doorway to an
 unexplored room says what lies beyond (Foes, Merchant, Treasure, a shrine,
 the Way Down or the Boss), and the minimap shows those rooms dimmed, so you

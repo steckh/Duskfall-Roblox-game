@@ -14,6 +14,7 @@ local Theme = require(ReplicatedStorage.Shared.Theme)
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Gear = require(ReplicatedStorage.Shared.Gear)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local player = Players.LocalPlayer
 local UIController = {}
@@ -293,19 +294,27 @@ if selectedPacts[p.Id] then table.insert(pactList, p.Id) end
 end
 Net:Get(Net.Names.StartRun):FireServer(classId, seed, pactList)
 end)
-refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 128, 0, 40), UDim2.new(0, 270, 0.5, -20))
-refs.pactsBtn.TextSize = 17
+refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 104, 0, 40), UDim2.new(0, 270, 0.5, -20))
+refs.pactsBtn.TextSize = 15
 refs.pactsBtn.Parent = bottom
 refs.pactsBtn.Activated:Connect(function() UIController:ShowPacts() end)
-local codexBtn = makeButton("📖  Codex", COL.panel2, UDim2.new(0, 128, 0, 40), UDim2.new(0, 406, 0.5, -20))
-codexBtn.TextSize = 17
+local codexBtn = makeButton("📖  Codex", COL.panel2, UDim2.new(0, 104, 0, 40), UDim2.new(0, 380, 0.5, -20))
+codexBtn.TextSize = 15
 codexBtn.Parent = bottom
 codexBtn.Activated:Connect(function() UIController:ShowCodex() end)
-local gearBtn = makeButton("🛡  Gear", COL.panel2, UDim2.new(0, 128, 0, 40), UDim2.new(0, 542, 0.5, -20))
-gearBtn.TextSize = 17
+local gearBtn = makeButton("🛡  Gear", COL.panel2, UDim2.new(0, 104, 0, 40), UDim2.new(0, 490, 0.5, -20))
+gearBtn.TextSize = 15
 gearBtn.TextColor3 = COL.gold
 gearBtn.Parent = bottom
 gearBtn.Activated:Connect(function() UIController:ShowGear() end)
+local wardrobeBtn = makeButton("✦  Looks", COL.panel2, UDim2.new(0, 104, 0, 40), UDim2.new(0, 600, 0.5, -20))
+wardrobeBtn.TextSize = 15
+wardrobeBtn.TextColor3 = COL.echo
+wardrobeBtn.Parent = bottom
+wardrobeBtn.Activated:Connect(function()
+UIController:HideHub()
+UIController:ShowWardrobe()
+end)
 refs.hubScreen = screen
 local closeBtn = create("TextButton", {
 Text = "×  Close", Font = FONT, TextSize = 18, TextColor3 = COL.text,
@@ -347,6 +356,7 @@ end
 function UIController:RefreshHub(profile)
 lastProfile = profile
 if refs.gearOverlay and refs.gearOverlay.Visible then task.defer(function() UIController:ShowGear() end) end
+if refs.wardrobeOverlay and refs.wardrobeOverlay.Visible then task.defer(function() UIController:ShowWardrobe() end) end
 if not selectedClassId and profile.selectedClass then selectedClassId = profile.selectedClass end
 if refs.armoryOverlay and refs.armoryOverlay.Visible and refs.armoryClass then
 for _, c in profile.classes do
@@ -1023,6 +1033,128 @@ ZIndex = props.ZIndex or 33, TextTruncate = props.TextTruncate or Enum.TextTrunc
 })
 l.Parent = parent
 return l
+end
+
+-- ===== the Wardrobe: cosmetics only (slash colours, auras, trails) =====
+local wardrobeKind = "Slash"
+local function buildWardrobeOverlay()
+local overlay = create("TextButton", {
+Name = "WardrobeOverlay", Text = "", AutoButtonColor = false, BackgroundColor3 = COL.bg,
+BackgroundTransparency = 0.35, Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0,
+Visible = false, ZIndex = 30,
+}) :: TextButton
+overlay.Parent = gui
+-- the right half stays clear so you can see your hero wearing the look
+local panel = create("Frame", {
+BackgroundColor3 = COL.panel, Size = UDim2.new(0, 640, 0, 600),
+Position = UDim2.new(0, 40, 0.5, -300), BorderSizePixel = 0, ZIndex = 31,
+}, { corner(14), pad(18), edge() }) :: Frame
+panel.Parent = overlay
+create("TextLabel", {
+Text = "Wardrobe", Font = FONT_T, TextSize = 32, TextColor3 = COL.gold,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(0.5, 0, 0, 36), ZIndex = 32,
+}).Parent = panel
+create("TextLabel", {
+Text = "Looks only. Nothing here changes your power.", Font = FONT_R, TextSize = 13, TextColor3 = COL.dim,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 0, 38), ZIndex = 32,
+}).Parent = panel
+refs.wardrobeTabs = {}
+for i, kind in Cosmetics.KINDS do
+local b = makeButton(Cosmetics.KIND_NAME[kind], COL.panel2, UDim2.new(0, 130, 0, 32), UDim2.new(0, (i - 1) * 138, 0, 66))
+b.TextSize = 15
+b.ZIndex = 32
+b.Parent = panel
+b.Activated:Connect(function() UIController:ShowWardrobe(kind) end)
+refs.wardrobeTabs[kind] = b
+end
+local list = create("ScrollingFrame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -164), Position = UDim2.new(0, 0, 0, 110),
+BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(0, 0, 0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarImageColor3 = COL.gold, ZIndex = 32,
+}, {
+create("UIGridLayout", {
+CellSize = UDim2.new(0, 192, 0, 150), CellPadding = UDim2.new(0, 10, 0, 10),
+SortOrder = Enum.SortOrder.LayoutOrder,
+}),
+}) :: ScrollingFrame
+list.Parent = panel
+refs.wardrobeList = list
+local close = makeButton("Close", COL.panel2, UDim2.new(0, 160, 0, 38), UDim2.new(0.5, -80, 1, -38))
+close.ZIndex = 32
+close.Parent = panel
+close.Activated:Connect(function()
+overlay.Visible = false
+UIController:ShowHub()
+end)
+refs.wardrobeOverlay = overlay
+end
+
+function UIController:ShowWardrobe(kind: string?)
+if not refs.wardrobeOverlay or not lastProfile then return end
+wardrobeKind = kind or wardrobeKind
+for k, b in refs.wardrobeTabs do
+b.BackgroundColor3 = k == wardrobeKind and COL.gold or COL.panel2
+b.TextColor3 = k == wardrobeKind and COL.bg or COL.text
+end
+for _, c in refs.wardrobeList:GetChildren() do
+if c:IsA("Frame") then c:Destroy() end
+end
+local data = lastProfile.cosmetics or { owned = {}, equip = {}, passes = {} }
+local echoes = lastProfile.echoes or 0
+for i, id in Cosmetics.ORDER[wardrobeKind] do
+local it = Cosmetics.ITEMS[id]
+local owned = data.owned[id] == true
+local worn = data.equip[wardrobeKind] == id
+local card = create("Frame", {
+BackgroundColor3 = COL.panel2, BorderSizePixel = 0, LayoutOrder = i, ZIndex = 33,
+}, { corner(10), pad(9), create("UIStroke", {
+Color = worn and COL.gold or it.Colors[1], Thickness = worn and 2 or 1, Transparency = worn and 0 or 0.6,
+}) }) :: Frame
+-- a swatch of the look's colours
+create("Frame", {
+BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 14), ZIndex = 34,
+}, { corner(7), create("UIGradient", { Color = Cosmetics.sequence(it) }) }).Parent = card
+create("TextLabel", {
+Text = it.Name, Font = FONT_H, TextSize = 16, TextColor3 = COL.text, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 0, 20), ZIndex = 34,
+}).Parent = card
+create("TextLabel", {
+Text = it.Blurb, Font = FONT_R, TextSize = 12, TextColor3 = COL.dim, BackgroundTransparency = 1, TextWrapped = true,
+TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+Size = UDim2.new(1, 0, 0, 44), Position = UDim2.new(0, 0, 0, 42), ZIndex = 34,
+}).Parent = card
+local label, color, textColor, action
+if worn then
+label, color, textColor = "Equipped", COL.panel, COL.gold
+elseif owned then
+label, color, textColor = "Equip", COL.accent, COL.bg
+action = function() Net:Get(Net.Names.CosmeticAction):FireServer("equip", id) end
+elseif it.Echoes then
+local can = echoes >= it.Echoes
+label, color, textColor = ("Buy  ·  %d ◈"):format(it.Echoes), COL.panel, can and COL.echo or COL.bad
+action = function() Net:Get(Net.Names.CosmeticAction):FireServer("buy", id) end
+elseif it.Floor then
+label, color, textColor = ("Reach floor %d"):format(it.Floor), COL.panel, COL.dim
+elseif it.Pass or it.Supporter then
+local passId = data.passes[id] or 0
+if passId ~= 0 then
+label, color, textColor = it.Supporter and "Supporter pass" or "Get with Robux", COL.gold, COL.bg
+action = function() game:GetService("MarketplaceService"):PromptGamePassPurchase(Players.LocalPlayer, passId) end
+else
+label, color, textColor = "Coming soon", COL.panel, COL.dim
+end
+end
+local b = makeButton(label or "", color or COL.panel, UDim2.new(1, 0, 0, 32), UDim2.new(0, 0, 1, -32))
+b.TextSize = 14
+b.TextColor3 = textColor or COL.text
+b.ZIndex = 35
+b.Parent = card
+if action then b.Activated:Connect(action) end
+card.Parent = refs.wardrobeList
+end
+refs.wardrobeOverlay.Visible = true
 end
 
 local function buildGearOverlay()
@@ -2164,6 +2296,7 @@ buildPactsOverlay()
 buildCodexOverlay()
 buildDailyOverlay()
 buildGearOverlay()
+buildWardrobeOverlay()
 buildRunEnd()
 buildToasts()
 self:EnterCastle()

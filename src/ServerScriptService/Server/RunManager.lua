@@ -308,6 +308,7 @@ end
 runs[player] = runState
 character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
 character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId))
+services.CosmeticService:Apply(player)
 RunManager:DeriveStats(runState)
 if hum then hum.Health = hum.MaxHealth end
 local diedConn

@@ -41,6 +41,7 @@ local services = {
 	SkillService = require(server.SkillService),
 	DailyService = require(server.DailyService),
 	GearService = require(server.GearService),
+	CosmeticService = require(server.CosmeticService),
 }
 
 local Hub = require(server.Hub)
@@ -70,6 +71,7 @@ local initOrder = {
 	"SkillService",
 	"DailyService",
 	"GearService",
+	"CosmeticService",
 	"RunManager",
 	"PlayerManager",
 }

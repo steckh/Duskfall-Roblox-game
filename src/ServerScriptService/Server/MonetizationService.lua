@@ -31,6 +31,11 @@ local function checkOwns(player: Player, passId: number): boolean
 	return owns
 end
 
+-- does this player own a Game Pass? (cached; false for an unset 0 ID)
+function MonetizationService:Owns(player: Player, passId: number): boolean
+	return checkOwns(player, passId)
+end
+
 -- check every gated class for this player and unlock the ones they own
 function MonetizationService:RefreshFor(player: Player)
 	local profile = services.DataService:Get(player)

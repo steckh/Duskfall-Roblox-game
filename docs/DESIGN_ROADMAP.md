@@ -92,11 +92,11 @@ that loop compelling.
       cooldowns, auto-aim for touch and gamepad, device-aware key hints.
       Place settings: StarterGui.ScreenOrientation = LandscapeSensor; consider
       setting Workspace.PlayerScriptsUseInputActionSystem to Enabled in Studio
-- [ ] Fair monetization:
-  - cosmetics: weapon skins, slash colours, trails
-  - a Supporter pass with an extra loadout slot
-  - no pay-to-win
-  - follow PolicyService rules for any paid random items
+- [x] Fair monetization, cosmetics only: the Wardrobe sells slash colours,
+      auras and trails for Echoes, depth milestones or Robux Game Passes
+      (5 premium passes + a Supporter pass; IDs still to be created and
+      pasted into Shared/Monetization.lua). No paid random items
+- [ ] Next monetization ideas: weapon skins, a Supporter extra loadout slot
 - [ ] Store page: icon and thumbnails. A first narrated trailer cut exists
       (media/duskfall_trailer.mp4, not in git)
 - [x] Enemy HP curve: no longer compounds 18% a floor; it matches the old

@@ -20,6 +20,21 @@ Monetization.ClassGamePass = {
 	Gunslinger = 0,  -- TODO: paste the Gunslinger Game Pass ID
 }
 
+-- ===== cosmetics (looks only, never stats) ===================================
+-- Create one Game Pass per premium cosmetic below, plus a Supporter pass, the
+-- same way as the hero passes above, and paste each ID in place of its 0.
+-- Suggested prices: single cosmetics 49-99 Robux, Supporter 199 Robux.
+-- Until an ID is set the item shows "Coming soon" in the Wardrobe.
+Monetization.CosmeticPass = {
+	SlashGilded = 0,  -- TODO: Game Pass "Gilded Slash"
+	SlashPrism = 0,   -- TODO: Game Pass "Prism Slash"
+	AuraShadow = 0,   -- TODO: Game Pass "Shadow Wisps Aura"
+	TrailStar = 0,    -- TODO: Game Pass "Starlight Trail"
+	TrailRainbow = 0, -- TODO: Game Pass "Prism Wake Trail"
+}
+-- the Supporter pass: the Duskfire slash and the Lanternlight aura
+Monetization.SupporterPass = 0 -- TODO: Game Pass "Supporter"
+
 function Monetization.isGated(classId: string): boolean
 	return Monetization.ClassGamePass[classId] ~= nil
 end

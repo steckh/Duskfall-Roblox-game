@@ -69,6 +69,7 @@ local function buildProfilePayload(player: Player)
 		heroPicked = profile.HeroPicked == true or (profile.TotalRuns or 0) >= 1,
 		selectedClass = services.RunManager:GetSelectedClass(player),
 		gear = services.GearService:Payload(player, profile),
+		cosmetics = services.CosmeticService:Payload(player, profile),
 		daily = (function()
 			local day = Daily.day()
 			local best = profile.DailyBest
@@ -152,6 +153,7 @@ function PlayerManager:ApplyHeroLook(player: Player)
 	character:SetAttribute("WeaponFamily", nil) -- relaxed, unarmed stance in the Hub
 	character:SetAttribute("HeroFamily", Weapons.familyOf(weaponId))
 	if profile then character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId)) end
+	services.CosmeticService:Apply(player)
 end
 
 local function onCharacterAdded(player: Player, character: Model)

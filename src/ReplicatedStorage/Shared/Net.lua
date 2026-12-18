@@ -38,6 +38,7 @@ Net.Names = {
 	MarkTutorialDone = "MarkTutorialDone",
 	RequestDailyBoard = "RequestDailyBoard",
 	GearAction = "GearAction",
+	CosmeticAction = "CosmeticAction",
 
 	-- server -> client
 	UpdateHUD = "UpdateHUD",
