@@ -34,6 +34,14 @@ function GameConfig.GetFloorDifficulty(floor: number): number
 	return GameConfig.FloorDifficultyGrowth ^ (floor - 1)
 end
 
+-- Enemy damage grows linearly, not with the HP curve: hero health only grows
+-- a few percent a level, so exponential damage turned deep bosses into
+-- one-shots (the Lich hit for 400+ at floor 12, ~3500 at floor 25).
+GameConfig.FloorDamageGrowth = 0.07 -- +7% of base damage per floor
+function GameConfig.GetFloorDamageScale(floor: number): number
+	return 1 + GameConfig.FloorDamageGrowth * math.max(floor - 1, 0)
+end
+
 function GameConfig.GetEnemyCount(floor: number): number
 	return math.floor(GameConfig.BaseEnemiesPerFloor * (GameConfig.EnemiesPerFloorGrowth ^ (floor - 1) ^ 0.6))
 end

@@ -243,8 +243,28 @@ With API access on, profiles load and save normally and joins are instant.
     Wand, Bow, Crossbow, Gun, Tome; stood upright with the grip at the bottom,
     except Crossbow and Gun, whose barrel points along -Z
   - `Pickups/Coin` and `Pickups/Heart`
-  - `Hub/<Prop>`: OakTree, LampPost, MarketStall, Fountain, Bench, used to
-    dress the Hub courtyard
+  - `Hub/<Prop>`: OakTree, LampPost, MarketStall, Fountain, Bench,
+    Chandelier, KnightStatue, Throne, Gargoyle, Candelabra, Crystals,
+    Bookshelf, Forge, Brazier, BanquetTable, ArmorStand, used to dress the Hub
+- **Also only in the place file:**
+  - the Hub's material variants in `MaterialService` (`HubAshlar`,
+    `HubMarbleFloor`, `HubRoofSlate`, `HubCobble`)
+  - the dusk `Sky`
+  - the terrain plateau and mountains around the Hub. `Hub.buildTerrain`
+    regenerates it when the Terrain's `HubTerrain` attribute is missing or
+    older than its version.
+- **The Hub** (`Hub.lua`) is a gothic cathedral-citadel built from parts at
+  server start: a cliff-top courtyard, a west front with twin spires and a
+  rose window, a nave with pointed arcades, stained glass and a ribbed vault,
+  the Rift (the way into the dungeon) in the middle of the nave, and the throne
+  in the apse. The helpers at the top (`arch`, `spandrels`, `lancet`, `rose`,
+  `pyramid`, `gable`, `lightShaft`) build the gothic pieces. It is about 7,500
+  parts.
+- **Intro:** `IntroCinematic` flies the camera through the Hub on a hero's
+  first visit (and from the Hub's Intro button) with Roblox text-to-speech
+  narration. Its shots point at Hub landmarks, so move them if the Hub moves.
+- **Audio:** `AudioController` plays licensed library sound effects and
+  per-biome and boss music by asset ID through the Audio API.
 
   Every consumer falls back to primitive Parts when an asset is missing, so a
   fresh Rojo sync still plays. Keep the `.rbxl` saved alongside the code.

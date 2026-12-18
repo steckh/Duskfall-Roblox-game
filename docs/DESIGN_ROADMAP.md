@@ -35,30 +35,29 @@ that loop compelling.
 ### Phase 1 — Feel (in progress)
 - [x] Hero grip, armed stance, three-hit combo, block pose
 - [x] Enemy special moves, elites, boss signature moves
-- [ ] **Audio:** sword swings, hits, crits, block clangs, pickups, level-up,
+- [x] **Audio:** sword swings, hits, crits, block clangs, pickups, level-up,
       enemy deaths, boss stingers; music per biome and for bosses (Audio API)
-- [ ] **Dodge roll** (Space or Q-alt) with brief i-frames and a cooldown pip
-      (Dead Cells, Hades)
-- [ ] **Hitstop:** a 40–70 ms freeze on heavy hits and crits, plus a small
+- [x] **Dodge roll** (Shift / gamepad X) with brief i-frames (Dead Cells,
+      Hades). Still to do: a cooldown pip on the HUD
+- [x] **Hitstop:** a 40–70 ms freeze on heavy hits and crits, plus a small
       camera kick
 
 ### Phase 2 — Run variety
-- [ ] **Shrine of Chance** (Risk of Rain 2): pay gold; it may grant a boon or
+- [x] **Shrine of Chance** (Risk of Rain 2): pay gold; it may grant a boon or
       weapon, at worse odds each try
-- [ ] **Blood Pact** (Isaac's devil deal): lose 15% max health for a
+- [x] **Blood Pact** (Isaac's devil deal): lose 15% max health for a
       Rare-or-better boon of your choice
-- [ ] **Cursed Chest** (Dead Cells): great loot, but you are cursed. Take no
-      hit while you clear the next room, or the curse does heavy damage.
+- [x] **Cursed Chest** (Dead Cells): an Epic boon and gold, but you take
+      triple damage until you have slain ten foes
 - [ ] **Combat Shrine** (Risk of Rain 2): summon an extra wave for a
       guaranteed elite drop
 - [ ] Door reward previews (Hades): icons over doors showing what kind of room
       lies beyond
 
 ### Phase 3 — Replay
-- [ ] **Pacts of the Deep** (Hades' Heat): after the first floor-15 clear,
-      choose modifiers before a run, such as enemies +40% health, elites
-      everywhere, no healing at altars or bosses enraged from the start. Each
-      pact multiplies Echoes.
+- [x] **Pacts of the Deep** (Hades' Heat): once you reach floor 10, bind
+      pacts before a run (Hardened, Sharpened, Restless, Lean, Teeming,
+      Wrath). Each point of Heat adds 20% Echoes.
 - [ ] **Daily Descent** (Spelunky): one seed per day for everyone, with a
       global leaderboard by depth and time
 - [ ] **Weapon evolutions:** a family weapon plus three of its set's boons
@@ -67,9 +66,12 @@ that loop compelling.
       them
 
 ### Phase 4 — Story and onboarding
-- [ ] **Narrated intro** using Roblox text-to-speech, which auto-translates
+- [x] **Narrated intro** using Roblox text-to-speech, which auto-translates
       for each player: the fall of the old mine, the Dusk below, why heroes
       descend
+- [x] **The Last Lit Hall:** the Hub rebuilt as a gothic cathedral-citadel on
+      a cliff (towers, rose window, stained glass, vaulted nave, the Rift,
+      apse throne room, courtyard, mountains, dusk sky)
 - [ ] First-run tutorial floor: move, attack, block, dodge, boon pick
 - [ ] Hub characters with lines that react to your deaths and records
       (Hades)
@@ -82,6 +84,9 @@ that loop compelling.
   - a Supporter pass with an extra loadout slot
   - no pay-to-win
   - follow PolicyService rules for any paid random items
-- [ ] Store page: icon, thumbnails and a narrated trailer
-- [ ] Performance pass on mobile; analytics funnel (first run, first boss,
+- [ ] Store page: icon and thumbnails. A first narrated trailer cut exists
+      (media/duskfall_trailer.mp4, not in git)
+- [ ] Enemy HP still grows 18% per floor (damage is now linear, +7% per
+      floor); playtest deep floors and tune the HP curve
+- [ ] Performance pass on mobile (the Hub is ~7,500 parts); analytics funnel (first run, first boss,
       return rate)

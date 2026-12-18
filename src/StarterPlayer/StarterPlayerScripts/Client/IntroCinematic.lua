@@ -29,49 +29,54 @@ local function look(from: Vector3, at: Vector3): CFrame
 	return CFrame.lookAt(from, at)
 end
 
--- the Hub's landmarks (see Hub.lua): courtyard fountain, the great hall,
--- the descent pit, the hero pedestal and the forge
-local FOUNTAIN = Vector3.new(0, 60, 188)
-local PIT = Vector3.new(0, 50, 6)
-local HEROES = Vector3.new(-34, 56, -40)
-local FORGE = Vector3.new(30, 56, -40)
+-- the Hub's landmarks (see Hub.lua): the west front, the Rift in the nave,
+-- the heroes' alcove and the throne in the apse
+local FRONT = Vector3.new(0, 51, -128)
+local PIT = Vector3.new(0, 51, 10)
+local HEROES = Vector3.new(-54, 57, -42)
+local THRONE = Vector3.new(0, 60, 176)
 
 local SHOTS: { Shot } = {
 	{
 		line = "Long ago, the miners of Duskfall dug too deep.",
-		from = look(FOUNTAIN + Vector3.new(70, 45, 70), FOUNTAIN),
-		to = look(FOUNTAIN + Vector3.new(30, 22, 60), FOUNTAIN),
-		min = 5,
+		-- a slow sweep over the cliff-top yard onto the sunlit west front
+		from = look(FRONT + Vector3.new(-170, 95, -300), FRONT + Vector3.new(0, 70, 0)),
+		to = look(FRONT + Vector3.new(-50, 28, -190), FRONT + Vector3.new(0, 55, 0)),
+		min = 6,
 	},
 	{
 		line = "Beneath the old workings they found crystal that sang in the dark. And something that sang back.",
-		from = look(PIT + Vector3.new(0, 14, -70), PIT),
-		to = look(PIT + Vector3.new(0, 10, -26), PIT + Vector3.new(0, -10, 0)),
+		-- high in the vault, looking down the nave at the Rift
+		from = look(Vector3.new(0, 150, -100), PIT),
+		to = look(Vector3.new(0, 118, -56), PIT + Vector3.new(0, -8, 0)),
 		min = 7,
 	},
 	{
 		line = "The Dusk rose from below. The lanterns went out, one by one, and the mine was sealed.",
-		from = look(PIT + Vector3.new(0, 40, 0.1), PIT + Vector3.new(0, -40, 0)),
-		to = look(PIT + Vector3.new(0, 12, 0.1), PIT + Vector3.new(0, -60, 0)),
+		-- over the balustrade, into the violet pit
+		from = look(PIT + Vector3.new(0, 26, -30), PIT + Vector3.new(0, -16, 8)),
+		to = look(PIT + Vector3.new(0, 12, -20), PIT + Vector3.new(0, -18, 10)),
 		min = 7,
 	},
 	{
 		line = "Now the hollows are waking. Every night, the dark climbs a little higher.",
-		-- from the clear centre aisle, drifting toward the hero pedestal
-		from = look(Vector3.new(0, 66, -58), HEROES + Vector3.new(0, 4, 0)),
-		to = look(Vector3.new(-12, 61, -52), HEROES + Vector3.new(0, 4, 0)),
+		-- through the arcade toward the heroes' alcove
+		from = look(Vector3.new(-14, 66, -78), HEROES + Vector3.new(0, 4, 0)),
+		to = look(Vector3.new(-30, 60, -62), HEROES + Vector3.new(0, 4, 0)),
 		min = 6,
 	},
 	{
 		line = "Heroes gather in the last lit hall. Every descent is different. Every death teaches.",
-		from = look(Vector3.new(0, 64, -22), FORGE + Vector3.new(0, 3, 0)),
-		to = look(Vector3.new(12, 60, -27), FORGE + Vector3.new(0, 3, 0)),
+		-- down the length of the nave to the throne
+		from = look(Vector3.new(0, 58, -112), THRONE + Vector3.new(0, 20, 0)),
+		to = look(Vector3.new(0, 63, -70), THRONE + Vector3.new(0, 16, 0)),
 		min = 6,
 	},
 	{
 		line = "Take up your blade. Choose your gifts. Descend, and bring back the light.",
-		from = look(PIT + Vector3.new(0, 30, -50), PIT),
-		to = look(PIT + Vector3.new(0, 6, -10), PIT + Vector3.new(0, -30, 0)),
+		-- from the apse back toward the Rift, sinking to its edge
+		from = look(Vector3.new(0, 90, 140), PIT),
+		to = look(Vector3.new(0, 62, 44), PIT + Vector3.new(0, -24, 0)),
 		min = 6,
 	},
 }

@@ -47,3 +47,6 @@ luac.out
 *.rbxl.lock
 *.rbxlx.lock
 sourcemap.json
+
+# rendered video (large); kept out of git
+media/
