@@ -8,6 +8,7 @@ local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local Potions = require(ReplicatedStorage.Shared.Potions)
+local Pacts = require(ReplicatedStorage.Shared.Pacts)
 local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -199,7 +200,7 @@ hum.WalkSpeed = stats.MoveSpeed
 end
 end
 end
-function RunManager:StartRun(player: Player, classId: string, seed: number?)
+function RunManager:StartRun(player: Player, classId: string, seed: number?, pactIds: any?)
 if runs[player] then return end
 local profile = services.DataService:Get(player)
 if not profile then return end
@@ -243,7 +244,13 @@ Floor_ = nil,
 BossFloorCleared = 0,
 Rerolls = 1,
 SetBonuses = {},
+Pacts = {},
+Heat = 0,
 }
+-- Pacts of the Deep, once the hero has reached deep enough
+if (profile.BestFloor or 0) >= Pacts.UNLOCK_FLOOR then
+runState.Pacts, runState.Heat = Pacts.sanitize(pactIds)
+end
 runs[player] = runState
 character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
 RunManager:DeriveStats(runState)
@@ -262,6 +269,12 @@ if services.LightingController then services.LightingController:ApplyCave() end
 Net:Get(Net.Names.Notify):FireClient(player, {
 text = ("Run started — Seed %d"):format(runState.Seed), rarity = "Rare",
 })
+if runState.Heat > 0 then
+Net:Get(Net.Names.Notify):FireClient(player, {
+text = ("Pacts of the Deep — Heat %d  (+%d%% Echoes)"):format(runState.Heat, math.floor(Pacts.ECHO_PER_HEAT * runState.Heat * 100 + 0.5)),
+rarity = "Epic",
+})
+end
 RunManager:AdvanceFloor(player)
 RunManager:_startHUDLoop(player)
 end
@@ -307,8 +320,9 @@ local runState = runs[owner]
 if not runState or not runState.Alive then return end
 local floorMult = 1 + (runState.Floor - 1) * 0.1
 local xp = math.floor((info.xp or 0) * floorMult * runState.Modifiers.XPMult)
-local gold = math.floor((info.gold or 0) * floorMult * runState.Modifiers.GoldMult)
+local gold = math.floor((info.gold or 0) * floorMult * runState.Modifiers.GoldMult * ((runState.Pacts and runState.Pacts.Lean) and 0.65 or 1))
 RunManager:_awardXP(owner, runState, xp)
+services.CombatService:OnKill(owner)
 -- Sanguine set bonus: kills heal
 if (runState.Modifiers.KillHealPct or 0) > 0 then
 local hum = Util.getHumanoid(owner.Character)
@@ -363,7 +377,11 @@ local profile = services.DataService:Get(player)
 local echoes = 0
 if profile then
 echoes = runState.Floor * 12 + runState.Level * 6 + math.floor(runState.Gold / 8)
+echoes = math.floor(echoes * Pacts.echoMult(runState.Heat or 0))
 profile.Echoes += echoes
+if (runState.Heat or 0) > 0 and runState.Floor >= 15 then
+profile.BestHeat = math.max(profile.BestHeat or 0, runState.Heat)
+end
 profile.TotalRuns = (profile.TotalRuns or 0) + 1
 if services.SkillService then
 local earned = services.SkillService:AwardPoints(player, runState.ClassId, runState.Floor, runState.Kills or 0)

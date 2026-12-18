@@ -44,6 +44,16 @@ local function swing(d)
 	end
 end
 
+local function roll(d)
+	-- the roller's own client already played it
+	local Players = game:GetService("Players")
+	if not d.userId or d.userId == Players.LocalPlayer.UserId then return end
+	local plr = Players:GetPlayerByUserId(d.userId)
+	if plr and plr.Character and ctx and ctx.playRollFor then
+		ctx.playRollFor(plr.Character)
+	end
+end
+
 local function whirlwind(d)
 	local cf = d.cframe
 	if not cf then return end
@@ -278,6 +288,7 @@ local handlers: { [string]: (any) -> () } = {
 	SlamImpact = slamImpact,
 	BossEnrage = bossEnrage,
 	Swing = swing,
+	Roll = roll,
 	Whirlwind = whirlwind,
 	Meteor = meteor,
 	Dash = dash,

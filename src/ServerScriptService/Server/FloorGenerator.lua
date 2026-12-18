@@ -835,6 +835,110 @@ local function buildChest(model: Model, center: Vector3, roomId: number)
 	return body
 end
 
+-- Risk-and-reward shrines (Risk of Rain's Shrine of Chance, Isaac's devil
+-- deals, Dead Cells' cursed chests). Each is a stone plinth with a glowing
+-- focus and a floating label, hidden until the room is entered.
+local SHRINES = {
+	chance = {
+		title = "Shrine of Chance", hint = "[E] Offer gold for a gift",
+		stone = Color3.fromRGB(92, 84, 70), glow = Color3.fromRGB(255, 200, 80),
+	},
+	pact = {
+		title = "Blood Pact", hint = "[E] Give 15% max health for a Rare gift",
+		stone = Color3.fromRGB(46, 30, 34), glow = Color3.fromRGB(220, 30, 50),
+	},
+	cursed = {
+		title = "Cursed Chest", hint = "[E] Great loot, but you will be cursed",
+		stone = Color3.fromRGB(40, 34, 52), glow = Color3.fromRGB(150, 60, 255),
+	},
+}
+
+local function buildShrine(model: Model, center: Vector3, roomId: number, kind: string)
+	local spec = SHRINES[kind]
+	local function piece(props, shownT)
+		props.Transparency = 1
+		local p = part(props)
+		p:SetAttribute("SpecialPiece", roomId)
+		p:SetAttribute("ShownT", shownT)
+		p.Parent = model
+		return p
+	end
+	-- stepped plinth
+	piece({ Name = "ShrineBase", Size = Vector3.new(11, 1.2, 11), Position = center + Vector3.new(0, 0.6, 0),
+		Color = spec.stone, Material = Enum.Material.Slate, CanCollide = true }, 0)
+	piece({ Name = "ShrineBase", Size = Vector3.new(7.5, 1.2, 7.5), Position = center + Vector3.new(0, 1.8, 0),
+		Color = spec.stone, Material = Enum.Material.Cobblestone, CanCollide = true }, 0)
+	if kind == "cursed" then
+		-- a dark iron-bound chest under a violet glow
+		piece({ Name = "CursedChest", Size = Vector3.new(5, 3, 3.4), Position = center + Vector3.new(0, 3.9, 0),
+			Color = Color3.fromRGB(46, 36, 58), Material = Enum.Material.Wood, CanCollide = true }, 0)
+		piece({ Name = "CursedLid", Size = Vector3.new(5.2, 1, 3.6), Position = center + Vector3.new(0, 5.9, 0),
+			Color = Color3.fromRGB(36, 28, 46), Material = Enum.Material.Wood, CanCollide = false }, 0)
+		for _, x in { -1.6, 1.6 } do
+			piece({ Name = "CursedBand", Size = Vector3.new(0.4, 4.2, 3.8), Position = center + Vector3.new(x, 4.4, 0),
+				Color = Color3.fromRGB(30, 26, 30), Material = Enum.Material.Metal, CanCollide = false }, 0)
+		end
+	else
+		-- a pillar holding a floating focus
+		piece({ Name = "ShrinePillar", Size = Vector3.new(2.6, 5, 2.6), Position = center + Vector3.new(0, 4.9, 0),
+			Color = spec.stone, Material = Enum.Material.Slate, CanCollide = true }, 0)
+		piece({ Name = "ShrineBowl", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 4.4, 4.4),
+			CFrame = CFrame.new(center + Vector3.new(0, 7.6, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = Color3.fromRGB(60, 52, 44), Material = Enum.Material.Metal, CanCollide = false }, 0)
+	end
+	local focus = piece({
+		Name = "Interactable", Shape = kind == "cursed" and Enum.PartType.Block or Enum.PartType.Ball,
+		Size = kind == "cursed" and Vector3.new(6, 6, 6) or Vector3.new(2.4, 2.4, 2.4),
+		Position = center + Vector3.new(0, kind == "cursed" and 4.5 or 9.4, 0),
+		Color = spec.glow, Material = Enum.Material.Neon, CanCollide = false,
+	}, kind == "cursed" and 1 or 0.1)
+	focus:SetAttribute("RoomId", roomId)
+	focus:SetAttribute("InteractType", kind)
+	local pl = Instance.new("PointLight")
+	pl.Color = spec.glow; pl.Brightness = 4; pl.Range = 30; pl.Enabled = false; pl.Parent = focus
+	local fx = Instance.new("ParticleEmitter")
+	fx.Color = ColorSequence.new(spec.glow)
+	fx.LightEmission = 1
+	fx.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 0) })
+	fx.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	fx.Lifetime = NumberRange.new(1.2, 2)
+	fx.Rate = 10
+	fx.Speed = NumberRange.new(1, 3)
+	fx.SpreadAngle = Vector2.new(180, 180)
+	fx.Acceleration = Vector3.new(0, 2, 0)
+	fx.Parent = focus
+	-- floating label; RoomController enables it on entry
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "ShrineLabel"
+	bb.Size = UDim2.new(0, 260, 0, 54)
+	bb.StudsOffset = Vector3.new(0, kind == "cursed" and 6 or 4, 0)
+	bb.MaxDistance = 70
+	bb.Enabled = false
+	bb.Parent = focus
+	local t = Instance.new("TextLabel")
+	t.Name = "Title"
+	t.BackgroundTransparency = 1
+	t.Size = UDim2.new(1, 0, 0.55, 0)
+	t.Font = Enum.Font.GothamBlack
+	t.TextScaled = true
+	t.TextColor3 = spec.glow
+	t.TextStrokeTransparency = 0.3
+	t.Text = spec.title
+	t.Parent = bb
+	local h = Instance.new("TextLabel")
+	h.Name = "Hint"
+	h.BackgroundTransparency = 1
+	h.Position = UDim2.new(0, 0, 0.55, 0)
+	h.Size = UDim2.new(1, 0, 0.45, 0)
+	h.Font = Enum.Font.GothamMedium
+	h.TextScaled = true
+	h.TextColor3 = Color3.fromRGB(235, 228, 215)
+	h.TextStrokeTransparency = 0.4
+	h.Text = spec.hint
+	h.Parent = bb
+	return focus
+end
+
 -- Build a big ALTAR CRYSTAL the player activates (rarity-colored on interact).
 local function buildAltarCrystal(model: Model, center: Vector3, roomId: number, rng)
 	local base = center
@@ -1004,7 +1108,12 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	-- shuffle candidates and assign up to a few specials based on room count
 	candidates = rng:Shuffle(candidates)
 	local maxSpecials = math.min(#candidates, 1 + math.floor(#roomList / 4))
-	local pool = { "shop", "treasure", "altar" }
+	-- the risky rooms join from the second floor on
+	local pool = { "shop", "treasure", "altar", "chance" }
+	if floor >= 2 then
+		table.insert(pool, "pact")
+		table.insert(pool, "cursed")
+	end
 	for i = 1, maxSpecials do
 		specialType[candidates[i]] = rng:Pick(pool)
 	end
@@ -1072,6 +1181,8 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 			buildChest(model, center, r.id)
 		elseif rType == "altar" then
 			buildAltarCrystal(model, center, r.id, roomRng)
+		elseif SHRINES[rType] then
+			buildShrine(model, center, r.id, rType)
 		end
 	end
 

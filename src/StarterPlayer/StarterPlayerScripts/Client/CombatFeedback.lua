@@ -52,6 +52,15 @@ local function floatingNumber(worldPos: Vector3, text: string, color: Color3, bi
 	task.delay(0.85, function() part:Destroy() end)
 end
 
+-- camera kick: a tiny decaying offset applied after the camera updates
+local kick = Vector3.zero
+local function cameraKick(strength: number)
+	local cam = Workspace.CurrentCamera
+	if not cam then return end
+	local r = cam.CFrame.RightVector * (math.random() * 2 - 1) + cam.CFrame.UpVector * (math.random() * 2 - 1)
+	kick = r.Unit * strength
+end
+
 local function flashScreen(color: Color3, transparency: number)
 	if not ctx.flashFrame then return end
 	ctx.flashFrame.BackgroundColor3 = color
@@ -63,8 +72,16 @@ function CombatFeedback:Handle(d)
 	if d.kind == "damage" then
 		local color = d.crit and Color3.fromRGB(255, 196, 92) or Color3.fromRGB(250, 242, 228)
 		floatingNumber(d.position, Util.abbreviate(d.amount), color, d.crit == true)
+		-- hitstop and a small kick sell the impact (Hollow Knight, Hades)
+		if ctx.hitstop then ctx.hitstop(d.crit and 0.085 or 0.045) end
+		cameraKick(d.crit and 0.35 or 0.12)
+	elseif d.kind == "evade" then
+		if d.position then
+			floatingNumber(d.position, "EVADE", Color3.fromRGB(170, 230, 255), false)
+		end
 	elseif d.kind == "hurt" then
 		flashScreen(Color3.fromRGB(180, 30, 30), 0.55)
+		cameraKick(0.45)
 	elseif d.kind == "dodge" then
 		if d.position then
 			floatingNumber(d.position, "DODGE", Color3.fromRGB(150, 220, 255), false)
@@ -89,6 +106,12 @@ end
 
 function CombatFeedback:Init(c)
 	ctx = c
+	game:GetService("RunService"):BindToRenderStep("DuskfallCameraKick", Enum.RenderPriority.Camera.Value + 1, function(dt)
+		if kick.Magnitude < 0.005 then return end
+		local cam = Workspace.CurrentCamera
+		cam.CFrame += kick
+		kick *= math.exp(-dt * 28)
+	end)
 	-- a thin full-screen frame used for hit flashes
 	local gui = player:WaitForChild("PlayerGui"):FindFirstChild("RogueUI")
 	if gui then

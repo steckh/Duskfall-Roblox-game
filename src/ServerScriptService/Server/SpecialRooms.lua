@@ -285,6 +285,95 @@ function SpecialRooms:UseAltar(player, room, pedestal)
 	services.RunManager:PushHUD(player)
 end
 
+-- ===== RISK SHRINES =====
+local function notify(player, text, rarity)
+	Net:Get(Net.Names.Notify):FireClient(player, { text = text, rarity = rarity or "Rare" })
+end
+
+local function setHint(pedestal, text: string)
+	local bb = pedestal:FindFirstChild("ShrineLabel")
+	local hint = bb and bb:FindFirstChild("Hint")
+	if hint then (hint :: TextLabel).Text = text end
+end
+
+local function spend(pedestal, room)
+	room.used = true
+	setHint(pedestal, "Spent")
+	local pl = pedestal:FindFirstChildOfClass("PointLight")
+	if pl then pl.Brightness = 0.6 end
+	local fx = pedestal:FindFirstChildOfClass("ParticleEmitter")
+	if fx then fx.Enabled = false end
+	if pedestal.Transparency < 1 then pedestal.Transparency = 0.6 end
+end
+
+local function burst(player, pos: Vector3, color: Color3)
+	Net:Get(Net.Names.PlayEffect):FireAllClients({
+		name = "Summon", cframe = CFrame.new(pos), color = color,
+	})
+end
+
+-- Shrine of Chance (Risk of Rain 2): pay gold; it may answer with a boon.
+-- Each offering costs more; after two gifts it goes quiet.
+local CHANCE_ODDS = 0.45
+function SpecialRooms:UseShrine(player, room, pedestal)
+	local runState = services.RunManager:GetRunState(player)
+	if not runState then return end
+	if room.used then
+		notify(player, "The shrine is silent.", "Common")
+		return
+	end
+	local kind = room.roomType
+	local pos = pedestal.Position
+
+	if kind == "chance" then
+		room.tries = room.tries or 0
+		room.gifts = room.gifts or 0
+		local cost = price(runState, 25 * (1.5 ^ room.tries))
+		if runState.Gold < cost then
+			notify(player, ("The shrine asks for %d gold."):format(cost), "Common")
+			return
+		end
+		runState.Gold -= cost
+		room.tries += 1
+		if math.random() < CHANCE_ODDS then
+			room.gifts += 1
+			-- later gifts lean rarer
+			local boon = pickBoons(runState, 1, room.gifts >= 2 and 3 or 2)[1]
+			if boon then services.UpgradeService:Grant(player, runState, boon.Id, "The shrine grants") end
+			burst(player, pos, Color3.fromRGB(255, 200, 80))
+			if room.gifts >= 2 then
+				spend(pedestal, room)
+			end
+		else
+			notify(player, "The shrine keeps your gold.", "Common")
+		end
+		if not room.used then
+			setHint(pedestal, ("[E] Offer %d gold"):format(price(runState, 25 * (1.5 ^ room.tries))))
+		end
+
+	elseif kind == "pact" then
+		-- Isaac's devil deal: max health for a Rare-or-better boon
+		runState.Modifiers.MaxHealthMult *= 0.85
+		local boon = pickBoons(runState, 1, 3)[1]
+		if boon then services.UpgradeService:Grant(player, runState, boon.Id, "The pact grants") end
+		services.RunManager:DeriveStats(runState)
+		burst(player, pos, Color3.fromRGB(220, 30, 50))
+		notify(player, "Your blood seals the pact. Max health -15%.", "Epic")
+		spend(pedestal, room)
+
+	elseif kind == "cursed" then
+		-- Dead Cells' cursed chest: an Epic boon and gold, then a curse that
+		-- triples damage taken until enough enemies fall
+		local boon = pickBoons(runState, 1, 4)[1] or pickBoons(runState, 1, 3)[1]
+		if boon then services.UpgradeService:Grant(player, runState, boon.Id, "The chest yields") end
+		services.DropService:SpawnDrops(player.UserId, pos, 90, false)
+		services.CombatService:Curse(player, 10)
+		burst(player, pos, Color3.fromRGB(150, 60, 255))
+		spend(pedestal, room)
+	end
+	services.RunManager:PushHUD(player)
+end
+
 function SpecialRooms:Clear(player)
 	shops[player] = nil
 	openShop[player] = nil

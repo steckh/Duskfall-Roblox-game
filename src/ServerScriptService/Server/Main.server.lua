@@ -87,13 +87,13 @@ local function onServer(remoteName: string, handler: (Player, ...any) -> ())
 	end)
 end
 
-onServer(Net.Names.StartRun, function(player, classId, seed)
+onServer(Net.Names.StartRun, function(player, classId, seed, pacts)
 	if typeof(classId) ~= "string" then return end
 	local cleanSeed = nil
 	if typeof(seed) == "number" and seed == seed then -- not NaN
 		cleanSeed = math.floor(seed)
 	end
-	services.RunManager:StartRun(player, classId, cleanSeed)
+	services.RunManager:StartRun(player, classId, cleanSeed, pacts)
 end)
 
 onServer(Net.Names.SelectClass, function(player, classId)
@@ -186,6 +186,14 @@ onServer(Net.Names.SetBlocking, function(player, isBlocking, facing)
 		cleanFacing = facing
 	end
 	services.CombatService:SetBlocking(player, isBlocking == true, cleanFacing)
+end)
+
+onServer(Net.Names.RequestDodge, function(player, dir)
+	local clean = nil
+	if typeof(dir) == "Vector3" and dir.Magnitude == dir.Magnitude and dir.Magnitude < math.huge then
+		clean = Vector3.new(dir.X, 0, dir.Z)
+	end
+	services.CombatService:Dodge(player, clean)
 end)
 
 -- ===== player lifecycle =====

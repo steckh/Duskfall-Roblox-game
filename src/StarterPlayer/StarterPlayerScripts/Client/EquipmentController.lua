@@ -396,8 +396,11 @@ type Rig = {
 	guard: number,
 	stance: number,
 	arcDone: boolean,
+	rollAt: number,
+	freezeUntil: number,
 }
 local rigs: { [Model]: Rig } = {}
+local stepRoll: (Rig, number) -> boolean
 
 local function joint(char: Model, key: string): any
 	local spec = JOINTS[key]
@@ -437,6 +440,44 @@ local function playSwing(rig: Rig)
 	rig.arcDone = false
 end
 
+-- ===== dodge roll: a forward somersault around the hips =====
+local ROLL_TIME = 0.36
+local ROLL_JOINTS = {
+	root = { "LowerTorso", "Root" },
+	rh = { "RightUpperLeg", "RightHip" }, lh = { "LeftUpperLeg", "LeftHip" },
+	rk = { "RightLowerLeg", "RightKnee" }, lk = { "LeftLowerLeg", "LeftKnee" },
+}
+local ROLL_TUCK: { [string]: Rot } = {
+	rh = { 85, 0, 0 }, lh = { 85, 0, 0 }, rk = { -115, 0, 0 }, lk = { -115, 0, 0 },
+	rs = { 70, -20, 0 }, ls = { 70, 20, 0 }, re = { 95, 0, 0 }, le = { 95, 0, 0 },
+	neck = { -30, 0, 0 },
+}
+
+-- returns true while the roll owns the pose
+stepRoll = function(rig: Rig, now: number): boolean
+	local a = (now - rig.rollAt) / ROLL_TIME
+	if a < 0 or a >= 1 then return false end
+	local char = rig.char
+	local e = smooth(a)
+	-- tuck in over the first fifth, open out over the last fifth
+	local w = math.min(1, a / 0.2, (1 - a) / 0.2)
+	for key, r in ROLL_TUCK do
+		local spec = ROLL_JOINTS[key] or JOINTS[key]
+		local part = char:FindFirstChild(spec[1])
+		local j = part and part:FindFirstChild(spec[2])
+		if j and (j:IsA("Motor6D") or j:IsA("AnimationConstraint")) then
+			(j :: any).Transform = (j :: any).Transform:Lerp(rotOf(r), w)
+		end
+	end
+	local lt = char:FindFirstChild("LowerTorso")
+	local root = lt and lt:FindFirstChild("Root")
+	if root and (root:IsA("Motor6D") or root:IsA("AnimationConstraint")) then
+		(root :: any).Transform = CFrame.new(0, -1.3 * math.sin(math.pi * a), 0)
+			* CFrame.Angles(-2 * math.pi * e, 0, 0) * (root :: any).Transform
+	end
+	return true
+end
+
 local function stepRig(rig: Rig, dt: number)
 	local char = rig.char
 	local g = GRIPS[rig.family] or GRIPS.Sword
@@ -462,7 +503,7 @@ local function stepRig(rig: Rig, dt: number)
 	local pose = base
 	local swingW = 0
 	if rig.swingKind then
-		local a = (now - rig.swingAt) / rig.swingTime
+		local a = (math.max(now, rig.freezeUntil) - rig.swingAt) / rig.swingTime
 		if a >= 1 then
 			rig.swingKind = nil
 		else
@@ -480,8 +521,9 @@ local function stepRig(rig: Rig, dt: number)
 		end
 	end
 
+	local rolling = stepRoll(rig, now)
 	local armW = math.max(rig.stance * 0.85, rig.guard, swingW)
-	if armW < 0.01 then return end
+	if armW < 0.01 or rolling then return end
 	for key in JOINTS do
 		local j = joint(char, key)
 		if not j then continue end
@@ -507,6 +549,7 @@ local function setup(char: Model)
 	local rig: Rig = {
 		char = char, family = "Sword", swingAt = -math.huge, swingKind = nil, swingTime = 0.4,
 		combo = 0, lastSwing = -math.huge, guard = 0, stance = 0, arcDone = true,
+		rollAt = -math.huge, freezeUntil = -math.huge,
 	}
 	rigs[char] = rig
 	equip(rig)
@@ -575,6 +618,22 @@ function EquipmentController:Init(c)
 		ctx.playSwingFor = function(char: Model)
 			local rig = rigs[char]
 			if rig then playSwing(rig) end
+		end
+		ctx.playRollFor = function(char: Model)
+			local rig = rigs[char]
+			if rig then
+				rig.rollAt = os.clock()
+				rig.swingKind = nil
+			end
+		end
+		-- hitstop: hold the local hero's swing still for a beat when it connects
+		ctx.hitstop = function(dur: number)
+			local rig = player.Character and rigs[player.Character]
+			if not rig or not rig.swingKind then return end
+			local now = os.clock()
+			if now < rig.freezeUntil then return end
+			rig.freezeUntil = now + dur
+			rig.swingAt += dur
 		end
 	end
 

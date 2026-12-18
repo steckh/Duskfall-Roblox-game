@@ -57,6 +57,63 @@ local function tryAttack()
 	if ctx.triggerSwing then ctx.triggerSwing() end
 end
 
+-- dodge roll: the client moves its own character (it owns the physics) and the
+-- server grants the invulnerability frames
+local DODGE_COOLDOWN = 0.8
+local ROLL_TIME = 0.32
+local ROLL_SPEED = 52
+local lastDodge = -math.huge
+
+local function tryDodge()
+	if not ctx.state.inRun or ctx.state.choosingUpgrade then return end
+	local now = os.clock()
+	if now - lastDodge < DODGE_COOLDOWN then return end
+	local char = player.Character
+	local root = char and Util.getRoot(char)
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not root or not hum or hum.Health <= 0 then return end
+	lastDodge = now
+	-- roll where the hero is walking, or toward the aim when standing still
+	local dir = hum.MoveDirection
+	dir = Vector3.new(dir.X, 0, dir.Z)
+	if dir.Magnitude < 0.1 then dir = aimDirection() or root.CFrame.LookVector end
+	dir = Vector3.new(dir.X, 0, dir.Z).Unit
+	if isBlocking then
+		isBlocking = false
+		Net:Get(Net.Names.SetBlocking):FireServer(false)
+	end
+	Net:Get(Net.Names.RequestDodge):FireServer(dir)
+	ctx.dodgeReadyAt = now + DODGE_COOLDOWN
+
+	root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
+	local att = Instance.new("Attachment")
+	att.Parent = root
+	local lv = Instance.new("LinearVelocity")
+	lv.Attachment0 = att
+	lv.RelativeTo = Enum.ActuatorRelativeTo.World
+	lv.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+	lv.PrimaryTangentAxis = Vector3.xAxis
+	lv.SecondaryTangentAxis = Vector3.zAxis
+	lv.MaxForce = 1e6
+	lv.Parent = root
+	local t0 = os.clock()
+	local conn
+	conn = RunService.Heartbeat:Connect(function()
+		local a = (os.clock() - t0) / ROLL_TIME
+		if a >= 1 or not root.Parent then
+			conn:Disconnect()
+			lv:Destroy()
+			att:Destroy()
+			return
+		end
+		-- fast out of the gate, easing into the landing
+		local v = dir * ROLL_SPEED * (1 - a * a * 0.7)
+		lv.PlaneVelocity = Vector2.new(v.X, v.Z)
+	end)
+	if ctx.playRollFor then ctx.playRollFor(char) end
+	if ctx.audio then ctx.audio:Play("Whoosh") end
+end
+
 local function tryAbility()
 	if not ctx.state.inRun then return end
 	if ctx.state.choosingUpgrade then return end
@@ -80,6 +137,8 @@ function InputController:Init(c)
 			end
 		elseif input.KeyCode == Enum.KeyCode.Q then
 			tryAbility()
+		elseif input.KeyCode == Enum.KeyCode.LeftShift or input.KeyCode == Enum.KeyCode.ButtonX then
+			tryDodge()
 		elseif input.KeyCode == Enum.KeyCode.One then
 			if ctx.state.inRun then Net:Get(Net.Names.UsePotion):FireServer(1) end
 		elseif input.KeyCode == Enum.KeyCode.Two then

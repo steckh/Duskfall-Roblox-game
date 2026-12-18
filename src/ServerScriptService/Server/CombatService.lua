@@ -26,6 +26,60 @@ local blockFacing: { [Player]: Vector3 } = {}
 
 local BLOCK_ARC_DEG = 130   -- frontal protection arc width
 
+-- dodge roll (Hades / Dead Cells): a short dash with invulnerability frames
+local DODGE_COOLDOWN = 0.8
+local DODGE_IFRAMES = 0.34
+local lastDodge: { [Player]: number } = {}
+local iframesUntil: { [Player]: number } = {}
+
+-- cursed (Cursed Chest): damage taken x3 until this many kills
+local CURSE_MULT = 3
+local curseKills: { [Player]: number } = {}
+
+local function setCurseAura(player: Player, on: boolean)
+	local root = Util.getRoot(player.Character)
+	if not root then return end
+	local old = root:FindFirstChild("CurseAura")
+	if old then old:Destroy() end
+	if player.Character then player.Character:SetAttribute("CurseKills", on and curseKills[player] or nil) end
+	if not on then return end
+	local fx = Instance.new("ParticleEmitter")
+	fx.Name = "CurseAura"
+	fx.Color = ColorSequence.new(Color3.fromRGB(150, 60, 255), Color3.fromRGB(40, 0, 70))
+	fx.LightEmission = 0.6
+	fx.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.9), NumberSequenceKeypoint.new(1, 0) })
+	fx.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+	fx.Lifetime = NumberRange.new(0.8, 1.3)
+	fx.Rate = 22
+	fx.Speed = NumberRange.new(0.5, 1.5)
+	fx.SpreadAngle = Vector2.new(180, 180)
+	fx.Acceleration = Vector3.new(0, 3, 0)
+	fx.Parent = root
+end
+
+function CombatService:Curse(player: Player, kills: number)
+	curseKills[player] = kills
+	setCurseAura(player, true)
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("CURSED: you take triple damage until you slay %d enemies."):format(kills), rarity = "Epic",
+	})
+end
+
+-- called on every kill credited to the player
+function CombatService:OnKill(player: Player)
+	local n = curseKills[player]
+	if not n then return end
+	n -= 1
+	if n <= 0 then
+		curseKills[player] = nil
+		setCurseAura(player, false)
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "The curse lifts.", rarity = "Rare" })
+	else
+		curseKills[player] = n
+		if player.Character then player.Character:SetAttribute("CurseKills", n) end
+	end
+end
+
 function CombatService:Init(s)
 	services = s
 end
@@ -143,6 +197,15 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	local hum = Util.getHumanoid(player.Character)
 	if not hum or hum.Health <= 0 then return end
 
+	-- mid-roll: the hit passes through
+	if os.clock() < (iframesUntil[player] or 0) then
+		local r = Util.getRoot(player.Character)
+		Net:Get(Net.Names.CombatFeedback):FireClient(player, {
+			kind = "evade", position = r and r.Position,
+		})
+		return
+	end
+
 	-- blocking negates damage only for hits coming from the frontal arc
 	-- (where the shield faces). Hits from the side/back still land.
 	if blocking[player] then
@@ -184,6 +247,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		end
 		-- armor (flat reduction, min 1 dmg)
 		amount = math.max(1, amount - runState.DerivedStats.Armor)
+		if curseKills[player] then amount *= CURSE_MULT end
 		-- thorns reflect to attacker source (handled where enemies hit; reflect on the nearest enemy)
 		if runState.Modifiers.ThornsPct > 0 and fromPos then
 			local reflect = amount * runState.Modifiers.ThornsPct
@@ -307,7 +371,33 @@ function CombatService:_resolveAoE(player, runState, weapon, root)
 	end
 end
 
+-- The client moves its own character (it owns the physics); the server only
+-- grants the i-frames, paces the cooldown and tells other clients to animate.
+function CombatService:Dodge(player: Player, dir: Vector3?)
+	local runState = services.RunManager:GetRunState(player)
+	if not runState or not runState.Alive then return end
+	local now = os.clock()
+	-- a little slack for network jitter on the client's own cooldown
+	if now - (lastDodge[player] or -math.huge) < DODGE_COOLDOWN * 0.85 then return end
+	lastDodge[player] = now
+	iframesUntil[player] = now + DODGE_IFRAMES
+	if blocking[player] then self:SetBlocking(player, false) end
+	local root = Util.getRoot(player.Character)
+	if root then
+		Net:Get(Net.Names.PlayEffect):FireAllClients({
+			name = "Roll", userId = player.UserId, cframe = root.CFrame,
+			dir = dir,
+		})
+	end
+end
+
 function CombatService:ClearPlayer(player: Player)
+	lastDodge[player] = nil
+	iframesUntil[player] = nil
+	if curseKills[player] then
+		curseKills[player] = nil
+		setCurseAura(player, false)
+	end
 	nextAttackTime[player] = nil
 	blocking[player] = nil
 	blockFacing[player] = nil

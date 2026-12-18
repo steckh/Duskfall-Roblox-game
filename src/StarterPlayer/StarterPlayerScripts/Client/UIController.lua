@@ -4,6 +4,7 @@ local TweenService = game:GetService("TweenService")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local Pacts = require(ReplicatedStorage.Shared.Pacts)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
@@ -53,6 +54,13 @@ local gui: ScreenGui
 local refs: { [string]: any } = {}
 local lastProfile: any = nil
 local selectedClassId: string? = nil
+-- Pacts of the Deep picked for the next run (ids in Pacts.List order)
+local selectedPacts: { [string]: boolean } = {}
+local function pactHeat(): number
+	local h = 0
+	for id in selectedPacts do h += Pacts.ById[id].Heat end
+	return h
+end
 local function makeButton(text: string, color: Color3, size: UDim2, pos: UDim2): TextButton
 local btn = create("TextButton", {
 Text = text, Font = FONT, TextSize = 18, TextColor3 = COL.text,
@@ -275,8 +283,16 @@ for i = 1, #seedText do h = (h * 31 + string.byte(seedText, i)) % 2147483647 end
 seed = h
 end
 end
-Net:Get(Net.Names.StartRun):FireServer(classId, seed)
+local pactList = {}
+for _, p in Pacts.List do
+if selectedPacts[p.Id] then table.insert(pactList, p.Id) end
+end
+Net:Get(Net.Names.StartRun):FireServer(classId, seed, pactList)
 end)
+refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 210, 0, 40), UDim2.new(0, 340, 0.5, -20))
+refs.pactsBtn.TextSize = 17
+refs.pactsBtn.Parent = bottom
+refs.pactsBtn.Activated:Connect(function() UIController:ShowPacts() end)
 refs.hubScreen = screen
 local closeBtn = create("TextButton", {
 Text = "×  Close", Font = FONT, TextSize = 18, TextColor3 = COL.text,
@@ -520,7 +536,7 @@ refs.hud = hud
 end
 local MAP_CELL = 34
 local MAP_GAP = 5
-local ROOM_ICON = { shop = "$", treasure = "▣", altar = "♦" }
+local ROOM_ICON = { shop = "$", treasure = "▣", altar = "♦", chance = "?", pact = "♥", cursed = "☠" }
 function UIController:UpdateMinimap(d)
 if not refs.mapCanvas then return end
 for _, c in refs.mapCanvas:GetChildren() do
@@ -554,6 +570,9 @@ elseif c.isSpawn then color = COL.echo
 elseif c.roomType == "shop" then color = COL.gold
 elseif c.roomType == "treasure" then color = Color3.fromRGB(120, 230, 255)
 elseif c.roomType == "altar" then color = Color3.fromRGB(190, 110, 255)
+elseif c.roomType == "chance" then color = Color3.fromRGB(255, 200, 80)
+elseif c.roomType == "pact" then color = Color3.fromRGB(220, 40, 60)
+elseif c.roomType == "cursed" then color = Color3.fromRGB(150, 60, 255)
 elseif c.cleared then color = COL.good end
 local px = originX + (c.gx - minX) * step
 local py = originY + (maxY - c.gy) * step
@@ -702,6 +721,100 @@ if d.isBoss then
 self:Toast("⚔  BOSS FLOOR " .. tostring(d.floor) .. "  ⚔", "Epic")
 end
 end
+-- Pacts of the Deep: opt-in difficulty for more Echoes (Hades' Heat)
+local function updatePactsButton()
+if not refs.pactsBtn then return end
+local h = pactHeat()
+refs.pactsBtn.Text = h > 0 and ("☠  Pacts  ·  Heat " .. h) or "☠  Pacts"
+refs.pactsBtn.TextColor3 = h > 0 and Color3.fromRGB(255, 120, 90) or COL.text
+end
+local function buildPactsOverlay()
+local overlay = create("Frame", {
+Name = "PactsOverlay", BackgroundColor3 = COL.bg, BackgroundTransparency = 0.3,
+Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, Visible = false, ZIndex = 30,
+}) :: Frame
+overlay.Parent = gui
+local panel = create("Frame", {
+BackgroundColor3 = COL.panel, Size = UDim2.new(0, 600, 0, 560),
+Position = UDim2.new(0.5, -300, 0.5, -280), BorderSizePixel = 0, ZIndex = 31,
+}, { corner(14), pad(18), edge() }) :: Frame
+panel.Parent = overlay
+create("TextLabel", {
+Text = "Pacts of the Deep", Font = FONT_T, TextSize = 32, TextColor3 = Color3.fromRGB(255, 120, 90),
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, 0, 0, 36), ZIndex = 32,
+}).Parent = panel
+refs.pactsSub = create("TextLabel", {
+Text = "", Font = FONT_R, TextSize = 14, TextColor3 = COL.dim, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, TextWrapped = true, Size = UDim2.new(1, 0, 0, 36),
+Position = UDim2.new(0, 0, 0, 38), ZIndex = 32,
+}) :: TextLabel
+refs.pactsSub.Parent = panel
+local list = create("ScrollingFrame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -136), Position = UDim2.new(0, 0, 0, 80),
+BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(0, 0, 0, 0),
+AutomaticCanvasSize = Enum.AutomaticSize.Y, ScrollBarImageColor3 = COL.accent, ZIndex = 32,
+}, {
+create("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+}) :: ScrollingFrame
+list.Parent = panel
+refs.pactsList = list
+local close = makeButton("Done", COL.panel2, UDim2.new(0, 160, 0, 38), UDim2.new(0.5, -80, 1, -38))
+close.ZIndex = 32
+close.Parent = panel
+close.Activated:Connect(function() overlay.Visible = false end)
+refs.pactsOverlay = overlay
+end
+
+function UIController:ShowPacts()
+if not refs.pactsOverlay then return end
+local best = (lastProfile and lastProfile.bestFloor) or 0
+local unlocked = best >= Pacts.UNLOCK_FLOOR
+for _, c in refs.pactsList:GetChildren() do
+if c:IsA("Frame") then c:Destroy() end
+end
+local h = pactHeat()
+if unlocked then
+refs.pactsSub.Text = ("Heat %d  ·  +%d%% Echoes this run. Best Heat cleared: %d"):format(
+h, math.floor(Pacts.ECHO_PER_HEAT * h * 100 + 0.5), (lastProfile and lastProfile.bestHeat) or 0)
+else
+refs.pactsSub.Text = ("Sealed. Reach floor %d to bind yourself to the Pacts (best: %d)."):format(Pacts.UNLOCK_FLOOR, best)
+end
+for i, p in Pacts.List do
+local on = selectedPacts[p.Id] == true
+local row = create("Frame", {
+BackgroundColor3 = COL.panel2, Size = UDim2.new(1, -8, 0, 62), BorderSizePixel = 0,
+LayoutOrder = i, ZIndex = 33,
+}, { corner(10), pad(10), create("UIStroke", {
+Color = Color3.fromRGB(255, 120, 90), Thickness = on and 2 or 1, Transparency = on and 0 or 0.75,
+}) }) :: Frame
+create("TextLabel", {
+Text = ("%s  %s   <font color=\"#%s\">+%d Heat</font>"):format(p.Icon, p.Name, Color3.fromRGB(255, 120, 90):ToHex(), p.Heat),
+Font = FONT, TextSize = 17, TextColor3 = unlocked and COL.text or COL.dim, RichText = true,
+BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+Size = UDim2.new(1, -120, 0, 22), ZIndex = 34,
+}).Parent = row
+create("TextLabel", {
+Text = p.Desc, Font = FONT_R, TextSize = 13, TextColor3 = COL.dim, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -120, 0, 18),
+Position = UDim2.new(0, 0, 0, 24), ZIndex = 34,
+}).Parent = row
+local btn = makeButton(on and "Bound" or "Bind", on and Color3.fromRGB(255, 120, 90) or COL.panel,
+UDim2.new(0, 104, 0, 34), UDim2.new(1, -104, 0.5, -17))
+btn.TextColor3 = on and COL.bg or (unlocked and COL.text or COL.dim)
+btn.ZIndex = 34
+btn.Parent = row
+btn.Activated:Connect(function()
+if not unlocked then return end
+selectedPacts[p.Id] = (not on) or nil
+updatePactsButton()
+UIController:ShowPacts()
+end)
+row.Parent = refs.pactsList
+end
+refs.pactsOverlay.Visible = true
+end
+
 -- the Hub armory: every weapon a hero owns, and which one starts their runs
 local function buildArmoryOverlay()
 local overlay = create("Frame", {
@@ -1119,6 +1232,7 @@ buildHUD()
 buildUpgradeOverlay()
 buildShopOverlay()
 buildArmoryOverlay()
+buildPactsOverlay()
 buildRunEnd()
 buildToasts()
 self:EnterCastle()

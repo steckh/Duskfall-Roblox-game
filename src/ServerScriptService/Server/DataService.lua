@@ -77,6 +77,7 @@ local function defaultProfile()
 		Inventory = {},          -- [classId] = { weaponId, weaponId, ... }
 		EquippedWeapon = {},     -- [classId] = weaponId (overrides StartingWeapon)
 		BestFloor = 0,
+		BestHeat = 0,
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,

@@ -33,6 +33,7 @@ Net.Names = {
 	RerollUpgrade = "RerollUpgrade",
 	RerollShop = "RerollShop",
 	EquipWeapon = "EquipWeapon",
+	RequestDodge = "RequestDodge",
 
 	-- server -> client
 	UpdateHUD = "UpdateHUD",

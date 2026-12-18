@@ -388,6 +388,15 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	local diff = GameConfig.GetFloorDifficulty(floor)
 	local health = def.MaxHealth * diff
 	local damage = def.Damage * diff
+	-- Pacts of the Deep chosen for the owner's run
+	local pacts: { [string]: boolean } = {}
+	if ownerUserId and services and services.RunManager then
+		local owner = game:GetService("Players"):GetPlayerByUserId(ownerUserId)
+		local rs = owner and services.RunManager:GetRunState(owner)
+		if rs and rs.Pacts then pacts = rs.Pacts end
+	end
+	if pacts.Hardened then health *= 1.4 end
+	if pacts.Sharpened then damage *= 1.3 end
 
 	local model = buildRig(def, health)
 	model:SetAttribute("EnemyId", enemyId)
@@ -403,8 +412,14 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 		model:SetAttribute("RunOwnerUserId", ownerUserId)
 	end
 	if ownerUserId and not def.IsBoss and not def.Minion and not (opts and opts.noElite)
-		and math.random() < eliteChance(floor) then
+		and math.random() < eliteChance(floor) * (pacts.Teeming and 3 or 1) then
 		makeElite(model, def, AFFIX_IDS[math.random(1, #AFFIX_IDS)])
+	end
+	if pacts.Restless then
+		model:SetAttribute("SpeedMult", ((model:GetAttribute("SpeedMult") :: number?) or 1) * 1.2)
+	end
+	if pacts.Wrath and def.IsBoss then
+		model:SetAttribute("Enraged", true)
 	end
 
 	-- PivotTo moves every part; welds aren't live until the model is in the

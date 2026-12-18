@@ -182,8 +182,16 @@ local function enterRoom(player: Player, st, room)
 				if bb then bb.Enabled = true end
 			end
 		end
+		local ROOM_TEXT = {
+			shop = "A merchant's stall. Approach and press E.",
+			treasure = "A treasure chest! Approach and press E.",
+			altar = "An altar hums with power. Approach and press E.",
+			chance = "A Shrine of Chance. Fortune favours the bold.",
+			pact = "A Blood Pact altar. Power, for a price.",
+			cursed = "A Cursed Chest. Its treasure is real; so is the curse.",
+		}
 		Net:Get(Net.Names.Notify):FireClient(player, {
-			text = "A " .. room.roomType .. " room. Approach and press E.", rarity = "Rare",
+			text = ROOM_TEXT[room.roomType] or "Approach and press E.", rarity = "Rare",
 		})
 		return
 	end
@@ -290,7 +298,7 @@ function RoomController:HandleInteract(player: Player)
 		end
 	end
 	if not pedestal then return end
-	if (root.Position - pedestal.Position).Magnitude > 9 then
+	if (root.Position - pedestal.Position).Magnitude > 11 then
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "Move closer to interact.", rarity = "Common" })
 		return
 	end
@@ -304,6 +312,8 @@ function RoomController:HandleInteract(player: Player)
 		end
 		room.used = true
 		services.SpecialRooms:GiveTreasure(player, room, pedestal)
+	elseif room.roomType == "chance" or room.roomType == "pact" or room.roomType == "cursed" then
+		services.SpecialRooms:UseShrine(player, room, pedestal)
 	elseif room.roomType == "altar" then
 		if room.used then
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "The altar is spent.", rarity = "Common" })
