@@ -80,6 +80,8 @@ local function defaultProfile()
 		BestHeat = 0,
 		SeenIntro = false,
 		TutorialDone = false,
+		HeroPicked = false,      -- chose a hero on the first-join screen
+		SelectedClass = nil,     -- last hero picked in the Hub
 		Codex = { Foes = {}, Weapons = {}, Boons = {} }, -- see Shared/Codex
 		TotalRuns = 0,
 		TotalKills = 0,
@@ -167,6 +169,12 @@ function DataService:Load(player: Player)
 			and not DataService:_isLineTouched(profile, startId) then
 			profile.QuestProgress[startId] = { progress = 0, completed = false, active = true }
 		end
+	end
+
+	-- heroes that became free later are free for existing profiles too
+	profile.UnlockedClasses = profile.UnlockedClasses or {}
+	for _, c in Classes.getOrdered() do
+		if c.UnlockCost == 0 then profile.UnlockedClasses[c.Id] = true end
 	end
 
 	profiles[player] = profile

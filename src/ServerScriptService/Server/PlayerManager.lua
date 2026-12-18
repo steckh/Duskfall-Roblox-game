@@ -65,6 +65,9 @@ local function buildProfilePayload(player: Player)
 		seenIntro = profile.SeenIntro == true,
 		-- veterans from before the tutorial existed skip it
 		tutorialDone = profile.TutorialDone == true or (profile.TotalRuns or 0) >= 2,
+		-- veterans who already played a run skip the first-join hero pick
+		heroPicked = profile.HeroPicked == true or (profile.TotalRuns or 0) >= 1,
+		selectedClass = services.RunManager:GetSelectedClass(player),
 		daily = (function()
 			local day = Daily.day()
 			local best = profile.DailyBest
@@ -121,6 +124,23 @@ function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
 	if services.LightingController then services.LightingController:ApplyHub() end
+	PlayerManager:ApplyHeroLook(player)
+end
+
+-- in the Hub the hero carries the selected class's weapon (the run sets its
+-- own WeaponFamily; without either the gear falls back to sword and shield)
+function PlayerManager:ApplyHeroLook(player: Player)
+	local character = player.Character
+	if not character or services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	local classId = services.RunManager:GetSelectedClass(player)
+	local class = Classes[classId]
+	if not class then return end
+	local weaponId = class.StartingWeapon
+	local chosen = profile and profile.EquippedWeapon and profile.EquippedWeapon[classId]
+	if chosen and services.RunManager:OwnsWeapon(profile, classId, chosen) then weaponId = chosen end
+	character:SetAttribute("WeaponFamily", nil) -- relaxed, unarmed stance in the Hub
+	character:SetAttribute("HeroFamily", Weapons.familyOf(weaponId))
 end
 
 local function onCharacterAdded(player: Player, character: Model)

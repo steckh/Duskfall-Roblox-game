@@ -25,6 +25,7 @@ function MetaService:EquipWeapon(player: Player, classId: string, weaponId: stri
 	if not services.RunManager:OwnsWeapon(profile, classId, weaponId) then return end
 	profile.EquippedWeapon = profile.EquippedWeapon or {}
 	profile.EquippedWeapon[classId] = weaponId
+	services.PlayerManager:ApplyHeroLook(player)
 	services.PlayerManager:SyncProfile(player)
 end
 

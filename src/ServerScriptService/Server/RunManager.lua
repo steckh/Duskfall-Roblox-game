@@ -43,9 +43,19 @@ Net:Get(Net.Names.Notify):FireClient(player, { text = "That hero is locked.", ra
 return
 end
 selectedClass[player] = classId
+if profile then
+profile.SelectedClass = classId
+profile.HeroPicked = true
+end
 Net:Get(Net.Names.Notify):FireClient(player, { text = (Classes[classId].Name) .. " selected.", rarity = "Uncommon" })
+services.PlayerManager:ApplyHeroLook(player)
 end
 function RunManager:GetSelectedClass(player: Player): string
+local profile = services.DataService:Get(player)
+local saved = profile and profile.SelectedClass
+if not selectedClass[player] and saved and Classes[saved] and profile.UnlockedClasses[saved] then
+selectedClass[player] = saved
+end
 return selectedClass[player] or "Warrior"
 end
 -- ===== weapons =====

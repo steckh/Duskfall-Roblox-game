@@ -340,6 +340,7 @@ refs.dailyBtn.Parent = screen
 end
 function UIController:RefreshHub(profile)
 lastProfile = profile
+if not selectedClassId and profile.selectedClass then selectedClassId = profile.selectedClass end
 if refs.armoryOverlay and refs.armoryOverlay.Visible and refs.armoryClass then
 for _, c in profile.classes do
 if c.id == refs.armoryClass then UIController:ShowArmory(c) end
@@ -895,6 +896,110 @@ end)
 row.Parent = refs.pactsList
 end
 refs.pactsOverlay.Visible = true
+end
+
+-- First-join hero pick: every free hero side by side; picking one selects it
+-- (the server saves it and stops showing this screen)
+local STAT_MAX = { MaxHealth = 180, Damage = 10, MoveSpeed = 18 }
+local function statBar(parent: Instance, y: number, label: string, frac: number, color: Color3)
+create("TextLabel", {
+Text = label, Font = FONT, TextSize = 12, TextColor3 = COL.dim, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(0, 60, 0, 14), Position = UDim2.new(0, 0, 0, y), ZIndex = 43,
+}).Parent = parent
+local track = create("Frame", {
+BackgroundColor3 = COL.bg, Size = UDim2.new(1, -64, 0, 6), Position = UDim2.new(0, 64, 0, y + 4),
+BorderSizePixel = 0, ZIndex = 43,
+}, { corner(3) })
+track.Parent = parent
+create("Frame", {
+BackgroundColor3 = color, Size = UDim2.new(math.clamp(frac, 0.08, 1), 0, 1, 0), BorderSizePixel = 0, ZIndex = 44,
+}, { corner(3) }).Parent = track
+end
+
+function UIController:ShowHeroPick(profile, onDone: (() -> ())?)
+if refs.heroPick then refs.heroPick:Destroy() end
+local overlay = create("Frame", {
+Name = "HeroPick", BackgroundColor3 = COL.bg, BackgroundTransparency = 0.15,
+Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, ZIndex = 40, Active = true,
+}) :: Frame
+overlay.Parent = gui
+refs.heroPick = overlay
+create("TextLabel", {
+Text = "Choose your hero", Font = FONT_T, TextSize = 44, TextColor3 = COL.gold,
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.new(0, 0, 0.5, -300), ZIndex = 41,
+}).Parent = overlay
+create("TextLabel", {
+Text = "Each fights differently. You can switch any time from the hero list in the castle.",
+Font = FONT_R, TextSize = 16, TextColor3 = COL.dim, BackgroundTransparency = 1,
+Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0.5, -246), ZIndex = 41,
+}).Parent = overlay
+local row = create("Frame", {
+BackgroundTransparency = 1, Size = UDim2.new(0, 1240, 0, 420), Position = UDim2.new(0.5, -620, 0.5, -200), ZIndex = 41,
+}, { create("UIListLayout", {
+FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
+Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder,
+}) }) :: Frame
+row.Parent = overlay
+local order = 0
+for _, c in profile.classes or {} do
+local def = Classes[c.id]
+if not c.unlocked or not def then continue end
+order += 1
+local stats = def.BaseStats or {}
+local weapon = Weapons[c.equipped or c.weapon] or Weapons[c.weapon]
+local ability = Abilities[c.ability]
+local card = create("TextButton", {
+Text = "", AutoButtonColor = true, BackgroundColor3 = COL.panel, Size = UDim2.new(0, 230, 1, 0),
+BorderSizePixel = 0, LayoutOrder = order, ZIndex = 42,
+}, { corner(14), pad(16), create("UIStroke", { Color = def.Color or COL.accent, Thickness = 2, Transparency = 0.15 }) }) :: TextButton
+create("Frame", {
+BackgroundColor3 = def.Color or COL.accent, Size = UDim2.new(1, 0, 0, 4), BorderSizePixel = 0, ZIndex = 43,
+}, { corner(2) }).Parent = card
+create("TextLabel", {
+Text = c.name, Font = FONT_H, TextSize = 26, TextColor3 = COL.text, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 32), Position = UDim2.new(0, 0, 0, 12), ZIndex = 43,
+}).Parent = card
+create("TextLabel", {
+Text = string.upper(Weapons.familyOf(weapon and weapon.Id or c.weapon)) .. "  ·  " .. string.upper((weapon and weapon.Type) or ""),
+Font = FONT, TextSize = 12, TextColor3 = def.Color or COL.accent, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 46), ZIndex = 43,
+}).Parent = card
+create("TextLabel", {
+Text = c.description or "", Font = FONT_R, TextSize = 14, TextColor3 = COL.text, BackgroundTransparency = 1,
+TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+Size = UDim2.new(1, 0, 0, 58), Position = UDim2.new(0, 0, 0, 70), ZIndex = 43,
+}).Parent = card
+statBar(card, 136, "Health", (stats.MaxHealth or 100) / STAT_MAX.MaxHealth, COL.bad)
+statBar(card, 156, "Power", (stats.Damage or 5) / STAT_MAX.Damage, COL.accent)
+statBar(card, 176, "Speed", ((stats.MoveSpeed or 16) - 12) / (STAT_MAX.MoveSpeed - 12), COL.good)
+create("TextLabel", {
+Text = ("<b>Weapon</b>  %s\n<b>Skill</b>  %s"):format(weapon and weapon.Name or "?", ability and ability.Name or "?"),
+Font = FONT_R, TextSize = 14, TextColor3 = COL.text, RichText = true, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 206), ZIndex = 43,
+}).Parent = card
+create("TextLabel", {
+Text = ability and ability.Description or "", Font = FONT_R, TextSize = 13, TextColor3 = COL.dim,
+BackgroundTransparency = 1, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
+TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(0, 0, 0, 250), ZIndex = 43,
+}).Parent = card
+local go = create("TextLabel", {
+Text = "Choose", Font = FONT, TextSize = 18, TextColor3 = COL.bg, BackgroundColor3 = def.Color or COL.accent,
+Size = UDim2.new(1, 0, 0, 42), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), ZIndex = 43,
+}, { corner(8) })
+go.Parent = card
+card.Activated:Connect(function()
+selectedClassId = c.id
+Net:Get(Net.Names.SelectHero):FireServer(c.id)
+overlay:Destroy()
+refs.heroPick = nil
+if onDone then onDone() end
+end)
+card.Parent = row
+end
+end
+function UIController:IsPickingHero(): boolean
+return refs.heroPick ~= nil and refs.heroPick.Parent ~= nil
 end
 
 -- The Daily Descent: today's shared dungeon, its twist and its leaderboard

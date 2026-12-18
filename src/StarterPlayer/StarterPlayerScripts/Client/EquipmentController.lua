@@ -100,8 +100,9 @@ local GRIPS: { [string]: Grip } = {
 	Tome = { len = 1.5, grip = 0.5, hold = "book", anim = "cast" },
 }
 
+-- a run's weapon wins; in the Hub the selected hero's weapon is shown
 local function familyOf(char: Model): string
-	local f = char:GetAttribute("WeaponFamily")
+	local f = char:GetAttribute("WeaponFamily") or char:GetAttribute("HeroFamily")
 	return (type(f) == "string" and GRIPS[f]) and f or "Sword"
 end
 
@@ -554,6 +555,7 @@ local function setup(char: Model)
 	rigs[char] = rig
 	equip(rig)
 	char:GetAttributeChangedSignal("WeaponFamily"):Connect(function() equip(rig) end)
+	char:GetAttributeChangedSignal("HeroFamily"):Connect(function() equip(rig) end)
 	-- (not AncestryChanged: the character can be briefly un-parented on teleport)
 	char.Destroying:Connect(function() rigs[char] = nil end)
 end

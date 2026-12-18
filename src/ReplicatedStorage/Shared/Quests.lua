@@ -40,12 +40,12 @@ local Quests: { [string]: Quest } = {
 	Proving_3 = {
 		Id = "Proving_3", Name = "Giant Slayer", Line = "The Proving",
 		Description = "Defeat your first boss.", Type = "KillBoss", Target = 1,
-		RewardEchoes = 250, UnlockClass = "Mage", Next = "Proving_4",
+		RewardEchoes = 350, Next = "Proving_4",
 	},
 	Proving_4 = {
 		Id = "Proving_4", Name = "Deeper Still", Line = "The Proving",
 		Description = "Reach floor 10 in a single run.", Type = "ReachFloor", Target = 10,
-		RewardEchoes = 400, UnlockClass = "Ranger", Next = nil,
+		RewardEchoes = 550, Next = nil,
 	},
 
 	-- ===== The Hoarder questline =====

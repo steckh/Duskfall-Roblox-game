@@ -43,7 +43,7 @@ local Classes: { [string]: Class } = {
 			CritChance = 0.08, CritMult = 1.6, Armor = 0,
 		},
 		StartingWeapon = "TatteredTome", Ability = "Meteor",
-		UnlockCost = 300, Color = Color3.fromRGB(120, 110, 255),
+		UnlockCost = 0, Color = Color3.fromRGB(120, 110, 255),
 	},
 	Ranger = {
 		Id = "Ranger", Name = "Ranger",
@@ -53,7 +53,7 @@ local Classes: { [string]: Class } = {
 			CritChance = 0.12, CritMult = 1.5, Armor = 1,
 		},
 		StartingWeapon = "FrayedBow", Ability = "Dash",
-		UnlockCost = 300, Color = Color3.fromRGB(90, 200, 120),
+		UnlockCost = 0, Color = Color3.fromRGB(90, 200, 120),
 	},
 	Assassin = {
 		Id = "Assassin", Name = "Assassin",
@@ -79,7 +79,7 @@ local Classes: { [string]: Class } = {
 	-- ===== new heroes =====
 	Berserker = {
 		Id = "Berserker", Name = "Berserker",
-		Description = "Reckless powerhouse. A warhammer that sends foes flying.",
+		Description = "Reckless powerhouse. A heavy axe that sends foes flying.",
 		BaseStats = {
 			MaxHealth = 180, Damage = 8, MoveSpeed = 16, AttackSpeed = 0.95,
 			CritChance = 0.07, CritMult = 1.7, Armor = 2,
@@ -89,7 +89,7 @@ local Classes: { [string]: Class } = {
 	},
 	Duelist = {
 		Id = "Duelist", Name = "Duelist",
-		Description = "Elegant and quick. A rapier with deadly reach and crits.",
+		Description = "Elegant and quick. A spear with deadly reach and crits.",
 		BaseStats = {
 			MaxHealth = 110, Damage = 4, MoveSpeed = 18, AttackSpeed = 1.3,
 			CritChance = 0.16, CritMult = 1.9, Armor = 1,

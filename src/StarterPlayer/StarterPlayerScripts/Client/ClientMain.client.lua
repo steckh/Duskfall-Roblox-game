@@ -71,15 +71,23 @@ local introChecked = false
 on(Net.Names.ProfileSync, function(profile)
 	UIController:RefreshHub(profile)
 	Tutorial:SetProfile(profile)
-	-- a hero's first visit opens with the story
+	-- a hero's first visit opens with the story, then the hero pick
 	if not introChecked then
 		introChecked = true
+		local function pickHero()
+			if not profile.heroPicked and not ctx.state.inRun then
+				UIController:ShowHeroPick(profile)
+			end
+		end
 		if not profile.seenIntro and not ctx.state.inRun then
 			task.spawn(function()
 				IntroCinematic:Play(function()
 					Net:Get(Net.Names.MarkIntroSeen):FireServer()
 				end)
+				pickHero()
 			end)
+		else
+			pickHero()
 		end
 	end
 end)

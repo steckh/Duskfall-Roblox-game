@@ -148,6 +148,14 @@ descent.
 your run into **Echoes**, a permanent currency spent in the Hub's **Forge** on
 six upgrade tracks. Persistent **questlines** unlock additional heroes.
 
+**Heroes.** Five heroes are free from the start: Warrior (sword and shield),
+Mage (tome), Ranger (bow), Berserker (axe) and Duelist (spear). A new player
+picks one on a full-screen hero select right after the intro; after that, the
+Hub's hero list switches heroes at any time, and the choice is saved. In the
+castle the hero carries the selected class's weapon. Assassin and Frostweaver
+unlock with Echoes or questlines; Gunslinger, Reaper and Tempest are Game Pass
+heroes (fill in their pass IDs in `Shared/Monetization.lua`).
+
 ---
 
 ## Architecture
