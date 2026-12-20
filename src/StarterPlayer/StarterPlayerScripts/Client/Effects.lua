@@ -125,6 +125,7 @@ local function shake(at: Vector3, strength: number, radius: number)
 	local char = Players.LocalPlayer.Character
 	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if not cam or not root then return end
+	if Players.LocalPlayer:GetAttribute("OptShake") == false then return end
 	local k = math.clamp(1 - (root.Position - at).Magnitude / (radius * 2.5), 0, 1) * strength
 	if k <= 0 then return end
 	local RunService = game:GetService("RunService")

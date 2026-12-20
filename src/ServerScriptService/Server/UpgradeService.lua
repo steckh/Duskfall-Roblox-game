@@ -14,6 +14,7 @@ local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 
 local UpgradeService = {}
 local services
@@ -42,7 +43,7 @@ local function describe(runState, up)
 		id = up.Id, name = up.Name, description = up.Description, rarity = up.Rarity,
 		tag = tag, tagCount = have, nextSet = Upgrades.nextThreshold(have),
 		setName = set and set.Name, setDescription = set and set.Description,
-		stacks = runState.UpgradeStacks[up.Id] or 0,
+		stacks = runState.UpgradeStacks[up.Id] or 0, maxStacks = up.MaxStacks,
 	}
 end
 UpgradeService.Describe = describe
@@ -50,7 +51,8 @@ UpgradeService.Describe = describe
 -- roll `n` distinct boons; every 5th level one of them is Rare or better
 local function rollChoices(runState, exclude: { [string]: boolean }?)
 	local rng = RNG.new(runState.Seed + runState.Level * 131 + math.floor(os.clock() * 1000) % 100000)
-	local pool = Upgrades.weightedPool(runState.UpgradeStacks)
+	local weapon = Weapons[runState.WeaponId]
+	local pool = Upgrades.weightedPool(runState.UpgradeStacks, nil, weapon and weapon.Type)
 	if exclude then
 		for i = #pool, 1, -1 do
 			if exclude[pool[i].value.Id] then table.remove(pool, i) end
@@ -150,11 +152,16 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 	end
 
 	services.RunManager:DeriveStats(runState)
-	Net:Get(Net.Names.Notify):FireClient(player, { text = (verb or "Gained") .. ": " .. up.Name, rarity = up.Rarity })
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("%s: <b>%s</b>  (Lv %d)"):format(verb or "Gained", up.Name, runState.UpgradeStacks[upgradeId]),
+		rarity = up.Rarity, icon = up.Icon, tag = tag,
+	})
 	if unlocked then
 		local tier = runState.SetBonuses[tag] > 1 and " II" or ""
 		Net:Get(Net.Names.Notify):FireClient(player, {
-			text = ("Set bonus: %s%s — %s"):format(unlocked.Name, tier, unlocked.Description), rarity = "Legendary",
+			text = ("Set bonus: <b>%s%s</b> — %s"):format(unlocked.Name, tier, unlocked.Description), rarity = "Legendary",
+			icon = ({ Might = "sword", Guard = "shield", Swift = "wing", Precision = "target", Blood = "drop", Arcane = "star", Fortune = "coin", Volley = "arrows" })[tag],
+			tag = tag,
 		})
 		Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = unlocked.Color })
 	end

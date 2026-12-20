@@ -93,7 +93,7 @@ function AudioController:Play(name: string, pos: Vector3?, vol: number?, speed: 
 	local def = SFX[name]
 	local pool = pools[name]
 	if not def or not pool then return end
-	local v = def.vol * falloff(pos) * (vol or 1)
+	local v = def.vol * falloff(pos) * (vol or 1) * ((player:GetAttribute("OptSfx") :: number?) or 1)
 	if v <= 0.02 then return end
 	local p = pool.players[pool.next]
 	pool.next = pool.next % #pool.players + 1
@@ -261,7 +261,7 @@ function AudioController:Init(ctx)
 	RunService.Heartbeat:Connect(function(dt)
 		for _, bed in beds do
 			local p = bed.player
-			local target = bed.target * duck
+			local target = bed.target * duck * ((player:GetAttribute("OptMusic") :: number?) or 1)
 			local v = p.Volume + math.clamp(target - p.Volume, -dt * 0.35, dt * 0.35)
 			p.Volume = v
 			if bed.target == 0 and v <= 0.001 and p.IsPlaying then p:Stop() end

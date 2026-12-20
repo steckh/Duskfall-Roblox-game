@@ -44,7 +44,8 @@ local SLOT_ORDER = { "b1", "b2", "b3", "w1", "p1", "p2", "h1" }
 
 local function pickBoons(runState, count: number, minRank: number?)
 	local rng = RNG.new(os.clock() * 1e6 % 2147483647)
-	local poolEntries = Upgrades.weightedPool(runState.UpgradeStacks, minRank)
+	local weapon = Weapons[runState.WeaponId]
+	local poolEntries = Upgrades.weightedPool(runState.UpgradeStacks, minRank, weapon and weapon.Type)
 	local out = {}
 	for _ = 1, count do
 		if #poolEntries == 0 then break end

@@ -70,6 +70,7 @@ local function buildProfilePayload(player: Player)
 		selectedClass = services.RunManager:GetSelectedClass(player),
 		gear = services.GearService:Payload(player, profile),
 		cosmetics = services.CosmeticService:Payload(player, profile),
+		settings = profile.Settings or {},
 		daily = (function()
 			local day = Daily.day()
 			local best = profile.DailyBest

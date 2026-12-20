@@ -15,6 +15,7 @@ local CombatFeedback = {}
 local ctx
 
 local function floatingNumber(worldPos: Vector3, text: string, color: Color3, big: boolean)
+	if game:GetService("Players").LocalPlayer:GetAttribute("OptNumbers") == false then return end
 	local part = Instance.new("Part")
 	part.Anchored = true
 	part.CanCollide = false
@@ -55,6 +56,7 @@ end
 -- camera kick: a tiny decaying offset applied after the camera updates
 local kick = Vector3.zero
 local function cameraKick(strength: number)
+	if game:GetService("Players").LocalPlayer:GetAttribute("OptShake") == false then return end
 	local cam = Workspace.CurrentCamera
 	if not cam then return end
 	local r = cam.CFrame.RightVector * (math.random() * 2 - 1) + cam.CFrame.UpVector * (math.random() * 2 - 1)

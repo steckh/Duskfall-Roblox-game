@@ -207,6 +207,17 @@ onServer(Net.Names.MarkIntroSeen, function(player)
 	services.Analytics:Onboarding(player, services.Analytics.ONBOARDING.IntroFinished)
 end)
 
+-- player options (audio, shake, damage numbers): validated, then kept on the profile
+onServer(Net.Names.SaveSettings, function(player, s)
+	local profile = services.DataService:Get(player)
+	if not profile or type(s) ~= "table" then return end
+	local function vol(v) return (type(v) == "number" and v == v) and math.clamp(math.floor(v * 4 + 0.5) / 4, 0, 1) or 1 end
+	profile.Settings = {
+		music = vol(s.music), sfx = vol(s.sfx),
+		shake = s.shake ~= false, numbers = s.numbers ~= false,
+	}
+end)
+
 onServer(Net.Names.MarkTutorialDone, function(player)
 	local profile = services.DataService:Get(player)
 	if profile then profile.TutorialDone = true end

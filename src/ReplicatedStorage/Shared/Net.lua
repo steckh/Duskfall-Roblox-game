@@ -39,6 +39,7 @@ Net.Names = {
 	RequestDailyBoard = "RequestDailyBoard",
 	GearAction = "GearAction",
 	CosmeticAction = "CosmeticAction",
+	SaveSettings = "SaveSettings",
 
 	-- server -> client
 	UpdateHUD = "UpdateHUD",

@@ -179,7 +179,7 @@ AbilityDamageMult = 1,
 MaxManaAdd = 0,
 BerserkerActive = false,
 KillHealPct = 0, AbilityCooldownMult = 1, ExtraChoices = 0,
-DamageReductionPct = 0,
+DamageReductionPct = 0, ExecuteBonus = 0,
 }
 end
 local function applyMetaUpgrades(profile, modifiers): number
@@ -494,6 +494,8 @@ Net:Get(Net.Names.RunEnded):FireClient(player, {
 floor = runState.Floor, level = runState.Level,
 gold = runState.Gold, echoes = echoes, seed = runState.Seed,
 reason = reason, gearFound = runState.GearFound or 0, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
+boons = runState.UpgradeStacks, classId = runState.ClassId,
+killedBy = reason ~= "victory" and runState.LastHitBy or nil,
 })
 runs[player] = nil
 services.DataService:Save(player)
@@ -539,6 +541,7 @@ classId = runState.ClassId,
 weaponName = (Weapons[runState.WeaponId] or {}).Name,
 weaponRarity = (Weapons[runState.WeaponId] or {}).Rarity,
 build = Upgrades.tagCounts(runState.UpgradeStacks),
+boons = runState.UpgradeStacks,
 evolution = (function()
 local evo = Weapons.evolutionOf(runState.WeaponId)
 if not evo then return nil end

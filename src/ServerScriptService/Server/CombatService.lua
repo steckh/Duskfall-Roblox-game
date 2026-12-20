@@ -160,10 +160,15 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	-- record last attacker for kill credit
 	if opts.attacker then
 		enemy:SetAttribute("LastAttackerUserId", opts.attacker.UserId)
-		-- lifesteal
 		local runState = services.RunManager:GetRunState(opts.attacker)
+		-- Executioner: finish off the wounded
+		local exec = runState and runState.Modifiers.ExecuteBonus or 0
+		if exec > 0 and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < 0.35 then
+			amount *= 1 + exec
+		end
+		-- lifesteal (capped so it can't make you unkillable)
 		if runState and runState.Modifiers.Lifesteal > 0 then
-			local heal = amount * runState.Modifiers.Lifesteal
+			local heal = amount * math.min(0.3, runState.Modifiers.Lifesteal)
 			local phum = Util.getHumanoid(opts.attacker.Character)
 			if phum then phum.Health = math.min(phum.MaxHealth, phum.Health + heal) end
 		end
@@ -245,8 +250,9 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 			})
 			return
 		end
-		-- armor (flat reduction, min 1 dmg)
-		amount = math.max(1, amount - runState.DerivedStats.Armor)
+		-- armor (flat reduction): blocks at most 60% of any hit, so stacking it
+		-- softens small hits a lot without making you immune
+		amount = math.max(1, amount * 0.4, amount - runState.DerivedStats.Armor)
 		-- gear's damage reduction (percent, capped in Gear)
 		local dr = runState.Modifiers.DamageReductionPct or 0
 		if dr > 0 then amount = math.max(1, amount * (1 - dr)) end
