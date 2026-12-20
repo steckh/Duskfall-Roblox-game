@@ -516,7 +516,7 @@ local function buildFloor()
 		local len, mid = z1 - z0, (z0 + z1) / 2
 		box("Carpet", Vector3.new(14, 0.3, len - 0.2), CFrame.new(0, G + 0.15, mid), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
 		for _, s in { -1, 1 } do
-			box("CarpetTrim", Vector3.new(1, 0.3, len - 0.1), CFrame.new(s * 6.6, G + 0.22, mid), GOLDS, GLOW)
+			box("CarpetTrim", Vector3.new(1, 0.3, len - 0.1), CFrame.new(s * 6.6, G + 0.3, mid), GOLDS, GLOW)
 		end
 	end
 	runner(Z_S + 2, holeZ0 - 4)
@@ -524,9 +524,9 @@ local function buildFloor()
 	-- a gold rose medallion where heroes arrive
 	local sp = Hub.points.spawn
 	cylinder("ArrivalSeal", Vector3.new(sp.X, G + 0.33, sp.Z), Vector3.yAxis, 0.1, 13, GOLDS, GLOW)
-	cylinder("ArrivalSealInner", Vector3.new(sp.X, G + 0.36, sp.Z), Vector3.yAxis, 0.1, 10.6, { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
+	cylinder("ArrivalSealInner", Vector3.new(sp.X, G + 0.47, sp.Z), Vector3.yAxis, 0.1, 10.6, { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
 	for i = 0, 3 do
-		box("ArrivalStar", Vector3.new(9, 0.1, 1.2), CFrame.new(sp.X, G + 0.4 + i * 0.035, sp.Z) * CFrame.Angles(0, i * math.pi / 4, 0), GOLDS, GLOW)
+		box("ArrivalStar", Vector3.new(9, 0.1, 1.2), CFrame.new(sp.X, G + 0.6 + i * 0.1, sp.Z) * CFrame.Angles(0, i * math.pi / 4, 0), GOLDS, GLOW)
 	end
 end
 
@@ -538,7 +538,7 @@ local function buildArcades()
 			clusteredPier(x, z, ARC_SPRING)
 			-- a slender shaft running up the nave face to carry the vault rib
 			cylinder("VaultShaft", Vector3.new(x - sx * 2.9, G + (ARC_SPRING + VAULT_SPRING) / 2, z), Vector3.yAxis, VAULT_SPRING - ARC_SPRING, 1.8, TRIM)
-			box("VaultShaftCap", Vector3.new(3, 1.2, 3), CFrame.new(x - sx * 2.9, G + VAULT_SPRING - 0.6, z), GOLDS)
+			box("VaultShaftCap", Vector3.new(3, 1.2, 3), CFrame.new(x - sx * 2.9, G + VAULT_SPRING - 0.45, z), GOLDS)
 			if i < #PIER_ZS then
 				local zm = z + BAY / 2
 				local base = CFrame.fromMatrix(Vector3.new(x, springY, zm), Vector3.zAxis, Vector3.yAxis)
@@ -695,7 +695,7 @@ local function buildWestFront()
 	for _, s in { -1, 1 } do
 		local hinge = Vector3.new(s * DOOR_A, G, inner)
 		local cf = CFrame.new(hinge) * CFrame.Angles(0, -s * math.rad(72), 0)
-		box("Door", Vector3.new(DOOR_A, DOOR_SPRING, 1), cf * CFrame.new(-s * DOOR_A / 2, DOOR_SPRING / 2, 0.5), { Color = Color3.fromRGB(70, 44, 28), Material = Enum.Material.WoodPlanks })
+		box("Door", Vector3.new(DOOR_A, DOOR_SPRING - 0.2, 1), cf * CFrame.new(-s * DOOR_A / 2, (DOOR_SPRING - 0.2) / 2, 0.5), { Color = Color3.fromRGB(70, 44, 28), Material = Enum.Material.WoodPlanks })
 		for _, y in { 4, 12, 20 } do
 			box("DoorStrap", Vector3.new(DOOR_A - 1, 0.6, 1.2), cf * CFrame.new(-s * DOOR_A / 2, y, 0.5), { Color = Color3.fromRGB(34, 32, 36), Material = Enum.Material.Metal }, DECOR)
 		end
@@ -796,7 +796,7 @@ local function buildRoofs()
 		local a2 = Vector3.new(s * (AISLE + WALL_T + 3), G + AISLE_CEIL + 5, (Z_S + Z_N) / 2)
 		local b2 = Vector3.new(s * (NAVE + 2), G + TRI_TOP + 2, (Z_S + Z_N) / 2)
 		seg("AisleRoof", a2, b2, 1.6, Z_N - Z_S + WALL_T * 2, Vector3.zAxis, ROOF)
-		box("WallCornice", Vector3.new(2.4, 1.4, len), CFrame.new(s * (NAVE + 2.6), G + WALL_TOP - 0.8, zc), TRIM)
+		box("WallCornice", Vector3.new(2.4, 1.4, len), CFrame.new(s * (NAVE + 2.6), G + WALL_TOP - 0.45, zc), TRIM)
 	end
 	box("RoofRidge", Vector3.new(1.4, 1.4, len - 4), CFrame.new(0, G + ROOF_RIDGE + 1.2, zc), GOLDS)
 	-- hipped end over the apse
@@ -957,7 +957,7 @@ local function buildRift()
 	end
 	kerb(STAIR_HW * 2 + 8, 3, cx, northZ + 1.5)
 	kerb(STAIR_HW * 2 + 8, 3, cx, southZ - 1.5)
-	for _, sx in { -1, 1 } do kerb(2.96, STAIR_HD * 2 + 1.9, cx + sx * (STAIR_HW + 1.5), cz, 1.36) end
+	for _, sx in { -1, 1 } do kerb(2.96, STAIR_HD * 2 + 1.9, cx + sx * (STAIR_HW + 1.5), cz, 1.28) end
 	local function rail(a: Vector3, b: Vector3)
 		local len = (b - a).Magnitude
 		local dir = (b - a).Unit
@@ -1088,19 +1088,20 @@ local function soulTree(pos: Vector3)
 	local SOUL = Color3.fromRGB(140, 220, 255)
 	local BARK = { Material = Enum.Material.Wood, Color = Color3.fromRGB(58, 54, 66) }
 	local base = pos + Vector3.new(0, 1, 0)
-	cylinder("SoulDais", base, Vector3.yAxis, 2, 22, TRIM_DARK)
-	cylinder("SoulDaisRim", base + Vector3.new(0, 1.05, 0), Vector3.yAxis, 0.12, 21, GOLDS, GLOW)
-	cylinder("SoulDaisRunes", base + Vector3.new(0, 1.1, 0), Vector3.yAxis, 0.08, 17,
-		{ Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.6 }, GLOW)
-	cylinder("SoulDaisInner", base + Vector3.new(0, 1.14, 0), Vector3.yAxis, 0.1, 15, TRIM_DARK, GLOW)
-	-- rune marks around the rim
+	-- stepped tiers, each face at least 0.25 apart (stacked thin discs flicker)
+	cylinder("SoulDais", base, Vector3.yAxis, 2, 22, TRIM_DARK)                                   -- top +1.0
+	cylinder("SoulDaisRim", base + Vector3.new(0, 1.15, 0), Vector3.yAxis, 0.3, 21, GOLDS, GLOW)   -- top +1.3
+	cylinder("SoulDaisRunes", base + Vector3.new(0, 1.45, 0), Vector3.yAxis, 0.3, 17,
+		{ Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.6 }, GLOW)                  -- top +1.6
+	cylinder("SoulDaisInner", base + Vector3.new(0, 1.75, 0), Vector3.yAxis, 0.3, 15, TRIM_DARK, GLOW) -- top +1.9
+	-- rune marks on the gold rim, standing proud of it
 	for i = 1, 12 do
 		local a = i / 12 * math.pi * 2
-		box("SoulRune" .. i, Vector3.new(0.5, 0.1, 1.6),
-			CFrame.new(base + Vector3.new(math.cos(a) * 9.4, 1.16, math.sin(a) * 9.4)) * CFrame.Angles(0, -a, 0),
+		box("SoulRune" .. i, Vector3.new(0.5, 0.24, 1.4),
+			CFrame.new(base + Vector3.new(math.cos(a) * 9.6, 1.36, math.sin(a) * 9.6)) * CFrame.Angles(0, -a, 0),
 			{ Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.2 }, GLOW)
 	end
-	local ground = base + Vector3.new(0, 1.2, 0)
+	local ground = base + Vector3.new(0, 1.9, 0)
 	local function limb(name: string, a: Vector3, b: Vector3, d0: number)
 		cylinder(name, (a + b) / 2, b - a, (b - a).Magnitude + d0 * 0.4, d0, BARK, { CanCollide = false })
 	end

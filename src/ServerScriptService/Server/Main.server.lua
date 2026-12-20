@@ -221,6 +221,7 @@ onServer(Net.Names.SaveSettings, function(player, s)
 	profile.Settings = {
 		music = vol(s.music), sfx = vol(s.sfx),
 		shake = s.shake ~= false, numbers = s.numbers ~= false,
+		rmbAbility = s.rmbAbility == true,
 	}
 end)
 

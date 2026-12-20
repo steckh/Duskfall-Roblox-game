@@ -8,7 +8,7 @@
 --   action     keyboard/mouse   gamepad      touch
 --   Attack     left mouse       R2           Strike
 --   Dodge      Left Shift       X            Roll
---   Ability    Q / right mouse  B / L2       Skill
+--   Ability    Q (+ right mouse, if chosen in Settings)  B / L2  Skill
 --   Interact   E                Y            Use
 --   Potion     1-5              D-pad up     (tap a potion slot)
 --
@@ -373,7 +373,10 @@ local function buildActions()
 
 	local attack = makeAction("Attack", Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2, touchButtons.Attack)
 	-- right mouse / L2 is a second ability key (the hero carries no shield)
-	local ability2 = makeAction("Ability2", Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2, nil)
+	-- right mouse turns the camera unless the player chooses it for the ability
+	-- (Settings); gamepad L2 always casts
+	local abilityRmb = makeAction("AbilityRmb", Enum.KeyCode.MouseRightButton, nil, nil)
+	local ability2 = makeAction("Ability2", nil, Enum.KeyCode.ButtonL2, nil)
 	local dodge = makeAction("Dodge", Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonX, touchButtons.Dodge)
 	local ability = makeAction("Ability", Enum.KeyCode.Q, Enum.KeyCode.ButtonB, touchButtons.Ability)
 	local use = makeAction("Interact", Enum.KeyCode.E, Enum.KeyCode.ButtonY, touchButtons.Interact)
@@ -387,10 +390,11 @@ local function buildActions()
 		if mouseOverButton() then return end
 		tryAttack()
 	end)
-	ability2.Pressed:Connect(function()
-		if mouseOverButton() then return end
+	abilityRmb.Pressed:Connect(function()
+		if player:GetAttribute("OptRmbAbility") ~= true or mouseOverButton() then return end
 		guarded(tryAbility)()
 	end)
+	ability2.Pressed:Connect(guarded(tryAbility))
 	dodge.Pressed:Connect(guarded(tryDodge))
 	ability.Pressed:Connect(guarded(tryAbility))
 	use.Pressed:Connect(guarded(interact))
@@ -414,7 +418,12 @@ local NAMES = {
 }
 
 local function names()
-	return NAMES[preferred()] or NAMES[Enum.PreferredInput.KeyboardAndMouse]
+	local n = NAMES[preferred()] or NAMES[Enum.PreferredInput.KeyboardAndMouse]
+	if n == NAMES[Enum.PreferredInput.KeyboardAndMouse] then
+		n = table.clone(n)
+		n.Ability = player:GetAttribute("OptRmbAbility") == true and "Q / RMB" or "Q"
+	end
+	return n
 end
 
 -- rewrite "press E" / "[E]" hints written for keyboard players
@@ -481,11 +490,50 @@ local function menuOpen(): boolean
 	return false
 end
 
+-- In first person Roblox locks the mouse to the screen centre. A visible
+-- Modal button frees it, so menus (boon picks, shops...) stay clickable when
+-- you're zoomed all the way in.
+local freeMouse: TextButton? = nil
+local function mouseFreer(): TextButton
+	if freeMouse and freeMouse.Parent then return freeMouse end
+	local g = Instance.new("ScreenGui")
+	g.Name = "MouseFree"
+	g.ResetOnSpawn = false
+	g.DisplayOrder = -10
+	local b = Instance.new("TextButton")
+	b.Name = "Modal"
+	b.Text = ""
+	b.BackgroundTransparency = 1
+	b.Size = UDim2.fromOffset(0, 0)
+	b.Modal = true
+	b.Visible = false
+	b.Parent = g
+	g.Parent = player:WaitForChild("PlayerGui")
+	freeMouse = b
+	return b
+end
+
 local lastMenu: boolean? = nil
 local function refreshMenuState()
 	local isTouch = preferred() == Enum.PreferredInput.Touch
 	local menu = menuOpen()
 	touchGui.Enabled = isTouch and not menu
+	local fm = mouseFreer()
+	if fm.Visible ~= menu then
+		fm.Visible = menu
+		if menu then
+			UserInputService.MouseIconEnabled = true
+			-- the camera re-locks the mouse every frame in first person: undo it
+			-- right after the camera has run, for as long as the menu is up
+			RunService:BindToRenderStep("FreeMouse", Enum.RenderPriority.Camera.Value + 1, function()
+				if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+					UserInputService.MouseBehavior = Enum.MouseBehavior.Default
+				end
+			end)
+		else
+			pcall(function() RunService:UnbindFromRenderStep("FreeMouse") end)
+		end
+	end
 	if menu ~= lastMenu then
 		lastMenu = menu
 		-- Roblox's own thumbstick and jump button

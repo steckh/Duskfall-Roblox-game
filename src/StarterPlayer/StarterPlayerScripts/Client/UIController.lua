@@ -256,13 +256,13 @@ local function buildHubScreen()
 		}, { corner(12), pad(8) }) :: Frame
 	bottom.Parent = screen
 	create("TextLabel", {
-		Text = "Seed (optional):", Font = FONT_R, TextSize = 15, TextColor3 = COL.dim,
+		Text = "Seed", Font = FONT_R, TextSize = 15, TextColor3 = COL.dim,
 		BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
-		Size = UDim2.new(0, 130, 1, 0), Position = UDim2.new(0, 4, 0, 0),
+		Size = UDim2.new(0, 44, 1, 0), Position = UDim2.new(0, 4, 0, 0),
 	}).Parent = bottom
 	refs.seedBox = create("TextBox", {
 		PlaceholderText = "random", Text = "", Font = FONT_R, TextSize = 15, TextColor3 = COL.text,
-		BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 120, 0, 36), Position = UDim2.new(0, 140, 0.5, -18),
+		BackgroundColor3 = COL.panel2, Size = UDim2.new(0, 106, 0, 36), Position = UDim2.new(0, 50, 0.5, -18),
 		ClearTextOnFocus = false, BorderSizePixel = 0,
 		}, { corner(8) }) :: TextBox
 	refs.seedBox.Parent = bottom
@@ -294,20 +294,20 @@ local function buildHubScreen()
 		end
 		Net:Get(Net.Names.StartRun):FireServer(classId, seed, pactList)
 	end)
-	refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 270, 0.5, -20))
+	refs.pactsBtn = makeButton("☠  Pacts", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 164, 0.5, -20))
 	refs.pactsBtn.TextSize = 15
 	refs.pactsBtn.Parent = bottom
 	refs.pactsBtn.Activated:Connect(function() UIController:ShowPacts() end)
-	local codexBtn = makeButton("📖  Codex", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 374, 0.5, -20))
+	local codexBtn = makeButton("📖  Codex", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 268, 0.5, -20))
 	codexBtn.TextSize = 15
 	codexBtn.Parent = bottom
 	codexBtn.Activated:Connect(function() UIController:ShowCodex() end)
-	local gearBtn = makeButton("🛡  Gear", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 478, 0.5, -20))
+	local gearBtn = makeButton("🛡  Gear", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 372, 0.5, -20))
 	gearBtn.TextSize = 15
 	gearBtn.TextColor3 = COL.gold
 	gearBtn.Parent = bottom
 	gearBtn.Activated:Connect(function() UIController:ShowGear() end)
-	local wardrobeBtn = makeButton("✦  Looks", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 582, 0.5, -20))
+	local wardrobeBtn = makeButton("✦  Looks", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 476, 0.5, -20))
 	wardrobeBtn.TextSize = 15
 	wardrobeBtn.TextColor3 = COL.echo
 	wardrobeBtn.Parent = bottom
@@ -315,7 +315,7 @@ local function buildHubScreen()
 		UIController:HideHub()
 		UIController:ShowWardrobe()
 	end)
-	local storeBtn = makeButton("◆  Store", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 686, 0.5, -20))
+	local storeBtn = makeButton("◆  Store", COL.panel2, UDim2.new(0, 100, 0, 40), UDim2.new(0, 580, 0.5, -20))
 	storeBtn.TextSize = 15
 	storeBtn.TextColor3 = Color3.fromRGB(140, 220, 255)
 	storeBtn.Parent = bottom
@@ -2612,6 +2612,7 @@ local function applySettings(s)
 	player:SetAttribute("OptSfx", type(s.sfx) == "number" and s.sfx or 1)
 	player:SetAttribute("OptShake", s.shake ~= false)
 	player:SetAttribute("OptNumbers", s.numbers ~= false)
+	player:SetAttribute("OptRmbAbility", s.rmbAbility == true)
 end
 UIController.ApplySettings = applySettings
 
@@ -2619,6 +2620,7 @@ local function currentSettings()
 	return {
 		music = player:GetAttribute("OptMusic") or 1, sfx = player:GetAttribute("OptSfx") or 1,
 		shake = player:GetAttribute("OptShake") ~= false, numbers = player:GetAttribute("OptNumbers") ~= false,
+		rmbAbility = player:GetAttribute("OptRmbAbility") == true,
 	}
 end
 
@@ -2629,7 +2631,7 @@ local function buildSettingsOverlay()
 	}) :: TextButton
 	overlay.Parent = gui
 	local panel = create("Frame", {
-		BackgroundColor3 = COL.panel, Size = UDim2.new(0, 520, 0, 360), AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = COL.panel, Size = UDim2.new(0, 520, 0, 420), AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 0), BorderSizePixel = 0, ZIndex = 41,
 		}, { corner(14), pad(20), edge() }) :: Frame
 	panel.Parent = overlay
@@ -2680,6 +2682,10 @@ function UIController:ShowSettings()
 	row(2, "Sound effects", VOL, s.sfx, function(v) player:SetAttribute("OptSfx", v) end)
 	row(3, "Screen shake", ONOFF, s.shake, function(v) player:SetAttribute("OptShake", v) end)
 	row(4, "Combat text", ONOFF, s.numbers, function(v) player:SetAttribute("OptNumbers", v) end)
+	row(5, "Right mouse", { { "Camera", false }, { "Ability", true } }, s.rmbAbility, function(v)
+		player:SetAttribute("OptRmbAbility", v)
+		UIController:RefreshControlHints()
+	end)
 	refs.settingsOverlay.Visible = true
 end
 

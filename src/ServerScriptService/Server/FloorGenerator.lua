@@ -73,6 +73,10 @@ local function stoneVariant(p: BasePart)
 	end
 end
 
+-- tracks that cross sit at slightly different heights, so overlapping
+-- sleepers never share a surface (that flickers)
+local trackLayer = 0
+
 local function part(props): BasePart
 	local p = Instance.new("Part")
 	p.Anchored = true
@@ -146,7 +150,7 @@ local function buildSupplies(model: Model, rng, base: Vector3, out: Vector3)
 	local side = out:Cross(UP)
 	for i = 1, rng:Int(1, 3) do
 		local s = rng:Float(2.6, 3.8)
-		local pos = base + side * (i - 2) * 3.6 + out * rng:Float(-0.5, 0.5)
+		local pos = base + side * (i - 2) * 4.6 + out * rng:Float(-0.5, 0.5) -- wide enough that crates never interpenetrate
 		local tilt = decayed and CFrame.Angles(rng:Float(-0.5, 0.5), rng:Float(0, 6.28), rng:Float(-0.5, 0.5))
 			or CFrame.Angles(0, rng:Float(-0.25, 0.25), 0)
 		part({ Name = "Crate", Size = Vector3.new(s, s, s),
@@ -159,9 +163,10 @@ local function buildSupplies(model: Model, rng, base: Vector3, out: Vector3)
 				Color = woodColor(rng), Material = Enum.Material.WoodPlanks }).Parent = model
 		end
 	end
-	for _ = 1, rng:Int(0, 2) do
+	-- barrels stand in front of the crates, one each side, so nothing interpenetrates
+	for j = 1, rng:Int(0, 2) do
 		local h, r = rng:Float(3, 3.8), rng:Float(2.2, 2.8)
-		local pos = base + side * rng:Float(-6, 6) + out * rng:Float(2.5, 4)
+		local pos = base + side * (j == 1 and rng:Float(-7, -1.6) or rng:Float(1.6, 7)) + out * rng:Float(4, 5)
 		-- cylinders run along X, so stand them up; old ones have rolled over
 		local cf = (decayed and rng:Chance(0.6))
 			and CFrame.new(pos + UP * (r / 2)) * CFrame.Angles(0, rng:Float(0, 6.28), 0)
@@ -229,7 +234,7 @@ local function buildPaths(model: Model, rng, center: Vector3, half: number, open
 			local w = rng:Float(3.6, 5)
 			part({ Name = "Flagstone", Size = Vector3.new(w, 0.4, rng:Float(3.4, 4.2)),
 				CFrame = CFrame.lookAt(center + d * t + side * rng:Float(-0.8, 0.8), center + d * (t + 1))
-					* CFrame.Angles(0, rng:Float(-0.2, 0.2), 0) + Vector3.new(0, top - center.Y + 0.1, 0),
+					* CFrame.Angles(0, rng:Float(-0.2, 0.2), 0) + Vector3.new(0, top - center.Y + 0.65, 0),
 				Color = STONE_LIGHT:Lerp(FLOOR_COLOR, rng:Float(0, 0.5)), Material = Enum.Material.Slate }).Parent = model
 		end
 	end
@@ -247,10 +252,11 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		Position = center + Vector3.new(0, CEIL_HEIGHT, 0),
 		Color = STONE_DARK, Material = Enum.Material.Rock }).Parent = model
 
-	-- ground rock patches
-	for _ = 1, 8 do
+	-- ground rock patches, each at its own height (0.06 apart) so two that
+	-- overlap never share a surface and flicker
+	for i = 1, 8 do
 		part({ Size = Vector3.new(rng:Int(8, 18), 0.4, rng:Int(8, 18)),
-			Position = center + Vector3.new(rng:Int(-half + 6, half - 6), 1.6, rng:Int(-half + 6, half - 6)),
+			Position = center + Vector3.new(rng:Int(-half + 6, half - 6), 1.34 + i * 0.08, rng:Int(-half + 6, half - 6)),
 			Color = rng:Chance(0.5) and STONE_DARK or STONE_MID, Material = Enum.Material.Slate,
 			Orientation = Vector3.new(0, rng:Int(0, 360), 0) }).Parent = model
 	end
@@ -722,7 +728,9 @@ local function buildCorridor(model: Model, rng, a: Vector3, b: Vector3)
 	end
 
 	-- rails: sleepers and two iron rails; gaps where the track was torn up
-	local railTop = base + UP * 0.45
+	trackLayer = (trackLayer + 1) % 4
+	local lift = trackLayer * 0.07
+	local railTop = base + UP * (0.72 + lift) -- rides on the highest sleeper
 	local runStart: number? = nil
 	local function closeRun(t: number)
 		if runStart and t - runStart > 2 then
@@ -742,8 +750,11 @@ local function buildCorridor(model: Model, rng, a: Vector3, b: Vector3)
 		else
 			runStart = runStart or t
 			if not rng:Chance((1 - c) * 0.5) then
+				-- where tracks cross, sleepers from each sit at different heights
+				local sp = base + dirV * t
+				local y = 0.15 + lift + (math.floor(sp.X * 0.7 + sp.Z * 1.3) % 4) * 0.08
 				part({ Name = "Sleeper", Size = Vector3.new(5.6, 0.3, 1),
-					CFrame = CFrame.lookAt(base + dirV * t + UP * 0.15, base + dirV * t + UP * 0.15 + sideV)
+					CFrame = CFrame.lookAt(sp + UP * y, sp + UP * y + sideV)
 						* CFrame.Angles(0, math.rad(90), 0),
 					Color = woodColor(rng), Material = Enum.Material.Wood, CanCollide = false }).Parent = model
 			end

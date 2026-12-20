@@ -404,7 +404,27 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 	local flatDir = Vector3.new(dir.X, 0, dir.Z)
 	if flatDir.Magnitude < 0.01 then flatDir = root.CFrame.LookVector end
 	flatDir = flatDir.Unit
-	local coneCos = math.cos(math.rad(weapon.ConeAngle or 55))
+	local cone = weapon.ConeAngle or 55
+	-- aim assist for narrow weapons (spears, rapiers): turn the thrust toward
+	-- the nearest enemy in reach that's roughly where you're aiming
+	if cone < 50 then
+		local best, bestScore = nil, math.huge
+		for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range + 2) do
+			local er = enemy.PrimaryPart
+			if er then
+				local to = Vector3.new(er.Position.X - root.Position.X, 0, er.Position.Z - root.Position.Z)
+				local d = to.Magnitude
+				if d > 0.1 and d <= weapon.Range + 2 and to.Unit:Dot(flatDir) >= math.cos(math.rad(cone + 30)) then
+					-- prefer what's closest to the aim line, then what's closest
+					local score = (1 - to.Unit:Dot(flatDir)) * 20 + d * 0.1
+					if score < bestScore then best, bestScore = to.Unit, score end
+				end
+			end
+		end
+		if best then flatDir = best end
+	end
+	local coneCos = math.cos(math.rad(cone))
+	local tanCone = math.tan(math.rad(math.min(cone, 80)))
 	local origin = root.Position + flatDir * (weapon.Range * 0.35)
 	-- Cleave: every third swing in a row hits harder
 	local tr = Weapons.traitOf(weapon.Id)
@@ -429,8 +449,14 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 		local toEnemy = Vector3.new(eroot.Position.X - root.Position.X, 0, eroot.Position.Z - root.Position.Z)
 		local dist = toEnemy.Magnitude
 		if dist < 0.1 then continue end
-		-- must be within reach AND within the forward arc
-		if dist <= weapon.Range and toEnemy.Unit:Dot(flatDir) >= coneCos then
+		-- within reach AND within the forward arc, counting the enemy's body:
+		-- a wide foe is hit when any of it is in the strike, not only its centre
+		local radius = math.max(eroot.Size.X, eroot.Size.Z) * 0.5 + 0.6
+		local along = toEnemy:Dot(flatDir)
+		local side = (toEnemy - flatDir * along).Magnitude
+		local inArc = toEnemy.Unit:Dot(flatDir) >= coneCos
+			or (along > 0 and side <= math.max(1.5, along * tanCone) + radius)
+		if dist <= weapon.Range + radius * 0.5 and inArc then
 			local dmg, crit = computeOutgoing(runState, weapon)
 			CombatService:ApplyDamageToEnemy(enemy, dmg * cleave, {
 				attacker = player, knockFrom = root.Position,
