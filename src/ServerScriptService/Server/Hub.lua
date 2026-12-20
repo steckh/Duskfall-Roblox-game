@@ -276,6 +276,22 @@ local function flame(at: Vector3, size: number, withLight: boolean?)
 end
 
 local function torch(pos: Vector3, faceDir: Vector3)
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
+	local props = assets and assets:FindFirstChild("Props")
+	local tpl = props and props:FindFirstChild("WallTorch")
+	if tpl and tpl:IsA("MeshPart") then
+		-- the generated torch, leaning a little out from the wall
+		local m = tpl:Clone()
+		m.Size *= 2.6 / tpl.Size.Y
+		m.Anchored = true; m.CanCollide = false; m.CanQuery = false; m.CanTouch = false
+		m.CFrame = CFrame.lookAt(pos, pos + faceDir) * CFrame.Angles(math.rad(-15), 0, 0) * CFrame.new(0, 0, -0.55)
+		m.Parent = model
+		local fl = flame(m.CFrame * Vector3.new(0, m.Size.Y / 2 + 0.25, 0), 1.1)
+		local fire = Instance.new("Fire"); fire.Heat = 6; fire.Size = 3
+		fire.Color = Color3.fromRGB(255, 170, 60); fire.SecondaryColor = Color3.fromRGB(255, 80, 20); fire.Parent = fl
+		local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255, 160, 70); pl.Brightness = 3; pl.Range = 24; pl.Parent = fl
+		return
+	end
 	box("Sconce", Vector3.new(0.8, 0.8, 1), CFrame.lookAt(pos, pos + faceDir), { Color = Color3.fromRGB(40, 34, 28), Material = Enum.Material.Metal }, DECOR)
 	local hp = pos + faceDir * 1.0 + Vector3.new(0, 0.6, 0)
 	box("TorchHandle", Vector3.new(0.35, 2.2, 0.35), CFrame.lookAt(hp, hp + faceDir) * CFrame.Angles(math.rad(58), 0, 0),

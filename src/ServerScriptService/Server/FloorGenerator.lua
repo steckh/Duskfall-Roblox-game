@@ -155,6 +155,22 @@ end
 
 -- a small iron lantern; lit ones carry a flame core and a warm light
 local function buildLantern(model: Model, pos: Vector3, lit: boolean)
+	local mesh = propMesh("Lantern", CFrame.new(pos - Vector3.new(0, 0.9, 0)), 1.8)
+	if mesh then
+		mesh.Name = "Lantern"
+		mesh.Parent = model
+		if not lit then mesh.Color = Color3.fromRGB(150, 140, 130) end
+		if lit then
+			local core = part({ Name = "LanternFlame", Shape = Enum.PartType.Ball, Size = Vector3.new(0.22, 0.32, 0.22),
+				Position = pos - Vector3.new(0, 0.15, 0), Color = Theme.Ember.FlameHot, Material = Enum.Material.Neon,
+				CanCollide = false, CastShadow = false })
+			local l = Instance.new("PointLight")
+			l.Color = Theme.Ember.Light; l.Brightness = 2.2; l.Range = 26; l.Shadows = false
+			l.Parent = core
+			core.Parent = model
+		end
+		return
+	end
 	part({ Name = "LanternCap", Size = Vector3.new(0.9, 0.25, 0.9), Position = pos + Vector3.new(0, 0.68, 0),
 		Color = IRON, Material = Enum.Material.Metal, CanCollide = false }).Parent = model
 	part({ Name = "LanternBase", Size = Vector3.new(0.8, 0.2, 0.8), Position = pos - Vector3.new(0, 0.65, 0),
@@ -241,28 +257,44 @@ end
 
 -- the spawn room's camp: a fire ring, logs to sit on and a bedroll
 local function buildCamp(model: Model, rng, pos: Vector3)
-	for i = 1, 8 do
+	local pit = propMesh("Campfire", CFrame.new(pos) * CFrame.Angles(0, rng:Float(0, 6.28), 0), 5, "X")
+	if pit then
+		pit.Name = "FirePit"
+		pit.Parent = model
+	end
+	for i = 1, pit and 0 or 8 do
 		local a = i / 8 * math.pi * 2
 		part({ Name = "FireStone", Shape = Enum.PartType.Ball, Size = Vector3.new(1.1, 0.8, 1.1),
 			Position = pos + Vector3.new(math.cos(a) * 2, 0.3, math.sin(a) * 2),
 			Color = STONE_LIGHT, Material = Enum.Material.Slate }).Parent = model
 	end
-	for i = 0, 1 do
+	for i = 0, pit and -1 or 1 do
 		part({ Name = "FireLog", Shape = Enum.PartType.Cylinder, Size = Vector3.new(3, 0.6, 0.6),
 			CFrame = CFrame.new(pos + UP * 0.35) * CFrame.Angles(0, math.rad(90 * i + 20), 0),
 			Color = WOOD_DARK, Material = Enum.Material.Wood, CanCollide = false }).Parent = model
 	end
-	local ember = part({ Name = "Campfire", Size = Vector3.new(1, 0.4, 1), Position = pos + UP * 0.5,
-		Color = Theme.Ember.FlameDeep, Material = Enum.Material.Neon, CanCollide = false, CastShadow = false })
+	local ember = part({ Name = "Campfire", Size = Vector3.new(1, 0.4, 1), Position = pos + UP * (pit and 1 or 0.5),
+		Color = Theme.Ember.FlameDeep, Material = Enum.Material.Neon, CanCollide = false, CastShadow = false,
+		Transparency = pit and 1 or 0 })
 	local fire = Instance.new("Fire")
 	fire.Heat = 7; fire.Size = 4.5; fire.Color = Theme.Ember.Flame; fire.SecondaryColor = Theme.Ember.FlameDeep
 	fire.Parent = ember
+	-- the room light hangs above the flames so the logs nearby aren't blown out
+	local glow = part({ Name = "CampLight", Size = Vector3.one * 0.4, Position = pos + UP * 6, Transparency = 1,
+		CanCollide = false, CastShadow = false })
 	local l = Instance.new("PointLight")
-	l.Color = Theme.Ember.Light; l.Brightness = 2.6; l.Range = 36; l.Shadows = true
-	l.Parent = ember
+	l.Color = Theme.Ember.Light; l.Brightness = pit and 1.7 or 2.6; l.Range = 38; l.Shadows = true
+	l.Parent = glow
+	glow.Parent = model
 	ember.Parent = model
 	for i = 0, 1 do
 		local a = math.rad(200 + i * 110)
+		local seatAt = pos + Vector3.new(math.cos(a) * 6.5, 0, math.sin(a) * 6.5)
+		local seat = propMesh("LogSeat", CFrame.new(seatAt) * CFrame.Angles(0, -a + math.rad(90), 0), 5, "X")
+		if seat then
+			seat.Name = "LogSeat"; seat.CanCollide = true; seat.Parent = model
+			continue
+		end
 		part({ Name = "LogSeat", Shape = Enum.PartType.Cylinder, Size = Vector3.new(5, 1.4, 1.4),
 			CFrame = CFrame.new(pos + Vector3.new(math.cos(a) * 5, 0.7, math.sin(a) * 5)) * CFrame.Angles(0, -a + math.rad(90), 0),
 			Color = woodColor(rng), Material = Enum.Material.Wood }).Parent = model
@@ -725,6 +757,25 @@ end
 -- corridor connecting two adjacent room doorways
 -- a wall-mounted torch: bracket + handle + flame with flickering light + smoke
 local function buildTorch(model: Model, basePos: Vector3, wallNormal: Vector3)
+	-- the torch leans a little out from its wall bracket
+	local lean = CFrame.lookAt(basePos, basePos + wallNormal) * CFrame.Angles(math.rad(-15), 0, 0)
+	local mesh = propMesh("WallTorch", lean * CFrame.new(0, -1.3, -0.55), 2.6)
+	if mesh then
+		mesh.Name = "WallTorch"
+		mesh.Parent = model
+		local tip = mesh.CFrame * Vector3.new(0, mesh.Size.Y / 2 + 0.25, 0)
+		local flame = part({ Name = "TorchFlame", Shape = Enum.PartType.Ball, Size = Vector3.new(0.4, 0.6, 0.4),
+			Position = tip, Color = Theme.Ember.FlameHot, Material = Enum.Material.Neon, Transparency = 0.2,
+			CanCollide = false, CastShadow = false })
+		local fire = Instance.new("Fire")
+		fire.Heat = 9; fire.Size = 2.6
+		fire.Color = Theme.Ember.Flame; fire.SecondaryColor = Theme.Ember.FlameDeep
+		fire.Parent = flame
+		local light = Instance.new("PointLight")
+		light.Color = Theme.Ember.Light; light.Brightness = 3.2; light.Range = 30; light.Shadows = true; light.Parent = flame
+		flame.Parent = model
+		return
+	end
 	-- bracket bolted to the wall
 	local bracket = part({
 		Name = "TorchBracket", Size = Vector3.new(0.6, 0.6, 0.8),
