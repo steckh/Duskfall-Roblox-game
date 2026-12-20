@@ -1585,12 +1585,17 @@ function Hub:HandleInteract(player: Player)
 	if not root then return end
 	local hubModel = workspace:FindFirstChild("Hub")
 	if not hubModel then return end
-	local best, bestKind, bestDist = nil, nil, 14
-	for _, d in hubModel:GetDescendants() do
-		if d:GetAttribute("HubInteract") then
-			local dist = (root.Position - d.Position).Magnitude
-			if dist < bestDist then best = d; bestKind = d:GetAttribute("HubInteract"); bestDist = dist end
+	-- the stations, found once (the castle has thousands of parts)
+	if not Hub.stations or #Hub.stations == 0 or not Hub.stations[1]:IsDescendantOf(hubModel) then
+		Hub.stations = {}
+		for _, d in hubModel:GetDescendants() do
+			if d:IsA("BasePart") and d:GetAttribute("HubInteract") then table.insert(Hub.stations, d) end
 		end
+	end
+	local best, bestKind, bestDist = nil, nil, 14
+	for _, d in Hub.stations do
+		local dist = (root.Position - d.Position).Magnitude
+		if dist < bestDist then best = d; bestKind = d:GetAttribute("HubInteract"); bestDist = dist end
 	end
 	if best then
 		local Net = require(game:GetService("ReplicatedStorage").Shared.Net)

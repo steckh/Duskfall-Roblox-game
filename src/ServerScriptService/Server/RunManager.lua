@@ -20,575 +20,634 @@ local services
 local runs: { [Player]: any } = {}
 local arenaIndexCounter = 0
 function RunManager:Init(s)
-services = s
-ServerEvents.EnemyDied:Connect(function(enemy, killer, info)
-RunManager:_onEnemyDied(enemy, killer, info)
-end)
+	services = s
+	ServerEvents.EnemyDied:Connect(function(enemy, killer, info)
+		RunManager:_onEnemyDied(enemy, killer, info)
+	end)
 end
 function RunManager:GetRunState(player: Player)
-return runs[player]
+	return runs[player]
 end
 function RunManager:GetFloorModel(player: Player): Model?
-local rs = runs[player]
-return rs and rs.Floor_ and rs.Floor_.model or nil
+	local rs = runs[player]
+	return rs and rs.Floor_ and rs.Floor_.model or nil
 end
 local selectedClass: { [Player]: string } = {}
 local lastPlayedClass: { [Player]: string } = {}
 local respawnToken: { [Player]: number } = {}
 function RunManager:SetSelectedClass(player: Player, classId: string)
-local profile = services.DataService:Get(player)
-if not Classes[classId] then return end
-if profile and not profile.UnlockedClasses[classId] then
-Net:Get(Net.Names.Notify):FireClient(player, { text = "That hero is locked.", rarity = "Common" })
-return
-end
-selectedClass[player] = classId
-if profile then
-profile.SelectedClass = classId
-profile.HeroPicked = true
-end
-Net:Get(Net.Names.Notify):FireClient(player, { text = (Classes[classId].Name) .. " selected.", rarity = "Uncommon" })
-services.PlayerManager:ApplyHeroLook(player)
+	local profile = services.DataService:Get(player)
+	if not Classes[classId] then return end
+	if profile and not profile.UnlockedClasses[classId] then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "That hero is locked.", rarity = "Common" })
+		return
+	end
+	selectedClass[player] = classId
+	if profile then
+		profile.SelectedClass = classId
+		profile.HeroPicked = true
+	end
+	Net:Get(Net.Names.Notify):FireClient(player, { text = (Classes[classId].Name) .. " selected.", rarity = "Uncommon" })
+	services.PlayerManager:ApplyHeroLook(player)
 end
 function RunManager:GetSelectedClass(player: Player): string
-local profile = services.DataService:Get(player)
-local saved = profile and profile.SelectedClass
-if not selectedClass[player] and saved and Classes[saved] and profile.UnlockedClasses[saved] then
-selectedClass[player] = saved
-end
-return selectedClass[player] or "Warrior"
+	local profile = services.DataService:Get(player)
+	local saved = profile and profile.SelectedClass
+	if not selectedClass[player] and saved and Classes[saved] and profile.UnlockedClasses[saved] then
+		selectedClass[player] = saved
+	end
+	return selectedClass[player] or "Warrior"
 end
 -- ===== weapons =====
 -- does this profile own the weapon for the class? (its starter always counts)
 function RunManager:OwnsWeapon(profile, classId: string, weaponId: string): boolean
-local class = Classes[classId]
-if not class or not Weapons[weaponId] then return false end
-if class.StartingWeapon == weaponId then return true end
-local inv = profile and profile.Inventory and profile.Inventory[classId]
-return inv ~= nil and table.find(inv, weaponId) ~= nil
+	local class = Classes[classId]
+	if not class or not Weapons[weaponId] then return false end
+	if class.StartingWeapon == weaponId then return true end
+	local inv = profile and profile.Inventory and profile.Inventory[classId]
+	return inv ~= nil and table.find(inv, weaponId) ~= nil
 end
 -- keep a found weapon in the class's armory (once per weapon)
 function RunManager:AddWeapon(player: Player, classId: string, weaponId: string)
-local profile = services.DataService:Get(player)
-local w = Weapons[weaponId]
-if not profile or not w then return end
-profile.Inventory = profile.Inventory or {}
-profile.Inventory[classId] = profile.Inventory[classId] or {}
-local inv = profile.Inventory[classId]
-local isNew = table.find(inv, weaponId) == nil
-if isNew then table.insert(inv, weaponId) end
-Net:Get(Net.Names.Notify):FireClient(player, {
-text = ("Found: %s%s"):format(w.Name, isNew and " (added to your armory)" or ""), rarity = w.Rarity,
-})
+	local profile = services.DataService:Get(player)
+	local w = Weapons[weaponId]
+	if not profile or not w then return end
+	profile.Inventory = profile.Inventory or {}
+	profile.Inventory[classId] = profile.Inventory[classId] or {}
+	local inv = profile.Inventory[classId]
+	local isNew = table.find(inv, weaponId) == nil
+	if isNew then table.insert(inv, weaponId) end
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("Found: %s%s"):format(w.Name, isNew and " (added to your armory)" or ""), rarity = w.Rarity,
+	})
 end
 -- seconds between attacks with the current weapon and attack speed; clients
 -- pace the swing animation (and their attack requests) by it
 function RunManager:PublishAttackInterval(runState)
-local char = runState.Player and runState.Player.Character
-local w = Weapons[runState.WeaponId]
-local speed = runState.DerivedStats and runState.DerivedStats.AttackSpeed
-if char and w and speed and speed > 0 then
-char:SetAttribute("AttackInterval", w.Cooldown / speed)
-end
+	local char = runState.Player and runState.Player.Character
+	local w = Weapons[runState.WeaponId]
+	local speed = runState.DerivedStats and runState.DerivedStats.AttackSpeed
+	if char and w and speed and speed > 0 then
+		char:SetAttribute("AttackInterval", w.Cooldown / speed)
+	end
 end
 -- swap the run's weapon (from loot or the shop)
 function RunManager:EquipWeapon(player: Player, weaponId: string)
-local runState = runs[player]
-local w = Weapons[weaponId]
-if not runState or not w then return end
-services.DataService:Discover(player, "Weapons", weaponId)
-runState.WeaponId = weaponId
-if player.Character then
-player.Character:SetAttribute("WeaponGlow", Weapons[weaponId] and (Weapons[weaponId].Relic and "Relic" or Weapons[weaponId].Rarity) or nil)
-player.Character:SetAttribute("WeaponFamily", Weapons.familyOf(weaponId))
-end
-RunManager:PublishAttackInterval(runState)
-Net:Get(Net.Names.Notify):FireClient(player, { text = "Equipped: " .. w.Name, rarity = w.Rarity })
-RunManager:PushHUD(player)
--- picking up a weapon whose set the run already holds evolves it at once
-RunManager:CheckEvolution(player)
+	local runState = runs[player]
+	local w = Weapons[weaponId]
+	if not runState or not w then return end
+	services.DataService:Discover(player, "Weapons", weaponId)
+	runState.WeaponId = weaponId
+	if player.Character then
+		player.Character:SetAttribute("WeaponGlow", Weapons[weaponId] and (Weapons[weaponId].Relic and "Relic" or Weapons[weaponId].Rarity) or nil)
+		player.Character:SetAttribute("WeaponFamily", Weapons.familyOf(weaponId))
+	end
+	RunManager:PublishAttackInterval(runState)
+	Net:Get(Net.Names.Notify):FireClient(player, { text = "Equipped: " .. w.Name, rarity = w.Rarity })
+	RunManager:PushHUD(player)
+	-- picking up a weapon whose set the run already holds evolves it at once
+	RunManager:CheckEvolution(player)
 end
 -- a weapon whose family's set reaches EVOLVE_AT boons becomes its relic
 function RunManager:CheckEvolution(player: Player)
-local runState = runs[player]
-if not runState or not runState.Alive then return end
-local evo = Weapons.evolutionOf(runState.WeaponId)
-if not evo then return end
-local have = Upgrades.tagCounts(runState.UpgradeStacks)[evo.Set] or 0
-if have < Weapons.EVOLVE_AT then return end
-local from = Weapons[runState.WeaponId]
-local into = Weapons[evo.Into]
-if not from or not into then return end
-RunManager:EquipWeapon(player, evo.Into)
-runState.Evolved = (runState.Evolved or 0) + 1
-Net:Get(Net.Names.Notify):FireClient(player, {
-text = ("%s evolves into %s!"):format(from.Name, into.Name), rarity = "Legendary",
-})
-Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = into.Color })
+	local runState = runs[player]
+	if not runState or not runState.Alive then return end
+	local evo = Weapons.evolutionOf(runState.WeaponId)
+	if not evo then return end
+	local have = Upgrades.tagCounts(runState.UpgradeStacks)[evo.Set] or 0
+	if have < Weapons.EVOLVE_AT then return end
+	local from = Weapons[runState.WeaponId]
+	local into = Weapons[evo.Into]
+	if not from or not into then return end
+	RunManager:EquipWeapon(player, evo.Into)
+	runState.Evolved = (runState.Evolved or 0) + 1
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("%s evolves into %s!"):format(from.Name, into.Name), rarity = "Legendary",
+	})
+	Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = into.Color })
 end
 local POTION_SLOTS = 5
 function RunManager:GivePotion(player: Player, potionId: string): boolean
-local runState = runs[player]
-if not runState or not runState.Alive then return false end
-if not Potions[potionId] then return false end
-if #runState.Potions >= POTION_SLOTS then return false end
-table.insert(runState.Potions, potionId)
-Net:Get(Net.Names.Notify):FireClient(player, {
-text = "Found: " .. Potions[potionId].Name .. " (press " .. #runState.Potions .. ")",
-rarity = Potions[potionId].Rarity,
-})
-RunManager:PushHUD(player)
-return true
+	local runState = runs[player]
+	if not runState or not runState.Alive then return false end
+	if not Potions[potionId] then return false end
+	if #runState.Potions >= POTION_SLOTS then return false end
+	table.insert(runState.Potions, potionId)
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = "Found: " .. Potions[potionId].Name .. " (press " .. #runState.Potions .. ")",
+		rarity = Potions[potionId].Rarity,
+	})
+	RunManager:PushHUD(player)
+	return true
 end
 function RunManager:UsePotion(player: Player, slot: number)
-local runState = runs[player]
-if not runState or not runState.Alive then return end
-local id = runState.Potions[slot]
-if not id then return end
-local potion = Potions[id]
-if not potion then return end
-table.remove(runState.Potions, slot)
-local hum = Util.getHumanoid(player.Character)
-if potion.HealPct and hum then
-hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * potion.HealPct)
-end
-if potion.Buff then
-local b = potion.Buff
-local m = runState.Modifiers
-if m[b.Field] ~= nil then
-if b.Mult then m[b.Field] *= b.Mult end
-if b.Add then m[b.Field] += b.Add end
-RunManager:DeriveStats(runState)
-task.delay(b.Duration, function()
-if runs[player] ~= runState then return end
-if b.Mult then m[b.Field] /= b.Mult end
-if b.Add then m[b.Field] -= b.Add end
-if runState.Alive then RunManager:DeriveStats(runState) end
-end)
-end
-end
-Net:Get(Net.Names.Notify):FireClient(player, { text = potion.Name .. " used!", rarity = potion.Rarity })
-RunManager:PushHUD(player)
+	local runState = runs[player]
+	if not runState or not runState.Alive then return end
+	local id = runState.Potions[slot]
+	if not id then return end
+	local potion = Potions[id]
+	if not potion then return end
+	table.remove(runState.Potions, slot)
+	local hum = Util.getHumanoid(player.Character)
+	if potion.HealPct and hum then
+		hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * potion.HealPct)
+	end
+	if potion.Buff then
+		local b = potion.Buff
+		local m = runState.Modifiers
+		if m[b.Field] ~= nil then
+			if b.Mult then m[b.Field] *= b.Mult end
+			if b.Add then m[b.Field] += b.Add end
+			RunManager:DeriveStats(runState)
+			task.delay(b.Duration, function()
+				if runs[player] ~= runState then return end
+				if b.Mult then m[b.Field] /= b.Mult end
+				if b.Add then m[b.Field] -= b.Add end
+				if runState.Alive then RunManager:DeriveStats(runState) end
+			end)
+		end
+	end
+	Net:Get(Net.Names.Notify):FireClient(player, { text = potion.Name .. " used!", rarity = potion.Rarity })
+	RunManager:PushHUD(player)
 end
 local function neutralModifiers()
-return {
-DamageMult = 1, MaxHealthMult = 1, MoveSpeedMult = 1, AttackSpeedMult = 1,
-CritChanceAdd = 0, CritMultAdd = 0, ArmorAdd = 0, Lifesteal = 0,
-ProjectilesAdd = 0, PierceAdd = 0, ExplodeOnKillChance = 0,
-ThornsPct = 0, DodgeChance = 0, XPMult = 1, GoldMult = 1,
-AbilityDamageMult = 1,
-MaxManaAdd = 0,
-BerserkerActive = false,
-KillHealPct = 0, AbilityCooldownMult = 1, ExtraChoices = 0,
-DamageReductionPct = 0, ExecuteBonus = 0,
--- the Soul Tree's passives
-RollCooldownMult = 1, ManaRegenMult = 1, LastStand = false, GeodeChanceMult = 1,
-}
+	return {
+		DamageMult = 1, MaxHealthMult = 1, MoveSpeedMult = 1, AttackSpeedMult = 1,
+		CritChanceAdd = 0, CritMultAdd = 0, ArmorAdd = 0, Lifesteal = 0,
+		ProjectilesAdd = 0, PierceAdd = 0, ExplodeOnKillChance = 0,
+		ThornsPct = 0, DodgeChance = 0, XPMult = 1, GoldMult = 1,
+		AbilityDamageMult = 1,
+		MaxManaAdd = 0,
+		BerserkerActive = false,
+		KillHealPct = 0, AbilityCooldownMult = 1, ExtraChoices = 0,
+		DamageReductionPct = 0, ExecuteBonus = 0,
+		-- the Soul Tree's passives
+		RollCooldownMult = 1, ManaRegenMult = 1, LastStand = false, GeodeChanceMult = 1,
+	}
 end
 local function applyMetaUpgrades(profile, modifiers): number
-local startLevel = 1
-for id, level in (profile.MetaLevels or {}) do
-local up = MetaShop[id]
-if not up or level <= 0 then continue end
-if up.Field == "StartingLevel" then
-startLevel += up.PerLevel * level
-elseif up.Field:sub(-4) == "Mult" then
-modifiers[up.Field] *= (1 + up.PerLevel * level)
-else
-modifiers[up.Field] += up.PerLevel * level
-end
-end
-return startLevel
+	local startLevel = 1
+	for id, level in (profile.MetaLevels or {}) do
+		local up = MetaShop[id]
+		if not up or level <= 0 then continue end
+		if up.Field == "StartingLevel" then
+			startLevel += up.PerLevel * level
+		elseif up.Field:sub(-4) == "Mult" then
+			modifiers[up.Field] *= (1 + up.PerLevel * level)
+		else
+			modifiers[up.Field] += up.PerLevel * level
+		end
+	end
+	return startLevel
 end
 function RunManager:DeriveStats(runState)
-local class = Classes[runState.ClassId]
-local base = class.BaseStats
-local mod = runState.Modifiers
-local lvl = runState.Level
-local stats = {
-MaxHealth = math.floor(base.MaxHealth * mod.MaxHealthMult * (1 + 0.04 * (lvl - 1))),
-Damage = base.Damage + (lvl - 1) * 1.0,
-DamageMult = mod.DamageMult,
-MoveSpeed = base.MoveSpeed * mod.MoveSpeedMult,
-AttackSpeed = base.AttackSpeed * mod.AttackSpeedMult,
-CritChance = Util.clamp(base.CritChance + mod.CritChanceAdd, 0, 1),
-CritMult = base.CritMult + mod.CritMultAdd,
-Armor = base.Armor + mod.ArmorAdd,
-MaxMana = 100 + (mod.MaxManaAdd or 0),
-}
-runState.DerivedStats = stats
-runState.Mana = math.min(runState.Mana or stats.MaxMana, stats.MaxMana)
-RunManager:PublishAttackInterval(runState)
-local hum = Util.getHumanoid(runState.Player.Character)
-if hum then
-local ratio = hum.MaxHealth > 0 and (hum.Health / hum.MaxHealth) or 1
-hum.MaxHealth = stats.MaxHealth
-hum.Health = math.clamp(stats.MaxHealth * ratio, 1, stats.MaxHealth)
--- respect states that override movement: frozen while picking a boon
-local player = runState.Player
-if services.UpgradeService:IsChoosing(player) then
-hum.WalkSpeed = 0
-else
-hum.WalkSpeed = stats.MoveSpeed
-end
-end
+	local class = Classes[runState.ClassId]
+	local base = class.BaseStats
+	local mod = runState.Modifiers
+	local lvl = runState.Level
+	local stats = {
+		MaxHealth = math.floor(base.MaxHealth * mod.MaxHealthMult * (1 + 0.04 * (lvl - 1))),
+		Damage = base.Damage + (lvl - 1) * 1.0,
+		DamageMult = mod.DamageMult,
+		MoveSpeed = base.MoveSpeed * mod.MoveSpeedMult,
+		AttackSpeed = base.AttackSpeed * mod.AttackSpeedMult,
+		CritChance = Util.clamp(base.CritChance + mod.CritChanceAdd, 0, 1),
+		CritMult = base.CritMult + mod.CritMultAdd,
+		Armor = base.Armor + mod.ArmorAdd,
+		MaxMana = 100 + (mod.MaxManaAdd or 0),
+	}
+	runState.DerivedStats = stats
+	runState.Mana = math.min(runState.Mana or stats.MaxMana, stats.MaxMana)
+	RunManager:PublishAttackInterval(runState)
+	local hum = Util.getHumanoid(runState.Player.Character)
+	if hum then
+		local ratio = hum.MaxHealth > 0 and (hum.Health / hum.MaxHealth) or 1
+		hum.MaxHealth = stats.MaxHealth
+		hum.Health = math.clamp(stats.MaxHealth * ratio, 1, stats.MaxHealth)
+		-- respect states that override movement: frozen while picking a boon
+		local player = runState.Player
+		if services.UpgradeService:IsChoosing(player) then
+			hum.WalkSpeed = 0
+		else
+			hum.WalkSpeed = stats.MoveSpeed
+		end
+	end
 end
 function RunManager:StartRun(player: Player, classId: string, seed: number?, pactIds: any?, opts: any?)
-if runs[player] then return end
-local profile = services.DataService:Get(player)
-if not profile then return end
-local class = Classes[classId]
-if not class or not profile.UnlockedClasses[classId] then
-Net:Get(Net.Names.Notify):FireClient(player, { text = "That class is locked.", rarity = "Common" })
-return
-end
--- the character may still be loading (just respawned) or dead and about to
--- respawn: wait for a live one instead of silently not starting the run
-local character = player.Character
-local cur = character and Util.getHumanoid(character)
-if not character or not character.Parent or (cur and cur.Health <= 0) then
-character = player.CharacterAdded:Wait()
-end
-local hum = character:WaitForChild("Humanoid", 5) :: Humanoid?
-if not hum or not character:WaitForChild("HumanoidRootPart", 5) then return end
-if runs[player] or not player.Parent then return end
--- the armory's pick for this class, if the profile still owns it
-local startWeapon = class.StartingWeapon
-local chosen = profile.EquippedWeapon and profile.EquippedWeapon[classId]
-if chosen and RunManager:OwnsWeapon(profile, classId, chosen) then startWeapon = chosen end
-local modifiers = neutralModifiers()
-local startLevel = applyMetaUpgrades(profile, modifiers)
-if services.SkillService then
-services.SkillService:ApplyToModifiers(profile, classId, modifiers)
-end
--- the Soul Tree: stats and passives, and how far this hero's ability is ranked
-local abilityRank = services.SoulService and services.SoulService:ApplyToRun(profile, classId, modifiers) or 0
--- the hero's worn armor and charm
-services.GearService:ApplyToRun(profile, classId, modifiers)
-arenaIndexCounter += 1
-local origin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
-services.DataService:Discover(player, "Weapons", startWeapon)
--- Daily Descent: today's shared seed; the first attempt of the day is ranked
-local daily = opts and opts.daily and Daily.day() or nil
-local dailyRanked = false
-if daily then
-seed = Daily.seedFor(daily)
-dailyRanked = profile.LastDailyRun ~= daily
-profile.LastDailyRun = daily -- set at the start, so quitting can't reroll it
-end
-local runState = {
-Player = player,
-ClassId = classId,
-WeaponId = startWeapon,
-AbilityId = class.Ability,
-AbilityRank = abilityRank,
-Level = startLevel,
-XP = 0,
-XPToNext = GameConfig.GetXPToLevel(startLevel),
-Gold = 0,
-Floor = 0,
-Seed = seed or RNG.new().Seed,
-Alive = true,
-Modifiers = modifiers,
-UpgradeStacks = {},
-Potions = {},
-DerivedStats = {},
-ArenaOrigin = origin,
-Floor_ = nil,
-BossFloorCleared = 0,
-Rerolls = 1,
-SetBonuses = {},
-Pacts = {},
-Heat = 0,
-}
-runState.Daily = daily
-runState.DailyRanked = dailyRanked
--- Pacts of the Deep, once the hero has reached deep enough; the daily's
--- featured pact applies to everyone
-if daily then
-runState.Pacts, runState.Heat = Pacts.sanitize({ Daily.pactFor(daily) })
-Net:Get(Net.Names.Notify):FireClient(player, {
-text = dailyRanked and ("Daily Descent · %s · ranked attempt"):format(Daily.label(daily))
-or "Daily Descent · practice (today's ranked attempt is spent)",
-rarity = "Epic",
-})
-elseif (profile.BestFloor or 0) >= Pacts.UNLOCK_FLOOR then
-runState.Pacts, runState.Heat = Pacts.sanitize(pactIds)
-end
-runs[player] = runState
-character:SetAttribute("WeaponGlow", Weapons[runState.WeaponId] and (Weapons[runState.WeaponId].Relic and "Relic" or Weapons[runState.WeaponId].Rarity) or nil)
--- the client paces its roll by this (Tumbler shortens it)
-character:SetAttribute("RollCooldownMult", modifiers.RollCooldownMult ~= 1 and modifiers.RollCooldownMult or nil)
-character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
-character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId))
-services.CosmeticService:Apply(player)
-RunManager:DeriveStats(runState)
-if hum then hum.Health = hum.MaxHealth end
-local diedConn
-diedConn = hum.Died:Connect(function()
-if diedConn then diedConn:Disconnect() end
-RunManager:EndRun(player, "death")
-end)
-runState._diedConn = diedConn
-for _ = 2, startLevel do
-services.UpgradeService:Offer(player, runState)
-end
-ServerEvents.RunStarted:Fire(player, runState)
-if services.LightingController then services.LightingController:ApplyCave() end
-Net:Get(Net.Names.Notify):FireClient(player, {
-text = ("Run started — Seed %d"):format(runState.Seed), rarity = "Rare",
-})
-if runState.Heat > 0 then
-Net:Get(Net.Names.Notify):FireClient(player, {
-text = ("Pacts of the Deep — Heat %d  (+%d%% Echoes)"):format(runState.Heat, math.floor(Pacts.ECHO_PER_HEAT * runState.Heat * 100 + 0.5)),
-rarity = "Epic",
-})
-end
-RunManager:AdvanceFloor(player)
-RunManager:_startHUDLoop(player)
+	if runs[player] then return end
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	local class = Classes[classId]
+	if not class or not profile.UnlockedClasses[classId] then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "That class is locked.", rarity = "Common" })
+		return
+	end
+	-- the character may still be loading (just respawned) or dead and about to
+	-- respawn: wait for a live one instead of silently not starting the run
+	local character = player.Character
+	local cur = character and Util.getHumanoid(character)
+	if not character or not character.Parent or (cur and cur.Health <= 0) then
+		character = player.CharacterAdded:Wait()
+	end
+	local hum = character:WaitForChild("Humanoid", 5) :: Humanoid?
+	if not hum or not character:WaitForChild("HumanoidRootPart", 5) then return end
+	if runs[player] or not player.Parent then return end
+	-- the armory's pick for this class, if the profile still owns it
+	local startWeapon = class.StartingWeapon
+	local chosen = profile.EquippedWeapon and profile.EquippedWeapon[classId]
+	if chosen and RunManager:OwnsWeapon(profile, classId, chosen) then startWeapon = chosen end
+	local modifiers = neutralModifiers()
+	local startLevel = applyMetaUpgrades(profile, modifiers)
+	if services.SkillService then
+		services.SkillService:ApplyToModifiers(profile, classId, modifiers)
+	end
+	-- the Soul Tree: stats and passives, and how far this hero's ability is ranked
+	local abilityRank = services.SoulService and services.SoulService:ApplyToRun(profile, classId, modifiers) or 0
+	-- the hero's worn armor and charm
+	services.GearService:ApplyToRun(profile, classId, modifiers)
+	arenaIndexCounter += 1
+	local origin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
+	services.DataService:Discover(player, "Weapons", startWeapon)
+	-- Daily Descent: today's shared seed; the first attempt of the day is ranked
+	local daily = opts and opts.daily and Daily.day() or nil
+	local dailyRanked = false
+	if daily then
+		seed = Daily.seedFor(daily)
+		dailyRanked = profile.LastDailyRun ~= daily
+		profile.LastDailyRun = daily -- set at the start, so quitting can't reroll it
+	end
+	local runState = {
+		Player = player,
+		ClassId = classId,
+		WeaponId = startWeapon,
+		AbilityId = services.MonetizationService and services.MonetizationService:AbilityFor(player, classId, class.Ability) or class.Ability,
+		AbilityRank = abilityRank,
+		Level = startLevel,
+		XP = 0,
+		XPToNext = GameConfig.GetXPToLevel(startLevel),
+		Gold = 0,
+		Floor = 0,
+		Seed = seed or RNG.new().Seed,
+		Alive = true,
+		Modifiers = modifiers,
+		UpgradeStacks = {},
+		Potions = {},
+		DerivedStats = {},
+		ArenaOrigin = origin,
+		Floor_ = nil,
+		BossFloorCleared = 0,
+		Rerolls = 1,
+		SetBonuses = {},
+		Pacts = {},
+		Heat = 0,
+	}
+	runState.Daily = daily
+	runState.DailyRanked = dailyRanked
+	-- Pacts of the Deep, once the hero has reached deep enough; the daily's
+	-- featured pact applies to everyone
+	if daily then
+		runState.Pacts, runState.Heat = Pacts.sanitize({ Daily.pactFor(daily) })
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = dailyRanked and ("Daily Descent · %s · ranked attempt"):format(Daily.label(daily))
+			or "Daily Descent · practice (today's ranked attempt is spent)",
+			rarity = "Epic",
+		})
+	elseif (profile.BestFloor or 0) >= Pacts.UNLOCK_FLOOR then
+		runState.Pacts, runState.Heat = Pacts.sanitize(pactIds)
+	end
+	runs[player] = runState
+	character:SetAttribute("WeaponGlow", Weapons[runState.WeaponId] and (Weapons[runState.WeaponId].Relic and "Relic" or Weapons[runState.WeaponId].Rarity) or nil)
+	-- the client paces its roll by this (Tumbler shortens it)
+	character:SetAttribute("RollCooldownMult", modifiers.RollCooldownMult ~= 1 and modifiers.RollCooldownMult or nil)
+	character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
+	character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId))
+	services.CosmeticService:Apply(player)
+	RunManager:DeriveStats(runState)
+	if hum then hum.Health = hum.MaxHealth end
+	local diedConn
+	diedConn = hum.Died:Connect(function()
+		if diedConn then diedConn:Disconnect() end
+		RunManager:EndRun(player, "death")
+	end)
+	runState._diedConn = diedConn
+	for _ = 2, startLevel do
+		services.UpgradeService:Offer(player, runState)
+	end
+	-- a Descent Key: start past a boss already beaten, with the levels and gold
+	-- those floors would have given
+	local deep = (not daily) and services.MonetizationService and services.MonetizationService:TakeDeepStart(player) or nil
+	if deep then
+		local skipped = deep - 1
+		runState.Floor = skipped
+		runState.BossFloorCleared = math.floor(skipped / 5)
+		runState.Gold += skipped * 45
+		local bonus = math.min(14, math.floor(skipped * 0.75 + 0.5))
+		for _ = 1, bonus do
+			runState.Level += 1
+			services.UpgradeService:Offer(player, runState)
+		end
+		runState.XPToNext = GameConfig.GetXPToLevel(runState.Level)
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = ("Descent Key: starting on <b>floor %d</b> with %d boons to choose."):format(deep, bonus), rarity = "Epic",
+		})
+	end
+	ServerEvents.RunStarted:Fire(player, runState)
+	if services.LightingController then services.LightingController:ApplyCave() end
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("Run started — Seed %d"):format(runState.Seed), rarity = "Rare",
+	})
+	if runState.Heat > 0 then
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = ("Pacts of the Deep — Heat %d  (+%d%% Echoes)"):format(runState.Heat, math.floor(Pacts.ECHO_PER_HEAT * runState.Heat * 100 + 0.5)),
+			rarity = "Epic",
+		})
+	end
+	RunManager:AdvanceFloor(player)
+	RunManager:_startHUDLoop(player)
 end
 function RunManager:AdvanceFloor(player: Player)
-local runState = runs[player]
-if not runState or not runState.Alive then return end
-runState.Floor += 1
-if runState.Floor > 1 then runState.Rerolls = math.min(3, (runState.Rerolls or 0) + 1) end
-local floor = runState.Floor
-if runState.Floor_ and runState.Floor_.model then
-runState.Floor_.model:Destroy()
-end
-services.RoomController:Stop(player)
-for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
-if enemy:GetAttribute("RunOwnerUserId") == player.UserId then enemy:Destroy() end
-end
-services.DropService:ClearForOwner(player.UserId)
-local floorData = services.FloorGenerator:Build(floor, runState.Seed, runState.ArenaOrigin)
-runState.Floor_ = floorData
--- Last Stand comes back on every floor; a Soul Geode may have grown here
-runState.LastStandUsed = false
-if services.SoulService then services.SoulService:MaybeSpawnGeode(player, runState, floorData, floor) end
--- each band of floors is a biome with its own fog and grade
-if services.LightingController then services.LightingController:ApplyCave(floor) end
-local root = Util.getRoot(player.Character)
-if root then
-root.CFrame = floorData.spawnCFrame
-end
-ServerEvents.FloorReached:Fire(player, floor)
-local profile = services.DataService:Get(player)
-if profile and floor > (profile.BestFloor or 0) then
-profile.BestFloor = floor
-end
-Net:Get(Net.Names.FloorChanged):FireClient(player, {
-floor = floor, isBoss = GameConfig.IsBossFloor(floor), rooms = floorData.roomCount,
-})
-task.wait(0.4)
-services.RoomController:StartFloor(player, floorData, floor)
+	local runState = runs[player]
+	if not runState or not runState.Alive then return end
+	runState.Floor += 1
+	if runState.Floor > 1 then runState.Rerolls = math.min(3, (runState.Rerolls or 0) + 1) end
+	local floor = runState.Floor
+	if runState.Floor_ and runState.Floor_.model then
+		runState.Floor_.model:Destroy()
+	end
+	services.RoomController:Stop(player)
+	for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
+		if enemy:GetAttribute("RunOwnerUserId") == player.UserId then enemy:Destroy() end
+	end
+	services.DropService:ClearForOwner(player.UserId)
+	local floorData = services.FloorGenerator:Build(floor, runState.Seed, runState.ArenaOrigin)
+	runState.Floor_ = floorData
+	-- Last Stand comes back on every floor; a Soul Geode may have grown here
+	runState.LastStandUsed = false
+	if services.SoulService then services.SoulService:MaybeSpawnGeode(player, runState, floorData, floor) end
+	-- each band of floors is a biome with its own fog and grade
+	if services.LightingController then services.LightingController:ApplyCave(floor) end
+	local root = Util.getRoot(player.Character)
+	if root then
+		-- hold the hero still until their device has the new floor: the client
+		-- simulates its own character, and a slow connection would drop it
+		-- straight through rooms that haven't arrived yet
+		runState.FloorToken = (runState.FloorToken or 0) + 1
+		local token = runState.FloorToken
+		root.Anchored = true
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = floorData.spawnCFrame
+		runState.SafeCFrame = floorData.spawnCFrame
+		task.delay(6, function() RunManager:FloorReady(player, token) end)
+	end
+	ServerEvents.FloorReached:Fire(player, floor)
+	local profile = services.DataService:Get(player)
+	if profile and floor > (profile.BestFloor or 0) then
+		profile.BestFloor = floor
+	end
+	Net:Get(Net.Names.FloorChanged):FireClient(player, {
+		floor = floor, isBoss = GameConfig.IsBossFloor(floor), rooms = floorData.roomCount,
+	})
+	task.wait(0.4)
+	services.RoomController:StartFloor(player, floorData, floor)
 end
 function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
-local ownerId = enemy:GetAttribute("RunOwnerUserId")
-if not ownerId then return end
-local owner = Players:GetPlayerByUserId(ownerId)
-if not owner then return end
-local runState = runs[owner]
-if not runState or not runState.Alive then return end
-local floorMult = 1 + (runState.Floor - 1) * 0.1
-local xp = math.floor((info.xp or 0) * floorMult * runState.Modifiers.XPMult)
-local gold = math.floor((info.gold or 0) * floorMult * runState.Modifiers.GoldMult * ((runState.Pacts and runState.Pacts.Lean) and 0.65 or 1))
-RunManager:_awardXP(owner, runState, xp)
-services.CombatService:OnKill(owner)
-services.DataService:Discover(owner, "Foes", enemy:GetAttribute("EnemyId"))
-services.GearService:OnKill(owner, runState.Floor, info)
--- Sanguine set bonus: kills heal
-if (runState.Modifiers.KillHealPct or 0) > 0 then
-local hum = Util.getHumanoid(owner.Character)
-if hum and hum.Health > 0 then
-hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * runState.Modifiers.KillHealPct)
-end
-end
-local dropPos = enemy.PrimaryPart and enemy.PrimaryPart.Position
-or (runState.Floor_ and runState.Floor_.rooms[runState.Floor_.spawnRoomId].center)
-if dropPos then
-services.DropService:SpawnDrops(owner.UserId, dropPos, gold, info.isBoss == true)
-end
-if info.isBoss then
-runState.BossFloorCleared += 1
-if services.SoulService then services.SoulService:OnBossKilled(owner, enemy:GetAttribute("EnemyId")) end
-RunManager:GivePotion(owner, Potions.randomId())
-elseif math.random() < 0.10 then
-RunManager:GivePotion(owner, Potions.randomId())
-end
--- weapon loot: bosses always drop one, others sometimes; deeper floors roll
--- better. It lands on the floor, where the player can equip it for this run,
--- and it is kept in the class's armory either way.
-if info.isBoss or math.random() < (info.isElite and 0.4 or 0.08) then
-local minRank = info.isBoss and 3 or math.max(info.isElite and 2 or 1, runState.Floor >= 10 and 3 or (runState.Floor >= 4 and 2 or 1))
-local wid = Weapons.randomDropId(nil, minRank) or Weapons.randomDropId()
-if wid then
-RunManager:AddWeapon(owner, runState.ClassId, wid)
-if dropPos then
-services.DropService:SpawnWeapon(owner.UserId, dropPos, wid)
-end
-end
-end
-services.RoomController:OnEnemyDied(owner, enemy)
+	local ownerId = enemy:GetAttribute("RunOwnerUserId")
+	if not ownerId then return end
+	local owner = Players:GetPlayerByUserId(ownerId)
+	if not owner then return end
+	local runState = runs[owner]
+	if not runState or not runState.Alive then return end
+	local floorMult = 1 + (runState.Floor - 1) * 0.1
+	local xp = math.floor((info.xp or 0) * floorMult * runState.Modifiers.XPMult)
+	local gold = math.floor((info.gold or 0) * floorMult * runState.Modifiers.GoldMult * ((runState.Pacts and runState.Pacts.Lean) and 0.65 or 1))
+	RunManager:_awardXP(owner, runState, xp)
+	services.CombatService:OnKill(owner)
+	services.DataService:Discover(owner, "Foes", enemy:GetAttribute("EnemyId"))
+	services.GearService:OnKill(owner, runState.Floor, info)
+	-- Sanguine set bonus: kills heal
+	if (runState.Modifiers.KillHealPct or 0) > 0 then
+		local hum = Util.getHumanoid(owner.Character)
+		if hum and hum.Health > 0 then
+			hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * runState.Modifiers.KillHealPct)
+		end
+	end
+	local dropPos = enemy.PrimaryPart and enemy.PrimaryPart.Position
+	or (runState.Floor_ and runState.Floor_.rooms[runState.Floor_.spawnRoomId].center)
+	if dropPos then
+		services.DropService:SpawnDrops(owner.UserId, dropPos, gold, info.isBoss == true)
+	end
+	if info.isBoss then
+		runState.BossFloorCleared += 1
+		if services.SoulService then services.SoulService:OnBossKilled(owner, enemy:GetAttribute("EnemyId")) end
+		RunManager:GivePotion(owner, Potions.randomId())
+	elseif math.random() < 0.10 then
+		RunManager:GivePotion(owner, Potions.randomId())
+	end
+	-- weapon loot: bosses always drop one, others sometimes; deeper floors roll
+	-- better. It lands on the floor, where the player can equip it for this run,
+	-- and it is kept in the class's armory either way.
+	if info.isBoss or math.random() < (info.isElite and 0.4 or 0.08) then
+		local minRank = info.isBoss and 3 or math.max(info.isElite and 2 or 1, runState.Floor >= 10 and 3 or (runState.Floor >= 4 and 2 or 1))
+		local wid = Weapons.randomDropId(nil, minRank) or Weapons.randomDropId()
+		if wid then
+			RunManager:AddWeapon(owner, runState.ClassId, wid)
+			if dropPos then
+				services.DropService:SpawnWeapon(owner.UserId, dropPos, wid)
+			end
+		end
+	end
+	services.RoomController:OnEnemyDied(owner, enemy)
 end
 function RunManager:_awardXP(player, runState, amount)
-if runState.Level >= GameConfig.MaxRunLevel then return end
-runState.XP += amount
-while runState.XP >= runState.XPToNext and runState.Level < GameConfig.MaxRunLevel do
-runState.XP -= runState.XPToNext
-runState.Level += 1
-runState.XPToNext = GameConfig.GetXPToLevel(runState.Level)
-RunManager:DeriveStats(runState)
-Net:Get(Net.Names.Notify):FireClient(player, { text = "Level " .. runState.Level .. "!", rarity = "Rare" })
-services.UpgradeService:Offer(player, runState)
-end
+	if runState.Level >= GameConfig.MaxRunLevel then return end
+	runState.XP += amount
+	while runState.XP >= runState.XPToNext and runState.Level < GameConfig.MaxRunLevel do
+		runState.XP -= runState.XPToNext
+		runState.Level += 1
+		runState.XPToNext = GameConfig.GetXPToLevel(runState.Level)
+		RunManager:DeriveStats(runState)
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "Level " .. runState.Level .. "!", rarity = "Rare" })
+		services.UpgradeService:Offer(player, runState)
+	end
 end
 function RunManager:EndRun(player: Player, reason: string)
-local runState = runs[player]
-if not runState then return end
-runState.Alive = false
-if runState._diedConn then runState._diedConn:Disconnect() end
-local profile = services.DataService:Get(player)
-local echoes = 0
-if profile then
-echoes = runState.Floor * 12 + runState.Level * 6 + math.floor(runState.Gold / 8)
-echoes = math.floor(echoes * Pacts.echoMult(runState.Heat or 0))
-if runState.Daily and runState.DailyRanked then
-echoes = math.floor(echoes * Daily.ECHO_MULT)
-local best = profile.DailyBest
-if type(best) ~= "table" or best.day ~= runState.Daily then best = { day = runState.Daily, floor = 0 } end
-best.floor = math.max(best.floor, runState.Floor)
-profile.DailyBest = best
-services.DailyService:Submit(player, runState.Daily, runState.Floor)
-end
-profile.Echoes += echoes
-if services.Analytics then services.Analytics:Echoes(player, echoes, "Gameplay", "RunReward") end
-if (runState.Heat or 0) > 0 and runState.Floor >= 15 then
-profile.BestHeat = math.max(profile.BestHeat or 0, runState.Heat)
-end
-profile.TotalRuns = (profile.TotalRuns or 0) + 1
-profile.LastRun = {
-floor = runState.Floor, class = runState.ClassId, reason = reason,
-killedBy = runState.LastHitBy, byBoss = runState.LastHitBoss,
-newBest = runState.Floor > (profile.BestFloor or 0) and (profile.TotalRuns or 0) > 1,
-kills = runState.Kills or 0, gear = runState.GearFound or 0, heat = runState.Heat or 0,
-}
-if runState.Floor > (profile.BestFloor or 0) then
-profile.BestFloor = runState.Floor
-end
-end
-ServerEvents.RunEnded:Fire(player, { floor = runState.Floor, echoes = echoes })
-services.RoomController:Stop(player)
-if runState.Floor_ and runState.Floor_.model then
-runState.Floor_.model:Destroy()
-end
-for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
-if enemy:GetAttribute("RunOwnerUserId") == player.UserId then
-enemy:Destroy()
-end
-end
-services.CombatService:ClearPlayer(player)
-services.DropService:ClearForOwner(player.UserId)
-services.AbilityService:Clear(player)
-services.UpgradeService:Clear(player)
-services.SpecialRooms:Clear(player)
-Net:Get(Net.Names.RunEnded):FireClient(player, {
-floor = runState.Floor, level = runState.Level,
-gold = runState.Gold, echoes = echoes, seed = runState.Seed,
-reason = reason, gearFound = runState.GearFound or 0, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
-boons = runState.UpgradeStacks, classId = runState.ClassId,
-killedBy = reason ~= "victory" and runState.LastHitBy or nil,
-})
-runs[player] = nil
-services.DataService:Save(player)
-services.PlayerManager:SyncProfile(player)
-lastPlayedClass[player] = runState and runState.ClassId or selectedClass[player]
-local token = os.clock()
-respawnToken[player] = token
-task.delay(45, function()
-if player.Parent and respawnToken[player] == token and not runs[player] then
-respawnToken[player] = nil
-services.PlayerManager:SendToHub(player, true)
-end
-end)
+	local runState = runs[player]
+	if not runState then return end
+	runState.Alive = false
+	if runState._diedConn then runState._diedConn:Disconnect() end
+	local profile = services.DataService:Get(player)
+	local echoes = 0
+	if profile then
+		echoes = runState.Floor * 12 + runState.Level * 6 + math.floor(runState.Gold / 8)
+		echoes = math.floor(echoes * Pacts.echoMult(runState.Heat or 0))
+		if runState.Daily and runState.DailyRanked then
+			echoes = math.floor(echoes * Daily.ECHO_MULT)
+			local best = profile.DailyBest
+			if type(best) ~= "table" or best.day ~= runState.Daily then best = { day = runState.Daily, floor = 0 } end
+			best.floor = math.max(best.floor, runState.Floor)
+			profile.DailyBest = best
+			services.DailyService:Submit(player, runState.Daily, runState.Floor)
+		end
+		-- the Echo Lantern pass
+		if services.MonetizationService then
+			echoes = math.floor(echoes * services.MonetizationService:EchoMult(player))
+		end
+		profile.Echoes += echoes
+		if services.Analytics then services.Analytics:Echoes(player, echoes, "Gameplay", "RunReward") end
+		if (runState.Heat or 0) > 0 and runState.Floor >= 15 then
+			profile.BestHeat = math.max(profile.BestHeat or 0, runState.Heat)
+		end
+		profile.TotalRuns = (profile.TotalRuns or 0) + 1
+		profile.LastRun = {
+			floor = runState.Floor, class = runState.ClassId, reason = reason,
+			killedBy = runState.LastHitBy, byBoss = runState.LastHitBoss,
+			newBest = runState.Floor > (profile.BestFloor or 0) and (profile.TotalRuns or 0) > 1,
+			kills = runState.Kills or 0, gear = runState.GearFound or 0, heat = runState.Heat or 0,
+		}
+		if runState.Floor > (profile.BestFloor or 0) then
+			profile.BestFloor = runState.Floor
+		end
+	end
+	ServerEvents.RunEnded:Fire(player, { floor = runState.Floor, echoes = echoes })
+	services.RoomController:Stop(player)
+	if runState.Floor_ and runState.Floor_.model then
+		runState.Floor_.model:Destroy()
+	end
+	for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
+		if enemy:GetAttribute("RunOwnerUserId") == player.UserId then
+			enemy:Destroy()
+		end
+	end
+	services.CombatService:ClearPlayer(player)
+	services.DropService:ClearForOwner(player.UserId)
+	services.AbilityService:Clear(player)
+	services.UpgradeService:Clear(player)
+	services.SpecialRooms:Clear(player)
+	Net:Get(Net.Names.RunEnded):FireClient(player, {
+		floor = runState.Floor, level = runState.Level,
+		gold = runState.Gold, echoes = echoes, seed = runState.Seed,
+		reason = reason, gearFound = runState.GearFound or 0, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
+		boons = runState.UpgradeStacks, classId = runState.ClassId,
+		killedBy = reason ~= "victory" and runState.LastHitBy or nil,
+	})
+	runs[player] = nil
+	services.DataService:Save(player)
+	services.PlayerManager:SyncProfile(player)
+	lastPlayedClass[player] = runState and runState.ClassId or selectedClass[player]
+	local token = os.clock()
+	respawnToken[player] = token
+	task.delay(45, function()
+		if player.Parent and respawnToken[player] == token and not runs[player] then
+			respawnToken[player] = nil
+			services.PlayerManager:SendToHub(player, true)
+		end
+	end)
 end
 function RunManager:HandleRespawnChoice(player: Player, choice: string)
-if runs[player] then return end
-respawnToken[player] = nil
-if choice == "dungeon" then
-local classId = lastPlayedClass[player] or selectedClass[player] or "Warrior"
-if not player.Character then player:LoadCharacter() end
-task.wait(0.1)
-RunManager:StartRun(player, classId, nil)
-else
-services.PlayerManager:SendToHub(player, true)
-end
+	if runs[player] then return end
+	respawnToken[player] = nil
+	if choice == "dungeon" then
+		local classId = lastPlayedClass[player] or selectedClass[player] or "Warrior"
+		if not player.Character then player:LoadCharacter() end
+		task.wait(0.1)
+		RunManager:StartRun(player, classId, nil)
+	else
+		services.PlayerManager:SendToHub(player, true)
+	end
 end
 function RunManager:PushHUD(player: Player)
-local runState = runs[player]
-if not runState then return end
-local hum = Util.getHumanoid(player.Character)
-local profile = services.DataService:Get(player)
-Net:Get(Net.Names.UpdateHUD):FireClient(player, {
-health = hum and math.floor(hum.Health) or 0,
-maxHealth = hum and math.floor(hum.MaxHealth) or 0,
-mana = math.floor(runState.Mana or 0),
-maxMana = math.floor((runState.DerivedStats and runState.DerivedStats.MaxMana) or 100),
-level = runState.Level,
-xp = math.floor(runState.XP),
-xpToNext = runState.XPToNext,
-gold = runState.Gold,
-floor = runState.Floor,
-classId = runState.ClassId,
-weaponName = (Weapons[runState.WeaponId] or {}).Name,
-weaponRarity = (Weapons[runState.WeaponId] or {}).Rarity,
-build = Upgrades.tagCounts(runState.UpgradeStacks),
-boons = runState.UpgradeStacks,
-evolution = (function()
-local evo = Weapons.evolutionOf(runState.WeaponId)
-if not evo then return nil end
-local set = Upgrades.Sets[evo.Set]
-return {
-set = evo.Set, setName = set and set.Name or evo.Set,
-have = Upgrades.tagCounts(runState.UpgradeStacks)[evo.Set] or 0,
-need = Weapons.EVOLVE_AT, into = (Weapons[evo.Into] or {}).Name,
-}
-end)(),
-rerolls = runState.Rerolls,
-abilityName = (Abilities[runState.AbilityId] or {}).Name,
-abilityCooldown = services.AbilityService:GetCooldown(player),
-enemiesRemaining = services.RoomController:CurrentRoomEnemies(player),
-seed = runState.Seed,
-echoes = profile and profile.Echoes or 0,
-potions = (function()
-local out = {}
-for _, pid in runState.Potions do
-local p = Potions[pid]
-if p then table.insert(out, { id = pid, name = p.Name, color = p.Color }) end
+	local runState = runs[player]
+	if not runState then return end
+	local hum = Util.getHumanoid(player.Character)
+	local profile = services.DataService:Get(player)
+	Net:Get(Net.Names.UpdateHUD):FireClient(player, {
+		health = hum and math.floor(hum.Health) or 0,
+		maxHealth = hum and math.floor(hum.MaxHealth) or 0,
+		mana = math.floor(runState.Mana or 0),
+		maxMana = math.floor((runState.DerivedStats and runState.DerivedStats.MaxMana) or 100),
+		level = runState.Level,
+		xp = math.floor(runState.XP),
+		xpToNext = runState.XPToNext,
+		gold = runState.Gold,
+		floor = runState.Floor,
+		classId = runState.ClassId,
+		weaponName = (Weapons[runState.WeaponId] or {}).Name,
+		weaponRarity = (Weapons[runState.WeaponId] or {}).Rarity,
+		build = Upgrades.tagCounts(runState.UpgradeStacks),
+		boons = runState.UpgradeStacks,
+		evolution = (function()
+			local evo = Weapons.evolutionOf(runState.WeaponId)
+			if not evo then return nil end
+			local set = Upgrades.Sets[evo.Set]
+			return {
+				set = evo.Set, setName = set and set.Name or evo.Set,
+				have = Upgrades.tagCounts(runState.UpgradeStacks)[evo.Set] or 0,
+				need = Weapons.EVOLVE_AT, into = (Weapons[evo.Into] or {}).Name,
+			}
+		end)(),
+		rerolls = runState.Rerolls,
+		abilityName = (Abilities[runState.AbilityId] or {}).Name,
+		abilityCooldown = services.AbilityService:GetCooldown(player),
+		enemiesRemaining = services.RoomController:CurrentRoomEnemies(player),
+		seed = runState.Seed,
+		echoes = profile and profile.Echoes or 0,
+		potions = (function()
+			local out = {}
+			for _, pid in runState.Potions do
+				local p = Potions[pid]
+				if p then table.insert(out, { id = pid, name = p.Name, color = p.Color }) end
+			end
+			return out
+		end)(),
+	})
 end
-return out
-end)(),
-})
+-- the client says the floor under it has loaded (or the 6s fallback fires)
+function RunManager:FloorReady(player: Player, token: number?)
+	local rs = runs[player]
+	if rs and token and token ~= rs.FloorToken then return end
+	local root = Util.getRoot(player.Character)
+	if root and root.Anchored then
+		root.Anchored = false
+	end
+end
+-- the safety net: a hero who falls out of the floor is put back where they
+-- last stood
+local function catchFall(player: Player, rs)
+	local fd = rs.Floor_
+	local char = player.Character
+	local root = Util.getRoot(char)
+	if not fd or not fd.spawnCFrame or not root or root.Anchored then return end
+	local hum = char and char:FindFirstChildOfClass("Humanoid")
+	if not hum or hum.Health <= 0 then return end
+	if root.Position.Y < fd.spawnCFrame.Position.Y - 50 then
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = rs.SafeCFrame or fd.spawnCFrame
+		rs.Falls = (rs.Falls or 0) + 1
+		warn(("[RunManager] caught %s falling on floor %d (fall %d)"):format(player.Name, rs.Floor or 0, rs.Falls))
+	elseif hum.FloorMaterial ~= Enum.Material.Air then
+		rs.SafeCFrame = root.CFrame + Vector3.new(0, 2, 0)
+	end
 end
 function RunManager:_startHUDLoop(player: Player)
-task.spawn(function()
-while runs[player] do
-local rs = runs[player]
-if rs and rs.DerivedStats then
-local maxMana = rs.DerivedStats.MaxMana or 100
-rs.Mana = math.min(maxMana, (rs.Mana or maxMana) + 2 * (rs.Modifiers.ManaRegenMult or 1))
-end
-RunManager:PushHUD(player)
-task.wait(0.2)
-end
-end)
+	task.spawn(function()
+		while runs[player] do
+			local rs = runs[player]
+			catchFall(player, rs)
+			if rs and rs.DerivedStats then
+				local maxMana = rs.DerivedStats.MaxMana or 100
+				rs.Mana = math.min(maxMana, (rs.Mana or maxMana) + 2 * (rs.Modifiers.ManaRegenMult or 1))
+			end
+			RunManager:PushHUD(player)
+			task.wait(0.2)
+		end
+	end)
 end
 function RunManager:PlayEffectAll(name: string, cframe: CFrame)
-Net:Get(Net.Names.PlayEffect):FireAllClients({ name = name, cframe = cframe })
+	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = name, cframe = cframe })
 end
 function RunManager:CleanupPlayer(player: Player)
-if runs[player] then
-RunManager:EndRun(player, "leave")
-end
+	if runs[player] then
+		RunManager:EndRun(player, "leave")
+	end
 end
 return RunManager

@@ -44,6 +44,15 @@ local function grant(player: Player, amount: number)
 	soul.Earned += amount
 end
 
+-- shards from the Store (counted apart from the ones earned in the dungeon)
+function SoulService:GrantShards(player: Player, amount: number)
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	local soul = soulOf(profile)
+	soul.Shards += amount
+	soul.Bought = (soul.Bought or 0) + amount
+end
+
 -- ===== the payload the tree screen draws =====
 local function payload(player: Player)
 	local profile = services.DataService:Get(player)
@@ -51,7 +60,12 @@ local function payload(player: Player)
 	local soul = soulOf(profile)
 	local classId = services.RunManager:GetSelectedClass(player)
 	local class = Classes[classId]
-	local ability = class and Abilities[class.Ability]
+	-- the ability this hero actually carries (a Grimoire choice, or its own)
+	local abilityId = class and class.Ability or ""
+	if class and services.MonetizationService then
+		abilityId = services.MonetizationService:AbilityFor(player, classId, class.Ability)
+	end
+	local ability = Abilities[abilityId]
 	local nodes = {}
 	for _, n in SoulTree.Nodes do
 		local have = soul.Nodes[n.Id] or 0
@@ -68,7 +82,7 @@ local function payload(player: Player)
 	for i, r in SoulTree.ABILITY_RANKS do
 		table.insert(ranks, {
 			name = r.Name, cost = r.Cost,
-			text = i == 3 and (SoulTree.AWAKENED[class and class.Ability or ""] or "") or r.Text,
+			text = i == 3 and (SoulTree.AWAKENED[abilityId] or "") or r.Text,
 		})
 	end
 	local bossTotal, bossDone = 0, 0
@@ -212,16 +226,12 @@ local function buildGeode(at: Vector3, parent: Instance): (Model, BasePart)
 	beam.CastShadow = false
 	model.PrimaryPart = rock
 	model.Parent = parent
-	-- the heart breathes
-	task.spawn(function()
-		local up = true
-		while heart.Parent do
-			TweenService:Create(heart, TweenInfo.new(1.2, Enum.EasingStyle.Sine), { Size = up and Vector3.new(1.6, 1.6, 1.6) or Vector3.new(1.2, 1.2, 1.2) }):Play()
-			TweenService:Create(light, TweenInfo.new(1.2, Enum.EasingStyle.Sine), { Brightness = up and 3 or 1.6 }):Play()
-			up = not up
-			task.wait(1.2)
-		end
-	end)
+	-- the heart breathes (on each client: Client/Bobber)
+	heart:SetAttribute("BobAmp", 0.25)
+	heart:SetAttribute("BobSpeed", 2.6)
+	heart:SetAttribute("BobSpin", 0)
+	heart:SetAttribute("Pulse", 0.3)
+	game:GetService("CollectionService"):AddTag(heart, "Bob")
 	return model, heart
 end
 

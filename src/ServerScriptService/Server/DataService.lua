@@ -202,11 +202,12 @@ function DataService:Get(player: Player)
 	return profiles[player]
 end
 
-function DataService:Save(player: Player)
+-- returns true when the profile is safely written
+function DataService:Save(player: Player): boolean
 	local profile = profiles[player]
-	if not profile or not profile._canSave then return end
+	if not profile or not profile._canSave then return false end
 	local activeStore = getStore()
-	if not activeStore then return end
+	if not activeStore then return false end
 	local toSave = table.clone(profile)
 	toSave._canSave = nil
 	local ok = pcall(function()
@@ -215,6 +216,7 @@ function DataService:Save(player: Player)
 	if not ok then
 		warn("[DataService] Save failed for " .. player.Name)
 	end
+	return ok
 end
 
 function DataService:Release(player: Player)

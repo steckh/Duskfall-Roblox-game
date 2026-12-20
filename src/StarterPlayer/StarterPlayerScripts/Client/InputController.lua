@@ -474,8 +474,11 @@ local function menuOpen(): boolean
 			end
 		end
 	end
-	local tree = pg:FindFirstChild("SoulTreeGui")
-	return tree ~= nil and (tree :: ScreenGui).Enabled
+	for _, name in { "SoulTreeGui", "StoreGui" } do
+		local g = pg:FindFirstChild(name)
+		if g and (g :: ScreenGui).Enabled then return true end
+	end
+	return false
 end
 
 local lastMenu: boolean? = nil

@@ -12,6 +12,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Monetization = require(ReplicatedStorage.Shared.Monetization)
 local ServerEvents = require(script.Parent.ServerEvents)
 
 local CombatService = {}
@@ -334,6 +335,16 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		local r = Util.getRoot(player.Character)
 		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "LastStand", userId = player.UserId, cframe = r and r.CFrame })
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>Last Stand!</b> You cling on.", rarity = "Legendary" })
+	end
+	-- a Phoenix Feather (Store): once per run, rise at half health instead
+	if runState and amount >= hum.Health and services.MonetizationService
+		and services.MonetizationService:UseFeather(player, runState) then
+		amount = 0
+		hum.Health = hum.MaxHealth * Monetization.FEATHER_HEAL
+		iframesUntil[player] = os.clock() + 2.5
+		local r = Util.getRoot(player.Character)
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Phoenix", userId = player.UserId, cframe = r and r.CFrame })
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>A Phoenix Feather burns.</b> You rise again.", rarity = "Legendary" })
 	end
 	hum:TakeDamage(amount)
 	ServerEvents.PlayerDamaged:Fire(player, amount, fromPos)

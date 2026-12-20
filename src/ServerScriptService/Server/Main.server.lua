@@ -111,6 +111,9 @@ onServer(Net.Names.StartRun, function(player, classId, seed, pacts, mode)
 	services.RunManager:StartRun(player, classId, cleanSeed, pacts)
 end)
 
+onServer(Net.Names.FloorReady, function(player)
+	services.RunManager:FloorReady(player)
+end)
 onServer(Net.Names.SelectClass, function(player, classId)
 	-- "SelectClass" is a lightweight preview/confirm hook; the actual run starts
 	-- via StartRun. We simply re-sync so the UI can reflect any unlock state.
@@ -161,6 +164,10 @@ end)
 onServer(Net.Names.UnlockClass, function(player, classId)
 	if typeof(classId) ~= "string" then return end
 	services.MetaService:UnlockClass(player, classId)
+end)
+
+onServer(Net.Names.StoreAction, function(player, action)
+	services.MonetizationService:HandleAction(player, action)
 end)
 
 onServer(Net.Names.SoulAction, function(player, action)

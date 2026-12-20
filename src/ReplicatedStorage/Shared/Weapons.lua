@@ -20,6 +20,10 @@ export type Weapon = {
 	ConeAngle: number?,   -- melee: half-angle in degrees of the swing arc
 	Color: Color3?,
 	Description: string,
+	Family: string?,
+	Relic: boolean?,
+	Premium: boolean?,     -- Exalted Armory pass only; never dropped
+	Starter: boolean?,
 }
 
 local Weapons: { [string]: Weapon } = {
@@ -340,7 +344,57 @@ local Weapons: { [string]: Weapon } = {
 		Rarity = "Legendary", Color = Color3.fromRGB(255, 160, 90),
 		Description = "Every page a burning spell.",
 	},
+
+	-- ===== Exalted: the Exalted Armory pass (never dropped) ===================
+	-- Epic-tier, about the same strength as an Epic dungeon find, so a lucky
+	-- descent can still match them and relics go further. They evolve like any
+	-- weapon of their family.
+	SunforgedBlade = {
+		Id = "SunforgedBlade", Name = "Sunforged Blade", Type = "Melee", Family = "Sword", Premium = true,
+		Damage = 21, Range = 10, Cooldown = 0.40, Knockback = 28, ConeAngle = 58,
+		Rarity = "Epic", Color = Color3.fromRGB(255, 200, 90),
+		Description = "Exalted. A blade hammered in daylight, before the Dusk.",
+	},
+	WyrmboneAxe = {
+		Id = "WyrmboneAxe", Name = "Wyrmbone Axe", Type = "Melee", Family = "Axe", Premium = true,
+		Damage = 44, Range = 11, Cooldown = 0.86, Knockback = 58, ConeAngle = 78,
+		Rarity = "Epic", Color = Color3.fromRGB(235, 225, 200),
+		Description = "Exalted. Carved from a dead wyrm's jaw.",
+	},
+	NightglassFangs = {
+		Id = "NightglassFangs", Name = "Nightglass Fangs", Type = "Melee", Family = "Dagger", Premium = true,
+		Damage = 11, Range = 8, Cooldown = 0.21, Knockback = 8, ConeAngle = 50,
+		Rarity = "Epic", Color = Color3.fromRGB(120, 80, 200),
+		Description = "Exalted. Twin shards of black glass that never dull.",
+	},
+	Gravecaller = {
+		Id = "Gravecaller", Name = "Gravecaller", Type = "Melee", Family = "Scythe", Premium = true,
+		Damage = 30, Range = 12, Cooldown = 0.60, Knockback = 30, ConeAngle = 80,
+		Rarity = "Epic", Color = Color3.fromRGB(110, 230, 170),
+		Description = "Exalted. Its edge hums when the dead are near.",
+	},
+	Emberstring = {
+		Id = "Emberstring", Name = "Emberstring", Type = "Ranged", Family = "Bow", Premium = true,
+		Damage = 26, Range = 95, Cooldown = 0.50, Knockback = 18, ProjectileSpeed = 120, Pierce = 1,
+		Rarity = "Epic", Color = Color3.fromRGB(255, 120, 60),
+		Description = "Exalted. A longbow strung with a forge-fire's last thread.",
+	},
+	Stormglass = {
+		Id = "Stormglass", Name = "Stormglass Staff", Type = "Ranged", Family = "Staff", Premium = true,
+		Damage = 30, Range = 85, Cooldown = 0.60, Knockback = 20, ProjectileSpeed = 95, Pierce = 1,
+		Rarity = "Epic", Color = Color3.fromRGB(130, 200, 255),
+		Description = "Exalted. A bottled thunderhead on a stick.",
+	},
+	Duskflare = {
+		Id = "Duskflare", Name = "Duskflare", Type = "Ranged", Family = "Gun", Premium = true,
+		Damage = 40, Range = 85, Cooldown = 0.80, Knockback = 30, ProjectileSpeed = 140, Pierce = 0,
+		Rarity = "Epic", Color = Color3.fromRGB(200, 90, 255),
+		Description = "Exalted. Its shot burns violet all the way down.",
+	},
 }
+
+-- the Exalted Armory, in display order
+Weapons.PREMIUM = { "SunforgedBlade", "WyrmboneAxe", "NightglassFangs", "Gravecaller", "Emberstring", "Stormglass", "Duskflare" }
 
 -- Weapon evolutions (Vampire Survivors / Hades Daedalus style): hold a weapon
 -- of a family, gather 3 boons of the matching set, and the weapon becomes its
@@ -478,7 +532,7 @@ local DROP_WEIGHT = { Common = 0, Uncommon = 40, Rare = 24, Epic = 10, Legendary
 function Weapons.randomDropId(rng, minRank: number?): string?
 	local pool = {}
 	for id, w in Weapons do
-		if type(w) == "table" and w.Rarity and not w.Starter and not w.Relic and (RANK[w.Rarity] or 1) >= (minRank or 1) then
+		if type(w) == "table" and w.Rarity and not w.Starter and not w.Relic and not w.Premium and (RANK[w.Rarity] or 1) >= (minRank or 1) then
 			local n = DROP_WEIGHT[w.Rarity] or 8
 			for _ = 1, n do table.insert(pool, id) end
 		end

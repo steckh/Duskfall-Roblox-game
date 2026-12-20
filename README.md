@@ -246,6 +246,36 @@ Dashboard (Associated Items > Passes) and paste its ID into
 `Shared/Monetization.lua` (`CosmeticPass`, `SupporterPass`). Until then those
 items show "Coming soon". Pass purchases only work in a published game.
 
+**Store.** The castle menu's **Store** button opens the Robux store. Every
+item is a specific thing at a shown price; nothing is random.
+
+| Item | Kind | Suggested price | What it does |
+|---|---|---|---|
+| Soul Shards 5 / 15 / 40 | Developer Product | 149 / 399 / 899 | Soul Tree currency; bosses and geodes still give shards free |
+| Echoes 1,000 / 3,000 / 8,000 | Developer Product | 49 / 129 / 299 | Castle currency |
+| Phoenix Feather ×1 / ×5 | Developer Product | 25 / 99 | On a killing blow, rise at half health; at most one per run; auto-use can be switched off |
+| Descent Key ×1 / ×5 | Developer Product | 49 / 199 | Start a run on the floor after a boss you've already reached (6, 11, 16…), with matching levels, boons and gold; not in the Daily Descent |
+| Grimoire of Echoes | Game Pass | 399 | Any hero can carry any signature ability (picked in the Store) |
+| Exalted Armory | Game Pass | 499 | Seven Exalted weapons in every hero's armory |
+| Echo Lantern | Game Pass | 299 | +50% Echoes per run |
+| Reaper, Tempest, Gunslinger | Game Pass | (your price) | Unlocks the hero |
+| Premium looks | Game Pass | 49–99 | In the Wardrobe; six new ones added |
+
+The Exalted Armory's weapons are Epic-tier, about as strong as an Epic
+dungeon drop. They never drop, and they can still evolve into relics.
+
+Setup: create each Developer Product and Game Pass on the Creator Dashboard
+(Monetization), then paste its ID into `Shared/Monetization.lua`
+(`Products[].ProductId`, `Passes[].PassId`, `ClassGamePass`, `CosmeticPass`).
+Anything left at 0 shows "Coming soon".
+
+Purchases are handled in `Server/MonetizationService.lua`. Each receipt is
+granted once:
+- Its id is stored on the profile, and the profile is saved before Roblox is
+  told the purchase is done.
+- A player whose data didn't load gets "not processed yet", so Roblox retries
+  later instead of the purchase being lost.
+
 **Analytics.** `Server/Analytics.lua` logs to the Creator Dashboard (only
 from the published game; Studio playtests send nothing):
 - Funnels > Onboarding: joined, intro finished, first run, first room cleared,

@@ -4,6 +4,7 @@
 -- controller, and shares a tiny `ctx` table so controllers can read run state.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Players = game:GetService("Players")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 
@@ -14,8 +15,10 @@ local CombatFeedback = require(controllers.CombatFeedback)
 local Effects = require(controllers.Effects)
 local EquipmentController = require(controllers.EquipmentController)
 local EnemyAnimator = require(controllers.EnemyAnimator)
+local Bobber = require(controllers.Bobber)
 local BossBar = require(controllers.BossBar)
 local SoulTreeUI = require(controllers.SoulTreeUI)
+local StoreUI = require(controllers.StoreUI)
 local AudioController = require(controllers.AudioController)
 local IntroCinematic = require(controllers.IntroCinematic)
 local Tutorial = require(controllers.Tutorial)
@@ -36,8 +39,10 @@ EquipmentController:Init(ctx)
 AudioController:Init(ctx) -- after Equipment: wraps ctx.triggerSwing
 IntroCinematic:Init(ctx)
 EnemyAnimator:Init()
+Bobber:Init()
 BossBar:Init()
 SoulTreeUI:Init(ctx)
+StoreUI:Init(ctx)
 InputController:Init(ctx)
 Tutorial:Init(ctx) -- after Input: wraps ctx.onAction
 HubBanter:Init(ctx)
@@ -66,6 +71,20 @@ on(Net.Names.QuestUpdate, function(list) UIController:UpdateQuests(list) end)
 on(Net.Names.FloorChanged, function(d)
 	UIController:OnFloorChanged(d)
 	AudioController:OnFloorChanged(d)
+	-- tell the server once the new floor is under our feet, so it lets go of us
+	task.spawn(function()
+		local params = RaycastParams.new()
+		for _ = 1, 60 do
+			local char = Players.LocalPlayer.Character
+			local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+			if root then
+				params.FilterDescendantsInstances = { char }
+				if workspace:Raycast(root.Position, Vector3.new(0, -16, 0), params) then break end
+			end
+			task.wait(0.1)
+		end
+		Net:Get(Net.Names.FloorReady):FireServer()
+	end)
 end)
 on(Net.Names.RunEnded, function(d)
 	AudioController:SetInRun(false)
@@ -103,6 +122,7 @@ end)
 on(Net.Names.Minimap, function(d) UIController:UpdateMinimap(d) end)
 on(Net.Names.OpenShop, function(d) UIController:ShowShop(d) end)
 on(Net.Names.SoulData, function(d) SoulTreeUI:Show(d) end)
+on(Net.Names.StoreData, function(d) StoreUI:Show(d) end)
 on(Net.Names.OpenHub, function(d)
 	AudioController:SetInRun(false)
 	if d and d.focus == "smith" then

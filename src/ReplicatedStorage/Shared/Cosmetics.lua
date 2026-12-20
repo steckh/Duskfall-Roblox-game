@@ -58,6 +58,10 @@ local list: { Item } = {
 			Color3.fromRGB(90, 170, 255), Color3.fromRGB(200, 110, 255) }, Pass = true },
 	{ Id = "SlashVoid", Kind = "Slash", Name = "Duskfire", Blurb = "Violet flame from below. For Supporters.",
 		Colors = { Color3.fromRGB(120, 60, 255), Color3.fromRGB(255, 80, 200) }, Supporter = true },
+	{ Id = "SlashSoulfire", Kind = "Slash", Name = "Soulfire", Blurb = "Pale blue flame, the colour of the Soul Tree.",
+		Colors = { Color3.fromRGB(220, 250, 255), Color3.fromRGB(90, 200, 255) }, Pass = true },
+	{ Id = "SlashAbyss", Kind = "Slash", Name = "Abyssal", Blurb = "Black at the heart, crimson at the edge.",
+		Colors = { Color3.fromRGB(30, 10, 30), Color3.fromRGB(220, 30, 60) }, Pass = true },
 
 	-- auras
 	{ Id = "AuraNone", Kind = "Aura", Name = "None", Blurb = "No aura.", Colors = { Color3.fromRGB(120, 120, 120) }, Free = true },
@@ -73,6 +77,10 @@ local list: { Item } = {
 		Colors = { Color3.fromRGB(70, 40, 110), Color3.fromRGB(20, 10, 30) }, Pass = true, Rate = 14, Speed = 0.8, Rise = 1.5, Texture = SMOKE },
 	{ Id = "AuraHalo", Kind = "Aura", Name = "Lanternlight", Blurb = "A warm glow. For Supporters.",
 		Colors = { Color3.fromRGB(255, 220, 140) }, Supporter = true, Rate = 9, Speed = 0.5, Rise = 2, Texture = SPARK },
+	{ Id = "AuraCrown", Kind = "Aura", Name = "Ember Crown", Blurb = "A ring of fire that never quite settles.",
+		Colors = { Color3.fromRGB(255, 230, 120), Color3.fromRGB(255, 90, 30) }, Pass = true, Rate = 22, Speed = 2, Rise = 4, Texture = SPARK },
+	{ Id = "AuraSouls", Kind = "Aura", Name = "Soul Motes", Blurb = "The lights of the Soul Tree follow you down.",
+		Colors = { Color3.fromRGB(200, 245, 255), Color3.fromRGB(110, 200, 255) }, Pass = true, Rate = 10, Speed = 0.7, Rise = 0.8, Texture = SPARK },
 
 	-- trails
 	{ Id = "TrailNone", Kind = "Trail", Name = "None", Blurb = "No trail.", Colors = { Color3.fromRGB(120, 120, 120) }, Free = true },
@@ -87,6 +95,10 @@ local list: { Item } = {
 	{ Id = "TrailRainbow", Kind = "Trail", Name = "Prism Wake", Blurb = "Every colour at once.",
 		Colors = { Color3.fromRGB(255, 90, 90), Color3.fromRGB(255, 220, 90), Color3.fromRGB(90, 255, 150),
 			Color3.fromRGB(90, 170, 255), Color3.fromRGB(200, 110, 255) }, Pass = true },
+	{ Id = "TrailComet", Kind = "Trail", Name = "Comet", Blurb = "White-hot at your heels, burning out behind.",
+		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 200, 90), Color3.fromRGB(255, 70, 30) }, Pass = true },
+	{ Id = "TrailShadow", Kind = "Trail", Name = "Shadowstep", Blurb = "A smear of darkness wherever you've been.",
+		Colors = { Color3.fromRGB(90, 60, 140), Color3.fromRGB(15, 10, 25) }, Pass = true },
 }
 
 Cosmetics.ITEMS = {} :: { [string]: Item }

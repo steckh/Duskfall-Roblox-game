@@ -13,6 +13,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local Debris = game:GetService("Debris")
+local CollectionService = game:GetService("CollectionService")
 
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -38,19 +39,14 @@ function DropService:Init(s)
 		f.Parent = workspace
 	end
 
-	-- single heartbeat loop drives all orb bobbing + pickup checks
+	-- one heartbeat loop checks every orb for pickup. The bob and spin run on
+	-- each client (Client/Bobber), so a moving orb costs no network traffic
 	RunService.Heartbeat:Connect(function()
-		local now = os.clock()
 		for orb, data in activeOrbs do
 			if not orb.Parent then
 				activeOrbs[orb] = nil
 				continue
 			end
-			-- bob + spin
-			local bob = math.sin((now - data.born) * 3) * 0.6
-			orb.CFrame = CFrame.new(data.basePos + Vector3.new(0, bob, 0))
-				* CFrame.Angles(0, (now - data.born) * (data.kind == "gold" and 3 or 1.5), 0)
-
 			-- pickup check vs the owning player
 			local owner = Players:GetPlayerByUserId(data.ownerId)
 			if owner then
@@ -136,6 +132,10 @@ function DropService:_spawnOrb(kind: string, position: Vector3, ownerId: number,
 	local jitter = Vector3.new(math.random(-3, 3), 0, math.random(-3, 3))
 	local pos = position + Vector3.new(0, 2.5, 0) + jitter
 	local orb = makeOrb(kind, pos, ownerId, amount)
+	orb:SetAttribute("BobAmp", 0.6)
+	orb:SetAttribute("BobSpeed", 3)
+	orb:SetAttribute("BobSpin", kind == "gold" and 3 or 1.5)
+	CollectionService:AddTag(orb, "Bob")
 	activeOrbs[orb] = {
 		kind = kind, amount = amount, ownerId = ownerId,
 		basePos = pos, born = os.clock(),
@@ -274,16 +274,13 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 	model.Parent = workspace.Orbs
 	weaponLoot[model] = ownerId
 
-	-- turn slowly where it fell
-	local base = position + Vector3.new(0, 2.2, 0)
-	local born = os.clock()
-	task.spawn(function()
-		while model.Parent do
-			local t = os.clock() - born
-			body.CFrame = CFrame.new(base + Vector3.new(0, math.sin(t * 2) * 0.25, 0)) * CFrame.Angles(0, t * 0.9, math.rad(20))
-			task.wait()
-		end
-	end)
+	-- turn slowly where it fell (animated on each client by Client/Bobber)
+	body.CFrame = CFrame.new(position + Vector3.new(0, 2.2, 0)) * CFrame.Angles(0, 0, math.rad(20))
+	body:SetAttribute("BobAmp", 0.25)
+	body:SetAttribute("BobSpeed", 2)
+	body:SetAttribute("BobSpin", 0.9)
+	body:SetAttribute("BobTilt", 20)
+	CollectionService:AddTag(body, "Bob")
 end
 
 -- clear a player's orbs when their run ends

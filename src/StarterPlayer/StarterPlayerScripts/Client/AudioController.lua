@@ -228,6 +228,7 @@ local EFFECT_SOUNDS: { [string]: { string } } = {
 	Meteorite = { "Slam" },
 	GeodeMined = { "Chime", "Magic" },
 	LastStand = { "Chime" },
+	Phoenix = { "Chime", "Magic" },
 	SetBonus = { "Chime" },
 	Swing = { "Swing" },
 	Roll = { "Whoosh" },

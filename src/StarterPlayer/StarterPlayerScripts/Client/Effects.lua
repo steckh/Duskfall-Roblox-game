@@ -874,12 +874,23 @@ local function geodeMined(d)
 	end
 end
 
--- Last Stand: a burst of gold light as the hero refuses to fall
+-- Last Stand: a burst of gold light as the hero refuses to fall (and the
+-- Phoenix Feather: the same, in fire, with flames climbing)
 local function lastStand(d)
 	local _, root = casterOf(d)
 	local at = (root and root.Position) or (d.cframe and d.cframe.Position)
 	if not at then return end
-	local gold = Color3.fromRGB(255, 215, 120)
+	local gold = d.phoenix and Color3.fromRGB(255, 120, 40) or Color3.fromRGB(255, 215, 120)
+	if d.phoenix then
+		for i = 1, 10 do
+			local a = i / 10 * math.pi * 2
+			local p = quickPart({ Size = Vector3.new(0.5, 2.4, 0.5), Color = i % 2 == 0 and Color3.fromRGB(255, 220, 90) or gold,
+				CastShadow = false, CFrame = CFrame.new(at + Vector3.new(math.cos(a) * 2.5, -1.5, math.sin(a) * 2.5)) })
+			TweenService:Create(p, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ CFrame = p.CFrame + Vector3.new(math.cos(a) * 1.5, 7, math.sin(a) * 1.5), Transparency = 1, Size = Vector3.new(0.1, 3.4, 0.1) }):Play()
+			Debris:AddItem(p, 0.8)
+		end
+	end
 	local ball = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3), Color = gold, Transparency = 0.3,
 		CastShadow = false, Position = at })
 	expandFade(ball, Vector3.new(14, 14, 14), 0.5)
@@ -1188,6 +1199,7 @@ local handlers: { [string]: (any) -> () } = {
 	Meteorite = meteorite,
 	GeodeMined = geodeMined,
 	LastStand = lastStand,
+	Phoenix = function(d) d.phoenix = true; lastStand(d) end,
 	Explosion = explosion,
 	Status = status,
 	Chain = chainBolt,
