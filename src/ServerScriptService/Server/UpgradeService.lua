@@ -77,6 +77,13 @@ local function rollChoices(runState, exclude: { [string]: boolean }?)
 		take(good)
 	end
 	while #picks < n and #pool > 0 do take(pool) end
+	-- every boon taken: top the offer up with repeatable fallbacks
+	if #picks < n then
+		for _, f in Upgrades.fillers() do
+			if #picks >= n then break end
+			if not (exclude and exclude[f.Id]) or #picks == 0 then table.insert(picks, f) end
+		end
+	end
 	return picks
 end
 
@@ -133,14 +140,20 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 	local up = Upgrades[upgradeId]
 	if not up or not up.Id then return nil end
 	up.Apply(runState)
+	if up.Filler then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = (verb or "Took") .. ": <b>" .. up.Name .. "</b>", rarity = "Common", icon = up.Icon })
+		services.RunManager:DeriveStats(runState)
+		services.RunManager:PushHUD(player)
+		return nil
+	end
 	runState.UpgradeStacks[upgradeId] = (runState.UpgradeStacks[upgradeId] or 0) + 1
 	services.DataService:Discover(player, "Boons", upgradeId)
 
 	local tag = Upgrades.tagOf(upgradeId)
-	local count = Upgrades.tagCounts(runState.UpgradeStacks)[tag] or 0
+	local count = tag and Upgrades.tagCounts(runState.UpgradeStacks)[tag] or 0
 	local unlocked = nil
 	for _, t in Upgrades.SET_THRESHOLDS do
-		if count == t then
+		if tag and count == t then
 			local set = Upgrades.Sets[tag]
 			if set then
 				set.Apply(runState)
@@ -153,14 +166,15 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 
 	services.RunManager:DeriveStats(runState)
 	Net:Get(Net.Names.Notify):FireClient(player, {
-		text = ("%s: <b>%s</b>  (Lv %d)"):format(verb or "Gained", up.Name, runState.UpgradeStacks[upgradeId]),
+		text = tag and ("%s: <b>%s</b>  (%s %d/%d)"):format(verb or "Gained", up.Name, Upgrades.Sets[tag].Name, count, Upgrades.SET_SIZE)
+			or ("%s: <b>%s</b>"):format(verb or "Gained", up.Name),
 		rarity = up.Rarity, icon = up.Icon, tag = tag,
 	})
 	if unlocked then
-		local tier = runState.SetBonuses[tag] > 1 and " II" or ""
+		local tier = ""
 		Net:Get(Net.Names.Notify):FireClient(player, {
-			text = ("Set bonus: <b>%s%s</b> — %s"):format(unlocked.Name, tier, unlocked.Description), rarity = "Legendary",
-			icon = ({ Might = "sword", Guard = "shield", Swift = "wing", Precision = "target", Blood = "drop", Arcane = "star", Fortune = "coin", Volley = "arrows" })[tag],
+			text = ("Set complete: <b>%s%s</b> — %s"):format(unlocked.Name, tier, unlocked.Description), rarity = "Legendary",
+			icon = ({ Might = "sword", Guard = "shield", Swift = "wing", Precision = "target", Blood = "drop", Arcane = "star", Fortune = "coin", Volley = "arrows", Thorns = "thorns" })[tag],
 			tag = tag,
 		})
 		Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = unlocked.Color })

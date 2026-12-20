@@ -286,7 +286,7 @@ IconFactory.GLYPHS = G
 -- the glyph of each build tag, gear slot, weapon type and potion
 IconFactory.TAG = {
 	Might = "sword", Guard = "shield", Swift = "wing", Precision = "target",
-	Blood = "drop", Arcane = "star", Fortune = "coin", Volley = "arrows",
+	Blood = "drop", Arcane = "star", Fortune = "coin", Volley = "arrows", Thorns = "thorns",
 }
 IconFactory.SLOT = { Helm = "helm", Chest = "plate", Gloves = "fist", Boots = "boot", Charm = "gem" }
 IconFactory.WEAPON_FAMILY = {

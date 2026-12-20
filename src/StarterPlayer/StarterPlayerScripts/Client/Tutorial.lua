@@ -212,7 +212,7 @@ function Tutorial:OnUpgradeChoices()
 	if not wanted or finished or explainedBoons then return end
 	explainedBoons = true
 	if ctx.toast then
-		ctx.toast("Level up! Pick a boon. Three boons of one set unlock its bonus.")
+		ctx.toast("Level up! Pick a boon. Collect all four boons of a colour to complete its set.")
 	end
 end
 

@@ -758,14 +758,14 @@ local nextT = Upgrades.nextThreshold(e.n)
 local chip = create("Frame", {
 BackgroundColor3 = COL.panel, BackgroundTransparency = 0.25, BorderSizePixel = 0,
 Size = UDim2.new(0, 74, 0, 34), LayoutOrder = i, ZIndex = 6,
-}, { corner(8), create("UIStroke", { Color = color, Thickness = e.n >= 3 and 1.5 or 1, Transparency = e.n >= 3 and 0 or 0.6 }) })
+}, { corner(8), create("UIStroke", { Color = color, Thickness = e.n >= 4 and 2 or 1, Transparency = e.n >= 4 and 0 or 0.6 }) })
 IconFactory.make(IconFactory.TAG[e.tag] or "question", {
-size = 28, color = color, rarity = e.n >= 6 and "Legendary" or e.n >= 3 and "Epic" or "Common",
+size = 28, color = color, rarity = e.n >= 4 and "Legendary" or e.n >= 3 and "Rare" or "Common",
 position = UDim2.new(0, 3, 0.5, 0), anchor = Vector2.new(0, 0.5), parent = chip, zIndex = 7,
 })
 create("TextLabel", {
-Text = nextT and ("%d/%d"):format(e.n, nextT) or tostring(e.n), Font = FONT, TextSize = 14,
-TextColor3 = e.n >= 3 and color or COL.text, BackgroundTransparency = 1,
+Text = nextT and ("%d/%d"):format(e.n, nextT) or "✓", Font = FONT, TextSize = 14,
+TextColor3 = e.n >= 4 and color or COL.text, BackgroundTransparency = 1,
 TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -36, 1, 0), Position = UDim2.new(0, 36, 0, 0), ZIndex = 7,
 }).Parent = chip
 local hit = create("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 8 }) :: TextButton
@@ -1898,11 +1898,14 @@ end
 else
 local ids = {}
 for id, u in Upgrades do
-if type(u) == "table" and u.Id then table.insert(ids, id) end
+if type(u) == "table" and u.Id and not u.Filler then table.insert(ids, id) end
 end
+-- by set (legendaries last), then Common to Epic within a set
 table.sort(ids, function(a, b)
-local ta, tb = Upgrades.tagOf(a), Upgrades.tagOf(b)
+local ta, tb = Upgrades.tagOf(a) or "~", Upgrades.tagOf(b) or "~"
 if ta ~= tb then return ta < tb end
+local ra, rb = Upgrades.rarityRank(Upgrades[a].Rarity), Upgrades.rarityRank(Upgrades[b].Rarity)
+if ra ~= rb then return ra < rb end
 return Upgrades[a].Name < Upgrades[b].Name
 end)
 for i, id in ids do
@@ -1910,9 +1913,9 @@ local u = Upgrades[id]
 local have = boons[id] == true
 total += 1
 if have then found += 1 end
-local set = Upgrades.Sets[Upgrades.tagOf(id)]
+local set = Upgrades.Sets[Upgrades.tagOf(id) or ""]
 codexCard(i, have, set and set.Color or COL.gold, u.Name,
-string.upper(Upgrades.tagOf(id)) .. "  ·  " .. string.upper(u.Rarity) .. "  ·  MAX " .. tostring(u.MaxStacks or 1),
+set and (string.upper(set.Name) .. " SET  ·  " .. string.upper(u.Rarity)) or "LEGENDARY  ·  NO SET",
 have and u.Description or "A boon you have not yet been offered.", nil,
 { u.Icon or "question", set and set.Color or COL.gold, u.Rarity })
 end
@@ -2016,7 +2019,7 @@ BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(
 }) :: TextLabel
 refs.upgradeTitle.Parent = overlay
 refs.upgradeHint = create("TextLabel", {
-Text = "Pick one. Each boon can level up; three of one colour unlock a set bonus.", Font = FONT_R, TextSize = 16, TextColor3 = COL.dim,
+Text = "Pick one. Collect all four boons of a colour to complete its set.", Font = FONT_R, TextSize = 16, TextColor3 = COL.dim,
 BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0.5, -228), ZIndex = 11,
 }) :: TextLabel
 refs.upgradeHint.Parent = overlay
@@ -2246,6 +2249,11 @@ local choices = d.choices or d
 refs.upgradeRerolls = d.rerolls or 0
 refs.upgradeReroll.Text = ("Reroll  (%d left)"):format(refs.upgradeRerolls)
 refs.upgradeReroll.TextColor3 = refs.upgradeRerolls > 0 and COL.text or COL.dim
+-- nothing left to roll for once every boon is taken
+local onlyFillers = #choices > 0
+for _, c in choices do if not (Upgrades[c.id] and Upgrades[c.id].Filler) then onlyFillers = false end end
+refs.upgradeReroll.Visible = not onlyFillers
+if onlyFillers then refs.upgradeRerolls = 0 end
 refs.upgradeTitle.Text = d.level and ("LEVEL " .. d.level) or "LEVEL UP"
 for _, child in refs.upgradeHolder:GetChildren() do
 if child:IsA("TextButton") then child:Destroy() end
@@ -2293,7 +2301,7 @@ Text = string.upper(c.rarity), Font = FONT, TextSize = 12, TextColor3 = rc,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
 Size = UDim2.new(0.5, 0, 0, 14), ZIndex = 13,
 }).Parent = card
-local state = level <= 0 and "NEW" or (level + 1 >= maxL and ("LV %d → MAX"):format(level)) or ("LV %d → %d"):format(level, level + 1)
+local state = def.Filler and "REPEATABLE" or (c.rarity == "Legendary" and "ONE OF A KIND") or (c.tag and ("PIECE %d/4"):format((c.tagCount or 0) + 1)) or "NEW"
 create("TextLabel", {
 Text = state, Font = FONT, TextSize = 12, TextColor3 = level <= 0 and COL.gold or COL.text,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right,
@@ -2310,11 +2318,27 @@ Text = c.name, Font = FONT_H, TextSize = 22, TextColor3 = COL.text,
 BackgroundTransparency = 1, TextWrapped = true,
 Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 0, 112), ZIndex = 13,
 }).Parent = card
-local pips = IconFactory.pips(level, maxL, tagColor, 11, true)
-pips.AnchorPoint = Vector2.new(0.5, 0)
-pips.Position = UDim2.new(0.5, 0, 0, 140)
-for _, x in pips:GetDescendants() do if x:IsA("GuiObject") then x.ZIndex = 13 end end
-pips.Parent = card
+-- the set's four pieces: held ones lit, this one ringed, the rest dim
+local members = c.tag and Upgrades.SET_MEMBERS[c.tag]
+if members then
+local held = refs.lastBoons or {}
+local row = create("Frame", {
+BackgroundTransparency = 1, Size = UDim2.new(0, #members * 24 - 4, 0, 20), AnchorPoint = Vector2.new(0.5, 0),
+Position = UDim2.new(0.5, 0, 0, 140), ZIndex = 13,
+}, { create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }) })
+for i, mid in members do
+local m = Upgrades[mid]
+local have = (held[mid] or 0) > 0
+local this = mid == c.id
+local cell = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 20, 0, 20), LayoutOrder = i, ZIndex = 13 })
+IconFactory.make(m.Icon or "question", { size = 20, color = tagColor, rarity = m.Rarity, dim = not (have or this), parent = cell, zIndex = 13 })
+if this then
+create("UIStroke", { Color = Color3.new(1, 1, 1), Thickness = 2 }).Parent = cell:FindFirstChildWhichIsA("Frame")
+end
+cell.Parent = row
+end
+row.Parent = card
+end
 local y = 162
 if c.tag then tagChip(card, c, y, 13); y += 30 end
 -- what it does: stat lines (now → next) or the description
@@ -2341,7 +2365,7 @@ end
 local after = (c.tagCount or 0) + 1
 if set and not footer and not (c.nextSet and after == c.nextSet) then
 create("TextLabel", {
-Text = ('<font color="#%s"><b>%s</b></font> at %d: %s'):format(tagColor:ToHex(), set.Name, c.nextSet or 6, set.Description),
+Text = ('<font color="#%s"><b>%s</b></font> (all 4): %s'):format(tagColor:ToHex(), set.Name, set.Description),
 RichText = true, Font = FONT_R, TextSize = 12, TextColor3 = COL.dim, TextWrapped = true,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Bottom,
 Size = UDim2.new(1, -26, 0, 32), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), ZIndex = 13,
@@ -2386,8 +2410,8 @@ local n = ({ [Enum.KeyCode.One] = 1, [Enum.KeyCode.Two] = 2, [Enum.KeyCode.Three
 if n and cards[n] then choose(cards[n].c) end
 if input.KeyCode == Enum.KeyCode.R and (refs.upgradeRerolls or 0) > 0 then Net:Get(Net.Names.RerollUpgrade):FireServer() end
 end)
-refs.upgradeHint.Text = touch and "Tap a boon to take it. Three of one colour unlock a set bonus."
-or "Click or press 1–" .. #cards .. " to take a boon  ·  R to reroll  ·  three of one colour unlock a set bonus"
+refs.upgradeHint.Text = touch and "Tap a boon to take it. All four of a colour complete its set."
+or "Click or press 1–" .. #cards .. " to take a boon  ·  R to reroll  ·  all four boons of a colour complete its set"
 refs.upgradeOverlay.Visible = true
 if UIS.GamepadEnabled and cards[1] then GuiService.SelectedObject = cards[1].card end
 end
@@ -2474,11 +2498,11 @@ end)
 for i, id in ids do
 if i > 20 then break end
 local def = Upgrades[id]
-local set = Upgrades.Sets[Upgrades.tagOf(id)]
+local set = Upgrades.Sets[Upgrades.tagOf(id) or ""]
 local cell = create("Frame", { BackgroundTransparency = 1, LayoutOrder = i, ZIndex = 22 })
 IconFactory.make(def.Icon or "question", { size = 40, color = set and set.Color or COL.gold, rarity = def.Rarity, parent = cell, zIndex = 22 })
 create("TextLabel", {
-Text = "Lv " .. d.boons[id], Font = FONT, TextSize = 11, TextColor3 = COL.dim, BackgroundTransparency = 1,
+Text = set and set.Name or "Legend", Font = FONT, TextSize = 10, TextColor3 = set and set.Color or COL.gold, BackgroundTransparency = 1, TextTruncate = Enum.TextTruncate.AtEnd,
 Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 1, -12), ZIndex = 22,
 }).Parent = cell
 cell.Parent = refs.runEndBoons
@@ -2667,15 +2691,11 @@ Text = "", Font = FONT_R, TextSize = 13, TextColor3 = COL.dim, BackgroundTranspa
 TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 18), Position = UDim2.new(0, 0, 0, 36), ZIndex = 40,
 })
 refs.buildSub.Parent = panel
-refs.buildSets = create("Frame", {
-BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 92), Position = UDim2.new(0, 0, 0, 62), ZIndex = 40,
-}, { create("UIGridLayout", { CellSize = UDim2.new(0, 191, 0, 42), CellPadding = UDim2.new(0, 6, 0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
-refs.buildSets.Parent = panel
 refs.buildList = create("ScrollingFrame", {
-BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -216), Position = UDim2.new(0, 0, 0, 162),
+BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -110), Position = UDim2.new(0, 0, 0, 62),
 BorderSizePixel = 0, ScrollBarThickness = 6, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
 ScrollBarImageColor3 = COL.gold, ZIndex = 40,
-}, { create("UIGridLayout", { CellSize = UDim2.new(0, 252, 0, 84), CellPadding = UDim2.new(0, 8, 0, 8), SortOrder = Enum.SortOrder.LayoutOrder }) })
+}, { create("UIGridLayout", { CellSize = UDim2.new(0, 386, 0, 132), CellPadding = UDim2.new(0, 10, 0, 10), SortOrder = Enum.SortOrder.LayoutOrder }) })
 refs.buildList.Parent = panel
 local close = makeButton("Close", COL.panel2, UDim2.new(0, 160, 0, 38), UDim2.new(0.5, -80, 1, -38))
 close.ZIndex = 40
@@ -2688,94 +2708,85 @@ function UIController:ShowBuild()
 if not refs.buildOverlay then return end
 local IconFactory = require(script.Parent.IconFactory)
 local boons = refs.lastBoons or {}
-local build = refs.lastBuild or Upgrades.tagCounts(boons)
-for _, c in refs.buildSets:GetChildren() do if c:IsA("Frame") then c:Destroy() end end
 for _, c in refs.buildList:GetChildren() do if c:IsA("Frame") then c:Destroy() end end
--- the eight set colours: progress and what each gives
+local function has(id) return (boons[id] or 0) > 0 end
+-- one block per set: its four pieces and the completion bonus; started sets first
 local tags = {}
+local counts = Upgrades.tagCounts(boons)
 for tag in Upgrades.Sets do table.insert(tags, tag) end
 table.sort(tags, function(a, b)
-local na, nb = build[a] or 0, build[b] or 0
+local na, nb = counts[a] or 0, counts[b] or 0
 if na ~= nb then return na > nb end
 return a < b
 end)
-for i, tag in tags do
-local set = Upgrades.Sets[tag]
-local n = build[tag] or 0
-local lit = n >= 3
-local chip = create("Frame", {
-BackgroundColor3 = lit and set.Color:Lerp(COL.panel, 0.75) or COL.panel2, BorderSizePixel = 0, LayoutOrder = i, ZIndex = 40,
-}, { corner(8), create("UIStroke", { Color = set.Color, Thickness = lit and 1.5 or 1, Transparency = n > 0 and 0.1 or 0.75 }) })
-IconFactory.make(IconFactory.TAG[tag] or "question", {
-size = 32, color = set.Color, rarity = n >= 6 and "Legendary" or lit and "Epic" or "Common", dim = n == 0,
-position = UDim2.new(0, 5, 0.5, 0), anchor = Vector2.new(0, 0.5), parent = chip, zIndex = 41,
-})
-local nextT = Upgrades.nextThreshold(n)
+local done, total = 0, 0
+local function block(order: number, title: string, sub: string, color: Color3, lit: boolean, ids: { string })
+local f = create("Frame", {
+BackgroundColor3 = lit and color:Lerp(COL.panel, 0.8) or COL.panel2, BorderSizePixel = 0, LayoutOrder = order, ZIndex = 40,
+}, { corner(10), create("UIStroke", { Color = color, Thickness = lit and 2 or 1, Transparency = lit and 0 or 0.55 }) })
 create("TextLabel", {
-Text = ('<b>%s</b>  <font color="#%s">%s</font>'):format(set.Name, set.Color:ToHex(), nextT and (n .. "/" .. nextT) or (n .. " ◆◆")),
-RichText = true, Font = FONT, TextSize = 13, TextColor3 = n > 0 and COL.text or COL.dim, BackgroundTransparency = 1,
-TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -44, 0, 16), Position = UDim2.new(0, 42, 0, 3), ZIndex = 41,
-}).Parent = chip
+Text = title, RichText = true, Font = FONT_H, TextSize = 16, TextColor3 = COL.text, BackgroundTransparency = 1,
+TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -16, 0, 20), Position = UDim2.new(0, 10, 0, 6), ZIndex = 41,
+}).Parent = f
 create("TextLabel", {
-Text = set.Description, Font = FONT_R, TextSize = 11, TextColor3 = COL.dim, BackgroundTransparency = 1, TextWrapped = true,
-TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, TextTruncate = Enum.TextTruncate.AtEnd,
-Size = UDim2.new(1, -44, 0, 20), Position = UDim2.new(0, 42, 0, 19), ZIndex = 41,
-}).Parent = chip
-chip.Parent = refs.buildSets
-end
--- every boon held, strongest first
-local ids = {}
-local total = 0
-for id, n in boons do
-if Upgrades[id] and n > 0 then table.insert(ids, id); total += n end
-end
-table.sort(ids, function(a, b)
-local ra, rb = Upgrades.rarityRank(Upgrades[a].Rarity), Upgrades.rarityRank(Upgrades[b].Rarity)
-if ra ~= rb then return ra > rb end
-if boons[a] ~= boons[b] then return boons[a] > boons[b] end
-return Upgrades[a].Name < Upgrades[b].Name
-end)
+Text = sub, RichText = true, Font = FONT_R, TextSize = 12, TextColor3 = COL.dim, BackgroundTransparency = 1, TextWrapped = true,
+TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
+Size = UDim2.new(1, -16, 0, 30), Position = UDim2.new(0, 10, 0, 26), ZIndex = 41,
+}).Parent = f
+local row = create("Frame", {
+BackgroundTransparency = 1, Size = UDim2.new(1, -16, 0, 68), Position = UDim2.new(0, 8, 0, 58), ZIndex = 41,
+}, { create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 4), SortOrder = Enum.SortOrder.LayoutOrder }) })
 for i, id in ids do
 local def = Upgrades[id]
-local n = boons[id]
-local set = Upgrades.Sets[Upgrades.tagOf(id)]
-local color = set and set.Color or COL.gold
-local rc = Util.rarityColor(def.Rarity)
-local card = create("Frame", {
-BackgroundColor3 = COL.panel2, BorderSizePixel = 0, LayoutOrder = i, ZIndex = 40,
-}, { corner(10), create("UIStroke", { Color = rc, Thickness = 1.2, Transparency = 0.3 }) })
-IconFactory.make(def.Icon or "question", {
-size = 56, color = color, rarity = def.Rarity, position = UDim2.new(0, 8, 0.5, 0), anchor = Vector2.new(0, 0.5),
-parent = card, zIndex = 41,
+local got = has(id)
+local cell = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 88, 1, 0), LayoutOrder = i, ZIndex = 41 })
+IconFactory.make(got and def.Icon or "question", {
+size = 44, color = got and color or Color3.fromRGB(90, 84, 96), rarity = def.Rarity, dim = not got,
+position = UDim2.new(0.5, 0, 0, 0), anchor = Vector2.new(0.5, 0), parent = cell, zIndex = 41,
 })
 create("TextLabel", {
-Text = def.Name, Font = FONT_H, TextSize = 16, TextColor3 = COL.text, BackgroundTransparency = 1,
-TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-Size = UDim2.new(1, -76, 0, 20), Position = UDim2.new(0, 72, 0, 6), ZIndex = 41,
-}).Parent = card
-local pips = IconFactory.pips(n, def.MaxStacks or 1, color, 9, false)
-pips.Position = UDim2.new(0, 72, 0, 28)
-for _, x in pips:GetDescendants() do if x:IsA("GuiObject") then x.ZIndex = 41 end end
-pips.Parent = card
-local parts = {}
-for _, stat in def.Stats or {} do table.insert(parts, stat[1] .. " " .. Upgrades.statAt(stat, n)) end
-create("TextLabel", {
-Text = #parts > 0 and table.concat(parts, "  ·  ") or def.Description, Font = FONT_R, TextSize = 12,
-TextColor3 = Color3.fromRGB(150, 225, 150), BackgroundTransparency = 1, TextWrapped = true,
-TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-Size = UDim2.new(1, -78, 0, 32), Position = UDim2.new(0, 72, 0, 46), ZIndex = 41,
-}).Parent = card
-card.Parent = refs.buildList
+Text = got and def.Name or string.upper(def.Rarity), Font = got and FONT or FONT_R, TextSize = 11,
+TextColor3 = got and COL.text or Util.rarityColor(def.Rarity), TextTransparency = got and 0 or 0.35,
+BackgroundTransparency = 1, TextTruncate = Enum.TextTruncate.AtEnd,
+Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 48), ZIndex = 41,
+}).Parent = cell
+-- hovering a held piece shows what it does
+if got then
+local hit = create("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 42 }) :: TextButton
+hit.Parent = cell
+hit.MouseEnter:Connect(function() refs.buildSub.Text = ("<b>%s</b>: %s"):format(def.Name, def.Description) end)
+hit.Activated:Connect(function() refs.buildSub.Text = ("<b>%s</b>: %s"):format(def.Name, def.Description) end)
 end
-if #ids == 0 then
-local empty = create("Frame", { BackgroundTransparency = 1, LayoutOrder = 1, ZIndex = 40 })
-create("TextLabel", {
-Text = "No boons yet. Level up to pick your first.", Font = FONT_R, TextSize = 15, TextColor3 = COL.dim,
-BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 41,
-}).Parent = empty
-empty.Parent = refs.buildList
+cell.Parent = row
 end
-refs.buildSub.Text = ("%d boons taken  ·  three of one colour unlock its set, six unlock it again"):format(total)
+row.Parent = f
+f.Parent = refs.buildList
+end
+for i, tag in tags do
+local set = Upgrades.Sets[tag]
+local n = counts[tag] or 0
+local members = Upgrades.SET_MEMBERS[tag] or {}
+total += 1
+if n >= #members then done += 1 end
+block(i, ('%s  <font color="#%s">%d/%d%s</font>'):format(set.Name, set.Color:ToHex(), n, #members, n >= #members and "  ✓ complete" or ""),
+"Set bonus: " .. set.Description, set.Color, n >= #members, members)
+end
+-- the legendaries: one-offs, no set
+local legends = {}
+for id, up in Upgrades do
+if type(up) == "table" and up.Id and up.Rarity == "Legendary" and not up.Tag then table.insert(legends, id) end
+end
+table.sort(legends, function(a, b) return Upgrades[a].Name < Upgrades[b].Name end)
+local heldLegends = {}
+for _, id in legends do if has(id) then table.insert(heldLegends, id) end end
+if #heldLegends > 0 then
+block(#tags + 1, ('Legendary  <font color="#%s">%d</font>'):format(Util.rarityColor("Legendary"):ToHex(), #heldLegends),
+"One of a kind, no set.", Util.rarityColor("Legendary"), true, heldLegends)
+end
+local taken = 0
+for id, n in boons do if Upgrades[id] and n > 0 then taken += 1 end end
+refs.buildSub.RichText = true
+refs.buildSub.Text = ("%d boons taken  ·  %d of %d sets complete  ·  hover a boon to read it"):format(taken, done, total)
 refs.buildOverlay.Visible = true
 end
 

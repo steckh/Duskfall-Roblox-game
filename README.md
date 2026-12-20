@@ -106,31 +106,40 @@ positioning matters; you also move slower and can't attack while blocking. **Q**
 (or the hotbar slot) fires your class ability, shown on a Roblox-style hotbar
 with a cooldown sweep.
 
-**Level-up boons.** Each level offers three boons (more with the Fortune
-set or Avarice), and every 5th level guarantees one Rare or better. Boons
-**level up** like spells in a survivor game: taking one again raises its
-level, up to 5 for Commons, 4 Uncommon, 3 Rare, 2 Epic and 1 Legendary. Each
-card shows the boon's icon, its level diamonds, and its stats as
-"now → next" (for example *Damage +15% → +32%*). Projectile boons are only
-offered while you hold a ranged weapon. Every boon carries a **build tag**:
-Might, Guard, Swift, Precision, Blood, Arcane, Fortune or Volley. Taking **3**
-and **6** boons of one tag unlocks that tag's **set bonus** (for example
-Warlord: +20% damage, Archon: −25% ability cooldowns, Barrage: +1 projectile
-and pierce). Offers lean toward tags you already have, and each card shows its
-tag progress and what the set gives. Pick with a click, a tap, keys **1–3**
-(R rerolls) or the gamepad. You start a run with one **reroll** and earn one
-more per floor (up to 3). The HUD shows one icon chip per tag; click it, the
-scroll button under the map or press **B** for **Your Build**: every boon
-held with its level and totals, and all eight sets.
+**Level-up boons.** Each level offers three boons (more with the Midas set
+or Avarice), and every 5th level guarantees one Rare or better. **Every boon
+is unique**: once taken it leaves the pool. Boons come in **9 sets of four**,
+one Common, one Uncommon, one Rare and one Epic each:
 
-**Boon balance.** Each pick is budgeted in "+10% damage" units: Common 1,
-Uncommon 1.4, Rare 2, Epic 2.8, Legendary 4 or a unique effect. Hard caps
-keep stacks sane: dodge 50%, lifesteal 30%, damage reduction 60%, and armor
-can block at most 60% of any hit (it used to make early hits 1 damage).
-Weaker duplicates were reworked (Bloodthirst is now the Common lifesteal,
-Hardy became Second Wind with a heal, Executioner adds +40% damage to enemies
-under 35% health, Warding gives 10% damage reduction, Avarice is a real
-Legendary).
+| Set | Colour | Boons (C / U / R / E) | Completion bonus |
+|---|---|---|---|
+| Warlord | Might | Sharpened, Brutality, Warcry, Overpower | +20% damage, +10% attack speed |
+| Bastion | Guard | Vitality, Iron Skin, Juggernaut, Warding | +5 armor, +15% max health |
+| Quicksilver | Swift | Swift Feet, Adrenaline, Momentum, Phantom | +10% dodge, +12% move speed |
+| Deadeye | Precision | Keen Eye, Heavy Hits, Executioner, Assassin | +10% crit chance, +50% crit damage |
+| Sanguine | Blood | Bloodthirst, Feast, Lifeblood, Bloodlust | every kill heals 4% |
+| Archon | Arcane | Insight, Quickcast, Archmage, Sorcerer's Pact | −25% ability cooldown |
+| Midas | Fortune | Greed, Scholar, Serendipity, Lucky Star | +10% gold from kills, +1 boon choice |
+| Barrage | Volley | Piercing Rounds, Multishot, Volley, Detonate | +1 projectile, +1 pierce |
+| Briarheart | Thorns | Spiked Hide, Toughened, Thorns, Iron Maiden | +25% thorns, +3 armor |
+
+Holding all four completes the set and grants its bonus on top. **Legendary**
+boons (Glass Cannon, Berserker, Unstoppable, Bulwark, Apex Predator, Avarice)
+belong to no set and are one-offs. Offers lean toward sets you've started, and
+strongly toward the last missing piece. Once every boon is taken, level-ups
+offer repeatable **Gold Cache** and **Second Wind** (heal 50%) instead.
+Each card shows the boon's icon, its stats, its piece number and the set's
+four icons (held ones lit). Projectile boons are only offered while you hold
+a ranged weapon. Pick with a click, a tap, keys **1–3** (R rerolls) or the
+gamepad. You start a run with one **reroll** and earn one more per floor (up
+to 3). The HUD shows one chip per set (2/4, ✓ when complete); click it, the
+scroll button under the map or press **B** for **Your Build**, a collection
+sheet of every set with its pieces and bonus, plus your Legendaries.
+
+**Boon balance.** Each pick is budgeted in "+10% damage" units: Common about
+1.5, Uncommon 2.2, Rare 3, Epic 4.5, Legendary 6 or a unique effect, and a set
+bonus is worth about an Epic. Hard caps keep builds sane: dodge 50%,
+lifesteal 30%, damage reduction 60%, and armor blocks at most 60% of any hit.
 
 **Icons.** `Client/IconFactory.lua` draws every icon from UI shapes, so nothing
 is uploaded: 52 glyphs (blades, shields, drops, runes, coins...) on a badge

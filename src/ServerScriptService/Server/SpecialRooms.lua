@@ -282,6 +282,9 @@ function SpecialRooms:UseAltar(player, room, pedestal)
 	if boon then
 		services.UpgradeService:Grant(player, runState, boon.Id, "The altar grants")
 		recolorRarityCrystal(services.RunManager:GetFloorModel(player), room.id, boon.Rarity)
+	else
+		-- every boon already taken: the altar pays out instead
+		services.UpgradeService:Grant(player, runState, "GoldCache", "The altar grants")
 	end
 	services.RunManager:PushHUD(player)
 end
