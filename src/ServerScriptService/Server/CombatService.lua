@@ -207,6 +207,12 @@ local function applyTrait(enemy: Model, player: Player, amount: number, weaponId
 	end
 end
 
+-- abilities use the same statuses
+CombatService.Slow = function(enemy: Model, frac: number, dur: number) slow(enemy, frac, dur, "chill") end
+CombatService.Stun = stun
+CombatService.Dot = function(enemy: Model, player: Player, total: number, dur: number, kind: string) dot(enemy, player, total, dur, kind) end
+CombatService.Chain = chain
+
 -- ===== apply damage to an enemy =====
 -- opts = { attacker(Player?), knockFrom(Vector3?), knockback(number?), isCrit(bool?) }
 function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
@@ -241,7 +247,8 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	end
 
 	-- knockback
-	if opts.knockFrom and opts.knockback and opts.knockback > 0 and not enemy:GetAttribute("IsBoss") then
+	-- (a negative knockback pulls toward knockFrom)
+	if opts.knockFrom and opts.knockback and opts.knockback ~= 0 and not enemy:GetAttribute("IsBoss") then
 		local dir = (root.Position - opts.knockFrom)
 		dir = Vector3.new(dir.X, 0, dir.Z)
 		if dir.Magnitude > 0.1 then

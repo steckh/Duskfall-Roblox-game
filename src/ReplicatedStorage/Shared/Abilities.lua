@@ -12,6 +12,13 @@ export type AbilityContext = {
 	damage: (target: Model, amount: number, knockFrom: Vector3?) -> (),
 	enemiesNear: (pos: Vector3, radius: number) -> { Model },
 	playEffect: (name: string, cframe: CFrame, extra: any?) -> (),
+	slow: (enemy: Model, frac: number, dur: number) -> (),
+	stun: (enemy: Model, dur: number) -> (),
+	bleed: (enemy: Model, total: number, dur: number?) -> (),
+	chain: (enemy: Model, amount: number, jumps: number) -> (),
+	heal: (frac: number) -> (),
+	shoot: (dir: Vector3, damage: number, opts: any?) -> (),
+	aim: () -> Vector3,
 }
 
 -- Damage lands in step with the caster's animation (EquipmentController plays
@@ -25,13 +32,61 @@ export type Ability = {
 	Execute: (ctx: AbilityContext) -> (),
 }
 
+local Weapons = require(script.Parent.Weapons)
+
+-- An ability's base hit: the class's damage plus 60% of the held weapon's,
+-- so abilities keep up as weapons improve. (AbilityDamageMult boons apply on top.)
+local function power(ctx): number
+	local w = Weapons[ctx.runState.WeaponId]
+	return (ctx.runState.DerivedStats.Damage or 6) + ((w and w.Damage) or 10) * 0.6
+end
+
+-- enemies in a wedge in front of `from` along `dir`
+local function inCone(ctx, from: Vector3, dir: Vector3, range: number, halfAngle: number): { Model }
+	local out = {}
+	local cosA = math.cos(math.rad(halfAngle))
+	for _, e in ctx.enemiesNear(from, range) do
+		local r = e.PrimaryPart
+		if r then
+			local to = Vector3.new(r.Position.X - from.X, 0, r.Position.Z - from.Z)
+			if to.Magnitude < 1 or to.Unit:Dot(dir) >= cosA then table.insert(out, e) end
+		end
+	end
+	return out
+end
+
+-- where a targeted ability lands: the enemy nearest the aim line within
+-- `maxRange` (and no closer than `minRange`), else `fallback` studs ahead
+local function landingSpot(ctx, dir: Vector3, minRange: number, maxRange: number, fallback: number): Vector3
+	local from = ctx.root.Position
+	local best, bestScore = nil, math.huge
+	for _, e in inCone(ctx, from, dir, maxRange, 40) do
+		local r = e.PrimaryPart
+		if r then
+			local to = Vector3.new(r.Position.X - from.X, 0, r.Position.Z - from.Z)
+			local along = to:Dot(dir)
+			local off = (to - dir * along).Magnitude
+			local score = along * 0.5 + off * 2
+			if score < bestScore then best, bestScore = along, score end
+		end
+	end
+	local dist = best and math.clamp(best, minRange, maxRange) or fallback
+	return from + dir * dist
+end
+
+local function face(ctx, dir: Vector3)
+	local p = ctx.root.Position
+	ctx.root.CFrame = CFrame.lookAt(p, p + dir)
+end
+
 local Abilities: { [string]: Ability } = {
+	-- ===== Warrior =====
 	Whirlwind = {
 		Id = "Whirlwind", Name = "Whirlwind", Cooldown = 6, ManaCost = 30,
-		Description = "Spin for heavy damage to all nearby enemies.",
+		Description = "Spin twice with your weapon out, hitting everything around you twice.",
 		Execute = function(ctx)
 			ctx.playEffect("Whirlwind", ctx.root.CFrame)
-			local base = (ctx.runState.DerivedStats.Damage or 10) * 1.3
+			local base = power(ctx) * 1.1
 			local root = ctx.root
 			for pulse = 0, 1 do
 				task.delay(0.1 + pulse * 0.28, function()
@@ -43,38 +98,220 @@ local Abilities: { [string]: Ability } = {
 			end
 		end,
 	},
+	-- ===== Mage =====
 	Meteor = {
 		Id = "Meteor", Name = "Meteor", Cooldown = 9, ManaCost = 50,
-		Description = "Call down a meteor where you aim for massive AoE.",
+		Description = "Call down a meteor where you aim: a huge blast on landing.",
 		Execute = function(ctx)
-			local aim = ctx.root.Position + ctx.root.CFrame.LookVector * 20
+			local dir = ctx.aim()
+			face(ctx, dir)
+			local aim = landingSpot(ctx, dir, 6, 30, 18)
 			ctx.playEffect("Meteor", CFrame.new(aim), { from = ctx.root.Position })
-			local base = (ctx.runState.DerivedStats.Damage or 10) * 4
+			local base = power(ctx) * 3
 			-- the caster raises it for 0.3s and it falls for 0.3s
 			task.delay(0.6, function()
 				for _, enemy in ctx.enemiesNear(aim, 14) do
-					ctx.damage(enemy, base, aim)
+					ctx.damage(enemy, base, aim, { knockback = 35 })
 				end
 			end)
 		end,
 	},
+	-- ===== Ranger =====
 	Dash = {
 		Id = "Dash", Name = "Dash", Cooldown = 4, ManaCost = 20,
-		Description = "Blink forward, leaving a damaging trail.",
+		Description = "Lunge forward, cutting everything along the way.",
 		Execute = function(ctx)
-			local dir = ctx.root.CFrame.LookVector
+			local dir = ctx.aim()
 			local from = ctx.root.Position
 			local target = from + dir * 28
 			ctx.playEffect("Dash", ctx.root.CFrame, { from = from, to = target })
 			ctx.root.CFrame = CFrame.new(target, target + dir)
-			local base = (ctx.runState.DerivedStats.Damage or 10) * 1.5
-			-- everything along the path is cut, not only at the landing spot
+			local base = power(ctx) * 1.4
 			local hit = {}
 			for i = 0, 4 do
 				local p = from + dir * (28 * i / 4)
 				for _, enemy in ctx.enemiesNear(p, 7) do
 					if not hit[enemy] then hit[enemy] = true; ctx.damage(enemy, base, p) end
 				end
+			end
+		end,
+	},
+	-- ===== Assassin =====
+	Shadowstep = {
+		Id = "Shadowstep", Name = "Shadowstep", Cooldown = 5, ManaCost = 25,
+		Description = "Vanish and reappear behind the nearest enemy, stabbing for a sure critical hit that bleeds.",
+		Execute = function(ctx)
+			local from = ctx.root.Position
+			local dir = ctx.aim()
+			-- the nearest enemy, favouring the one you aim at
+			local best, bestScore = nil, math.huge
+			for _, e in ctx.enemiesNear(from, 32) do
+				local r = e.PrimaryPart
+				if r then
+					local to = Vector3.new(r.Position.X - from.X, 0, r.Position.Z - from.Z)
+					local score = to.Magnitude * (1.6 - math.max(0, to.Magnitude > 0 and to.Unit:Dot(dir) or 1))
+					if score < bestScore then best, bestScore = e, score end
+				end
+			end
+			local target, look
+			if best and best.PrimaryPart then
+				local ep = best.PrimaryPart.Position
+				local away = Vector3.new(ep.X - from.X, 0, ep.Z - from.Z)
+				away = away.Magnitude > 0.1 and away.Unit or dir
+				target = Vector3.new(ep.X, from.Y, ep.Z) + away * 3.5
+				look = -away
+			else
+				target = from + dir * 16
+				look = dir
+			end
+			ctx.playEffect("Shadowstep", ctx.root.CFrame, { from = from, to = target })
+			ctx.root.CFrame = CFrame.lookAt(target, target + look)
+			if best then
+				local base = power(ctx) * 4
+				task.delay(0.16, function()
+					if not best.Parent then return end
+					ctx.damage(best, base, target, { crit = true, knockback = 10 })
+					ctx.bleed(best, base * 0.6, 3)
+				end)
+			end
+		end,
+	},
+	-- ===== Frostweaver =====
+	FrostNova = {
+		Id = "FrostNova", Name = "Frost Nova", Cooldown = 7, ManaCost = 35,
+		Description = "Slam the ground: a ring of ice bursts out, freezing enemies for a moment and slowing them 60%.",
+		Execute = function(ctx)
+			ctx.playEffect("FrostNova", ctx.root.CFrame)
+			local base = power(ctx) * 1.4
+			local root = ctx.root
+			task.delay(0.28, function()
+				if not root.Parent then return end
+				for _, enemy in ctx.enemiesNear(root.Position, 18) do
+					ctx.damage(enemy, base, root.Position, { knockback = 12 })
+					ctx.stun(enemy, 0.7)
+					ctx.slow(enemy, 0.6, 3)
+				end
+			end)
+		end,
+	},
+	-- ===== Berserker =====
+	Leap = {
+		Id = "Leap", Name = "Skullsplitter Leap", Cooldown = 7, ManaCost = 30,
+		Description = "Leap where you aim and crash down, smashing everything nearby. Each enemy hit heals you 4% (up to 20%).",
+		Execute = function(ctx)
+			local dir = ctx.aim()
+			local from = ctx.root.Position
+			local target = landingSpot(ctx, dir, 6, 24, 18)
+			ctx.playEffect("Leap", CFrame.lookAt(target, target + dir), { from = from, to = target })
+			ctx.root.CFrame = CFrame.lookAt(target, target + dir)
+			local base = power(ctx) * 2.4
+			local root = ctx.root
+			task.delay(0.42, function()
+				if not root.Parent then return end
+				local n = 0
+				for _, enemy in ctx.enemiesNear(root.Position, 13) do
+					ctx.damage(enemy, base, root.Position, { knockback = 45 })
+					n += 1
+				end
+				if n > 0 then ctx.heal(math.min(0.2, n * 0.04)) end
+			end)
+		end,
+	},
+	-- ===== Duelist =====
+	ThousandCuts = {
+		Id = "ThousandCuts", Name = "Thousand Cuts", Cooldown = 6, ManaCost = 25,
+		Description = "A blur of five spear thrusts where you aim, then a final lunge that throws enemies back.",
+		Execute = function(ctx)
+			local dir = ctx.aim()
+			face(ctx, dir)
+			ctx.playEffect("Flurry", ctx.root.CFrame)
+			local p = power(ctx)
+			local root = ctx.root
+			for i = 1, 6 do
+				task.delay(0.05 + (i - 1) * 0.1, function()
+					if not root.Parent then return end
+					local last = i == 6
+					for _, enemy in inCone(ctx, root.Position, dir, last and 15 or 13, last and 35 or 25) do
+						ctx.damage(enemy, p * (last and 1.4 or 0.6), root.Position, { knockback = last and 45 or 4 })
+					end
+				end)
+			end
+		end,
+	},
+	-- ===== Gunslinger =====
+	FanTheHammer = {
+		Id = "FanTheHammer", Name = "Fan the Hammer", Cooldown = 5, ManaCost = 25,
+		Description = "Empty the cylinder: six quick shots fanned across 60 degrees, each passing through one enemy.",
+		Execute = function(ctx)
+			local dir = ctx.aim()
+			face(ctx, dir)
+			ctx.playEffect("Fan", ctx.root.CFrame)
+			local base = power(ctx) * 0.8
+			local root = ctx.root
+			for i = 1, 6 do
+				task.delay((i - 1) * 0.06, function()
+					if not root.Parent then return end
+					local ang = math.rad(-30 + (i - 1) * 12)
+					local d = (CFrame.Angles(0, ang, 0) * CFrame.new(dir)).Position
+					ctx.shoot(d, base, { pierce = 1, speed = 160, range = 60, color = Color3.fromRGB(255, 210, 120) })
+				end)
+			end
+		end,
+	},
+	-- ===== Reaper =====
+	SoulHarvest = {
+		Id = "SoulHarvest", Name = "Soul Harvest", Cooldown = 7, ManaCost = 30,
+		Description = "One great sweep of the scythe pulls everything nearby in. Each soul reaped heals you 3% (up to 18%).",
+		Execute = function(ctx)
+			ctx.playEffect("SoulHarvest", ctx.root.CFrame)
+			local base = power(ctx) * 1.8
+			local root = ctx.root
+			task.delay(0.3, function()
+				if not root.Parent then return end
+				local n = 0
+				local souls = {}
+				for _, enemy in ctx.enemiesNear(root.Position, 15) do
+					-- a negative knockback pulls toward the reaper
+					ctx.damage(enemy, base, root.Position, { knockback = -30 })
+					n += 1
+					if enemy.PrimaryPart and #souls < 8 then table.insert(souls, enemy.PrimaryPart.Position) end
+				end
+				if n > 0 then
+					ctx.heal(math.min(0.18, n * 0.03))
+					ctx.playEffect("Souls", root.CFrame, { points = souls })
+				end
+			end)
+		end,
+	},
+	-- ===== Tempest =====
+	Thunderstorm = {
+		Id = "Thunderstorm", Name = "Thunderstorm", Cooldown = 9, ManaCost = 45,
+		Description = "Call a storm overhead: six lightning strikes fall on enemies around you, each arcing to another.",
+		Execute = function(ctx)
+			ctx.playEffect("Storm", ctx.root.CFrame)
+			local base = power(ctx) * 1.1
+			local root = ctx.root
+			for i = 1, 6 do
+				task.delay(0.25 + i * 0.16, function()
+					if not root.Parent then return end
+					local foes = ctx.enemiesNear(root.Position, 28)
+					local spot
+					if #foes > 0 then
+						local e = foes[math.random(1, #foes)]
+						spot = e.PrimaryPart and e.PrimaryPart.Position
+					end
+					if not spot then
+						local a = math.random() * math.pi * 2
+						spot = root.Position + Vector3.new(math.cos(a), 0, math.sin(a)) * (6 + math.random() * 14)
+					end
+					ctx.playEffect("Lightning", CFrame.new(spot))
+					local first = nil
+					for _, enemy in ctx.enemiesNear(spot, 4) do
+						ctx.damage(enemy, base, spot, { knockback = 8 })
+						first = first or enemy
+					end
+					if first then ctx.chain(first, base, 1) end
+				end)
 			end
 		end,
 	},

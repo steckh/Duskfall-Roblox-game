@@ -550,11 +550,12 @@ BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 0.45,
 Size = UDim2.new(1, 0, 0, 0), BorderSizePixel = 0, ZIndex = 2,
 }, { corner(22) }) :: Frame
 refs.rollCD.Parent = rollPip
+-- long names ("Thunderstorm", "Skullsplitter Leap") shrink to fit the slot
 refs.abilityName = create("TextLabel", {
 Text = "Ability", Font = FONT, TextSize = 12, TextColor3 = COL.text,
-BackgroundTransparency = 1, TextWrapped = true,
-Size = UDim2.new(1, -4, 0, 30), Position = UDim2.new(0, 2, 0.5, -10), ZIndex = 3,
-}) :: TextLabel
+BackgroundTransparency = 1, TextWrapped = true, TextScaled = true,
+Size = UDim2.new(1, -6, 0, 30), Position = UDim2.new(0, 3, 0.5, -10), ZIndex = 3,
+}, { create("UITextSizeConstraint", { MaxTextSize = 12, MinTextSize = 8 }) }) :: TextLabel
 refs.abilityName.Parent = abilityHolder
 refs.abilityKey = create("TextLabel", {
 Text = "Q", Font = FONT_R, TextSize = 11, TextColor3 = COL.dim,

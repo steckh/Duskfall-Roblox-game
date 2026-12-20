@@ -249,7 +249,22 @@ local SWINGS: { [string]: { Key } } = {
 }
 -- Ability moves: keyframes like the swings, plus `spin` (turns of the whole
 -- body over [from, to] of the move) and `dip` (how far the hips drop).
-type AbilityAnim = { time: number, keys: { Key }, spin: { turns: number, from: number, to: number }?, dip: number? }
+-- `leap` carries the body from where it took off (the server has already moved
+-- the hero) up through an arc of `lift` studs, landing at `land` of the move.
+type AbilityAnim = { time: number, keys: { Key }, spin: { turns: number, from: number, to: number }?, dip: number?,
+	leap: { lift: number, land: number }? }
+
+-- quick repeated motions (thrusts, fanning) as keyframes
+local function repeatKeys(count: number, from: number, to: number, a: Pose, b: Pose, finish: { Key }?): { Key }
+	local keys: { Key } = { { t = 0, p = {} } }
+	local step = (to - from) / (count * 2)
+	for i = 0, count * 2 - 1 do
+		table.insert(keys, { t = from + step * (i + 1), p = (i % 2 == 0) and a or b })
+	end
+	for _, k in finish or {} do table.insert(keys, k) end
+	table.insert(keys, { t = 1, p = {} })
+	return keys
+end
 local ABILITY_ANIMS: { [string]: AbilityAnim } = {
 	-- both arms flung out, weapon flat, two full turns
 	Whirlwind = {
@@ -291,6 +306,92 @@ local ABILITY_ANIMS: { [string]: AbilityAnim } = {
 				ls = { -40, 14, -30 }, le = { 20, 0, 0 }, waist = { 32, -6, 0 }, neck = { -20, 0, 0 } } },
 			{ t = 0.7, p = { rs = { 90, 4, 0 }, re = { 6, 0, 0 }, rw = { -70, 0, 0 },
 				ls = { -36, 14, -30 }, le = { 20, 0, 0 }, waist = { 26, -6, 0 }, neck = { -16, 0, 0 } } },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- out of the shadow, low, blade driven into the back
+	Shadowstep = {
+		time = 0.5, dip = 0.9,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.14, p = { rs = { 60, -30, 0 }, re = { 115, 0, 0 }, ls = { 20, 20, 0 }, le = { 80, 0, 0 },
+				waist = { 22, 18, 0 }, neck = { -10, -10, 0 } } },
+			{ t = 0.32, p = { rs = { 75, 10, 0 }, re = { 0, 0, 0 }, rw = { -85, 0, 0 }, ls = { 60, 12, 0 }, le = { 10, 0, 0 }, lw = { -80, 0, 0 },
+				waist = { 36, -12, 0 }, neck = { -25, 0, 0 } } },
+			{ t = 0.62, p = { rs = { 70, 10, 0 }, re = { 6, 0, 0 }, rw = { -85, 0, 0 }, ls = { 55, 12, 0 }, le = { 14, 0, 0 }, lw = { -80, 0, 0 },
+				waist = { 32, -12, 0 }, neck = { -22, 0, 0 } } },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- both hands raised, then slammed down on the ground
+	FrostNova = {
+		time = 0.65, dip = 0.9,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.3, p = { rs = { 160, -25, 0 }, re = { 30, 0, 0 }, ls = { 160, 25, 0 }, le = { 30, 0, 0 },
+				waist = { -14, 0, 0 }, neck = { -18, 0, 0 } } },
+			{ t = 0.45, p = { rs = { 38, -32, 0 }, re = { 0, 0, 0 }, rw = { 30, 0, 0 }, ls = { 38, 32, 0 }, le = { 0, 0, 0 }, lw = { 30, 0, 0 },
+				waist = { 38, 0, 0 }, neck = { 14, 0, 0 } } },
+			{ t = 0.72, p = { rs = { 36, -32, 0 }, re = { 4, 0, 0 }, ls = { 36, 32, 0 }, le = { 4, 0, 0 },
+				waist = { 34, 0, 0 }, neck = { 12, 0, 0 } } },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- a crouch, a leap with the axe overhead, a crushing landing
+	Leap = {
+		time = 0.72, dip = 0.4, leap = { lift = 7, land = 0.6 },
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.1, p = { rs = { -25, -10, 0 }, re = { 30, 0, 0 }, ls = { -25, 10, 0 }, le = { 30, 0, 0 }, waist = { 26, 0, 0 } } },
+			{ t = 0.34, p = { rs = { 172, -8, 0 }, re = { 45, 0, 0 }, rw = { -20, 0, 0 }, ls = { 165, 12, 0 }, le = { 45, 0, 0 },
+				waist = { -18, 0, 0 }, neck = { -12, 0, 0 } } },
+			{ t = 0.6, p = { rs = { 50, 0, 0 }, re = { 0, 0, 0 }, rw = { -60, 0, 0 }, ls = { 40, 12, 0 }, le = { 20, 0, 0 },
+				waist = { 42, 0, 0 }, neck = { 20, 0, 0 } } },
+			{ t = 0.82, p = { rs = { 46, 0, 0 }, re = { 4, 0, 0 }, rw = { -60, 0, 0 }, ls = { 36, 12, 0 }, le = { 20, 0, 0 },
+				waist = { 38, 0, 0 }, neck = { 16, 0, 0 } } },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- five fast spear thrusts, then a full lunge
+	Flurry = {
+		time = 0.68, dip = 0.5,
+		keys = repeatKeys(5, 0.02, 0.62,
+			{ rs = { 50, -8, 0 }, re = { 105, 0, 0 }, ls = { 40, 20, 0 }, le = { 70, 0, 0 }, waist = { 10, 14, 0 } },
+			{ rs = { 92, 2, 0 }, re = { 0, 0, 0 }, rw = { -75, 0, 0 }, ls = { 30, 18, 0 }, le = { 60, 0, 0 }, waist = { 16, -10, 0 } },
+			{ { t = 0.78, p = { rs = { 95, 2, 0 }, re = { 0, 0, 0 }, rw = { -75, 0, 0 }, ls = { -40, 14, -30 }, le = { 20, 0, 0 },
+				waist = { 32, -10, 0 }, neck = { -18, 0, 0 } } } }),
+	},
+	-- the gun held out level, the off hand fanning the hammer six times
+	Fan = {
+		time = 0.5, dip = 0.3,
+		keys = repeatKeys(6, 0.05, 0.42,
+			{ rs = { 90, 0, 0 }, re = { 0, 0, 0 }, rw = { 0, 0, 0 }, ls = { 82, -22, 0 }, le = { 55, 0, 0 }, waist = { 0, -12, 0 } },
+			{ rs = { 96, 0, 0 }, re = { 0, 0, 0 }, rw = { 0, 0, 0 }, ls = { 72, -4, 0 }, le = { 25, 0, 0 }, waist = { 0, -12, 0 } },
+			{ { t = 0.6, p = { rs = { 90, 0, 0 }, re = { 0, 0, 0 }, ls = { 70, -10, 0 }, le = { 40, 0, 0 }, waist = { 0, -12, 0 } } } }),
+	},
+	-- one great low sweep of the scythe, all the way round
+	SoulHarvest = {
+		time = 0.7, dip = 0.8,
+		spin = { turns = 1, from = 0.18, to = 0.72 },
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.16, p = { rs = { 40, 70, 0 }, re = { 30, 0, 0 }, ls = { 40, 40, 0 }, le = { 40, 0, 0 }, waist = { 12, 45, 0 } } },
+			{ t = 0.3, p = { rs = { 65, -85, 0 }, re = { 5, 0, 0 }, rw = { -80, 0, 0 }, ls = { 60, 80, 0 }, le = { 20, 0, 0 },
+				waist = { 22, -12, 0 } } },
+			{ t = 0.76, p = { rs = { 65, -85, 0 }, re = { 5, 0, 0 }, rw = { -80, 0, 0 }, ls = { 60, 80, 0 }, le = { 20, 0, 0 },
+				waist = { 22, -12, 0 } } },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- arms flung up to the sky and held while the storm breaks
+	Storm = {
+		time = 1.3, dip = 0.2,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.15, p = { rs = { 168, -38, 0 }, re = { 10, 0, 0 }, rw = { 20, 0, 0 }, ls = { 168, 38, 0 }, le = { 10, 0, 0 }, lw = { 20, 0, 0 },
+				waist = { -16, 0, 0 }, neck = { -32, 0, 0 } } },
+			{ t = 0.85, p = { rs = { 172, -34, 0 }, re = { 14, 0, 0 }, ls = { 172, 34, 0 }, le = { 14, 0, 0 },
+				waist = { -18, 0, 0 }, neck = { -34, 0, 0 } } },
 			{ t = 1.0, p = {} },
 		},
 	},
@@ -423,6 +524,7 @@ type Rig = {
 	stance: number,
 	abilityKind: string?,
 	abilityAt: number,
+	abilityDist: number,
 	arcDone: boolean,
 	rollAt: number,
 	freezeUntil: number,
@@ -999,7 +1101,13 @@ local function stepRig(rig: Rig, dt: number)
 					local s = math.clamp((a - anim.spin.from) / (anim.spin.to - anim.spin.from), 0, 1)
 					turn = -2 * math.pi * anim.spin.turns * smooth(s)
 				end
-				(rootJ :: any).Transform = CFrame.new(0, -(anim.dip or 0) * w, 0) * CFrame.Angles(0, turn, 0) * (rootJ :: any).Transform
+				-- the leap: from the take-off spot behind (+Z) up and over to here
+				local carry = CFrame.new()
+				if anim.leap and rig.abilityDist > 0 then
+					local s = math.clamp(a / anim.leap.land, 0, 1)
+					carry = CFrame.new(0, anim.leap.lift * math.sin(math.pi * s), rig.abilityDist * (1 - smooth(s)))
+				end
+				(rootJ :: any).Transform = carry * CFrame.new(0, -(anim.dip or 0) * w, 0) * CFrame.Angles(0, turn, 0) * (rootJ :: any).Transform
 			end
 			return
 		end
@@ -1058,7 +1166,7 @@ local function setup(char: Model)
 	end
 	local rig: Rig = {
 		char = char, family = "Sword", swingAt = -math.huge, swingKind = nil, swingTime = 0.4,
-		combo = 0, lastSwing = -math.huge, stance = 0, arcDone = true, abilityKind = nil, abilityAt = -math.huge,
+		combo = 0, lastSwing = -math.huge, stance = 0, arcDone = true, abilityKind = nil, abilityAt = -math.huge, abilityDist = 0,
 		rollAt = -math.huge, freezeUntil = -math.huge,
 	}
 	rigs[char] = rig
@@ -1138,11 +1246,12 @@ function EquipmentController:Init(c)
 			if rig then playSwing(rig) end
 		end
 		-- a class ability's body move, on any hero
-		ctx.playAbilityFor = function(char: Model, kind: string)
+		ctx.playAbilityFor = function(char: Model, kind: string, dist: number?)
 			local rig = rigs[char]
 			if rig and ABILITY_ANIMS[kind] then
 				rig.abilityKind = kind
 				rig.abilityAt = os.clock()
+				rig.abilityDist = dist or 0
 				rig.swingKind = nil
 			end
 		end

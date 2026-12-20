@@ -20,7 +20,7 @@ function AbilityService:Init(s)
 	services = s
 end
 
-function AbilityService:HandleRequest(player: Player)
+function AbilityService:HandleRequest(player: Player, aimDir: Vector3?)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState or not runState.Alive then return end
 
@@ -50,11 +50,37 @@ function AbilityService:HandleRequest(player: Player)
 		character = player.Character,
 		root = root,
 		runState = runState,
-		damage = function(target, amount, knockFrom)
+		-- opts: knockback (default 20, negative pulls in), crit
+		damage = function(target, amount, knockFrom, opts)
 			local mult = (runState.Modifiers and runState.Modifiers.AbilityDamageMult) or 1
+			local crit = opts and opts.crit
+			if crit then amount *= (runState.DerivedStats.CritMult or 1.5) end
 			services.CombatService:ApplyDamageToEnemy(target, amount * mult, {
-				attacker = player, knockFrom = knockFrom, knockback = 20,
+				attacker = player, knockFrom = knockFrom, knockback = (opts and opts.knockback) or 20, isCrit = crit,
 			})
+		end,
+		slow = function(enemy, frac, dur) services.CombatService.Slow(enemy, frac, dur) end,
+		stun = function(enemy, dur) services.CombatService.Stun(enemy, dur) end,
+		bleed = function(enemy, total, dur) services.CombatService.Dot(enemy, player, total, dur or 3, "bleed") end,
+		chain = function(enemy, amount, jumps) services.CombatService.Chain(enemy, player, amount, jumps) end,
+		heal = function(frac)
+			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * frac) end
+		end,
+		-- a projectile like the weapon's, from the hero
+		shoot = function(dir, damage, opts)
+			services.ProjectileService:FirePlayerProjectile({
+				origin = root.Position + Vector3.new(0, 2, 0), direction = dir,
+				speed = (opts and opts.speed) or 140, range = (opts and opts.range) or 70,
+				pierce = (opts and opts.pierce) or 0, damage = damage * ((runState.Modifiers and runState.Modifiers.AbilityDamageMult) or 1),
+				color = opts and opts.color, owner = player,
+			})
+		end,
+		-- where the hero is aiming (the client's last aim, else facing)
+		aim = function(): Vector3
+			if aimDir then return aimDir end
+			local d = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
+			return d.Magnitude > 0.01 and d.Unit or Vector3.zAxis
 		end,
 		enemiesNear = function(pos, radius)
 			return services.EnemyService:GetEnemiesNear(pos, radius)

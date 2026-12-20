@@ -124,12 +124,24 @@ Bosses can't be stunned and feel half of any slow; an enemy carries at most
 three bleeds or burns at once. Daggers are held one in each hand, and Rare and
 better weapons glow in their rarity colour (Epic and up also shed sparks).
 
-**Ability animations.** Each class ability is a whole-body move in the class
-colour. **Whirlwind** spins twice with the weapon out, hitting twice, inside a
-widening vortex of wind. **Meteor** lifts a burning orb overhead and hurls it;
-a rune circle marks the spot and the meteor falls onto it with a blast,
-debris and a scorch mark. **Dash** is a low lunge that cuts everything along
-its path, leaving a streak and afterimages.
+**Class abilities.** Every hero has an ability of their own, each a
+whole-body move with its own effect. Ability damage is the hero's damage plus
+60% of the held weapon's, so abilities grow with your gear. Aimed abilities
+follow the mouse (or the stick); Meteor and the Leap land on the enemy
+nearest your aim.
+
+| Hero | Ability | What it does |
+|---|---|---|
+| Warrior | Whirlwind | two spins with the weapon out, hitting all around twice |
+| Mage | Meteor | a burning orb hurled up; a rune circle marks the spot, the meteor falls for a big blast |
+| Ranger | Dash | a low lunge that cuts everything along its path |
+| Assassin | Shadowstep | vanish into smoke and reappear behind the nearest enemy, stabbing for a sure crit that bleeds |
+| Frostweaver | Frost Nova | a slam that bursts rings of ice spikes: enemies freeze for 0.7s and slow 60% |
+| Berserker | Skullsplitter Leap | leap in and crash down, smashing everything nearby; each enemy hit heals 4% (up to 20%) |
+| Duelist | Thousand Cuts | five fast spear thrusts, then a lunge that throws enemies back |
+| Gunslinger | Fan the Hammer | six quick shots fanned across 60°, each passing through one enemy |
+| Reaper | Soul Harvest | a full sweep that pulls enemies in; each soul reaped flies back and heals 3% (up to 18%) |
+| Tempest | Thunderstorm | a storm overhead drops six lightning strikes on nearby enemies, each arcing to another |
 
 **Armor look.** Worn gear builds a layered suit: a cuirass with a gorget,
 breastplate and belly plates (or a leather strap), tassets over the hips,
@@ -450,8 +462,8 @@ With API access on, profiles load and save normally and joins are instant.
     - a three-hit melee combo (forehand, backhand, overhead chop), each with a
       matching slash arc
     - a cast motion for ranged weapons
-    - whole-body ability moves (Whirlwind spin, Meteor overhead throw,
-      Dash lunge) that also turn and lower the hips
+    - a whole-body move for each class ability (`ABILITY_ANIMS`), which can
+      also spin, lower or carry the hips (the Leap's arc)
   - Swing length follows the `AttackInterval` the server publishes on the
     character, and the client paces attack requests by it.
   - Other players' swings play from the server's `Swing` effect.

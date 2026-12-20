@@ -205,7 +205,7 @@ local function tryAbility()
 	if dir and root and not usingMouse() then
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
 	end
-	Net:Get(Net.Names.RequestAbility):FireServer()
+	Net:Get(Net.Names.RequestAbility):FireServer(dir)
 	if ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
 	if ctx.onAction then ctx.onAction("Ability") end
 end

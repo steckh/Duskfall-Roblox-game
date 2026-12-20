@@ -123,8 +123,14 @@ onServer(Net.Names.RequestAttack, function(player, aimDirection)
 	services.CombatService:HandlePlayerAttack(player, dir)
 end)
 
-onServer(Net.Names.RequestAbility, function(player)
-	services.AbilityService:HandleRequest(player)
+onServer(Net.Names.RequestAbility, function(player, aim)
+	-- the client's aim, flattened; anything malformed falls back to facing
+	local clean = nil
+	if typeof(aim) == "Vector3" and aim.Magnitude == aim.Magnitude and aim.Magnitude < 1e4 then
+		local flat = Vector3.new(aim.X, 0, aim.Z)
+		if flat.Magnitude > 0.01 then clean = flat.Unit end
+	end
+	services.AbilityService:HandleRequest(player, clean)
 end)
 
 onServer(Net.Names.SelectUpgrade, function(player, upgradeId)
