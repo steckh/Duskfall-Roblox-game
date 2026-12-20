@@ -211,7 +211,7 @@ local Enemies: { [string]: Enemy } = {
 		Id = "Boss_Nightmare", Name = "The Nightmare", MaxHealth = 8000,
 		Damage = 105, MoveSpeed = 16, AttackRange = 12, AttackCooldown = 1.0,
 		XP = 1700, Gold = 1400, Color = Color3.fromRGB(40, 20, 60),
-		Size = Vector3.new(11, 15, 11), Tier = 10, IsBoss = true,
+		Size = Vector3.new(14, 20, 14), Tier = 10, IsBoss = true, -- the final boss towers over the rest
 	},
 }
 

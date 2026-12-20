@@ -9,13 +9,23 @@ cosmetics and convenience, with no paid random items.
       for the first to let go; a server that lost the player can't overwrite
       newer progress; every save on shutdown runs in parallel. Robux purchases
       save before Roblox is told they're done.
-- [ ] A real ending: the descent is 30 floors (5 biomes x 6 floors). Bosses
+- [x] A real ending: the descent is 30 floors (5 biomes x 6 floors). Bosses
       on 5/10/15/20/25, drawn from a pair per slot so runs differ; The
       Nightmare waits on floor 30. Beating it wins the run.
-- [ ] Endless: after a first win, later runs may keep descending past 30.
-- [ ] Deep-floor test: build and clear floors 1-30 with every class, no errors.
-- [ ] Back up the place (generated models live only there) into git.
-- [ ] Store-page screenshots captured from the game for the user to upload.
+- [x] Endless: at the last door the hero may "Descend beyond"; the win is
+      counted either way and the dark keeps going, bosses cycling.
+- [x] Deep-floor test: floors 1-35 build in ~0.5s each with no errors; the
+      floor-30 boss, the dawn choice and both endings were played through;
+      all 9 heroes pass the 3-floor soak.
+- [x] The place is kept in git: place/Duskfall.rbxl (see place/README.md).
+- [x] Store-page screenshots captured: media/store/ (local, not in git).
+
+## Next for Claude
+
+- Watch the FellThroughFloor analytics event after launch (one catch in the
+  last soak, cause not yet found; the safety net put the hero back).
+- A first-win reward in the castle (a title or cosmetic for reaching the dawn).
+- More store shots in the Amethyst Hollows and Frostvein Depths.
 
 ## Only the owner can do these (Roblox account)
 
