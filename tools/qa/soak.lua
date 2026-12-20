@@ -1,0 +1,173 @@
+-- Duskfall QA soak test (Studio only; not part of the game).
+-- Drives real runs on the server: visits every room of every floor, kills the
+-- enemies, uses each special room (shop, treasure, altar, shrines, trial),
+-- takes the exit, and ends the run. Reports progress, instance counts (to spot
+-- leaks) and every server error or warning.
+--
+-- Use: paste into a Script in ServerScriptService, press Play, and read the
+-- workspace attribute "SoakLog" (it ends with ERRORS). Delete the Script
+-- before saving or publishing. The hero gets an invisible ForceField, and
+-- the test unlocks the free classes on the temporary Studio profile only.
+
+-- QA soak: drives real runs through rooms, specials, bosses and descents.
+-- Reports to workspace attributes "SoakLog" (progress) and "SoakDone".
+local SSS = game.ServerScriptService.Server
+local RM = require(SSS.RunManager)
+local RC = require(SSS.RoomController)
+local DS = require(SSS.DataService)
+local CS = game:GetService("CollectionService")
+local LogService = game:GetService("LogService")
+
+local CLASSES = { "Warrior", "Mage", "Ranger", "Assassin", "Frostweaver", "Berserker", "Duelist", "Reaper", "Tempest" }
+local FLOORS = 3 -- try 16 with { "Warrior" } to pass three bosses
+
+local errors, seen = {}, {}
+LogService.MessageOut:Connect(function(msg, kind)
+	if kind == Enum.MessageType.MessageError or kind == Enum.MessageType.MessageWarning then
+		if msg:find("Soak") then return end
+		local key = msg:sub(1, 160)
+		if not seen[key] then seen[key] = true; table.insert(errors, (kind == Enum.MessageType.MessageError and "E: " or "W: ") .. key) end
+	end
+end)
+
+local lines = {}
+local function log(s) table.insert(lines, s); workspace:SetAttribute("SoakLog", table.concat(lines, "\n")) end
+
+local p = game.Players:GetPlayers()[1] or game.Players.PlayerAdded:Wait()
+while not DS:Get(p) or not p.Character do task.wait(0.2) end
+local prof = DS:Get(p)
+for _, id in CLASSES do prof.UnlockedClasses[id] = true end
+prof.TutorialDone = true; prof.HeroPicked = true; prof.SeenIntro = true
+
+local function root()
+	for _ = 1, 30 do
+		local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if r then return r end
+		task.wait(0.2)
+	end
+	return nil
+end
+local function tp(pos)
+	pcall(function() p:RequestStreamAroundAsync(pos, 5) end)
+	local r = root()
+	if r then r.CFrame = CFrame.new(pos) end
+	return r
+end
+local function shield()
+	local c = p.Character
+	if c and not c:FindFirstChild("SoakShield") then
+		local ff = Instance.new("ForceField"); ff.Name = "SoakShield"; ff.Visible = false; ff.Parent = c
+	end
+end
+local function heal()
+	shield()
+	local h = p.Character and p.Character:FindFirstChildOfClass("Humanoid")
+	if h and h.Health > 0 then h.Health = h.MaxHealth end
+end
+local function myEnemies()
+	local t = {}
+	for _, e in CS:GetTagged("Enemy") do
+		if e:GetAttribute("RunOwnerUserId") == p.UserId and e.Parent then table.insert(t, e) end
+	end
+	return t
+end
+local function killAll()
+	for _ = 1, 30 do
+		local es = myEnemies()
+		if #es == 0 then return true end
+		for _, e in es do
+			local h = e:FindFirstChildOfClass("Humanoid")
+			if h and h.Health > 0 then h.Health = 0 end
+		end
+		heal()
+		task.wait(0.35)
+	end
+	return #myEnemies() == 0
+end
+local function counts()
+	local n = #workspace:GetDescendants()
+	return n
+end
+
+local base = counts()
+log(("start descendants=%d"):format(base))
+for _, classId in CLASSES do
+	local t0 = os.clock()
+	RM:StartRun(p, classId)
+	task.wait(1.5)
+	root(); shield()
+	local st = RM:GetRunState(p)
+	if not st then log(classId .. ": RUN DID NOT START"); continue end
+	local stuck = false
+	for f = 1, FLOORS do
+		st = RM:GetRunState(p)
+		if not st or not st.Alive then log(classId .. " f" .. f .. ": run gone"); stuck = true; break end
+		local fd = st.Floor_
+		local floorNow = st.Floor
+		local specials = {}
+		-- visit every room in order, nearest unvisited first
+		for _ = 1, 40 do
+			local r = root(); if not r then break end
+			if RM:GetRunState(p) and RM:GetRunState(p).Floor ~= floorNow then break end
+			local best, bd
+			local others = false
+			for _, room in fd.rooms do
+				if not room.entered and room.id ~= fd.exitRoomId then others = true end
+			end
+			for _, room in fd.rooms do
+				if not room.entered and not (others and room.id == fd.exitRoomId) then
+					local d = (room.center - r.Position).Magnitude
+					if not bd or d < bd then best, bd = room, d end
+				end
+			end
+			if not best then break end
+			tp(best.center + Vector3.new(0, 4, 0))
+			task.wait(0.5)
+			if not best.entered then
+				local rp = root() and root().Position
+				log(("  NOT ENTERED %s id=%d center=%s min=%s max=%s pos=%s"):format(tostring(best.roomType), best.id,
+					tostring(best.center), tostring(best.triggerMin), tostring(best.triggerMax), tostring(rp)))
+				best.entered = true -- skip it so the soak continues
+			end
+			if best.roomType and best.roomType ~= "combat" then
+				-- go stand by its pedestal and interact
+				for _, d in fd.model:GetChildren() do
+					if d:GetAttribute("RoomId") == best.id and d:GetAttribute("InteractType") and d:IsA("BasePart") then
+						tp(d.Position + Vector3.new(0, 3, 5)); task.wait(0.2)
+						local ok, err = pcall(function() RC:HandleInteract(p) end)
+						if not ok then table.insert(errors, "E: interact " .. best.roomType .. ": " .. tostring(err)) end
+						break
+					end
+				end
+				table.insert(specials, best.roomType)
+				task.wait(0.4)
+				if best.roomType == "trial" then killAll() end
+			end
+			killAll()
+			heal()
+		end
+		local exitRoom = fd.rooms[fd.exitRoomId]
+		if not (exitRoom and exitRoom.cleared) then killAll(); task.wait(0.5) end
+		if not (exitRoom and exitRoom.cleared) then
+			log(("%s f%d: EXIT NOT CLEARED (entered=%s)"):format(classId, floorNow, tostring(exitRoom and exitRoom.entered)))
+			stuck = true; break
+		end
+		local r = root()
+		if not r then log(classId .. ": NO CHARACTER at exit"); stuck = true; break end
+		tp(exitRoom.exitDoor.Position + Vector3.new(0, 1, 0))
+		local w = 0
+		local tDoor = os.clock()
+		while RM:GetRunState(p) and RM:GetRunState(p).Floor == floorNow and w < 40 do task.wait(0.25); w += 1 end
+		local st2 = RM:GetRunState(p)
+		log(("%s f%d -> %s build=%.2fs rooms=%d specials=[%s] enemiesLeft=%d desc=%d"):format(classId, floorNow,
+			tostring(st2 and st2.Floor), os.clock() - tDoor, #fd.rooms, table.concat(specials, ","), #myEnemies(), counts()))
+		if not st2 or st2.Floor == floorNow then log(classId .. ": DID NOT DESCEND"); stuck = true; break end
+		task.wait(0.8)
+	end
+	RM:EndRun(p, "Quit")
+	task.wait(1)
+	log(("%s done in %.0fs, desc after end=%d, enemies=%d"):format(classId, os.clock() - t0, counts(), #myEnemies()))
+	task.wait(1)
+end
+log("ERRORS:\n" .. (#errors > 0 and table.concat(errors, "\n") or "none"))
+workspace:SetAttribute("SoakDone", true)

@@ -518,6 +518,7 @@ Size = UDim2.new(0, slotSize, 0, slotSize),
 Position = UDim2.new(0.5, -slotSize / 2, 1, -slotSize - 16), BorderSizePixel = 0,
 }, { corner(8), create("UIStroke", { Color = COL.accent, Thickness = 2, Transparency = 0.15 }) }) :: Frame
 abilityHolder.Parent = hud
+refs.abilityHolder = abilityHolder
 -- dodge-roll readiness, beside the ability
 local rollPip = create("Frame", {
 BackgroundColor3 = COL.panel, BackgroundTransparency = 0.1,
@@ -525,6 +526,7 @@ Size = UDim2.new(0, 44, 0, 44),
 Position = UDim2.new(0.5, slotSize / 2 + 10, 1, -44 - 16), BorderSizePixel = 0,
 }, { corner(22), create("UIStroke", { Color = COL.echo, Thickness = 2, Transparency = 0.15 }) }) :: Frame
 rollPip.Parent = hud
+refs.rollPip = rollPip
 refs.rollLabel = create("TextLabel", {
 Text = "Roll", Font = FONT, TextSize = 12, TextColor3 = COL.text,
 BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0.5, -12), ZIndex = 3,
@@ -587,6 +589,7 @@ Position = UDim2.new(0, 20, 0, 194), BorderSizePixel = 0,
 create("UIListLayout", { Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }),
 }) :: Frame
 quests.Parent = hud
+refs.questPanel = quests
 create("TextLabel", {
 Text = "Quests", Font = FONT_H, TextSize = 15, TextColor3 = COL.gold,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 16),
@@ -951,11 +954,22 @@ Text = "Each fights differently. You can switch any time from the hero list in t
 Font = FONT_R, TextSize = 16, TextColor3 = COL.dim, BackgroundTransparency = 1,
 Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0.5, -246), ZIndex = 41,
 }).Parent = overlay
+-- size the cards to the screen: on a small phone the UI is scaled down and
+-- five 230-wide cards would run off both edges
+local shown = 0
+for _, c in profile.classes or {} do
+if c.unlocked and Classes[c.id] then shown += 1 end
+end
+local uiScale = gui:FindFirstChildOfClass("UIScale")
+local avail = workspace.CurrentCamera.ViewportSize.X / (uiScale and uiScale.Scale or 1) - 40
+local GAP = 12
+local cardW = math.floor(math.clamp((avail - GAP * (shown - 1)) / math.max(shown, 1), 150, 230))
+local rowW = shown * cardW + GAP * math.max(shown - 1, 0)
 local row = create("Frame", {
-BackgroundTransparency = 1, Size = UDim2.new(0, 1240, 0, 420), Position = UDim2.new(0.5, -620, 0.5, -200), ZIndex = 41,
+BackgroundTransparency = 1, Size = UDim2.new(0, rowW, 0, 420), Position = UDim2.new(0.5, -rowW / 2, 0.5, -200), ZIndex = 41,
 }, { create("UIListLayout", {
 FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
-Padding = UDim.new(0, 14), SortOrder = Enum.SortOrder.LayoutOrder,
+Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder,
 }) }) :: Frame
 row.Parent = overlay
 local order = 0
@@ -967,7 +981,7 @@ local stats = def.BaseStats or {}
 local weapon = Weapons[c.equipped or c.weapon] or Weapons[c.weapon]
 local ability = Abilities[c.ability]
 local card = create("TextButton", {
-Text = "", AutoButtonColor = true, BackgroundColor3 = COL.panel, Size = UDim2.new(0, 230, 1, 0),
+Text = "", AutoButtonColor = true, BackgroundColor3 = COL.panel, Size = UDim2.new(0, cardW, 1, 0),
 BorderSizePixel = 0, LayoutOrder = order, ZIndex = 42,
 }, { corner(14), pad(16), create("UIStroke", { Color = def.Color or COL.accent, Thickness = 2, Transparency = 0.15 }) }) :: TextButton
 create("Frame", {
@@ -2341,11 +2355,18 @@ local touch = ctx.preferredInput and ctx.preferredInput() == Enum.PreferredInput
 refs.potionBar.Position = touch and UDim2.new(0.5, -5 * 52 / 2, 1, -84) or UDim2.new(0, 16, 1, -120)
 end
 if refs.rollKey then refs.rollKey.Text = n.Dodge end
+-- on touch the on-screen buttons already show the skill, roll and their
+-- cooldowns, and a phone has no room for the quest list mid-fight
+local touch = ctx.preferredInput and ctx.preferredInput() == Enum.PreferredInput.Touch
+if refs.abilityHolder then refs.abilityHolder.Visible = not touch end
+if refs.rollPip then refs.rollPip.Visible = not touch end
+if refs.questPanel then refs.questPanel.Visible = not touch end
 local w = refs.lastWeapon
 if refs.weaponLabel and w then
 refs.weaponLabel.RichText = true
-refs.weaponLabel.Text = string.format('<font color="#%s"><b>%s</b></font>   |   %s attack  •  %s block  •  %s roll  •  %s ability',
-Util.rarityColor(w.rarity):ToHex(), w.name, n.Attack, n.Block, n.Dodge, n.Ability)
+local name = string.format('<font color="#%s"><b>%s</b></font>', Util.rarityColor(w.rarity):ToHex(), w.name)
+refs.weaponLabel.Text = touch and name or string.format('%s   |   %s attack  •  %s block  •  %s roll  •  %s ability',
+name, n.Attack, n.Block, n.Dodge, n.Ability)
 end
 end
 function UIController:StartAbilityCooldown()

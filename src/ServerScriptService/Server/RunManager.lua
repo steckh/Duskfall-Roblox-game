@@ -242,9 +242,16 @@ if not class or not profile.UnlockedClasses[classId] then
 Net:Get(Net.Names.Notify):FireClient(player, { text = "That class is locked.", rarity = "Common" })
 return
 end
-local character = player.Character or player.CharacterAdded:Wait()
-local hum = Util.getHumanoid(character)
-if not hum then return end
+-- the character may still be loading (just respawned) or dead and about to
+-- respawn: wait for a live one instead of silently not starting the run
+local character = player.Character
+local cur = character and Util.getHumanoid(character)
+if not character or not character.Parent or (cur and cur.Health <= 0) then
+character = player.CharacterAdded:Wait()
+end
+local hum = character:WaitForChild("Humanoid", 5) :: Humanoid?
+if not hum or not character:WaitForChild("HumanoidRootPart", 5) then return end
+if runs[player] or not player.Parent then return end
 -- the armory's pick for this class, if the profile still owns it
 local startWeapon = class.StartingWeapon
 local chosen = profile.EquippedWeapon and profile.EquippedWeapon[classId]

@@ -1,15 +1,19 @@
 --!strict
 -- PerfController
--- Keeps the Hub cheap to draw, mostly for phones.
---  * Hub lights, particles and beams switch on only near the camera. On low
---    graphics settings or touch devices the radius is smaller and at most
+-- Keeps the Hub and dungeon floors cheap to draw, mostly for phones.
+--  * Lights, particles and beams in every scene the server tagged "PerfScene"
+--    (see SceneOptimizer) switch on only near the camera. On low graphics
+--    settings or touch devices the radius is smaller and at most
 --    MAX_LIGHTS_LOW lights are on at once (the nearest).
---  * While the camera is far from the Hub (you're in the dungeon) all of its
---    lights and effects are off.
--- Only effects that start enabled are managed: ones kept off on purpose (the
--- Smith's sparks fire in bursts with :Emit) are never switched on.
--- The server's Hub.optimize already strips touch, raycast and small shadows.
+--  * While the camera is far from the Hub (you're in the dungeon) all of the
+--    Hub's lights and effects are off.
+-- The server still decides whether each effect should be on at all (room
+-- lights come on when you enter, the Smith's sparks stay off and burst with
+-- :Emit). This only ever turns off what the server has on, never the reverse:
+-- it remembers the server's wish and tells its own writes apart from the
+-- server's by comparing with the last value it wrote.
 
+local CollectionService = game:GetService("CollectionService")
 local UserInputService = game:GetService("UserInputService")
 
 local PerfController = {}
@@ -21,7 +25,8 @@ local MARGIN_LOW = 45
 local MAX_LIGHTS_LOW = 18
 local FX_RADIUS = 140         -- particles and beams
 
-local tracked: { [any]: boolean } = {}
+type Entry = { scene: Instance, wants: boolean, wrote: boolean? }
+local tracked: { [any]: Entry } = {}
 
 local function isLow(): boolean
 	local ok, level = pcall(function()
@@ -32,10 +37,25 @@ local function isLow(): boolean
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end
 
-local function track(d: Instance)
-	if (d:IsA("Light") or d:IsA("ParticleEmitter") or d:IsA("Beam")) and (d :: any).Enabled then
-		tracked[d] = true
-	end
+local function track(scene: Instance, d: Instance)
+	if tracked[d] then return end
+	if not (d:IsA("Light") or d:IsA("ParticleEmitter") or d:IsA("Beam")) then return end
+	local e: Entry = { scene = scene, wants = (d :: any).Enabled }
+	tracked[d] = e
+	d:GetPropertyChangedSignal("Enabled"):Connect(function()
+		local v = (d :: any).Enabled
+		-- a change we didn't write came from the server: that's its new wish
+		if e.wrote == nil or v ~= e.wrote then
+			e.wants = v
+			e.wrote = nil
+		end
+	end)
+end
+
+local function watchScene(scene: Instance)
+	for _, d in scene:GetDescendants() do track(scene, d) end
+	scene.DescendantAdded:Connect(function(d) track(scene, d) end)
+	scene.DescendantRemoving:Connect(function(d) tracked[d] = nil end)
 end
 
 local function posOf(d: Instance): Vector3?
@@ -45,51 +65,58 @@ local function posOf(d: Instance): Vector3?
 	return nil
 end
 
-local function set(d: any, on: boolean)
-	if d.Enabled ~= on then d.Enabled = on end
+local function set(d: any, e: Entry, on: boolean)
+	local v = on and e.wants
+	if d.Enabled ~= v then
+		e.wrote = v
+		d.Enabled = v
+	end
 end
 
-local function step(hub: Instance)
+local function step()
 	local cam = workspace.CurrentCamera
 	if not cam then return end
 	local camPos = cam.CFrame.Position
-	local center = hub:GetAttribute("Center")
-	local far = typeof(center) == "Vector3" and (camPos - center).Magnitude > FAR_FROM_HUB
 	local low = isLow()
 	local margin = low and MARGIN_LOW or MARGIN_HIGH
 	local near = {}
-	for d in tracked do
+	local farCache: { [Instance]: boolean } = {}
+	for d, e in tracked do
 		if not d.Parent then tracked[d] = nil; continue end
+		if not e.wants then continue end
+		local far = farCache[e.scene]
+		if far == nil then
+			local center = e.scene:GetAttribute("Center")
+			far = typeof(center) == "Vector3" and (camPos - center).Magnitude > FAR_FROM_HUB
+			farCache[e.scene] = far
+		end
 		local pos = posOf(d)
 		if not pos then continue end
 		local dist = (pos - camPos).Magnitude
 		if d:IsA("Light") then
 			local want = not far and dist <= d.Range + margin
 			if want and low then
-				table.insert(near, { d = d, dist = dist }) -- capped below
+				table.insert(near, { d = d, e = e, dist = dist }) -- capped below
 			else
-				set(d, want)
+				set(d, e, want)
 			end
 		else
-			set(d, not far and dist <= FX_RADIUS)
+			set(d, e, not far and dist <= FX_RADIUS)
 		end
 	end
 	if low then
 		table.sort(near, function(a, b) return a.dist < b.dist end)
-		for i, e in near do set(e.d, i <= MAX_LIGHTS_LOW) end
+		for i, n in near do set(n.d, n.e, i <= MAX_LIGHTS_LOW) end
 	end
 end
 
 function PerfController:Init()
+	for _, scene in CollectionService:GetTagged("PerfScene") do watchScene(scene) end
+	CollectionService:GetInstanceAddedSignal("PerfScene"):Connect(watchScene)
 	task.spawn(function()
-		local hub = workspace:FindFirstChild("Hub") or workspace:WaitForChild("Hub", 60)
-		if not hub then return end
-		for _, d in hub:GetDescendants() do track(d) end
-		hub.DescendantAdded:Connect(track)
-		hub.DescendantRemoving:Connect(function(d) tracked[d] = nil end)
-		while hub.Parent do
+		while true do
 			task.wait(CHECK_EVERY)
-			step(hub)
+			step()
 		end
 	end)
 end

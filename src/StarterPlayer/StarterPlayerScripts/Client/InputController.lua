@@ -470,8 +470,41 @@ local function watchWorldLabels()
 	workspace.DescendantAdded:Connect(consider)
 end
 
+-- A full-screen menu is open (Hub, hero pick, gear, shop, boon pick, run end,
+-- skill tree...). Touch controls would sit on top of it and you can't walk
+-- while one is up, so they hide. Overlays are found by shape, not by name:
+-- any visible, mostly opaque frame covering the whole screen.
+local NOT_MENUS = { HUD = true, HitFlash = true, Toasts = true }
+local function menuOpen(): boolean
+	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
+	if not pg then return false end
+	local main = pg:FindFirstChild("RogueUI")
+	if main then
+		for _, c in main:GetChildren() do
+			if c:IsA("GuiObject") and c.Visible and not NOT_MENUS[c.Name]
+				and c.Size.X.Scale >= 1 and c.Size.Y.Scale >= 1 and c.BackgroundTransparency < 0.5 then
+				return true
+			end
+		end
+	end
+	local tree = pg:FindFirstChild("SkillTreeGui")
+	return tree ~= nil and (tree :: ScreenGui).Enabled
+end
+
+local lastMenu: boolean? = nil
+local function refreshMenuState()
+	local isTouch = preferred() == Enum.PreferredInput.Touch
+	local menu = menuOpen()
+	touchGui.Enabled = isTouch and not menu
+	if menu ~= lastMenu then
+		lastMenu = menu
+		-- Roblox's own thumbstick and jump button
+		pcall(function() GuiService.TouchControlsEnabled = not menu end)
+	end
+end
+
 local function refreshDevice()
-	touchGui.Enabled = preferred() == Enum.PreferredInput.Touch
+	refreshMenuState()
 	for _, d in workspace:GetDescendants() do
 		if d:IsA("TextLabel") and d:GetAttribute("KeyboardText") ~= nil then rewriteLabel(d) end
 	end
@@ -492,6 +525,12 @@ function InputController:Init(c)
 	watchWorldLabels()
 	refreshDevice()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshDevice)
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			refreshMenuState()
+		end
+	end)
 
 	-- touch buttons show combat only in a run, and their cooldowns
 	RunService.RenderStepped:Connect(function()

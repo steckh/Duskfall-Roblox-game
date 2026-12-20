@@ -180,11 +180,21 @@ from the published game; Studio playtests send nothing):
   RoomCleared (rooms per run).
 Charts fill in about a day after the first events.
 
-**Performance.** On server start `Hub.optimize` turns off touch detection on
-every Hub part, raycasts on parts you can walk through, and shadows on small,
-see-through or glowing parts. The client's `PerfController` switches Hub
-lights and effects on only near the camera (fewer, and at most 18 lights, on
-low graphics or phones) and turns them all off while you're in the dungeon.
+**Performance.** `SceneOptimizer` runs on the Hub at server start and on
+every dungeon floor as it's built: it turns off touch detection (nothing uses
+it), raycasts on parts you can walk through, and shadows on small, see-through
+or glowing parts. The client's `PerfController` switches lights and effects
+in those scenes on only near the camera (fewer, and at most 18 lights, on low
+graphics or phones), turns the Hub's off while you're in the dungeon, and
+never re-lights anything the server switched off.
+
+**Phones.** While any menu is open the touch buttons and Roblox's thumbstick
+hide. In a run on touch the HUD drops the quest list and the keyboard skill
+bar (the touch buttons show the skill, roll and their cooldowns).
+
+**QA.** `tools/qa/soak.lua` plays real runs on the server through every room
+type, boss and descent, and reports errors and instance leaks. Run it before
+publishing (instructions at the top of the file).
 
 **Door previews.** Once a room is safe, a sign over each doorway to an
 unexplored room says what lies beyond (Foes, Merchant, Treasure, a shrine,

@@ -1323,28 +1323,10 @@ end
 function Hub.optimize()
 	local hub = workspace:FindFirstChild("Hub")
 	if not hub then return end
-	local stats = { touch = 0, query = 0, shadow = 0 }
-	for i, d in hub:GetDescendants() do
-		if d:IsA("BasePart") then
-			if d.CanTouch then d.CanTouch = false; stats.touch += 1 end
-			if not d.CanCollide and d.CanQuery and not d:IsA("SpawnLocation") then
-				d.CanQuery = false; stats.query += 1
-			end
-			if d.CastShadow and not (d.Parent and d.Parent:FindFirstChildOfClass("Humanoid")) then
-				local big = math.max(d.Size.X, d.Size.Y, d.Size.Z)
-				if big < 3 or d.Transparency > 0.5 or d.Material == Enum.Material.Neon
-					or (not d.CanCollide and big < 8) then
-					d.CastShadow = false; stats.shadow += 1
-				end
-			end
-		elseif d:IsA("Light") and d.Shadows then
-			-- shadow-casting point lights are the priciest thing on mobile
-			d.Shadows = false
-		end
-		if i % 2000 == 0 then task.wait() end
-	end
 	hub:SetAttribute("Center", Hub.points.spawn + Vector3.new(0, 0, 100))
-	print(("[Hub] optimized: touch off %d, query off %d, shadows off %d"):format(stats.touch, stats.query, stats.shadow))
+	local SceneOptimizer = require(script.Parent.SceneOptimizer)
+	local st = SceneOptimizer.optimize(hub, 2000)
+	print(("[Hub] optimized: touch off %d, query off %d, shadows off %d"):format(st.touch, st.query, st.shadow))
 end
 
 -- ===== the Smith =============================================================

@@ -60,7 +60,13 @@ local function F(a: string?, b: string?, c: string?)
 	return t
 end
 
+-- Studio never sends events, it only prints a line per call; skip them there
+-- so the Output stays readable. Set the workspace attribute AnalyticsInStudio
+-- to true to see them while testing.
+local IS_STUDIO = game:GetService("RunService"):IsStudio()
+
 local function safe(fn: (...any) -> (), ...)
+	if IS_STUDIO and not workspace:GetAttribute("AnalyticsInStudio") then return end
 	local ok, err = pcall(fn, ...)
 	if not ok then warn("[Analytics] " .. tostring(err)) end
 end

@@ -26,6 +26,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RNG = require(ReplicatedStorage.Shared.RNG)
+local SceneOptimizer = require(script.Parent.SceneOptimizer)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 
 local FloorGenerator = {}
@@ -1223,6 +1224,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	door.Parent = model
 	exitRoom.exitDoor = door
 
+	SceneOptimizer.optimize(model)
 	model.Parent = workspace
 
 	return {
