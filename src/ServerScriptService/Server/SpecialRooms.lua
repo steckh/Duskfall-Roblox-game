@@ -107,8 +107,9 @@ local function payload(runState, shelf)
 			item.name = w.Name
 			item.rarity = w.Rarity
 			item.stats = Weapons.statLine(e.id)
-			item.description = ("%s%d DPS vs your %s. Equips now and joins your armory.")
-				:format(diff >= 0 and "+" or "", diff, (Weapons[runState.WeaponId] or {}).Name or "weapon")
+			local tr = Weapons.traitOf(e.id)
+			item.description = ("%s%s%d DPS vs your %s. Equips now and joins your armory.")
+				:format(tr and (tr.Name .. ": " .. Weapons.traitText(tr) .. " ") or "", diff >= 0 and "+" or "", diff, (Weapons[runState.WeaponId] or {}).Name or "weapon")
 		elseif e.kind == "potion" then
 			local pt = Potions[e.id]
 			item.id = e.id

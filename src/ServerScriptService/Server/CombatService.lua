@@ -19,12 +19,8 @@ local services
 
 -- per-player attack gate
 local nextAttackTime: { [Player]: number } = {}
--- per-player block state (true while holding RMB). Server-authoritative.
-local blocking: { [Player]: boolean } = {}
--- the world-space facing direction the player is defending toward (XZ unit vector)
-local blockFacing: { [Player]: Vector3 } = {}
-
-local BLOCK_ARC_DEG = 130   -- frontal protection arc width
+-- swings in a row (Cleave weapons)
+local swingStreak: { [Player]: { n: number, at: number } } = {}
 
 -- dodge roll (Hades / Dead Cells): a short dash with invulnerability frames
 local DODGE_COOLDOWN = 0.8
@@ -84,46 +80,6 @@ function CombatService:Init(s)
 	services = s
 end
 
--- Called from the SetBlocking remote. Tracks block state + facing, applies a
--- movement penalty, faces the character toward the aim, and flips the shield pose.
-function CombatService:SetBlocking(player: Player, isBlocking: boolean, facing: Vector3?)
-	local runState = services.RunManager:GetRunState(player)
-	if isBlocking and (not runState or not runState.Alive) then return end
-	blocking[player] = isBlocking and true or nil
-
-	local root = Util.getRoot(player.Character)
-	if isBlocking and typeof(facing) == "Vector3" and facing.Magnitude > 0.01 then
-		local flat = Vector3.new(facing.X, 0, facing.Z).Unit
-		blockFacing[player] = flat
-		-- turn the character to face where they're blocking (shield points there)
-		if root then
-			local pos = root.Position
-			root.CFrame = CFrame.lookAt(pos, pos + flat)
-		end
-	elseif not isBlocking then
-		blockFacing[player] = nil
-	end
-
-	local hum = Util.getHumanoid(player.Character)
-	if hum and runState then
-		local base = runState.DerivedStats.MoveSpeed or 16
-		if services.UpgradeService:IsChoosing(player) then
-			hum.WalkSpeed = 0 -- stay frozen while a boon choice is open
-		else
-			hum.WalkSpeed = isBlocking and (base * 0.55) or base
-		end
-		-- while blocking we hold facing, so stop auto-rotate fighting us
-		hum.AutoRotate = not isBlocking
-	end
-	local char = player.Character
-	if char then
-		char:SetAttribute("Blocking", isBlocking == true)
-	end
-end
-
-function CombatService:IsBlocking(player: Player): boolean
-	return blocking[player] == true
-end
 
 -- ===== outgoing damage from a run's stats =====
 local function computeOutgoing(runState, weapon): (number, boolean)
@@ -139,12 +95,116 @@ local function computeOutgoing(runState, weapon): (number, boolean)
 		end
 	end
 
-	-- crit roll
-	local isCrit = math.random() < stats.CritChance
+	-- crit roll (Keen Edge weapons add to it)
+	local trait = Weapons.traitOf(weapon.Id)
+	local keen = (trait and trait.kind == "keen") and trait.power or 0
+	local isCrit = math.random() < stats.CritChance + keen
 	if isCrit then
 		base *= stats.CritMult
 	end
 	return base, isCrit
+end
+
+-- ===== weapon effects (Weapons.traitOf) =====
+-- Applied by weapon hits only (not abilities, thorns or the effects' own
+-- ticks). Statuses live on the enemy as attributes, which EnemyService (stun)
+-- and the client (visuals) read.
+local MAX_DOTS = 3
+local function statusFx(enemy: Model, kind: string, dur: number)
+	-- tell clients at most twice a second per enemy and kind
+	local key = "Fx" .. kind
+	local now = os.clock()
+	if now - ((enemy:GetAttribute(key) :: number?) or 0) < 0.5 then return end
+	enemy:SetAttribute(key, now)
+	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Status", target = enemy, kind = kind, time = dur })
+end
+
+-- damage over time: `total` spread over `dur` in half-second ticks
+local function dot(enemy: Model, player: Player, total: number, dur: number, kind: string)
+	local n = (enemy:GetAttribute("Dots") :: number?) or 0
+	if n >= MAX_DOTS or total < 1 then return end
+	enemy:SetAttribute("Dots", n + 1)
+	statusFx(enemy, kind, dur)
+	local ticks = math.max(1, math.floor(dur / 0.5))
+	task.spawn(function()
+		for _ = 1, ticks do
+			task.wait(0.5)
+			local hum = enemy.Parent and enemy:FindFirstChildOfClass("Humanoid")
+			if not hum or hum.Health <= 0 then break end
+			CombatService:ApplyDamageToEnemy(enemy, total / ticks, { attacker = player, dot = kind })
+		end
+		if enemy.Parent then enemy:SetAttribute("Dots", math.max(0, ((enemy:GetAttribute("Dots") :: number?) or 1) - 1)) end
+	end)
+end
+
+-- slow by `frac` for `dur` seconds; bosses feel half of it
+local function slow(enemy: Model, frac: number, dur: number, kind: string)
+	local hum = enemy:FindFirstChildOfClass("Humanoid")
+	if not hum then return end
+	if enemy:GetAttribute("IsBoss") then frac *= 0.5 end
+	local untilT = os.clock() + dur
+	enemy:SetAttribute("SlowUntil", math.max(untilT, (enemy:GetAttribute("SlowUntil") :: number?) or 0))
+	statusFx(enemy, kind, dur)
+	if enemy:GetAttribute("Slowed") then return end
+	enemy:SetAttribute("Slowed", frac)
+	local before = hum.WalkSpeed
+	hum.WalkSpeed = before * (1 - frac)
+	task.spawn(function()
+		while enemy.Parent and os.clock() < ((enemy:GetAttribute("SlowUntil") :: number?) or 0) do task.wait(0.2) end
+		if not enemy.Parent then return end
+		enemy:SetAttribute("Slowed", nil)
+		-- restore unless the AI has set its own speed since (a charge, enrage)
+		if math.abs(hum.WalkSpeed - before * (1 - frac)) < 0.05 then hum.WalkSpeed = before end
+	end)
+end
+
+local function stun(enemy: Model, dur: number)
+	if enemy:GetAttribute("IsBoss") then return end
+	enemy:SetAttribute("StunnedUntil", math.max(os.clock() + dur, (enemy:GetAttribute("StunnedUntil") :: number?) or 0))
+	statusFx(enemy, "stun", dur)
+	local hum = enemy:FindFirstChildOfClass("Humanoid")
+	local root = enemy.PrimaryPart
+	if hum and root then hum:MoveTo(root.Position) end
+end
+
+local function chain(enemy: Model, player: Player, amount: number, jumps: number)
+	local root = enemy.PrimaryPart
+	if not root then return end
+	local points = { root.Position }
+	local hit = { [enemy] = true }
+	local from = root.Position
+	for _ = 1, jumps do
+		local best, bestD = nil, 14
+		for _, e in services.EnemyService:GetEnemiesNear(from, 14) do
+			local r = e.PrimaryPart
+			if not hit[e] and r then
+				local d = (r.Position - from).Magnitude
+				if d < bestD then best, bestD = e, d end
+			end
+		end
+		if not best then break end
+		hit[best] = true
+		from = (best.PrimaryPart :: BasePart).Position
+		table.insert(points, from)
+		CombatService:ApplyDamageToEnemy(best, amount * 0.45, { attacker = player, dot = "chain" })
+	end
+	if #points > 1 then
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Chain", points = points })
+	end
+end
+
+local function applyTrait(enemy: Model, player: Player, amount: number, weaponId: string)
+	local tr = Weapons.traitOf(weaponId)
+	if not tr then return end
+	local k = tr.kind
+	if k == "bleed" then dot(enemy, player, amount * tr.power, 3, "bleed")
+	elseif k == "burn" then dot(enemy, player, amount * tr.power, 2.5, "burn")
+	elseif k == "chill" then slow(enemy, tr.power, 2, "chill")
+	elseif k == "hobble" then slow(enemy, tr.power, 1.5, "hobble")
+	elseif k == "stun" then
+		if math.random() < (tr.chance or 0) then stun(enemy, tr.power) end
+	elseif k == "chain" then chain(enemy, player, amount, tr.power)
+	end
 end
 
 -- ===== apply damage to an enemy =====
@@ -175,7 +235,10 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	end
 
 	hum:TakeDamage(amount)
-	services.EnemyService:FlashHit(enemy)
+	if not opts.dot then services.EnemyService:FlashHit(enemy) end
+	if opts.weaponId and opts.attacker and hum.Health > 0 then
+		applyTrait(enemy, opts.attacker, amount, opts.weaponId)
+	end
 
 	-- knockback
 	if opts.knockFrom and opts.knockback and opts.knockback > 0 and not enemy:GetAttribute("IsBoss") then
@@ -193,6 +256,7 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 			position = root.Position,
 			amount = math.floor(amount),
 			crit = opts.isCrit == true,
+			dot = opts.dot,
 		})
 	end
 end
@@ -209,34 +273,6 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 			kind = "evade", position = r and r.Position,
 		})
 		return
-	end
-
-	-- blocking negates damage only for hits coming from the frontal arc
-	-- (where the shield faces). Hits from the side/back still land.
-	if blocking[player] then
-		local root = Util.getRoot(player.Character)
-		local facing = blockFacing[player]
-		local blocked = false
-		if root and facing and fromPos then
-			local toAttacker = (fromPos - root.Position)
-			toAttacker = Vector3.new(toAttacker.X, 0, toAttacker.Z)
-			if toAttacker.Magnitude > 0.01 then
-				local cosHalf = math.cos(math.rad(BLOCK_ARC_DEG / 2))
-				if facing:Dot(toAttacker.Unit) >= cosHalf then
-					blocked = true
-				end
-			end
-		elseif root and facing and not fromPos then
-			-- no source position (rare) -> give the player the block
-			blocked = true
-		end
-		if blocked then
-			Net:Get(Net.Names.CombatFeedback):FireClient(player, {
-				kind = "block",
-				position = (Util.getRoot(player.Character) :: BasePart).Position,
-			})
-			return
-		end
 	end
 
 	local runState = services.RunManager:GetRunState(player)
@@ -295,8 +331,6 @@ end
 function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState or not runState.Alive then return end
-	-- can't swing while the shield is raised
-	if blocking[player] then return end
 
 	local root = Util.getRoot(player.Character)
 	if not root then return end
@@ -343,6 +377,22 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 	flatDir = flatDir.Unit
 	local coneCos = math.cos(math.rad(weapon.ConeAngle or 55))
 	local origin = root.Position + flatDir * (weapon.Range * 0.35)
+	-- Cleave: every third swing in a row hits harder
+	local tr = Weapons.traitOf(weapon.Id)
+	local cleave = 1
+	local knock = weapon.Knockback
+	if tr and tr.kind == "cleave" then
+		local now = os.clock()
+		local c = swingStreak[player]
+		if not c or now - c.at > weapon.Cooldown * 2 + 0.6 then c = { n = 0, at = now } end
+		c.n += 1; c.at = now
+		swingStreak[player] = c
+		if c.n % 3 == 0 then
+			cleave = 1 + tr.power
+			knock *= 2.5
+			Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Cleave", cframe = CFrame.lookAt(root.Position, root.Position + flatDir), range = weapon.Range })
+		end
+	end
 
 	for _, enemy in services.EnemyService:GetEnemiesNear(origin, weapon.Range) do
 		local eroot = enemy.PrimaryPart
@@ -353,9 +403,9 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 		-- must be within reach AND within the forward arc
 		if dist <= weapon.Range and toEnemy.Unit:Dot(flatDir) >= coneCos then
 			local dmg, crit = computeOutgoing(runState, weapon)
-			CombatService:ApplyDamageToEnemy(enemy, dmg, {
+			CombatService:ApplyDamageToEnemy(enemy, dmg * cleave, {
 				attacker = player, knockFrom = root.Position,
-				knockback = weapon.Knockback, isCrit = crit,
+				knockback = knock, isCrit = crit, weaponId = weapon.Id,
 			})
 		end
 	end
@@ -375,7 +425,7 @@ function CombatService:_resolveRanged(player, runState, weapon, root, dir)
 			direction = sdir,
 			speed = weapon.ProjectileSpeed or 100,
 			range = weapon.Range, pierce = pierce,
-			damage = dmg, color = weapon.Color, owner = player,
+			damage = dmg, color = weapon.Color, owner = player, weaponId = weapon.Id,
 		})
 		-- record crit on the projectile feedback path is approximate; fine for MVP
 		if crit then
@@ -389,7 +439,7 @@ function CombatService:_resolveAoE(player, runState, weapon, root)
 		local dmg, crit = computeOutgoing(runState, weapon)
 		CombatService:ApplyDamageToEnemy(enemy, dmg, {
 			attacker = player, knockFrom = root.Position,
-			knockback = weapon.Knockback, isCrit = crit,
+			knockback = weapon.Knockback, isCrit = crit, weaponId = weapon.Id,
 		})
 	end
 end
@@ -404,7 +454,6 @@ function CombatService:Dodge(player: Player, dir: Vector3?)
 	if now - (lastDodge[player] or -math.huge) < DODGE_COOLDOWN * 0.85 then return end
 	lastDodge[player] = now
 	iframesUntil[player] = now + DODGE_IFRAMES
-	if blocking[player] then self:SetBlocking(player, false) end
 	local root = Util.getRoot(player.Character)
 	if root then
 		Net:Get(Net.Names.PlayEffect):FireAllClients({
@@ -422,10 +471,8 @@ function CombatService:ClearPlayer(player: Player)
 		setCurseAura(player, false)
 	end
 	nextAttackTime[player] = nil
-	blocking[player] = nil
-	blockFacing[player] = nil
+	swingStreak[player] = nil
 	if player.Character then
-		player.Character:SetAttribute("Blocking", false)
 		local hum = Util.getHumanoid(player.Character)
 		if hum then hum.AutoRotate = true end
 	end

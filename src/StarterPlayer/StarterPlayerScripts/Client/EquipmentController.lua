@@ -5,16 +5,17 @@
 -- server-authoritative.
 --
 -- Gear: the weapon (its model follows the character's WeaponFamily attribute)
--- sits in the right fist, and one-handed melee families carry a shield strapped
--- to the left forearm. Generated meshes from ReplicatedStorage/Assets/Gear are
--- used when the place has them, otherwise simple Parts.
+-- sits in the right fist; daggers come in pairs, one in each hand. Generated
+-- meshes from ReplicatedStorage/Assets/Gear are used when the place has them,
+-- otherwise simple Parts.
 --
 -- Poses are layered over the default walk and idle every PreSimulation step
 -- (after the Animator has written the joints):
---   stance  the weapon held ready and the shield carried up on the off arm
---   swing   a three-hit melee combo: forehand, backhand, overhead chop
---   cast    ranged and magic weapons thrust the weapon toward the target
---   guard   while Blocking, the shield is pulled across the chest
+--   stance   the weapon held ready, the off hand up in a fighting guard
+--   swing    a three-hit melee combo: forehand, backhand, overhead chop
+--   cast     ranged and magic weapons thrust the weapon toward the target
+--   ability  whole-body moves for class abilities: a two-turn spin
+--            (Whirlwind), a two-handed overhead call (Meteor), a low lunge (Dash)
 -- Swing length follows the weapon's real attack interval (the server publishes
 -- AttackInterval on the character), and the slash arc follows the blade's path.
 
@@ -84,13 +85,13 @@ end
 --   gun     - barrel pointing out of the fist, top side up
 --   book    - lying on the palm
 -- `len` is the longest side in studs, `grip` how far along it the hand sits,
--- `shield` whether the off arm carries a shield, `anim` the attack animation.
-type Grip = { len: number, grip: number, hold: string, shield: boolean?, anim: string }
+-- `dual` whether the off hand carries a second one, `anim` the attack animation.
+type Grip = { len: number, grip: number, hold: string, dual: boolean?, anim: string }
 local GRIPS: { [string]: Grip } = {
-	Sword = { len = 4.2, grip = 0.12, hold = "blade", shield = true, anim = "slash" },
-	Axe = { len = 3.6, grip = 0.1, hold = "blade", shield = true, anim = "heavy" },
-	Mace = { len = 3.2, grip = 0.1, hold = "blade", shield = true, anim = "heavy" },
-	Dagger = { len = 2.0, grip = 0.16, hold = "blade", shield = true, anim = "slash" },
+	Sword = { len = 4.2, grip = 0.12, hold = "blade", anim = "slash" },
+	Axe = { len = 3.6, grip = 0.1, hold = "blade", anim = "heavy" },
+	Mace = { len = 3.2, grip = 0.1, hold = "blade", anim = "heavy" },
+	Dagger = { len = 2.0, grip = 0.16, hold = "blade", dual = true, anim = "slash" },
 	Wand = { len = 2.0, grip = 0.14, hold = "blade", anim = "cast" },
 	Spear = { len = 7, grip = 0.32, hold = "upright", anim = "slash" },
 	Scythe = { len = 6, grip = 0.34, hold = "upright", anim = "heavy" },
@@ -116,9 +117,9 @@ end
 local BLADE_GRIP = CFrame.new(0, -0.3, -0.05) * CFrame.Angles(rad(-105), 0, 0)
 local HAND_GRIP = CFrame.new(0, -1, 0) * CFrame.Angles(rad(90), 0, 0)
 
-local function buildWeapon(hand: BasePart, family: string): Model
+local function buildWeapon(hand: BasePart, family: string, name: string?): Model
 	local model = Instance.new("Model")
-	model.Name = "EquippedWeapon"
+	model.Name = name or "EquippedWeapon"
 	local g = GRIPS[family] or GRIPS.Sword
 
 	local handle = makePart("Handle", Vector3.new(0.3, 1, 0.3), Color3.fromRGB(80, 55, 35), Enum.Material.Wood)
@@ -161,29 +162,6 @@ local function buildWeapon(hand: BasePart, family: string): Model
 	return model
 end
 
--- a shield strapped to the outside of the left forearm, face outward
-local function buildShield(forearm: BasePart): Model
-	local model = Instance.new("Model")
-	model.Name = "EquippedShield"
-	-- the plate's front is +X; turned to face the arm's outside (-X)
-	local plate = makePart("Plate", Vector3.new(0.35, 2.7, 2.3), Color3.fromRGB(120, 90, 60))
-	plate.Parent = model
-	weld(forearm, plate, CFrame.new(-forearm.Size.X / 2 - 0.25, -0.1, 0) * CFrame.Angles(0, math.pi, 0))
-	local boss = makePart("Boss", Vector3.new(0.4, 0.9, 0.9), Color3.fromRGB(190, 170, 90))
-	boss.Parent = model
-	weld(plate, boss, CFrame.new(0.25, 0, 0))
-
-	local mesh = gearMesh("Shield", 2.6)
-	if mesh then
-		plate.Transparency = 1; boss.Transparency = 1
-		mesh.Parent = model
-		-- the mesh's face is -Z; the plate's is +X
-		weld(plate, mesh, CFrame.new(0.15, 0, 0) * CFrame.Angles(0, rad(-90), 0))
-	end
-	model.Parent = forearm.Parent
-	return model
-end
-
 -- ===== poses ===============================================================
 -- A joint rotation is { pitch, yaw, twist } in degrees: twist about the limb's
 -- own axis first, then pitch (raise forward), then yaw (swing toward the
@@ -205,22 +183,20 @@ end
 
 local ZERO: Rot = { 0, 0, 0 }
 
--- weapon held ready: sword arm bent with the blade up, shield carried forward
--- on the off arm. (The shield faces wherever the shoulder turns the arm's
--- outside: turning the upper arm inward, negative yaw, swings it to the front.)
+-- weapon held ready: sword arm bent with the blade up, the off hand raised in
+-- a loose fist in front of the chest
 local STANCE: Pose = {
 	rs = { 18, -8, 0 }, re = { 62, 0, 0 }, rw = { -8, 0, 0 },
-	ls = { 22, -68, 0 }, le = { 50, 0, 0 },
+	ls = { 30, 22, 0 }, le = { 78, 0, 0 },
+}
+-- twin daggers: both blades held up and forward, mirrored
+local STANCE_DUAL: Pose = {
+	rs = { 22, -10, 0 }, re = { 66, 0, 0 }, rw = { -8, 0, 0 },
+	ls = { 22, 10, 0 }, le = { 66, 0, 0 }, lw = { -8, 0, 0 },
 }
 -- ranged/magic stance: weapon hand lower, off hand relaxed
 local STANCE_RANGED: Pose = {
 	rs = { 12, -6, 0 }, re = { 40, 0, 0 },
-}
--- shield squared up in front of the chest, forearm upright
-local GUARD: Pose = {
-	ls = { 60, -90, 0 }, le = { 115, 0, 0 },
-	rs = { 8, -18, 0 }, re = { 72, 0, 0 },
-	waist = { 0, 8, 0 },
 }
 
 -- Swing keyframes: { t, pose }, t from 0 to 1 across the attack; the first and
@@ -271,6 +247,55 @@ local SWINGS: { [string]: { Key } } = {
 		{ t = 1.0, p = {} },
 	},
 }
+-- Ability moves: keyframes like the swings, plus `spin` (turns of the whole
+-- body over [from, to] of the move) and `dip` (how far the hips drop).
+type AbilityAnim = { time: number, keys: { Key }, spin: { turns: number, from: number, to: number }?, dip: number? }
+local ABILITY_ANIMS: { [string]: AbilityAnim } = {
+	-- both arms flung out, weapon flat, two full turns
+	Whirlwind = {
+		time = 0.68, dip = 0.55,
+		spin = { turns = 2, from = 0.1, to = 0.86 },
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.1, p = { rs = { 70, 70, 0 }, re = { 60, 0, 0 }, rw = { -40, 0, 0 },
+				ls = { 40, -30, 0 }, le = { 70, 0, 0 }, waist = { 6, 40, 0 }, neck = { 0, -20, 0 } } },
+			{ t = 0.2, p = { rs = { 88, -88, 0 }, re = { 4, 0, 0 }, rw = { -80, 0, 0 },
+				ls = { 80, 88, 0 }, le = { 8, 0, 0 }, waist = { 10, -10, 0 }, neck = { 0, 0, 0 } } },
+			{ t = 0.82, p = { rs = { 88, -88, 0 }, re = { 4, 0, 0 }, rw = { -80, 0, 0 },
+				ls = { 80, 88, 0 }, le = { 8, 0, 0 }, waist = { 10, -10, 0 } } },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- both hands raised to the sky, then hurled forward
+	Meteor = {
+		time = 0.75, dip = 0.25,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.34, p = { rs = { 168, -18, 0 }, re = { 22, 0, 0 }, rw = { 10, 0, 0 },
+				ls = { 168, 18, 0 }, le = { 22, 0, 0 }, lw = { 10, 0, 0 }, waist = { -14, 0, 0 }, neck = { -22, 0, 0 } } },
+			{ t = 0.46, p = { rs = { 172, -14, 0 }, re = { 16, 0, 0 },
+				ls = { 172, 14, 0 }, le = { 16, 0, 0 }, waist = { -16, 0, 0 }, neck = { -24, 0, 0 } } },
+			{ t = 0.6, p = { rs = { 96, -6, 0 }, re = { 0, 0, 0 }, rw = { -20, 0, 0 },
+				ls = { 96, 6, 0 }, le = { 0, 0, 0 }, lw = { -20, 0, 0 }, waist = { 20, 0, 0 }, neck = { 10, 0, 0 } } },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- a low lunge, weapon driven forward, off arm swept back
+	Dash = {
+		time = 0.42, dip = 0.7,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.14, p = { rs = { 40, -20, 0 }, re = { 100, 0, 0 }, ls = { -10, 10, -20 }, le = { 30, 0, 0 },
+				waist = { 18, 10, 0 } } },
+			{ t = 0.34, p = { rs = { 96, 4, 0 }, re = { 0, 0, 0 }, rw = { -70, 0, 0 },
+				ls = { -40, 14, -30 }, le = { 20, 0, 0 }, waist = { 32, -6, 0 }, neck = { -20, 0, 0 } } },
+			{ t = 0.7, p = { rs = { 90, 4, 0 }, re = { 6, 0, 0 }, rw = { -70, 0, 0 },
+				ls = { -36, 14, -30 }, le = { 20, 0, 0 }, waist = { 26, -6, 0 }, neck = { -16, 0, 0 } } },
+			{ t = 1.0, p = {} },
+		},
+	},
+}
+
 -- each attack animation's combo order
 local COMBOS: { [string]: { string } } = {
 	slash = { "slashR", "slashL", "chop" },
@@ -395,8 +420,9 @@ type Rig = {
 	swingTime: number,
 	combo: number,
 	lastSwing: number,
-	guard: number,
 	stance: number,
+	abilityKind: string?,
+	abilityAt: number,
 	arcDone: boolean,
 	rollAt: number,
 	freezeUntil: number,
@@ -419,11 +445,11 @@ end
 -- the rarity (or set) colours the trim.
 local LOOKS = {
 	Leather = { color = Color3.fromRGB(112, 76, 48), mat = Enum.Material.Leather },
-	Iron = { color = Color3.fromRGB(150, 156, 168), mat = Enum.Material.Metal },
+	Iron = { color = Color3.fromRGB(112, 118, 130), mat = Enum.Material.Metal },
 	Cloth = { color = Color3.fromRGB(64, 56, 82), mat = Enum.Material.Fabric },
 	Gem = { color = Color3.fromRGB(200, 200, 210), mat = Enum.Material.Neon },
 	Bone = { color = Color3.fromRGB(222, 212, 186), mat = Enum.Material.Limestone },
-	Gilded = { color = Color3.fromRGB(214, 170, 72), mat = Enum.Material.Foil },
+	Gilded = { color = Color3.fromRGB(190, 146, 58), mat = Enum.Material.Metal },
 	Crystal = { color = Color3.fromRGB(170, 120, 240), mat = Enum.Material.Glass },
 }
 local RARITY_TRIM = {
@@ -469,10 +495,15 @@ local function buildArmor(char: Model)
 	local function style(w)
 		local l = LOOKS[w.look] or LOOKS.Leather
 		local trim = (w.set and SET_TRIM[w.set]) or RARITY_TRIM[w.rarity] or RARITY_TRIM.Common
-		local trimMat = (w.rarity == "Legendary" or w.set) and Enum.Material.Neon or Enum.Material.Metal
+		-- trims are polished metal; only small accents (eyes, gems) glow
+		local trimMat = Enum.Material.Metal
 		return l, trim, trimMat
 	end
 
+	local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
+	local dark = function(c: Color3, k: number) return c:Lerp(Color3.new(0, 0, 0), k) end
+
+	-- ===== helm =====
 	local head = part("Head")
 	local helm = worn.Helm
 	if helm and head then
@@ -481,40 +512,73 @@ local function buildArmor(char: Model)
 		local d = math.max(hs.X, hs.Z) * 1.18
 		if helm.look == "Crystal" then
 			-- a circlet of shards instead of a dome
-			piece(model, head, "Circlet", Vector3.new(hs.Y * 0.12, d * 0.98, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.32, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			piece(model, head, "Circlet", Vector3.new(hs.Y * 0.12, d * 0.98, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.32, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
 			for i = 0, 4 do
 				local a = math.rad(-60 + i * 30)
-				piece(model, head, "Shard", Vector3.new(hs.X * 0.12, hs.Y * (i == 2 and 0.55 or 0.36), hs.X * 0.12), l.color, Enum.Material.Neon,
+				piece(model, head, "Shard", Vector3.new(hs.X * 0.12, hs.Y * (i == 2 and 0.6 or 0.38), hs.X * 0.12), l.color, Enum.Material.Neon,
 					CFrame.Angles(0, a, 0) * CFrame.new(0, hs.Y * 0.55, -d * 0.48) * CFrame.Angles(math.rad(-12), 0, math.rad(45)))
 			end
+			piece(model, head, "BrowGem", Vector3.new(hs.X * 0.16, hs.X * 0.16, hs.X * 0.16), Color3.new(1, 1, 1), Enum.Material.Neon,
+				CFrame.new(0, hs.Y * 0.32, -d * 0.5) * CFrame.Angles(0, 0, math.rad(45)))
 		elseif helm.look == "Cloth" then
-			-- a hood: drapes over the back of the head
-			piece(model, head, "Hood", Vector3.new(d * 1.08, hs.Y * 1.15, d * 1.08), l.color, l.mat, CFrame.new(0, hs.Y * 0.12, hs.Z * 0.12), Enum.PartType.Ball)
+			-- a deep hood with a shadowed face opening and a trim band
+			piece(model, head, "Hood", Vector3.new(d * 1.1, hs.Y * 1.18, d * 1.12), l.color, l.mat, CFrame.new(0, hs.Y * 0.12, hs.Z * 0.12), BALL)
+			piece(model, head, "HoodPeak", Vector3.new(d * 0.5, hs.Y * 0.5, d * 0.5), l.color, l.mat, CFrame.new(0, hs.Y * 0.5, hs.Z * 0.3) * CFrame.Angles(math.rad(35), 0, 0), BALL)
+			piece(model, head, "HoodRim", Vector3.new(hs.Y * 0.1, d * 0.92, d * 0.92), trim, trimMat,
+				CFrame.new(0, 0, -hs.Z * 0.28) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, 0), CYL)
+			piece(model, head, "HoodDrape", Vector3.new(d * 0.9, hs.Y * 0.5, 0.12), l.color, l.mat, CFrame.new(0, -hs.Y * 0.55, hs.Z * 0.45))
 		else
-			piece(model, head, "HelmDome", Vector3.new(d, hs.Y * 0.95, d), l.color, l.mat, CFrame.new(0, hs.Y * 0.28, 0), Enum.PartType.Ball)
-			piece(model, head, "HelmBand", Vector3.new(d * 0.98, hs.Y * 0.16, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), Enum.PartType.Cylinder)
+			piece(model, head, "HelmDome", Vector3.new(d, hs.Y * 0.95, d), l.color, l.mat, CFrame.new(0, hs.Y * 0.28, 0), BALL)
+			piece(model, head, "HelmBand", Vector3.new(d * 0.98, hs.Y * 0.16, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
+			-- a ridge over the crown
+			piece(model, head, "Ridge", Vector3.new(hs.X * 0.1, hs.Y * 0.2, d * 0.95), dark(l.color, 0.15), l.mat, CFrame.new(0, hs.Y * 0.72, 0))
+			if helm.look ~= "Leather" then
+				-- cheek guards
+				for side = -1, 1, 2 do
+					piece(model, head, "Cheek", Vector3.new(hs.X * 0.1, hs.Y * 0.55, hs.Z * 0.5), l.color, l.mat,
+						CFrame.new(side * d * 0.46, -hs.Y * 0.18, -hs.Z * 0.12) * CFrame.Angles(0, 0, math.rad(side * 6)))
+				end
+			else
+				-- ear flaps
+				for side = -1, 1, 2 do
+					piece(model, head, "Flap", Vector3.new(hs.X * 0.08, hs.Y * 0.45, hs.Z * 0.35), dark(l.color, 0.1), l.mat,
+						CFrame.new(side * d * 0.47, -hs.Y * 0.15, hs.Z * 0.05))
+				end
+			end
 			if helm.look == "Iron" then
 				piece(model, head, "Nasal", Vector3.new(hs.X * 0.1, hs.Y * 0.5, hs.Z * 0.08), l.color, l.mat, CFrame.new(0, -hs.Y * 0.05, -d * 0.5))
+				for k = -1, 1, 2 do
+					piece(model, head, "Rivet", Vector3.new(0.14, 0.14, 0.14), trim, trimMat, CFrame.new(k * d * 0.3, hs.Y * 0.1, -d * 0.44), BALL)
+				end
 			elseif helm.look == "Bone" then
-				-- curling horns
+				-- curling horns and a jaw
 				for side = -1, 1, 2 do
-					piece(model, head, "Horn", Vector3.new(hs.X * 0.16, hs.Y * 0.6, hs.X * 0.16), l.color, l.mat,
+					piece(model, head, "Horn", Vector3.new(hs.X * 0.18, hs.Y * 0.62, hs.X * 0.18), l.color, l.mat,
 						CFrame.new(side * d * 0.42, hs.Y * 0.62, 0) * CFrame.Angles(0, 0, math.rad(-side * 35)))
-					piece(model, head, "HornTip", Vector3.new(hs.X * 0.1, hs.Y * 0.32, hs.X * 0.1), trim, trimMat,
-						CFrame.new(side * d * 0.62, hs.Y * 0.98, 0) * CFrame.Angles(0, 0, math.rad(-side * 60)))
+					piece(model, head, "HornMid", Vector3.new(hs.X * 0.14, hs.Y * 0.4, hs.X * 0.14), l.color, l.mat,
+						CFrame.new(side * d * 0.64, hs.Y * 0.95, hs.Z * 0.05) * CFrame.Angles(0, 0, math.rad(-side * 60)))
+					piece(model, head, "HornTip", Vector3.new(hs.X * 0.1, hs.Y * 0.3, hs.X * 0.1), trim, trimMat,
+						CFrame.new(side * d * 0.8, hs.Y * 1.15, hs.Z * 0.1) * CFrame.Angles(0, 0, math.rad(-side * 85)))
+				end
+				-- glowing eye slits
+				for side = -1, 1, 2 do
+					piece(model, head, "Eye", Vector3.new(hs.X * 0.16, hs.Y * 0.06, 0.05), trim, Enum.Material.Neon, CFrame.new(side * hs.X * 0.2, hs.Y * 0.1, -d * 0.51))
 				end
 			elseif helm.look == "Gilded" then
-				-- a crest and a visor slit
+				-- a crest, a visor slit and a plume
 				piece(model, head, "Crest", Vector3.new(hs.X * 0.12, hs.Y * 0.4, d * 0.9), trim, trimMat, CFrame.new(0, hs.Y * 0.82, 0))
 				piece(model, head, "Visor", Vector3.new(d * 0.8, hs.Y * 0.08, hs.Z * 0.1), Color3.fromRGB(20, 16, 12), Enum.Material.SmoothPlastic, CFrame.new(0, hs.Y * 0.08, -d * 0.5))
+				for k = 0, 4 do
+					piece(model, head, "Plume", Vector3.new(hs.X * 0.14, hs.Y * 0.5, hs.X * 0.28), Color3.fromRGB(150, 28, 36), Enum.Material.Fabric,
+						CFrame.new(0, hs.Y * (0.95 + math.sin(k / 4 * math.pi) * 0.18), d * (-0.3 + k * 0.17)) * CFrame.Angles(math.rad(-30 + k * 18), 0, 0))
+				end
 			end
-
 		end
 		-- hair and hats would poke through the helm
 		for _, acc in char:GetChildren() do
 			if acc:IsA("Accessory") then
-				local t = acc.AccessoryType
-				if t == Enum.AccessoryType.Hair or t == Enum.AccessoryType.Hat then
+				local at = acc.AccessoryType
+				if at == Enum.AccessoryType.Hair or at == Enum.AccessoryType.Hat then
 					local h = acc:FindFirstChild("Handle") :: BasePart?
 					if h and not h:GetAttribute("HelmHid") then
 						h:SetAttribute("HelmHid", h.Transparency)
@@ -533,42 +597,86 @@ local function buildArmor(char: Model)
 		end
 	end
 
+	-- ===== chest: cuirass, plates down the belly, tassets, layered pauldrons =====
 	local torso = part("UpperTorso") or part("Torso")
+	local lower = part("LowerTorso")
 	local chest = worn.Chest
 	if chest and torso then
 		local l, trim, trimMat = style(chest)
 		local ts = torso.Size
+		local hard = chest.look == "Iron" or chest.look == "Gilded" or chest.look == "Bone" or chest.look == "Crystal"
 		piece(model, torso, "Cuirass", Vector3.new(ts.X * 1.08, ts.Y * 0.92, ts.Z * 1.18), l.color, l.mat, CFrame.new(0, ts.Y * 0.02, 0))
-		piece(model, torso, "Belt", Vector3.new(ts.X * 1.12, ts.Y * 0.14, ts.Z * 1.24), trim, trimMat, CFrame.new(0, -ts.Y * 0.4, 0))
+		-- the gorget around the neck
+		piece(model, torso, "Gorget", Vector3.new(ts.Z * 0.9, ts.X * 0.62, ts.X * 0.62), trim, trimMat,
+			CFrame.new(0, ts.Y * 0.46, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
+		if hard then
+			-- a raised breastplate with a centre ridge
+			piece(model, torso, "Breast", Vector3.new(ts.X * 0.86, ts.Y * 0.5, ts.Z * 0.3), dark(l.color, -0.05), l.mat, CFrame.new(0, ts.Y * 0.16, -ts.Z * 0.5))
+			piece(model, torso, "Keel", Vector3.new(ts.X * 0.08, ts.Y * 0.5, ts.Z * 0.12), trim, trimMat, CFrame.new(0, ts.Y * 0.16, -ts.Z * 0.66))
+			-- overlapping plates down the belly
+			for k = 0, 2 do
+				piece(model, torso, "Lame", Vector3.new(ts.X * (1.02 - k * 0.06), ts.Y * 0.1, ts.Z * 1.24), dark(l.color, 0.08 + k * 0.05), l.mat,
+					CFrame.new(0, -ts.Y * (0.12 + k * 0.11), 0))
+			end
+		else
+			-- leather: a strap across the chest with a buckle
+			piece(model, torso, "Strap", Vector3.new(ts.X * 0.16, ts.Y * 1.25, ts.Z * 1.26), dark(l.color, 0.3), Enum.Material.Leather,
+				CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(38)))
+			piece(model, torso, "Buckle", Vector3.new(0.3, 0.3, 0.1), trim, trimMat, CFrame.new(-ts.X * 0.06, ts.Y * 0.05, -ts.Z * 0.64))
+		end
+		piece(model, torso, "Belt", Vector3.new(ts.X * 1.12, ts.Y * 0.14, ts.Z * 1.26), dark(trim, 0.25), trimMat, CFrame.new(0, -ts.Y * 0.42, 0))
+		piece(model, torso, "BeltPlate", Vector3.new(ts.X * 0.2, ts.Y * 0.16, 0.1), trim, trimMat, CFrame.new(0, -ts.Y * 0.42, -ts.Z * 0.64))
+		-- tassets hanging over the hips
+		local hip = lower or torso
+		local hy = lower and 0 or -ts.Y * 0.5
+		local hsz = hip.Size
+		for _, f in { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } } do
+			local wide = f[1] == 0
+			piece(model, hip, "Tasset", Vector3.new(wide and hsz.X * 0.7 or 0.12, hsz.Y * 2.1, wide and 0.12 or hsz.Z * 0.75),
+				(f[2] == 1 and chest.look == "Gilded") and Color3.fromRGB(130, 26, 34) or dark(l.color, 0.12), l.mat,
+				CFrame.new(f[1] * hsz.X * 0.56, hy - hsz.Y * 0.75, f[2] * hsz.Z * 0.6) * CFrame.Angles(math.rad(f[2] * 8), 0, math.rad(-f[1] * 8)))
+		end
 		if chest.look == "Gilded" or chest.look == "Cloth" then
-			-- a short cape down the back
+			-- a cape down the back, longer than before
 			local capeCol = chest.look == "Gilded" and Color3.fromRGB(130, 26, 34) or l.color
-			piece(model, torso, "Cape", Vector3.new(ts.X * 0.95, ts.Y * 1.6, 0.08), capeCol, Enum.Material.Fabric, CFrame.new(0, -ts.Y * 0.32, ts.Z * 0.64) * CFrame.Angles(math.rad(-6), 0, 0))
+			piece(model, torso, "Cape", Vector3.new(ts.X * 1.05, ts.Y * 2.6, 0.08), capeCol, Enum.Material.Fabric, CFrame.new(0, -ts.Y * 0.75, ts.Z * 0.66) * CFrame.Angles(math.rad(-8), 0, 0))
+			piece(model, torso, "CapeTrim", Vector3.new(ts.X * 1.07, ts.Y * 0.1, 0.1), trim, trimMat, CFrame.new(0, -ts.Y * 2.02, ts.Z * 0.85) * CFrame.Angles(math.rad(-8), 0, 0))
 		elseif chest.look == "Bone" then
 			for k = 0, 2 do
-				piece(model, torso, "Rib", Vector3.new(ts.X * 1.12, ts.Y * 0.07, 0.12), l.color, l.mat, CFrame.new(0, ts.Y * (0.22 - k * 0.18), -ts.Z * 0.62))
+				piece(model, torso, "Rib", Vector3.new(ts.X * 1.14, ts.Y * 0.07, 0.12), l.color, l.mat, CFrame.new(0, ts.Y * (0.22 - k * 0.18), -ts.Z * 0.68))
 			end
+			piece(model, torso, "Spine", Vector3.new(ts.X * 0.14, ts.Y * 1.0, 0.16), l.color, l.mat, CFrame.new(0, 0, ts.Z * 0.66))
+		elseif chest.look == "Crystal" then
+			piece(model, torso, "Core", Vector3.new(0.5, 0.5, 0.5), Color3.new(1, 1, 1), Enum.Material.Neon, CFrame.new(0, ts.Y * 0.16, -ts.Z * 0.7) * CFrame.Angles(0, 0, math.rad(45)))
 		end
 		for side = -1, 1, 2 do
 			local arm = part(side < 0 and "LeftUpperArm" or "RightUpperArm") or part(side < 0 and "Left Arm" or "Right Arm")
 			if arm then
 				local as = arm.Size
 				local up = arm.Name:find("Upper") and as.Y * 0.32 or as.Y * 0.38
-				piece(model, arm, "Pauldron", Vector3.new(as.X * 1.7, as.X * 1.2, as.Z * 1.7), l.color, l.mat, CFrame.new(side * as.X * 0.12, up, 0), Enum.PartType.Ball)
-				piece(model, arm, "PauldronTrim", Vector3.new(as.X * 1.5, as.X * 0.18, as.Z * 1.5), trim, trimMat, CFrame.new(side * as.X * 0.12, up - as.X * 0.25, 0))
+				-- layered pauldron: a dome and two lames stepping down the arm
+				piece(model, arm, "Pauldron", Vector3.new(as.X * 1.75, as.X * 1.2, as.Z * 1.75), l.color, l.mat, CFrame.new(side * as.X * 0.12, up, 0), BALL)
+				for k = 1, (hard and 2 or 1) do
+					piece(model, arm, "Lame", Vector3.new(as.X * (1.5 - k * 0.12), as.X * 0.22, as.Z * (1.5 - k * 0.12)), dark(l.color, 0.08 * k), l.mat,
+						CFrame.new(side * as.X * 0.14, up - as.X * (0.28 + k * 0.24), 0) * CFrame.Angles(0, 0, math.rad(side * 12)))
+				end
+				piece(model, arm, "PauldronTrim", Vector3.new(as.X * 1.55, as.X * 0.16, as.Z * 1.55), trim, trimMat, CFrame.new(side * as.X * 0.12, up - as.X * 0.25, 0))
 				if chest.look == "Bone" then
 					for k = -1, 1 do
-						piece(model, arm, "Spike", Vector3.new(as.X * 0.18, as.X * 0.7, as.X * 0.18), l.color, l.mat,
+						piece(model, arm, "Spike", Vector3.new(as.X * 0.18, as.X * 0.75, as.X * 0.18), l.color, l.mat,
 							CFrame.new(side * as.X * 0.3, up + as.X * 0.55, k * as.Z * 0.35) * CFrame.Angles(0, 0, math.rad(-side * 25)))
 					end
 				elseif chest.look == "Crystal" then
-					piece(model, arm, "Shard", Vector3.new(as.X * 0.3, as.X * 0.9, as.X * 0.3), l.color, Enum.Material.Neon,
+					piece(model, arm, "Shard", Vector3.new(as.X * 0.3, as.X * 0.95, as.X * 0.3), l.color, Enum.Material.Neon,
 						CFrame.new(side * as.X * 0.35, up + as.X * 0.6, 0) * CFrame.Angles(0, 0, math.rad(-side * 20)))
+				elseif chest.look == "Gilded" then
+					piece(model, arm, "Fin", Vector3.new(as.X * 0.1, as.X * 0.45, as.Z * 1.0), trim, trimMat, CFrame.new(side * as.X * 0.25, up + as.X * 0.55, 0))
 				end
 			end
 		end
 	end
 
+	-- ===== gloves: bracer, flared cuff, knuckle plate =====
 	local gloves = worn.Gloves
 	if gloves then
 		local l, trim, trimMat = style(gloves)
@@ -576,13 +684,21 @@ local function buildArmor(char: Model)
 			local arm = part(n)
 			if arm and (n:find("Lower") or not part("LeftLowerArm")) then
 				local as = arm.Size
-				local y = n:find("Lower") and -as.Y * 0.1 or -as.Y * 0.28
-				piece(model, arm, "Bracer", Vector3.new(as.X * 1.18, as.Y * (n:find("Lower") and 0.7 or 0.36), as.Z * 1.18), l.color, l.mat, CFrame.new(0, y, 0))
-				piece(model, arm, "BracerTrim", Vector3.new(as.X * 1.24, as.Y * 0.1, as.Z * 1.24), trim, trimMat, CFrame.new(0, y + as.Y * (n:find("Lower") and 0.32 or 0.16), 0))
+				local r15 = n:find("Lower") ~= nil
+				local y = r15 and -as.Y * 0.1 or -as.Y * 0.28
+				piece(model, arm, "Bracer", Vector3.new(as.X * 1.18, as.Y * (r15 and 0.7 or 0.36), as.Z * 1.18), l.color, l.mat, CFrame.new(0, y, 0))
+				piece(model, arm, "Cuff", Vector3.new(as.X * 1.4, as.Y * 0.14, as.Z * 1.4), dark(l.color, 0.12), l.mat, CFrame.new(0, y + as.Y * (r15 and 0.36 or 0.18), 0))
+				piece(model, arm, "BracerTrim", Vector3.new(as.X * 1.24, as.Y * 0.08, as.Z * 1.24), trim, trimMat, CFrame.new(0, y - as.Y * (r15 and 0.2 or 0.1), 0))
+				local hand = part(n:find("Left") and "LeftHand" or "RightHand")
+				if hand then
+					local hz = hand.Size
+					piece(model, hand, "Knuckle", Vector3.new(hz.X * 1.12, hz.Y * 0.5, hz.Z * 1.15), dark(l.color, 0.05), l.mat, CFrame.new(0, hz.Y * 0.05, 0))
+				end
 			end
 		end
 	end
 
+	-- ===== boots: greave, knee cop, toe cap =====
 	local boots = worn.Boots
 	if boots then
 		local l, trim, trimMat = style(boots)
@@ -590,10 +706,44 @@ local function buildArmor(char: Model)
 			local leg = part(n)
 			if leg and (n:find("Lower") or not part("LeftLowerLeg")) then
 				local ls = leg.Size
-				local y = n:find("Lower") and -ls.Y * 0.05 or -ls.Y * 0.28
-				piece(model, leg, "Greave", Vector3.new(ls.X * 1.16, ls.Y * (n:find("Lower") and 0.85 or 0.42), ls.Z * 1.16), l.color, l.mat, CFrame.new(0, y, 0))
-				piece(model, leg, "GreaveTrim", Vector3.new(ls.X * 1.22, ls.Y * 0.1, ls.Z * 1.22), trim, trimMat, CFrame.new(0, y + ls.Y * (n:find("Lower") and 0.4 or 0.2), 0))
+				local r15 = n:find("Lower") ~= nil
+				local y = r15 and -ls.Y * 0.05 or -ls.Y * 0.28
+				piece(model, leg, "Greave", Vector3.new(ls.X * 1.16, ls.Y * (r15 and 0.85 or 0.42), ls.Z * 1.16), l.color, l.mat, CFrame.new(0, y, 0))
+				piece(model, leg, "GreaveTrim", Vector3.new(ls.X * 1.22, ls.Y * 0.08, ls.Z * 1.22), trim, trimMat, CFrame.new(0, y + ls.Y * (r15 and 0.4 or 0.2), 0))
+				if boots.look ~= "Cloth" and boots.look ~= "Leather" then
+					piece(model, leg, "KneeCop", Vector3.new(ls.X * 0.7, ls.X * 0.7, ls.X * 0.5), dark(l.color, -0.05), l.mat,
+						CFrame.new(0, r15 and ls.Y * 0.48 or ls.Y * 0.05, -ls.Z * 0.5), BALL)
+				end
+				local foot = part(n:find("Left") and "LeftFoot" or "RightFoot")
+				if foot then
+					local fz = foot.Size
+					piece(model, foot, "Sabaton", Vector3.new(fz.X * 1.15, fz.Y * 1.15, fz.Z * 1.12), dark(l.color, 0.1), l.mat, CFrame.new(0, 0, -fz.Z * 0.04))
+				end
 			end
+		end
+	end
+
+	-- legendary or set pieces shimmer
+	for _, w in worn do
+		if w.rarity == "Legendary" or w.set then
+			local _, trim = style(w)
+			if torso and not model:FindFirstChild("ArmorGlow") then
+				local pe = Instance.new("ParticleEmitter")
+				pe.Name = "ArmorGlow"
+				pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+				pe.Color = ColorSequence.new(trim)
+				pe.LightEmission = 1; pe.LightInfluence = 0
+				pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(1, 0) })
+				pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
+				pe.Lifetime = NumberRange.new(0.8, 1.4); pe.Rate = 4; pe.Speed = NumberRange.new(0.2, 0.6)
+				pe.Shape = Enum.ParticleEmitterShape.Box
+				pe.Parent = torso
+				pe.Name = "ArmorGlow"
+				model:SetAttribute("Glow", true)
+				-- removed with the armor model
+				model.Destroying:Connect(function() pe:Destroy() end)
+			end
+			break
 		end
 	end
 
@@ -694,19 +844,62 @@ local function buildTrail(char: Model)
 	tr.Parent = root
 end
 
+-- Rare and better weapons glow in their rarity colour; Epic and up also shed sparks
+local GLOW = {
+	Rare = Color3.fromRGB(90, 160, 255), Epic = Color3.fromRGB(180, 100, 255),
+	Legendary = Color3.fromRGB(255, 196, 70), Relic = Color3.fromRGB(255, 150, 60),
+}
+local function addGlow(model: Model, glow: string?)
+	local color = glow and GLOW[glow]
+	if not color then return end
+	-- the biggest visible part is the blade or head
+	local best: BasePart? = nil
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") and p.Transparency < 1 then
+			if not best or p.Size.Magnitude > best.Size.Magnitude then best = p end
+		end
+	end
+	if not best then return end
+	local light = Instance.new("PointLight")
+	light.Color = color
+	light.Range = glow == "Rare" and 6 or 9
+	light.Brightness = glow == "Rare" and 0.6 or 1.1
+	light.Parent = best
+	if glow == "Rare" then return end
+	local pe = Instance.new("ParticleEmitter")
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = ColorSequence.new(Color3.new(1, 1, 1), color)
+	pe.LightEmission = 1
+	pe.LightInfluence = 0
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.22), NumberSequenceKeypoint.new(1, 0) })
+	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	pe.Lifetime = NumberRange.new(0.5, 0.9)
+	pe.Rate = glow == "Epic" and 5 or 10
+	pe.Speed = NumberRange.new(0.3, 1)
+	pe.SpreadAngle = Vector2.new(180, 180)
+	pe.Acceleration = Vector3.new(0, glow == "Relic" and 3 or 1, 0)
+	pe.Shape = Enum.ParticleEmitterShape.Box
+	pe.Parent = best
+end
+
 local function equip(rig: Rig)
 	local char = rig.char
-	for _, name in { "EquippedWeapon", "EquippedShield" } do
+	for _, name in { "EquippedWeapon", "EquippedOffhand", "EquippedShield" } do
 		local old = char:FindFirstChild(name)
 		if old then old:Destroy() end
 	end
 	local hand = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
-	local forearm = (char:FindFirstChild("LeftLowerArm") or char:FindFirstChild("Left Arm")) :: BasePart?
+	local offHand = (char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")) :: BasePart?
 	if not hand then return end
 	rig.family = familyOf(char)
 	local g = GRIPS[rig.family] or GRIPS.Sword
-	pcall(buildWeapon, hand, rig.family)
-	if g.shield and forearm then pcall(buildShield, forearm) end
+	local glow = char:GetAttribute("WeaponGlow")
+	local ok, main = pcall(buildWeapon, hand, rig.family)
+	if ok and main then pcall(addGlow, main, glow) end
+	if g.dual and offHand then
+		local ok2, off = pcall(buildWeapon, offHand, rig.family, "EquippedOffhand")
+		if ok2 and off then pcall(addGlow, off, glow) end
+	end
 end
 
 local function playSwing(rig: Rig)
@@ -771,16 +964,45 @@ local function stepRig(rig: Rig, dt: number)
 	-- armed stance fades in while in a run (Hub heroes walk relaxed)
 	local armed = char:GetAttribute("WeaponFamily") ~= nil
 	rig.stance += ((armed and 1 or 0) - rig.stance) * math.min(1, dt * 6)
-	local want = (char:GetAttribute("Blocking") == true and g.shield) and 1 or 0
-	rig.guard += (want - rig.guard) * math.min(1, dt * 16)
-
-	-- base pose: stance, blended toward the guard while blocking
-	local stance = melee and STANCE or STANCE_RANGED
+	-- base pose: the stance for this kind of weapon
+	local stance = g.dual and STANCE_DUAL or (melee and STANCE or STANCE_RANGED)
 	local base: Pose = {}
 	for key in JOINTS do
-		local s = stance[key] or ZERO
-		local gd = GUARD[key]
-		base[key] = gd and lerpRot(s, gd, rig.guard) or s
+		base[key] = stance[key] or ZERO
+	end
+
+	-- a class ability owns the whole body while it plays
+	if rig.abilityKind then
+		local anim = ABILITY_ANIMS[rig.abilityKind]
+		local a = anim and (now - rig.abilityAt) / anim.time or 1
+		if a >= 1 then
+			rig.abilityKind = nil
+		elseif anim then
+			local pose = sample(anim.keys, a, base)
+			for key in JOINTS do
+				local j = joint(char, key)
+				local r = pose[key]
+				if not j or not r then continue end
+				local cf = rotOf(r)
+				if ARM[key] then
+					j.Transform = cf
+				else
+					j.Transform = cf * j.Transform
+				end
+			end
+			local lt = char:FindFirstChild("LowerTorso")
+			local rootJ = lt and lt:FindFirstChild("Root")
+			if rootJ and (rootJ:IsA("Motor6D") or rootJ:IsA("AnimationConstraint")) then
+				local w = math.min(1, a / 0.15, (1 - a) / 0.15)
+				local turn = 0
+				if anim.spin then
+					local s = math.clamp((a - anim.spin.from) / (anim.spin.to - anim.spin.from), 0, 1)
+					turn = -2 * math.pi * anim.spin.turns * smooth(s)
+				end
+				(rootJ :: any).Transform = CFrame.new(0, -(anim.dip or 0) * w, 0) * CFrame.Angles(0, turn, 0) * (rootJ :: any).Transform
+			end
+			return
+		end
 	end
 
 	-- the swing, if one is playing
@@ -810,7 +1032,7 @@ local function stepRig(rig: Rig, dt: number)
 	end
 
 	local rolling = stepRoll(rig, now)
-	local armW = math.max(rig.stance * 0.85, rig.guard, swingW)
+	local armW = math.max(rig.stance * 0.85, swingW)
 	if armW < 0.01 or rolling then return end
 	for key in JOINTS do
 		local j = joint(char, key)
@@ -836,13 +1058,14 @@ local function setup(char: Model)
 	end
 	local rig: Rig = {
 		char = char, family = "Sword", swingAt = -math.huge, swingKind = nil, swingTime = 0.4,
-		combo = 0, lastSwing = -math.huge, guard = 0, stance = 0, arcDone = true,
+		combo = 0, lastSwing = -math.huge, stance = 0, arcDone = true, abilityKind = nil, abilityAt = -math.huge,
 		rollAt = -math.huge, freezeUntil = -math.huge,
 	}
 	rigs[char] = rig
 	equip(rig)
 	char:GetAttributeChangedSignal("WeaponFamily"):Connect(function() equip(rig) end)
 	char:GetAttributeChangedSignal("HeroFamily"):Connect(function() equip(rig) end)
+	char:GetAttributeChangedSignal("WeaponGlow"):Connect(function() equip(rig) end)
 	pcall(buildArmor, char)
 	char:GetAttributeChangedSignal("GearLook"):Connect(function() pcall(buildArmor, char) end)
 	pcall(buildAura, char)
@@ -914,6 +1137,16 @@ function EquipmentController:Init(c)
 			local rig = rigs[char]
 			if rig then playSwing(rig) end
 		end
+		-- a class ability's body move, on any hero
+		ctx.playAbilityFor = function(char: Model, kind: string)
+			local rig = rigs[char]
+			if rig and ABILITY_ANIMS[kind] then
+				rig.abilityKind = kind
+				rig.abilityAt = os.clock()
+				rig.swingKind = nil
+			end
+		end
+		ctx.spawnArc = spawnArc
 		ctx.playRollFor = function(char: Model)
 			local rig = rigs[char]
 			if rig then

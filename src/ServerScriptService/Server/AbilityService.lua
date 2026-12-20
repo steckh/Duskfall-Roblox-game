@@ -6,6 +6,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
+local Classes = require(ReplicatedStorage.Shared.Classes)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
@@ -58,8 +59,12 @@ function AbilityService:HandleRequest(player: Player)
 		enemiesNear = function(pos, radius)
 			return services.EnemyService:GetEnemiesNear(pos, radius)
 		end,
-		playEffect = function(name, cframe)
-			services.RunManager:PlayEffectAll(name, cframe)
+		-- every client animates the caster and draws the effect in the class colour
+		playEffect = function(name, cframe, extra)
+			local class = Classes[runState.ClassId]
+			local d = { name = name, cframe = cframe, userId = player.UserId, color = class and class.Color, classId = runState.ClassId }
+			if extra then for k, v in extra do d[k] = v end end
+			Net:Get(Net.Names.PlayEffect):FireAllClients(d)
 		end,
 	}
 

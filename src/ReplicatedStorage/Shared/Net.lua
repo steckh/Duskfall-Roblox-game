@@ -29,7 +29,6 @@ Net.Names = {
 	ClaimDaily = "ClaimDaily",
 	RequestInteract = "RequestInteract",
 	BuyShopItem = "BuyShopItem",
-	SetBlocking = "SetBlocking",
 	RerollUpgrade = "RerollUpgrade",
 	RerollShop = "RerollShop",
 	EquipWeapon = "EquipWeapon",

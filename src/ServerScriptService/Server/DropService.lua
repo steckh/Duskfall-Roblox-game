@@ -256,7 +256,8 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Equip"
-	prompt.ObjectText = ("%s (%s) · %s"):format(w.Name, w.Rarity, Weapons.statLine(weaponId))
+	local tr = Weapons.traitOf(weaponId)
+	prompt.ObjectText = ("%s (%s) · %s%s"):format(w.Name, w.Rarity, Weapons.statLine(weaponId), tr and (" · " .. tr.Name) or "")
 	prompt.HoldDuration = 0.25
 	prompt.KeyboardKeyCode = Enum.KeyCode.F  -- E already interacts with rooms
 	prompt.MaxActivationDistance = 9

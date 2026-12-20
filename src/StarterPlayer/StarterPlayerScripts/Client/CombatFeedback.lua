@@ -71,7 +71,13 @@ local function flashScreen(color: Color3, transparency: number)
 end
 
 function CombatFeedback:Handle(d)
-	if d.kind == "damage" then
+	if d.kind == "damage" and d.dot then
+		-- weapon-effect ticks: small, in the effect's colour, no hitstop
+		local DOT = { bleed = Color3.fromRGB(235, 70, 80), burn = Color3.fromRGB(255, 150, 60), chain = Color3.fromRGB(150, 210, 255) }
+		if d.position then
+			floatingNumber(d.position + Vector3.new(math.random() * 2 - 1, -0.6, 0), Util.abbreviate(d.amount), DOT[d.dot] or Color3.fromRGB(200, 200, 200), false)
+		end
+	elseif d.kind == "damage" then
 		local color = d.crit and Color3.fromRGB(255, 196, 92) or Color3.fromRGB(250, 242, 228)
 		floatingNumber(d.position, Util.abbreviate(d.amount), color, d.crit == true)
 		-- hitstop and a small kick sell the impact (Hollow Knight, Hades)
@@ -90,11 +96,6 @@ function CombatFeedback:Handle(d)
 		end
 	elseif d.kind == "critflash" then
 		flashScreen(Color3.fromRGB(255, 220, 90), 0.75)
-	elseif d.kind == "block" then
-		if d.position then
-			floatingNumber(d.position, "BLOCK", Color3.fromRGB(150, 210, 255), false)
-		end
-		flashScreen(Color3.fromRGB(120, 180, 255), 0.8)
 	elseif d.kind == "pickup" then
 		if d.position then
 			if d.orbKind == "gold" then

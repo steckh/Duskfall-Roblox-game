@@ -152,6 +152,7 @@ function PlayerManager:ApplyHeroLook(player: Player)
 	local chosen = profile and profile.EquippedWeapon and profile.EquippedWeapon[classId]
 	if chosen and services.RunManager:OwnsWeapon(profile, classId, chosen) then weaponId = chosen end
 	character:SetAttribute("WeaponFamily", nil) -- relaxed, unarmed stance in the Hub
+	character:SetAttribute("WeaponGlow", nil)
 	character:SetAttribute("HeroFamily", Weapons.familyOf(weaponId))
 	if profile then character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId)) end
 	services.CosmeticService:Apply(player)

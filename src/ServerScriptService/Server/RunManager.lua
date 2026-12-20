@@ -99,6 +99,7 @@ if not runState or not w then return end
 services.DataService:Discover(player, "Weapons", weaponId)
 runState.WeaponId = weaponId
 if player.Character then
+player.Character:SetAttribute("WeaponGlow", Weapons[weaponId] and (Weapons[weaponId].Relic and "Relic" or Weapons[weaponId].Rarity) or nil)
 player.Character:SetAttribute("WeaponFamily", Weapons.familyOf(weaponId))
 end
 RunManager:PublishAttackInterval(runState)
@@ -221,13 +222,10 @@ if hum then
 local ratio = hum.MaxHealth > 0 and (hum.Health / hum.MaxHealth) or 1
 hum.MaxHealth = stats.MaxHealth
 hum.Health = math.clamp(stats.MaxHealth * ratio, 1, stats.MaxHealth)
--- respect states that override movement: frozen while picking a boon,
--- slowed while the shield is raised
+-- respect states that override movement: frozen while picking a boon
 local player = runState.Player
 if services.UpgradeService:IsChoosing(player) then
 hum.WalkSpeed = 0
-elseif services.CombatService:IsBlocking(player) then
-hum.WalkSpeed = stats.MoveSpeed * 0.55
 else
 hum.WalkSpeed = stats.MoveSpeed
 end
@@ -313,6 +311,7 @@ elseif (profile.BestFloor or 0) >= Pacts.UNLOCK_FLOOR then
 runState.Pacts, runState.Heat = Pacts.sanitize(pactIds)
 end
 runs[player] = runState
+character:SetAttribute("WeaponGlow", Weapons[runState.WeaponId] and (Weapons[runState.WeaponId].Relic and "Relic" or Weapons[runState.WeaponId].Rarity) or nil)
 character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
 character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId))
 services.CosmeticService:Apply(player)

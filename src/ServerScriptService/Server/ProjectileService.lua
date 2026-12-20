@@ -63,6 +63,7 @@ function ProjectileService:FirePlayerProjectile(opts)
 						attacker = opts.owner,
 						knockFrom = part.Position,
 						knockback = 15,
+						weaponId = opts.weaponId,
 					})
 					if pierce <= 0 then
 						conn:Disconnect()

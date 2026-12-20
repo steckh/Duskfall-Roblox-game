@@ -1,7 +1,7 @@
 --!strict
 -- Tutorial
 -- A hero's first descent comes with a coach: one short instruction at a time
--- at the top of the screen, each finished by doing it (walk, strike, block,
+-- at the top of the screen, each finished by doing it (walk, strike,
 -- roll, use the skill, clear a room, take the stairs down). The words follow
 -- the player's device, so a phone player reads "tap Strike", not "LMB".
 -- Finishing (or skipping) tells the server, which keeps it on the profile.
@@ -46,7 +46,7 @@ end
 -- each step: words (rebuilt on device change) and a check run every frame
 type Step = { text: () -> string, done: (any) -> boolean }
 
-local counts = { Attack = 0, Block = 0, Dodge = 0, Ability = 0 }
+local counts = { Attack = 0, Dodge = 0, Ability = 0 }
 local moved = 0
 local lastPos: Vector3? = nil
 local sawFoes = false
@@ -65,10 +65,6 @@ local STEPS: { Step } = {
 	{
 		text = function() return "Strike: " .. press("Attack") .. ". " .. (device() == Enum.PreferredInput.Touch and "Hold it" or "Hold it down") .. " to keep swinging." end,
 		done = function() return counts.Attack >= 3 end,
-	},
-	{
-		text = function() return "Raise your shield: " .. hold("Block") .. ". It stops blows from the front." end,
-		done = function() return counts.Block >= 1 end,
 	},
 	{
 		text = function() return "Roll through danger: " .. press("Dodge") .. ". You can't be hit mid-roll." end,
@@ -177,7 +173,7 @@ end
 local function begin()
 	active = true
 	index = 1
-	counts = { Attack = 0, Block = 0, Dodge = 0, Ability = 0 }
+	counts = { Attack = 0, Dodge = 0, Ability = 0 }
 	moved = 0
 	lastPos = nil
 	sawFoes = false

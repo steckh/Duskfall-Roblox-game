@@ -1767,7 +1767,7 @@ BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
 Size = UDim2.new(1, -indent, 0, 14), Position = UDim2.new(0, indent, 0, 21), ZIndex = 34,
 }).Parent = card
 create("TextLabel", {
-Text = body, Font = FONT_R, TextSize = 12, TextColor3 = found and COL.text or COL.dim,
+Text = body, RichText = true, Font = FONT_R, TextSize = 12, TextColor3 = found and COL.text or COL.dim,
 TextTransparency = found and 0.1 or 0.3, BackgroundTransparency = 1, TextWrapped = true,
 TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 Size = UDim2.new(1, 0, 1, -56), Position = UDim2.new(0, 0, 0, 38), ZIndex = 34,
@@ -1847,6 +1847,11 @@ local rarity = string.lower(w.Rarity)
 body = have and w.Description or ("%s %s %s weapon, still out there."):format(
 string.find(rarity, "^[aeiou]") and "An" or "A", rarity, string.lower(TYPE_WORD[w.Type] or w.Type))
 footer = have and Weapons.statLine(id) or nil
+end
+-- the weapon's effect, in its colour
+local tr = Weapons.traitOf(id)
+if have and tr then
+body = ('<font color="#%s"><b>%s:</b></font> %s\n%s'):format(tr.Color:ToHex(), tr.Name, Weapons.traitText(tr), body)
 end
 local IconFactory = require(script.Parent.IconFactory)
 codexCard(i, have, rc, w.Name, string.upper(w.Rarity) .. (w.Relic and "  RELIC" or "") .. "  ·  " .. Weapons.familyOf(id), body, footer,
@@ -1988,7 +1993,11 @@ Font = FONT, TextSize = 17, TextColor3 = COL.text, RichText = true, BackgroundTr
 TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -120, 0, 22), ZIndex = 34,
 }).Parent = row
 create("TextLabel", {
-Text = Weapons.statLine(wid) .. "\n" .. (w.Description or ""), Font = FONT_R, TextSize = 12, TextColor3 = COL.dim,
+Text = (function()
+local tr = Weapons.traitOf(wid)
+local fx = tr and ('<font color="#%s">%s:</font> %s'):format(tr.Color:ToHex(), tr.Name, Weapons.traitText(tr)) or (w.Description or "")
+return Weapons.statLine(wid) .. "\n" .. fx
+end)(), RichText = true, Font = FONT_R, TextSize = 12, TextColor3 = COL.dim,
 BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
 TextWrapped = true, Size = UDim2.new(1, -120, 0, 30), Position = UDim2.new(0, 0, 0, 22), ZIndex = 34,
 }).Parent = row
@@ -2874,7 +2883,7 @@ end)
 end
 -- the bottom hint line and key labels follow the player's device
 function UIController:RefreshControlHints()
-local n = ctx.controlNames and ctx.controlNames() or { Attack = "LMB", Block = "RMB", Ability = "Q", Dodge = "Shift" }
+local n = ctx.controlNames and ctx.controlNames() or { Attack = "LMB", Ability = "Q", Dodge = "Shift" }
 if refs.abilityKey then refs.abilityKey.Text = n.Ability end
 -- on touch the virtual thumbstick owns the bottom-left corner
 if refs.potionBar then
@@ -2896,8 +2905,8 @@ local w = refs.lastWeapon
 if refs.weaponLabel and w then
 refs.weaponLabel.RichText = true
 local name = string.format('<font color="#%s"><b>%s</b></font>', Util.rarityColor(w.rarity):ToHex(), w.name)
-refs.weaponLabel.Text = touch and name or string.format('%s   |   %s attack  •  %s block  •  %s roll  •  %s ability',
-name, n.Attack, n.Block, n.Dodge, n.Ability)
+refs.weaponLabel.Text = touch and name or string.format('%s   |   %s attack  •  %s roll  •  %s ability',
+name, n.Attack, n.Dodge, n.Ability)
 end
 end
 function UIController:StartAbilityCooldown()

@@ -7,14 +7,13 @@
 --
 --   action     keyboard/mouse   gamepad      touch
 --   Attack     left mouse       R2           Strike
---   Block      right mouse      L2           Block
 --   Dodge      Left Shift       X            Roll
---   Ability    Q                B            Skill
+--   Ability    Q / right mouse  B / L2       Skill
 --   Interact   E                Y            Use
 --   Potion     1-5              D-pad up     (tap a potion slot)
 --
 -- Mouse players aim at the cursor. Touch and gamepad players have no cursor,
--- so attacks, blocks and abilities lock onto the nearest living enemy in
+-- so attacks and abilities lock onto the nearest living enemy in
 -- front of them, or go where the hero is walking.
 --
 -- The server stays the authority on cooldowns, damage and state; the client
@@ -119,7 +118,6 @@ end
 -- ===== verbs ==============================================================
 
 local lastAttackSend = 0
-local isBlocking = false
 
 local function canAct(): boolean
 	return ctx.state.inRun and not ctx.state.choosingUpgrade
@@ -146,14 +144,6 @@ local function tryAttack()
 	if ctx.onAction then ctx.onAction("Attack") end
 end
 
-local function setBlocking(on: boolean)
-	if on and not ctx.state.inRun then return end
-	if isBlocking == on then return end
-	isBlocking = on
-	Net:Get(Net.Names.SetBlocking):FireServer(on, on and aimDirection() or nil)
-	if on and ctx.onAction then ctx.onAction("Block") end
-end
-
 -- dodge roll: the client moves its own character (it owns the physics) and the
 -- server grants the invulnerability frames
 local DODGE_COOLDOWN = 0.8
@@ -172,7 +162,6 @@ local function tryDodge()
 	lastDodge = now
 	-- roll where the hero is walking, or toward the aim when standing still
 	local dir = flat(hum.MoveDirection) or aimDirection() or flat(root.CFrame.LookVector) or Vector3.zAxis
-	if isBlocking then setBlocking(false) end
 	Net:Get(Net.Names.RequestDodge):FireServer(dir)
 	ctx.dodgeReadyAt = now + DODGE_COOLDOWN
 	ctx.dodgeCooldown = DODGE_COOLDOWN
@@ -314,7 +303,6 @@ local function buildTouchGui()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	-- laid out around the default jump button in the bottom-right corner
 	touchButton("Attack", "Strike", 104, -205, -95, Color3.fromRGB(255, 120, 80))
-	touchButton("Block", "Block", 68, -318, -70)
 	touchButton("Dodge", "Roll", 68, -100, -200)
 	touchButton("Ability", "Skill", 72, -300, -175, Color3.fromRGB(150, 120, 255))
 	touchButton("Interact", "Use", 58, -200, -215, Color3.fromRGB(120, 220, 140))
@@ -378,7 +366,8 @@ local function buildActions()
 	context.Parent = folder
 
 	local attack = makeAction("Attack", Enum.KeyCode.MouseLeftButton, Enum.KeyCode.ButtonR2, touchButtons.Attack)
-	local block = makeAction("Block", Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2, touchButtons.Block)
+	-- right mouse / L2 is a second ability key (the hero carries no shield)
+	local ability2 = makeAction("Ability2", Enum.KeyCode.MouseRightButton, Enum.KeyCode.ButtonL2, nil)
 	local dodge = makeAction("Dodge", Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonX, touchButtons.Dodge)
 	local ability = makeAction("Ability", Enum.KeyCode.Q, Enum.KeyCode.ButtonB, touchButtons.Ability)
 	local use = makeAction("Interact", Enum.KeyCode.E, Enum.KeyCode.ButtonY, touchButtons.Interact)
@@ -392,27 +381,19 @@ local function buildActions()
 		if mouseOverButton() then return end
 		tryAttack()
 	end)
-	block.Pressed:Connect(function()
+	ability2.Pressed:Connect(function()
 		if mouseOverButton() then return end
-		setBlocking(true)
+		guarded(tryAbility)()
 	end)
-	block.Released:Connect(function() setBlocking(false) end)
 	dodge.Pressed:Connect(guarded(tryDodge))
 	ability.Pressed:Connect(guarded(tryAbility))
 	use.Pressed:Connect(guarded(interact))
 	quick.Pressed:Connect(quickPotion)
 
-	-- held attack keeps swinging; a held block keeps facing the aim
+	-- held attack keeps swinging
 	RunService.Heartbeat:Connect(function()
 		if attack:GetState() == true and not mouseOverButton() then
 			tryAttack()
-		end
-		if isBlocking then
-			if not ctx.state.inRun then
-				setBlocking(false)
-			else
-				Net:Get(Net.Names.SetBlocking):FireServer(true, aimDirection())
-			end
 		end
 	end)
 end
@@ -421,9 +402,9 @@ end
 
 -- what to call each verb on the player's current device
 local NAMES = {
-	[Enum.PreferredInput.KeyboardAndMouse] = { Interact = "E", Attack = "LMB", Block = "RMB", Ability = "Q", Dodge = "Shift", Potion = "1-5" },
-	[Enum.PreferredInput.Gamepad] = { Interact = "Y", Attack = "R2", Block = "L2", Ability = "B", Dodge = "X", Potion = "D-pad ↑" },
-	[Enum.PreferredInput.Touch] = { Interact = "Use", Attack = "Strike", Block = "Block", Ability = "Skill", Dodge = "Roll", Potion = "tap a potion" },
+	[Enum.PreferredInput.KeyboardAndMouse] = { Interact = "E", Attack = "LMB", Ability = "Q / RMB", Dodge = "Shift", Potion = "1-5" },
+	[Enum.PreferredInput.Gamepad] = { Interact = "Y", Attack = "R2", Ability = "B / L2", Dodge = "X", Potion = "D-pad ↑" },
+	[Enum.PreferredInput.Touch] = { Interact = "Use", Attack = "Strike", Ability = "Skill", Dodge = "Roll", Potion = "tap a potion" },
 }
 
 local function names()
@@ -536,7 +517,7 @@ function InputController:Init(c)
 	RunService.RenderStepped:Connect(function()
 		if not touchGui.Enabled then return end
 		local inRun = ctx.state.inRun == true
-		for _, n in { "Attack", "Block", "Dodge", "Ability" } do
+		for _, n in { "Attack", "Dodge", "Ability" } do
 			touchButtons[n].Visible = inRun
 		end
 		local now = os.clock()

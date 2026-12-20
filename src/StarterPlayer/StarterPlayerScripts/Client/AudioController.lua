@@ -193,7 +193,8 @@ end
 function AudioController:OnCombatFeedback(d)
 	local k = d.kind
 	if k == "damage" then
-		self:Play(d.crit and "Crit" or "Hit", d.position)
+		-- effect ticks (bleed, burn, chain) stay quiet
+		if not d.dot then self:Play(d.crit and "Crit" or "Hit", d.position) end
 	elseif k == "hurt" then
 		self:Play("Hurt")
 	elseif k == "block" then

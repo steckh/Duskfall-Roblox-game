@@ -555,12 +555,19 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			task.wait(windup)
 			return model.Parent ~= nil and hum.Health > 0
 				and not EnemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId"))
+				and os.clock() >= ((model:GetAttribute("StunnedUntil") :: number?) or 0)
 		end
 
 		while model.Parent and hum.Health > 0 do
 			-- while the owner is choosing a level-up upgrade, freeze in place
 			if EnemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId")) then
 				hum:MoveTo(root.Position)  -- stop moving
+				task.wait(0.1)
+				continue
+			end
+			-- staggered by a weapon: stand dazed
+			if os.clock() < ((model:GetAttribute("StunnedUntil") :: number?) or 0) then
+				hum:MoveTo(root.Position)
 				task.wait(0.1)
 				continue
 			end

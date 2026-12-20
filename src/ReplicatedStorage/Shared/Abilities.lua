@@ -14,6 +14,9 @@ export type AbilityContext = {
 	playEffect: (name: string, cframe: CFrame, extra: any?) -> (),
 }
 
+-- Damage lands in step with the caster's animation (EquipmentController plays
+-- it on every client): the spin hits twice, the meteor when it lands.
+
 export type Ability = {
 	Id: string,
 	Name: string,
@@ -28,9 +31,15 @@ local Abilities: { [string]: Ability } = {
 		Description = "Spin for heavy damage to all nearby enemies.",
 		Execute = function(ctx)
 			ctx.playEffect("Whirlwind", ctx.root.CFrame)
-			local base = (ctx.runState.DerivedStats.Damage or 10) * 2.5
-			for _, enemy in ctx.enemiesNear(ctx.root.Position, 16) do
-				ctx.damage(enemy, base, ctx.root.Position)
+			local base = (ctx.runState.DerivedStats.Damage or 10) * 1.3
+			local root = ctx.root
+			for pulse = 0, 1 do
+				task.delay(0.1 + pulse * 0.28, function()
+					if not root.Parent then return end
+					for _, enemy in ctx.enemiesNear(root.Position, 16) do
+						ctx.damage(enemy, base, root.Position)
+					end
+				end)
 			end
 		end,
 	},
@@ -39,11 +48,14 @@ local Abilities: { [string]: Ability } = {
 		Description = "Call down a meteor where you aim for massive AoE.",
 		Execute = function(ctx)
 			local aim = ctx.root.Position + ctx.root.CFrame.LookVector * 20
-			ctx.playEffect("Meteor", CFrame.new(aim))
+			ctx.playEffect("Meteor", CFrame.new(aim), { from = ctx.root.Position })
 			local base = (ctx.runState.DerivedStats.Damage or 10) * 4
-			for _, enemy in ctx.enemiesNear(aim, 14) do
-				ctx.damage(enemy, base, aim)
-			end
+			-- the caster raises it for 0.3s and it falls for 0.3s
+			task.delay(0.6, function()
+				for _, enemy in ctx.enemiesNear(aim, 14) do
+					ctx.damage(enemy, base, aim)
+				end
+			end)
 		end,
 	},
 	Dash = {
@@ -51,12 +63,18 @@ local Abilities: { [string]: Ability } = {
 		Description = "Blink forward, leaving a damaging trail.",
 		Execute = function(ctx)
 			local dir = ctx.root.CFrame.LookVector
-			local target = ctx.root.Position + dir * 28
-			ctx.playEffect("Dash", ctx.root.CFrame)
+			local from = ctx.root.Position
+			local target = from + dir * 28
+			ctx.playEffect("Dash", ctx.root.CFrame, { from = from, to = target })
 			ctx.root.CFrame = CFrame.new(target, target + dir)
 			local base = (ctx.runState.DerivedStats.Damage or 10) * 1.5
-			for _, enemy in ctx.enemiesNear(target, 8) do
-				ctx.damage(enemy, base, target)
+			-- everything along the path is cut, not only at the landing spot
+			local hit = {}
+			for i = 0, 4 do
+				local p = from + dir * (28 * i / 4)
+				for _, enemy in ctx.enemiesNear(p, 7) do
+					if not hit[enemy] then hit[enemy] = true; ctx.damage(enemy, base, p) end
+				end
 			end
 		end,
 	},

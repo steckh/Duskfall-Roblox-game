@@ -191,15 +191,7 @@ onServer(Net.Names.BuyShopItem, function(player, slot)
 	services.SpecialRooms:BuyShopItem(player, slot)
 end)
 
-onServer(Net.Names.SetBlocking, function(player, isBlocking, facing)
-	-- facing is the client's aim direction; without it the shield's frontal-arc
-	-- check has nothing to compare against and never blocks a hit.
-	local cleanFacing = nil
-	if typeof(facing) == "Vector3" and facing.Magnitude == facing.Magnitude and facing.Magnitude < math.huge then
-		cleanFacing = facing
-	end
-	services.CombatService:SetBlocking(player, isBlocking == true, cleanFacing)
-end)
+
 
 onServer(Net.Names.MarkIntroSeen, function(player)
 	local profile = services.DataService:Get(player)

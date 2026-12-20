@@ -5,7 +5,7 @@ Luau. You descend through procedurally generated, multi-room cave floors, clear
 sealed combat rooms, raid shops/treasure/altars, fight a boss every fifth floor,
 and cash your run out into permanent meta-progression.
 
-Everything — the caves, the rooms, the enemies, the UI, the sword and shield, the
+Everything — the caves, the rooms, the enemies, the UI, the weapons and armor, the
 slash VFX, the minimap — is **built from code at runtime**. There are no imported
 meshes, textures, or animations, so the project runs immediately after you load
 the scripts. Swap in your own art and animation assets whenever you like.
@@ -100,11 +100,42 @@ own:
 | Nightmare | blinks behind you and slams |
 
 **Combat.** Left-click swings your weapon in a forward wedge with a smooth
-semicircle slash effect. Hold **right-mouse** to raise your shield and **block**
-— but only hits coming from the frontal arc you're facing are negated, so
-positioning matters; you also move slower and can't attack while blocking. **Q**
-(or the hotbar slot) fires your class ability, shown on a Roblox-style hotbar
-with a cooldown sweep.
+semicircle slash effect. There is no shield or block: **Shift** rolls through
+danger (you can't be hit mid-roll). **Q** or **right-mouse** (or the hotbar
+slot) fires your class ability, shown on a Roblox-style hotbar with a cooldown
+sweep.
+
+**Weapon effects.** Every weapon carries its family's signature effect on
+its hits, shown in the Armory, the Codex, the shop and the pickup prompt.
+Relics carry a stronger version (×1.5, or one more chain jump).
+
+| Effect | Families | What it does |
+|---|---|---|
+| Keen Edge | Sword, Spear | +8% crit chance |
+| Cleave | Axe, Claymore | every third swing in a row deals +60% and knocks harder |
+| Bleed | Dagger, Scythe, Katana, Chakram | 60% of the hit over 3s |
+| Burn | Gun, Tome, Inferno, Dragon's Breath | 50% of the hit over 2.5s |
+| Chill | Staff, Frostbrand | 40% slower for 2s |
+| Hobble | Bow | 30% slower for 1.5s |
+| Stagger | Mace, Crossbow, Hand Cannon | 20% chance to stun for 0.8s |
+| Chain Lightning | Wand, Storm Caller, Spellblade | arcs to 2 more enemies for 45% |
+
+Bosses can't be stunned and feel half of any slow; an enemy carries at most
+three bleeds or burns at once. Daggers are held one in each hand, and Rare and
+better weapons glow in their rarity colour (Epic and up also shed sparks).
+
+**Ability animations.** Each class ability is a whole-body move in the class
+colour. **Whirlwind** spins twice with the weapon out, hitting twice, inside a
+widening vortex of wind. **Meteor** lifts a burning orb overhead and hurls it;
+a rune circle marks the spot and the meteor falls onto it with a blast,
+debris and a scorch mark. **Dash** is a low lunge that cuts everything along
+its path, leaving a streak and afterimages.
+
+**Armor look.** Worn gear builds a layered suit: a cuirass with a gorget,
+breastplate and belly plates (or a leather strap), tassets over the hips,
+stepped pauldrons, flared bracers with knuckle plates, greaves with knee caps
+and sabatons. Helms add cheek guards, ear flaps, a plume (Gilded), horns and
+glowing eye slits (Bone). Legendary and set pieces shimmer.
 
 **Level-up boons.** Each level offers three boons (more with the Midas set
 or Avarice), and every 5th level guarantees one Rare or better. **Every boon
@@ -250,8 +281,8 @@ posted to that day's leaderboard); later attempts are practice.
 tally, mastery stars at 25/100/500 kills), every weapon and relic (with each
 relic's recipe), and every boon.
 
-**Controls.** Keyboard and mouse, gamepad (R2 attack, L2 block, X roll, B
-skill, Y use) and touch (on-screen Strike, Block, Roll, Skill and Use buttons,
+**Controls.** Keyboard and mouse, gamepad (R2 attack, X roll, B or L2
+skill, Y use) and touch (on-screen Strike, Roll, Skill and Use buttons,
 with auto-aim) all run on the Input Action System; on-screen hints follow the
 device you last used. A new hero gets a short training coach on their first
 descent.
@@ -260,7 +291,7 @@ descent.
 your run into **Echoes**, a permanent currency spent in the Hub's **Forge** on
 six upgrade tracks. Persistent **questlines** unlock additional heroes.
 
-**Heroes.** Five heroes are free from the start: Warrior (sword and shield),
+**Heroes.** Five heroes are free from the start: Warrior (sword),
 Mage (tome), Ranger (bow), Berserker (axe) and Duelist (spear). A new player
 picks one on a full-screen hero select right after the intro; after that, the
 Hub's hero list switches heroes at any time, and the choice is saved. In the
@@ -272,7 +303,7 @@ heroes (fill in their pass IDs in `Shared/Monetization.lua`).
 
 ## Architecture
 
-The game is **server-authoritative**: the client sends intent (attack, block,
+The game is **server-authoritative**: the client sends intent (attack,
 interact, cast) and renders; the server owns all combat math, enemy state, room
 state, and progression. Each player runs on their own isolated set of floors,
 offset far apart in the world and tagged by owner, so solo runs never collide.
@@ -307,8 +338,8 @@ src/
   StarterPlayer/StarterPlayerScripts/Client/
     ClientMain (LocalScript)     -- boot + remote routing
     UIController                 -- Hub, HUD, minimap, shop panel, hotbar
-    InputController              -- attack / block / interact / ability input
-    EquipmentController          -- held weapon (by family) + shield, hero pose
+    InputController              -- attack / roll / interact / ability input
+    EquipmentController          -- held weapon (by family), armor, hero pose
                                  -- (swing / guard), slash VFX, carried light
     EnemyAnimator                -- procedural enemy gaits, attack windups,
                                  -- flinch, emerge and death animations
@@ -415,28 +446,27 @@ With API access on, profiles load and save normally and joins are instant.
     `.Transform` every `PreSimulation` step, over the default walk. It handles
     both `Motor6D` and the `AnimationConstraint` joints current R15 avatars use.
   - The poses are:
-    - an armed stance (blade up, shield carried forward)
+    - an armed stance (blade up, off hand raised; twin daggers mirrored)
     - a three-hit melee combo (forehand, backhand, overhead chop), each with a
       matching slash arc
     - a cast motion for ranged weapons
-    - a block pose that squares the shield in front of the chest
+    - whole-body ability moves (Whirlwind spin, Meteor overhead throw,
+      Dash lunge) that also turn and lower the hips
   - Swing length follows the `AttackInterval` the server publishes on the
     character, and the client paces attack requests by it.
   - Other players' swings play from the server's `Swing` effect.
-  - Pose angles are `{pitch, yaw, twist}` on each joint. A shield's facing
-    depends only on the shoulder rotation, so turn the upper arm inward to
-    bring it to the front. Enemies hang their visual mesh off the hitbox on a `VisualJoint` Motor6D,
+  - Pose angles are `{pitch, yaw, twist}` on each joint. Enemies hang their visual mesh off the hitbox on a `VisualJoint` Motor6D,
   and `EnemyAnimator` drives it from the gait type, the `AttackSeq` / `HitSeq`
   counters and the `Dead` attribute that `EnemyService` sets.
 - The held weapon follows the run weapon's family (`Weapons.familyOf`, exposed
-  as the character's `WeaponFamily` attribute). Only one-handed melee families
-  carry the shield.
+  as the character's `WeaponFamily` attribute); `WeaponGlow` carries its
+  rarity for the glow.
 - **Syncing without Rojo.** Studio's `execute_luau` cannot reach localhost
   over HTTP, so the scripts were synced by packing `src/` into an `.rbxmx` of
   ModuleScripts (named by path) in Studio's `content/` folder, loading it with
   `game:GetObjects("rbxasset://…")` in Edit mode, and copying each `Source`
   onto the matching script. Rojo remains the normal route.
-- Balance values (drop rates, block arc width, enemy counts per room, shop
+- Balance values (drop rates, weapon effect strengths, enemy counts per room, shop
   prices, altar odds) are first-pass and meant to be tuned from playtesting.
 
 ---

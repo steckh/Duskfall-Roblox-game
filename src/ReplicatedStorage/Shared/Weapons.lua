@@ -379,6 +379,73 @@ function Weapons.familyOf(id: string?): string
 	return w.Family or FAMILY_OF[id :: string] or FAMILY_BY_TYPE[w.Type] or "Sword"
 end
 
+-- ===== weapon effects =====
+-- Every weapon carries its family's signature effect on its hits; relics carry
+-- a stronger version. Kinds (CombatService resolves them):
+--   bleed   the target loses `power` of the hit over 3s
+--   burn    the target loses `power` of the hit over 2.5s
+--   chill   the target moves `power` slower for 2s
+--   stun    `chance` to stop the target for `power` seconds
+--   chain   lightning jumps to `power` more enemies for 45% of the hit
+--   cleave  every third hit in a row deals `power` more and knocks harder
+--   keen    `power` more crit chance with this weapon
+--   hobble  the target moves `power` slower for 1.5s
+export type Trait = { Id: string, Name: string, kind: string, power: number, chance: number?, Icon: string, Color: Color3 }
+local TRAITS: { [string]: Trait } = {
+	Bleed = { Id = "Bleed", Name = "Bleed", kind = "bleed", power = 0.6, Icon = "drop", Color = Color3.fromRGB(210, 50, 60) },
+	Burn = { Id = "Burn", Name = "Burn", kind = "burn", power = 0.5, Icon = "flask", Color = Color3.fromRGB(255, 130, 50) },
+	Chill = { Id = "Chill", Name = "Chill", kind = "chill", power = 0.4, Icon = "gem", Color = Color3.fromRGB(150, 220, 255) },
+	Stagger = { Id = "Stagger", Name = "Stagger", kind = "stun", power = 0.8, chance = 0.2, Icon = "hammer", Color = Color3.fromRGB(240, 210, 110) },
+	Chain = { Id = "Chain", Name = "Chain Lightning", kind = "chain", power = 2, Icon = "bolt", Color = Color3.fromRGB(140, 200, 255) },
+	Cleave = { Id = "Cleave", Name = "Cleave", kind = "cleave", power = 0.6, Icon = "axe", Color = Color3.fromRGB(230, 110, 80) },
+	Keen = { Id = "Keen", Name = "Keen Edge", kind = "keen", power = 0.08, Icon = "eye", Color = Color3.fromRGB(246, 206, 96) },
+	Hobble = { Id = "Hobble", Name = "Hobble", kind = "hobble", power = 0.3, Icon = "arrow", Color = Color3.fromRGB(120, 220, 140) },
+}
+Weapons.TRAITS = TRAITS
+local TRAIT_BY_FAMILY = {
+	Sword = "Keen", Axe = "Cleave", Dagger = "Bleed", Mace = "Stagger", Spear = "Keen", Scythe = "Bleed",
+	Bow = "Hobble", Crossbow = "Stagger", Gun = "Burn", Tome = "Burn", Wand = "Chain", Staff = "Chill",
+}
+-- weapons whose own nature beats their family's
+local TRAIT_BY_ID = {
+	Claymore = "Cleave", Katana = "Bleed", Spellblade = "Chain", FrostNova = "Chill", Boomerang = "Bleed",
+	Chakram = "Bleed", StormCaller = "Chain", Inferno = "Burn", Thundercoil = "Chain", DragonsBreath = "Burn",
+	CodexOfAsh = "Burn", LastLight = "Burn", Voidheart = "Chain", Moonreaver = "Bleed", Earthshaker = "Stagger",
+	HandCannon = "Stagger", Skypiercer = "Chain", Starfall = "Burn",
+}
+local TRAIT_TEXT = {
+	bleed = "Hits make enemies bleed for %d%% of the hit over 3s.",
+	burn = "Hits set enemies alight for %d%% of the hit over 2.5s.",
+	chill = "Hits chill enemies: %d%% slower for 2s.",
+	stun = "Hits have a %d%% chance to stagger enemies for %.1fs.",
+	chain = "Hits arc lightning to %d more enemies for 45%% damage.",
+	cleave = "Every third hit in a row deals %d%% more and knocks enemies flying.",
+	keen = "+%d%% critical hit chance.",
+	hobble = "Hits slow enemies %d%% for 1.5s.",
+}
+
+-- the weapon's effect, with power (and chance) scaled up for relics
+function Weapons.traitOf(id: string?): Trait?
+	local w = id and Weapons[id]
+	if type(w) ~= "table" then return nil end
+	local key = TRAIT_BY_ID[id :: string] or TRAIT_BY_FAMILY[Weapons.familyOf(id)]
+	local base = key and TRAITS[key]
+	if not base then return nil end
+	if not w.Relic then return base end
+	local strong = table.clone(base)
+	strong.power = base.kind == "chain" and base.power + 1 or base.power * 1.5
+	if base.chance then strong.chance = base.chance * 1.5 end
+	return strong
+end
+
+function Weapons.traitText(tr: Trait?): string
+	if not tr then return "" end
+	local f = TRAIT_TEXT[tr.kind] or ""
+	if tr.kind == "stun" then return f:format(math.floor((tr.chance or 0) * 100 + 0.5), tr.power) end
+	if tr.kind == "chain" then return f:format(tr.power) end
+	return f:format(math.floor(tr.power * 100 + 0.5))
+end
+
 -- the evolution this weapon is on the way to, if any: { Set, Into }
 function Weapons.evolutionOf(id: string?)
 	local w = id and Weapons[id]
