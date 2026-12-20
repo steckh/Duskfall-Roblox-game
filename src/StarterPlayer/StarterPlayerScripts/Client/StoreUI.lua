@@ -331,11 +331,6 @@ function StoreUI:Show(d)
 	if gui.Enabled then render() end
 end
 
-function StoreUI:Open(tab: string?)
-	if tab then current = tab end
-	send({ op = "open" })
-end
-
 function StoreUI:IsOpen(): boolean
 	return gui ~= nil and gui.Enabled
 end

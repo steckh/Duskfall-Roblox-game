@@ -4,15 +4,6 @@
 
 local Util = {}
 
-function Util.round(n: number, places: number?): number
-	local m = 10 ^ (places or 0)
-	return math.floor(n * m + 0.5) / m
-end
-
-function Util.lerp(a: number, b: number, t: number): number
-	return a + (b - a) * t
-end
-
 function Util.clamp(n: number, min: number, max: number): number
 	return math.max(min, math.min(max, n))
 end

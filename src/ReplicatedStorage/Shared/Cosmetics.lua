@@ -120,14 +120,4 @@ function Cosmetics.sequence(it: Item): ColorSequence
 	return ColorSequence.new(keys)
 end
 
--- how an item is obtained, for the shop card
-function Cosmetics.howText(it: Item): string
-	if it.Free then return "Free" end
-	if it.Echoes then return ("%d Echoes"):format(it.Echoes) end
-	if it.Floor then return ("Reach floor %d"):format(it.Floor) end
-	if it.Supporter then return "Supporter pass" end
-	if it.Pass then return "Robux" end
-	return ""
-end
-
 return Cosmetics

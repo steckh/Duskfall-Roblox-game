@@ -58,7 +58,7 @@ local rayParams = RaycastParams.new()
 rayParams.FilterType = Enum.RaycastFilterType.Exclude
 local function refreshFilter()
 	local list: { Instance } = {}
-	for _, name in { "Enemies", "Projectiles", "Orbs" } do
+	for _, name in { "Enemies", "Orbs" } do
 		local f = workspace:FindFirstChild(name)
 		if f then table.insert(list, f) end
 	end

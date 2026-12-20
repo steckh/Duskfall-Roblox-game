@@ -24,6 +24,7 @@ local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
 local EnemyMoves = require(script.Parent.EnemyMoves)
+local ProjectileStyles = require(ReplicatedStorage.Shared.ProjectileStyles)
 
 local EnemyService = {}
 local services
@@ -75,11 +76,6 @@ function EnemyService:Init(s)
 		folder = Instance.new("Folder")
 		folder.Name = "Enemies"
 		folder.Parent = workspace
-	end
-	if not workspace:FindFirstChild("Projectiles") then
-		local p = Instance.new("Folder")
-		p.Name = "Projectiles"
-		p.Parent = workspace
 	end
 end
 
@@ -400,6 +396,7 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 
 	local model = buildRig(def, health)
 	model:SetAttribute("EnemyId", enemyId)
+	model:SetAttribute("Tint", def.Color) -- death bursts take the enemy's colour
 	model:SetAttribute("IsBoss", def.IsBoss == true)
 	model:SetAttribute("Damage", damage)
 	model:SetAttribute("XPValue", def.XP)
@@ -602,7 +599,8 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 						services.ProjectileService:FireEnemyProjectile({
 							origin = root.Position + Vector3.new(0, 1, 0),
 							direction = dir, speed = 80, range = attackRange + 10,
-							damage = dmgNow(),
+							damage = dmgNow(), style = ProjectileStyles.forEnemy(def.Id),
+							color = def.Color:Lerp(Color3.new(1, 1, 1), 0.25),
 						})
 					end
 				else
@@ -733,15 +731,6 @@ function EnemyService:GetEnemiesNear(pos: Vector3, radius: number): { Model }
 		end
 	end
 	return out
-end
-
-function EnemyService:CountAlive(): number
-	local n = 0
-	for _, enemy in CollectionService:GetTagged("Enemy") do
-		local hum = enemy:FindFirstChildOfClass("Humanoid")
-		if hum and hum.Health > 0 then n += 1 end
-	end
-	return n
 end
 
 function EnemyService:ClearAll()

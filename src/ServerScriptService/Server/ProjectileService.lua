@@ -1,139 +1,151 @@
 --!strict
 -- ProjectileService
--- Spawns and simulates simple projectiles on the server (authoritative).
--- Used by ranged player weapons and by ranged enemies. Collisions are resolved
--- by distance checks each frame so we don't depend on physics/CanCollide setups.
+-- Server-authoritative projectiles without server parts. Every shot is a row
+-- in one table, stepped by one Heartbeat loop: a swept hit test along the
+-- path flown each frame, so fast shots never skip a target. Clients draw the
+-- shot themselves (Client/ProjectileController) from one Projectile message
+-- and drop it when a ProjectileEnd arrives, so flight is smooth on every
+-- screen and costs no per-frame replication.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Net = require(ReplicatedStorage.Shared.Net)
 local Util = require(ReplicatedStorage.Shared.Util)
 
 local ProjectileService = {}
 local services
 
+type Shot = {
+	id: number, pos: Vector3, dir: Vector3, speed: number, left: number, born: number,
+	hostile: boolean, damage: number, pierce: number, hit: { [Instance]: boolean },
+	owner: Player?, weaponId: string?, knockback: number,
+}
+
+local shots: { Shot } = {}
+local nextId = 0
+
+local function announce(s: Shot, style: string, color: Color3?, size: number?)
+	Net:Get(Net.Names.Projectile):FireAllClients({
+		id = s.id, origin = s.pos, dir = s.dir, speed = s.speed, range = s.left,
+		style = style, color = color, size = size, hostile = s.hostile,
+		t0 = workspace:GetServerTimeNow(),
+		owner = s.owner and s.owner.UserId or nil,
+	})
+end
+
+local function finish(s: Shot, at: Vector3, hit: boolean)
+	Net:Get(Net.Names.ProjectileEnd):FireAllClients({ id = s.id, pos = at, hit = hit })
+end
+
+local function new(opts, hostile: boolean): Shot
+	nextId += 1
+	local dir = opts.direction
+	dir = Vector3.new(dir.X, 0, dir.Z)
+	dir = dir.Magnitude > 0.001 and dir.Unit or Vector3.zAxis
+	local s: Shot = {
+		id = nextId, pos = opts.origin, dir = dir,
+		speed = opts.speed or (hostile and 70 or 100),
+		left = opts.range or (hostile and 60 or 90),
+		born = os.clock(), hostile = hostile,
+		damage = opts.damage or 0, pierce = opts.pierce or 0, hit = {},
+		owner = opts.owner, weaponId = opts.weaponId, knockback = opts.knockback or 15,
+	}
+	table.insert(shots, s)
+	return s
+end
+
+-- distance from `p` to the segment a -> a + dir * len, split into flat and vertical
+local function sweep(a: Vector3, dir: Vector3, len: number, p: Vector3): (number, number, number)
+	local rel = p - a
+	local along = math.clamp(rel:Dot(dir), 0, len)
+	local off = p - (a + dir * along)
+	return Vector3.new(off.X, 0, off.Z).Magnitude, math.abs(off.Y), along
+end
+
+local function step(s: Shot, dt: number): boolean -- true when the shot is done
+	local len = math.min(s.speed * dt, s.left)
+	local from = s.pos
+	if s.hostile then
+		for _, player in Players:GetPlayers() do
+			local root = Util.getRoot(player.Character)
+			if root then
+				local flat, up, along = sweep(from, s.dir, len, root.Position)
+				if flat <= 2.2 and up <= 4 then
+					services.CombatService:ApplyDamageToPlayer(player, s.damage, from + s.dir * along)
+					finish(s, from + s.dir * along, true)
+					return true
+				end
+			end
+		end
+	else
+		for _, enemy in CollectionService:GetTagged("Enemy") do
+			if s.hit[enemy] then continue end
+			local root = (enemy :: Model).PrimaryPart
+			if not root then continue end
+			local radius = math.max(root.Size.X, root.Size.Z) * 0.5 + 1.6
+			local height = math.max(root.Size.Y, 2) * 0.5 + 3
+			local flat, up, along = sweep(from, s.dir, len, root.Position)
+			if flat <= radius and up <= height then
+				s.hit[enemy] = true
+				local at = from + s.dir * along
+				services.CombatService:ApplyDamageToEnemy(enemy, s.damage, {
+					attacker = s.owner, knockFrom = at, knockback = s.knockback, weaponId = s.weaponId,
+				})
+				if s.pierce <= 0 then
+					finish(s, at, true)
+					return true
+				end
+				s.pierce -= 1
+			end
+		end
+	end
+	s.pos = from + s.dir * len
+	s.left -= len
+	if s.left <= 0.01 or os.clock() - s.born > GameConfig.ProjectileLifetime then
+		finish(s, s.pos, false)
+		return true
+	end
+	return false
+end
+
 function ProjectileService:Init(s)
 	services = s
+	RunService.Heartbeat:Connect(function(dt)
+		local i = 1
+		while i <= #shots do
+			local ok, done = pcall(step, shots[i], dt)
+			if not ok or done then
+				if not ok then warn("[ProjectileService] " .. tostring(done)) end
+				shots[i] = shots[#shots]
+				shots[#shots] = nil
+			else
+				i += 1
+			end
+		end
+	end)
 end
 
-local function makePart(color: Color3, size: number): BasePart
-	local p = Instance.new("Part")
-	p.Shape = Enum.PartType.Ball
-	p.Material = Enum.Material.Neon
-	p.Color = color
-	p.Size = Vector3.new(size, size, size)
-	p.CanCollide = false
-	p.Anchored = true
-	p.CastShadow = false
-	return p
-end
-
--- Fire a projectile from a player toward a direction.
--- opts = { origin, direction, speed, damage, range, pierce, color, owner(Player) }
+-- Fire a projectile from a player.
+-- opts = { origin, direction, speed, damage, range, pierce, color, owner, weaponId, style }
 function ProjectileService:FirePlayerProjectile(opts)
-	local combat = services.CombatService
-	local part = makePart(opts.color or Color3.fromRGB(255, 230, 120), 1.2)
-	part.CFrame = CFrame.new(opts.origin, opts.origin + opts.direction)
-	part.Parent = workspace:FindFirstChild("Projectiles") or workspace
-
-	local dir = opts.direction.Unit
-	local speed = opts.speed or 100
-	local maxDist = opts.range or 90
-	local pierce = opts.pierce or 0
-	local traveled = 0
-	local hitSet: { [Model]: boolean } = {}
-
-	task.spawn(function()
-		local conn
-		conn = RunService.Heartbeat:Connect(function(dt)
-			local step = speed * dt
-			traveled += step
-			local from = part.Position
-			part.CFrame = part.CFrame + dir * step
-
-			-- check every enemy along the path flown this frame (a fast arrow
-			-- must not skip past one), counting the enemy's body width
-			for _, enemy in CollectionService:GetTagged("Enemy") do
-				if hitSet[enemy] then continue end
-				local root = enemy.PrimaryPart
-				if not root then continue end
-				local rel = root.Position - from
-				local along = math.clamp(rel:Dot(dir), 0, step)
-				local closest = from + dir * along
-				local off = root.Position - closest
-				local radius = math.max(root.Size.X, root.Size.Z) * 0.5 + 1.6
-				local height = math.max(root.Size.Y, 2) * 0.5 + 3
-				if Vector3.new(off.X, 0, off.Z).Magnitude <= radius and math.abs(off.Y) <= height then
-					hitSet[enemy] = true
-					combat:ApplyDamageToEnemy(enemy, opts.damage, {
-						attacker = opts.owner,
-						knockFrom = part.Position,
-						knockback = 15,
-						weaponId = opts.weaponId,
-					})
-					if pierce <= 0 then
-						conn:Disconnect()
-						part:Destroy()
-						return
-					end
-					pierce -= 1
-				end
-			end
-
-			if traveled >= maxDist then
-				conn:Disconnect()
-				part:Destroy()
-			end
-		end)
-
-		task.delay(GameConfig.ProjectileLifetime, function()
-			if conn.Connected then conn:Disconnect() end
-			if part.Parent then part:Destroy() end
-		end)
-	end)
+	local s = new(opts, false)
+	announce(s, opts.style or "orb", opts.color, opts.size)
 end
 
--- Fire a projectile from an enemy toward a player position.
+-- Fire a projectile from an enemy toward a player.
+-- opts = { origin, direction, speed, damage, range, color, style }
 function ProjectileService:FireEnemyProjectile(opts)
-	local combat = services.CombatService
-	local part = makePart(opts.color or Color3.fromRGB(255, 90, 90), 1.0)
-	part.CFrame = CFrame.new(opts.origin, opts.origin + opts.direction)
-	part.Parent = workspace:FindFirstChild("Projectiles") or workspace
+	local s = new(opts, true)
+	announce(s, opts.style or "enemy", opts.color or Color3.fromRGB(255, 90, 90), opts.size)
+end
 
-	local dir = opts.direction.Unit
-	local speed = opts.speed or 70
-	local maxDist = opts.range or 60
-	local traveled = 0
-
-	task.spawn(function()
-		local conn
-		conn = RunService.Heartbeat:Connect(function(dt)
-			local step = speed * dt
-			traveled += step
-			part.CFrame = part.CFrame + dir * step
-
-			for _, player in game:GetService("Players"):GetPlayers() do
-				local root = Util.getRoot(player.Character)
-				if root and (root.Position - part.Position).Magnitude <= 3.5 then
-					combat:ApplyDamageToPlayer(player, opts.damage, part.Position)
-					conn:Disconnect()
-					part:Destroy()
-					return
-				end
-			end
-
-			if traveled >= maxDist then
-				conn:Disconnect()
-				part:Destroy()
-			end
-		end)
-		task.delay(GameConfig.ProjectileLifetime, function()
-			if conn.Connected then conn:Disconnect() end
-			if part.Parent then part:Destroy() end
-		end)
-	end)
+-- every shot in flight (tests)
+function ProjectileService:Count(): number
+	return #shots
 end
 
 return ProjectileService

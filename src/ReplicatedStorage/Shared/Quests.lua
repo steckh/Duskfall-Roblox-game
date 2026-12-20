@@ -125,8 +125,4 @@ local Quests: { [string]: Quest } = {
 -- The quest that starts each line (used to seed new profiles).
 Quests.LineStarts = { "Proving_1", "Hoarder_1", "Veteran_1", "Slayer_1", "Conqueror_1" }
 
-function Quests.allLines(): { string }
-	return { "The Proving", "The Hoarder", "The Veteran", "The Slayer", "The Conqueror" }
-end
-
 return Quests

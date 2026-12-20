@@ -13,6 +13,7 @@ local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
+local ProjectileStyles = require(ReplicatedStorage.Shared.ProjectileStyles)
 local ServerEvents = require(script.Parent.ServerEvents)
 
 local CombatService = {}
@@ -500,8 +501,8 @@ function CombatService:_resolveRanged(player, runState, weapon, root, dir)
 			speed = weapon.ProjectileSpeed or 100,
 			range = weapon.Range, pierce = pierce,
 			damage = dmg, color = weapon.Color, owner = player, weaponId = weapon.Id,
+			style = ProjectileStyles.forWeapon(weapon), knockback = weapon.Knockback,
 		})
-		-- record crit on the projectile feedback path is approximate; fine for MVP
 		if crit then
 			Net:Get(Net.Names.CombatFeedback):FireClient(player, { kind = "critflash" })
 		end

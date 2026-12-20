@@ -49,10 +49,6 @@ function GameConfig.GetFloorDamageScale(floor: number): number
 	return 1 + GameConfig.FloorDamageGrowth * math.max(floor - 1, 0)
 end
 
-function GameConfig.GetEnemyCount(floor: number): number
-	return math.floor(GameConfig.BaseEnemiesPerFloor * (GameConfig.EnemiesPerFloorGrowth ^ (floor - 1) ^ 0.6))
-end
-
 function GameConfig.GetXPToLevel(level: number): number
 	return math.floor(GameConfig.BaseXPToLevel * (GameConfig.XPCurveGrowth ^ (level - 1)))
 end

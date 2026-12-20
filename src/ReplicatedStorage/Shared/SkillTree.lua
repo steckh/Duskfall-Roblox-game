@@ -46,11 +46,6 @@ function SkillTree.getSkill(id: string): Skill?
 	return nil
 end
 
-function SkillTree.maxFor(id: string): number
-	local s = SkillTree.getSkill(id)
-	return s and s.Max or 0
-end
-
 -- the 100-point starting spread per class (defines its identity)
 local STARTING: { [string]: { [string]: number } } = {
 	Warrior     = { Health = 40, Armor = 30, AttackDamage = 30 },
@@ -74,15 +69,6 @@ function SkillTree.defaultLevels(classId: string): { [string]: number }
 		for id, lvl in preset do out[id] = lvl end
 	end
 	return out
-end
-
--- total points currently invested across all skills
-function SkillTree.totalSpent(levels: { [string]: number }): number
-	local sum = 0
-	for _, s in SkillTree.Skills do
-		sum += (levels[s.Id] or 0)
-	end
-	return sum
 end
 
 return SkillTree

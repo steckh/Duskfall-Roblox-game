@@ -110,7 +110,6 @@ end
 
 -- kept for the older builders below
 local function part(props): BasePart return P(props) end
-local function wedge(props): BasePart return P(props, "WedgePart") end
 
 local function box(name: string, size: Vector3, cf: CFrame, style, extra, cls: string?): BasePart
 	local t = { Name = name, Size = size, CFrame = cf }

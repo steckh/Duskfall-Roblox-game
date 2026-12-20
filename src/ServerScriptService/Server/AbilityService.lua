@@ -11,6 +11,8 @@ local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
 local SoulTree = require(ReplicatedStorage.Shared.SoulTree)
+local ProjectileStyles = require(ReplicatedStorage.Shared.ProjectileStyles)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
 
 -- Soul Tree rank II (Attuned) makes the ability cheaper and quicker
 local function efficiency(runState): number
@@ -82,6 +84,8 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?)
 				speed = (opts and opts.speed) or 140, range = (opts and opts.range) or 70,
 				pierce = (opts and opts.pierce) or 0, damage = damage * ((runState.Modifiers and runState.Modifiers.AbilityDamageMult) or 1),
 				color = opts and opts.color, owner = player,
+				style = (opts and opts.style) or ProjectileStyles.forWeapon(Weapons[runState.WeaponId]),
+				size = opts and opts.size,
 			})
 		end,
 		-- where the hero is aiming (the client's last aim, else facing)

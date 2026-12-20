@@ -218,6 +218,69 @@ local function pose(st: State, now: number, dt: number): CFrame
 	return cf
 end
 
+-- ===== hit and death bursts (every client sees them) =====
+local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
+local SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+
+local function anchorAt(pos: Vector3, life: number): Part
+	local a = Instance.new("Part")
+	a.Anchored = true; a.CanCollide = false; a.CanQuery = false; a.CanTouch = false
+	a.Transparency = 1; a.Size = Vector3.one * 0.2
+	a.CFrame = CFrame.new(pos)
+	a.Parent = workspace
+	Debris:AddItem(a, life)
+	return a
+end
+
+local function emitter(host: Instance, tex: string, color: Color3, size: number, speed: NumberRange,
+	life: NumberRange, light: number): ParticleEmitter
+	local e = Instance.new("ParticleEmitter")
+	e.Texture = tex
+	e.Color = ColorSequence.new(color)
+	e.LightEmission = light
+	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) })
+	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
+	e.Speed = speed
+	e.Lifetime = life
+	e.SpreadAngle = Vector2.new(180, 180)
+	e.Rate = 0
+	e.Parent = host
+	return e
+end
+
+-- a quick white-hot spark where the blow landed, on the side facing the camera
+local function hitSpark(st: State)
+	local cam = workspace.CurrentCamera
+	local c = st.root.Position + Vector3.new(0, st.h * 0.1, 0)
+	local toCam = cam and (cam.CFrame.Position - c) or Vector3.zero
+	if toCam.Magnitude > 0.1 then c += toCam.Unit * st.reach * 0.45 end
+	local a = anchorAt(c, 0.7)
+	local star = Instance.new("Part")
+	star.Anchored = true; star.CanCollide = false; star.CanQuery = false; star.CanTouch = false
+	star.Shape = Enum.PartType.Ball; star.Material = Enum.Material.Neon
+	star.Color = Color3.fromRGB(255, 236, 200); star.Size = Vector3.one * 0.6; star.CastShadow = false
+	star.CFrame = CFrame.new(c)
+	star.Parent = a
+	TweenService:Create(star, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.one * (st.boss and 3 or 1.9), Transparency = 1 }):Play()
+	emitter(a, SPARK, Color3.fromRGB(255, 220, 160), 0.35, NumberRange.new(10, 20), NumberRange.new(0.15, 0.3), 1):Emit(st.boss and 12 or 7)
+end
+
+-- death: a puff of smoke and the soul rising out of the body
+local function deathBurst(st: State)
+	local base = st.root.Position
+	local tint = (st.model:GetAttribute("Tint") :: Color3?) or st.root.Color
+	local a = anchorAt(base, 2.5)
+	emitter(a, SMOKE, Color3.fromRGB(40, 34, 40), st.h * 0.9, NumberRange.new(2, 5), NumberRange.new(0.6, 1), 0):Emit(st.boss and 30 or 12)
+	emitter(a, SPARK, tint:Lerp(Color3.new(1, 1, 1), 0.4), 0.45, NumberRange.new(4, 9), NumberRange.new(0.4, 0.8), 1):Emit(st.boss and 40 or 14)
+	local wisp = emitter(a, SPARK, Color3.fromRGB(190, 220, 255), 0.7, NumberRange.new(4, 6), NumberRange.new(0.9, 1.4), 1)
+	wisp.SpreadAngle = Vector2.new(12, 12)
+	wisp.EmissionDirection = Enum.NormalId.Top
+	wisp:Emit(st.boss and 10 or 4)
+end
+
 local function setTelegraph(st: State, on: boolean)
 	if on and not st.telegraph then
 		local hl = Instance.new("Highlight")
@@ -250,10 +313,12 @@ local function step(dt: number)
 		if hSeq ~= st.hitSeq then
 			st.hitSeq = hSeq
 			st.hitAt = now
+			pcall(hitSpark, st)
 		end
 		if not st.deadAt and model:GetAttribute("Dead") == true then
 			st.deadAt = now
 			st.attackAt = nil
+			pcall(deathBurst, st)
 		end
 		-- a blinking enemy ghosts out while it vanishes and reappears
 		local fading = model:GetAttribute("Fading") == true

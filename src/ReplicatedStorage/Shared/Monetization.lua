@@ -105,10 +105,6 @@ end
 Monetization.FEATHER_HEAL = 0.5
 Monetization.ECHO_BOOST = 1.5
 
-function Monetization.product(id: string): Product?
-	for _, p in Monetization.Products do if p.Id == id then return p end end
-	return nil
-end
 function Monetization.productByRobloxId(productId: number): Product?
 	if productId == 0 then return nil end
 	for _, p in Monetization.Products do if p.ProductId == productId then return p end end

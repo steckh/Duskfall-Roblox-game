@@ -1092,9 +1092,6 @@ function UIController:ShowHeroPick(profile, onDone: (() -> ())?)
 		card.Parent = row
 	end
 end
-function UIController:IsPickingHero(): boolean
-	return refs.heroPick ~= nil and refs.heroPick.Parent ~= nil
-end
 
 -- ===== Gear: armor and charms ==============================================
 local gearState = { classId = nil :: string?, slot = nil :: string?, selected = nil :: string?, confirmSalvage = nil :: string?, mode = "stash" }

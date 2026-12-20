@@ -43,6 +43,8 @@ Net.Names = {
 	SaveSettings = "SaveSettings",
 
 	-- server -> client
+	Projectile = "Projectile",
+	ProjectileEnd = "ProjectileEnd",
 	UpdateHUD = "UpdateHUD",
 	ShowUpgradeChoices = "ShowUpgradeChoices",
 	CombatFeedback = "CombatFeedback",

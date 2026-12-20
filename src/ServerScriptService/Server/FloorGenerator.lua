@@ -99,6 +99,40 @@ local IRON = Color3.fromRGB(44, 40, 38)
 local UP = Vector3.new(0, 1, 0)
 
 -- 1 = worked and maintained, 0 = untouched
+-- generated prop meshes live in ReplicatedStorage.Assets.Props
+local function propTemplate(name: string): Instance?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local props = assets and assets:FindFirstChild("Props")
+	return props and props:FindFirstChild(name) or nil
+end
+
+-- clone a prop mesh, scaled uniformly so its `axis` extent equals `extent`,
+-- standing with its bottom on `ground` (a CFrame: position + yaw/tilt).
+local function propMesh(name: string, ground: CFrame, extent: number, axis: string?): MeshPart?
+	local t = propTemplate(name)
+	if not (t and t:IsA("MeshPart")) then return nil end
+	local m = t:Clone()
+	local ref = axis == "X" and t.Size.X or axis == "Z" and t.Size.Z or t.Size.Y
+	m.Size = t.Size * (extent / ref)
+	m.CFrame = ground * CFrame.new(0, m.Size.Y / 2, 0)
+	m.Anchored = true
+	m.CanCollide = false
+	m.CanTouch = false
+	m.CanQuery = false
+	return m
+end
+
+-- tag an instance (and its parts) as a hidden special-room piece shown on entry
+local function hidden(inst: Instance, roomId: number, shownT: number)
+	local list = inst:IsA("BasePart") and { inst } or {}
+	for _, d in inst:GetDescendants() do if d:IsA("BasePart") then table.insert(list, d) end end
+	for _, p in list do
+		(p :: BasePart).Transparency = 1
+		p:SetAttribute("SpecialPiece", roomId)
+		p:SetAttribute("ShownT", shownT)
+	end
+end
+
 local function civ(): number
 	return 1 - BIOME.Wild
 end
@@ -154,26 +188,46 @@ local function buildSupplies(model: Model, rng, base: Vector3, out: Vector3)
 		local pos = base + side * (i - 2) * 4.6 + out * rng:Float(-0.5, 0.5) -- wide enough that crates never interpenetrate
 		local tilt = decayed and CFrame.Angles(rng:Float(-0.5, 0.5), rng:Float(0, 6.28), rng:Float(-0.5, 0.5))
 			or CFrame.Angles(0, rng:Float(-0.25, 0.25), 0)
-		part({ Name = "Crate", Size = Vector3.new(s, s, s),
-			CFrame = CFrame.new(pos + UP * (s / 2 - (decayed and 0.4 or 0))) * tilt,
-			Color = woodColor(rng), Material = Enum.Material.WoodPlanks }).Parent = model
+		local crate = propMesh("Crate", CFrame.new(pos - UP * (decayed and 0.4 or 0)) * tilt, s)
+		if crate then
+			crate.Name = "Crate"
+			crate.CanCollide = true
+			crate.Parent = model
+		else
+			part({ Name = "Crate", Size = Vector3.new(s, s, s),
+				CFrame = CFrame.new(pos + UP * (s / 2 - (decayed and 0.4 or 0))) * tilt,
+				Color = woodColor(rng), Material = Enum.Material.WoodPlanks }).Parent = model
+		end
 		if not decayed and rng:Chance(0.35) then -- a smaller crate stacked on top
 			local t = s * 0.7
-			part({ Name = "Crate", Size = Vector3.new(t, t, t),
-				CFrame = CFrame.new(pos + UP * (s + t / 2)) * CFrame.Angles(0, rng:Float(0, 1.2), 0),
-				Color = woodColor(rng), Material = Enum.Material.WoodPlanks }).Parent = model
+			local top = propMesh("Crate", CFrame.new(pos + UP * s) * CFrame.Angles(0, rng:Float(0, 1.2), 0), t)
+			if top then
+				top.Name = "Crate"; top.CanCollide = true; top.Parent = model
+			else
+				part({ Name = "Crate", Size = Vector3.new(t, t, t),
+					CFrame = CFrame.new(pos + UP * (s + t / 2)) * CFrame.Angles(0, rng:Float(0, 1.2), 0),
+					Color = woodColor(rng), Material = Enum.Material.WoodPlanks }).Parent = model
+			end
 		end
 	end
 	-- barrels stand in front of the crates, one each side, so nothing interpenetrates
 	for j = 1, rng:Int(0, 2) do
 		local h, r = rng:Float(3, 3.8), rng:Float(2.2, 2.8)
 		local pos = base + side * (j == 1 and rng:Float(-7, -1.6) or rng:Float(1.6, 7)) + out * rng:Float(4, 5)
-		-- cylinders run along X, so stand them up; old ones have rolled over
-		local cf = (decayed and rng:Chance(0.6))
-			and CFrame.new(pos + UP * (r / 2)) * CFrame.Angles(0, rng:Float(0, 6.28), 0)
-			or CFrame.new(pos + UP * (h / 2)) * CFrame.Angles(0, 0, math.rad(90))
-		part({ Name = "Barrel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, r, r), CFrame = cf,
-			Color = woodColor(rng), Material = Enum.Material.Wood }).Parent = model
+		local rolled = decayed and rng:Chance(0.6)
+		local barrel = propMesh("Barrel", rolled
+			and CFrame.new(pos + UP * (r / 2)) * CFrame.Angles(0, rng:Float(0, 6.28), math.rad(90)) * CFrame.new(0, -h / 2, 0)
+			or CFrame.new(pos) * CFrame.Angles(0, rng:Float(0, 6.28), 0), h)
+		if barrel then
+			barrel.Name = "Barrel"; barrel.CanCollide = true; barrel.Parent = model
+		else
+			-- cylinders run along X, so stand them up; old ones have rolled over
+			local cf = rolled
+				and CFrame.new(pos + UP * (r / 2)) * CFrame.Angles(0, rng:Float(0, 6.28), 0)
+				or CFrame.new(pos + UP * (h / 2)) * CFrame.Angles(0, 0, math.rad(90))
+			part({ Name = "Barrel", Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, r, r), CFrame = cf,
+				Color = woodColor(rng), Material = Enum.Material.Wood }).Parent = model
+		end
 	end
 	if decayed then -- loose planks from something that fell apart
 		for _ = 1, rng:Int(1, 3) do
@@ -360,39 +414,82 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		if math.abs(px) < 16 and math.abs(pz) < 16 then continue end
 		local clusterBase = center + Vector3.new(px, 1.6, pz)
 
-		-- rocky base mound the crystals erupt from
-		local moundR = rng:Int(4, 7)
-		local mound = part({
-			Name = "CrystalBase", Shape = Enum.PartType.Ball,
-			Size = Vector3.new(moundR * 2, moundR, moundR * 2),
-			Position = clusterBase, Color = STONE_DARK, Material = Enum.Material.Slate,
-		})
-		mound.Parent = model
-
-		-- pick a palette of up to 3 colors for this cluster
 		-- shades of the biome's single crystal hue, hero shard in the base tone
 		local palette = { CRYSTAL_COLOR }
 		for _ = 1, rng:Int(1, 2) do
 			table.insert(palette, rng:Pick(CRYSTAL_PALETTE))
 		end
-
-		-- a tall hero shard in the middle + a ring of smaller outward-tilted shards
 		local heroH = rng:Int(7, 13)
-		buildShard(clusterBase + Vector3.new(0, 0.5, 0), heroH, rng:Float(1.4, 2.2),
-			rng:Int(0, 360), rng:Int(-6, 6), rng:Int(-6, 6), palette[1])
 
-		local shards = rng:Int(3, 5)
-		for i = 1, shards do
-			local a = (i / shards) * math.pi * 2 + rng:Float(-0.3, 0.3)
-			local rr = rng:Float(1.5, 3.2)
-			local sp = clusterBase + Vector3.new(math.cos(a) * rr, 0.2, math.sin(a) * rr)
-			local sh = rng:Int(4, 9)
-			-- tilt outward, away from cluster center
-			local tiltMag = rng:Int(12, 30)
-			local tx = -math.sin(a) * tiltMag
-			local tz = math.cos(a) * tiltMag
-			buildShard(sp, sh, rng:Float(0.9, 1.6), math.deg(a) + rng:Int(-20, 20), tx, tz,
-				palette[rng:Int(1, #palette)])
+		if propTemplate("CrystalTall") and propTemplate("CrystalLow") then
+			-- a low rock the crystal breaks out of
+			local moundR = rng:Float(2.6, 4)
+			part({ Name = "CrystalBase", Shape = Enum.PartType.Ball,
+				Size = Vector3.new(moundR * 2.2, moundR * 0.9, moundR * 2), Position = clusterBase,
+				Color = STONE_DARK, Material = Enum.Material.Slate }).Parent = model
+			-- glass shell with a glowing core: light seems to come from within
+			local function crystal(name: string, ground: CFrame, h: number, col: Color3)
+				local shell = propMesh(name, ground, h)
+				if not shell then return end
+				shell.Name = "Crystal"
+				shell.TextureID = ""
+				shell.Material = Enum.Material.Glass
+				shell.Color = col
+				shell.Transparency = 0.12
+				shell.Reflectance = 0.15
+				shell.Parent = model
+				local core = shell:Clone()
+				core.Name = "CrystalCore"
+				core.Size = shell.Size * Vector3.new(0.55, 0.8, 0.55)
+				core.CFrame = ground * CFrame.new(0, core.Size.Y / 2 + h * 0.04, 0)
+				core.Material = Enum.Material.Neon
+				core.Color = col:Lerp(CRYSTAL_CORE, 0.25)
+				core.Transparency = 0.55
+				core.Reflectance = 0
+				core.CastShadow = false
+				core.Parent = model
+			end
+			local yaw = rng:Float(0, math.pi * 2)
+			crystal("CrystalTall", CFrame.new(clusterBase + UP * (moundR * 0.2)) * CFrame.Angles(0, yaw, 0)
+				* CFrame.Angles(rng:Float(-0.1, 0.1), 0, rng:Float(-0.1, 0.1)), heroH, palette[1])
+			for i = 1, rng:Int(2, 3) do
+				local a = yaw + (i / 3) * math.pi * 2 + rng:Float(-0.4, 0.4)
+				local rr = rng:Float(2.2, 3.6)
+				local out = Vector3.new(math.cos(a), 0, math.sin(a))
+				-- lean away from the cluster's heart, like real growth
+				local g = CFrame.new(clusterBase + out * rr) * CFrame.fromAxisAngle(out:Cross(UP).Unit, -rng:Float(0.25, 0.55))
+					* CFrame.Angles(0, rng:Float(0, math.pi * 2), 0)
+				crystal("CrystalLow", g, rng:Float(2.6, 4.6), palette[rng:Int(1, #palette)])
+			end
+		else
+			-- rocky base mound the crystals erupt from
+			local moundR = rng:Int(4, 7)
+			local mound = part({
+				Name = "CrystalBase", Shape = Enum.PartType.Ball,
+				Size = Vector3.new(moundR * 2, moundR, moundR * 2),
+				Position = clusterBase, Color = STONE_DARK, Material = Enum.Material.Slate,
+			})
+			mound.Parent = model
+
+
+			-- a tall hero shard in the middle + a ring of smaller outward-tilted shards
+			buildShard(clusterBase + Vector3.new(0, 0.5, 0), heroH, rng:Float(1.4, 2.2),
+				rng:Int(0, 360), rng:Int(-6, 6), rng:Int(-6, 6), palette[1])
+
+			local shards = rng:Int(3, 5)
+			for i = 1, shards do
+				local a = (i / shards) * math.pi * 2 + rng:Float(-0.3, 0.3)
+				local rr = rng:Float(1.5, 3.2)
+				local sp = clusterBase + Vector3.new(math.cos(a) * rr, 0.2, math.sin(a) * rr)
+				local sh = rng:Int(4, 9)
+				-- tilt outward, away from cluster center
+				local tiltMag = rng:Int(12, 30)
+				local tx = -math.sin(a) * tiltMag
+				local tz = math.cos(a) * tiltMag
+				buildShard(sp, sh, rng:Float(0.9, 1.6), math.deg(a) + rng:Int(-20, 20), tx, tz,
+					palette[rng:Int(1, #palette)])
+			end
+
 		end
 
 		-- light the cluster in its dominant color
@@ -486,8 +583,20 @@ local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number
 			local u = rng:Float(-wallLen / 2 + 3, wallLen / 2 - 3)
 			-- low on the wall, where light still shows the stone around it
 			local yc = faceY0 + rng:Float(3, math.min(12, wallHeight - 5))
-			-- a short streak of crystal nubs along a diagonal seam in the rock
-			local nubs = rng:Int(3, 6)
+			-- crystal breaking out of the rock face (mesh), else a streak of nubs
+			local vein = propTemplate("CrystalLow") and propMesh("CrystalLow",
+				CFrame.lookAt(onFace(u, yc, -0.5), onFace(u, yc, 1)) * CFrame.Angles(-math.pi / 2, 0, 0)
+					* CFrame.Angles(0, rng:Float(0, math.pi * 2), 0) * CFrame.new(0, -0.4, 0), rng:Float(1.8, 3.2))
+			if vein then
+				vein.Name = "CrystalVein"
+				vein.TextureID = ""
+				vein.Material = Enum.Material.Neon
+				vein.Color = col
+				vein.Transparency = 0.1
+				vein.CastShadow = false
+				vein.Parent = model
+			end
+			local nubs = vein and 0 or rng:Int(3, 6)
 			local dirUp = rng:Chance(0.5) and 1 or -1
 			for k = 1, nubs do
 				local uu = u + (k - nubs / 2) * rng:Float(1.0, 1.8)
@@ -806,6 +915,43 @@ local function buildChest(model: Model, center: Vector3, roomId: number)
 	body:SetAttribute("InteractType", "treasure")
 	body:SetAttribute("RevealColor", Color3.fromRGB(120, 230, 255))
 
+	-- warm light hung above and in front, so it falls on the chest instead of
+	-- burning inside it
+	local lamp = piece({ Name = "ChestLight", Size = Vector3.one, Position = base + Vector3.new(0, 5, -4),
+		CanCollide = false }, 1)
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 210, 110); pl.Brightness = 1.6; pl.Range = 22; pl.Enabled = false; pl.Parent = lamp
+	local tpl = propTemplate("Chest")
+	if tpl and tpl:IsA("Model") and tpl:FindFirstChild("Base") and tpl:FindFirstChild("Lid") then
+		-- generated chest: base + hinged lid, scaled to the old 6-wide footprint
+		local src = tpl :: Model
+		local cf0, size0 = src:GetBoundingBox()
+		local k = W / size0.X
+		local ground = base - Vector3.new(0, H / 2, 0)
+		for _, name in { "Base", "Lid" } do
+			local m = (src:FindFirstChild(name) :: MeshPart):Clone()
+			local rel = cf0:ToObjectSpace(m.CFrame)
+			m.Size *= k
+			m.CFrame = CFrame.new(ground + Vector3.new(0, size0.Y * k / 2, 0)) * (rel - rel.Position) + rel.Position * k
+			m.Anchored = true
+			m.CanTouch = false
+			m.CanQuery = false
+			m.CanCollide = name == "Base"
+			m.Name = name == "Lid" and "ChestLid" or "ChestBody"
+			hidden(m, roomId, 0)
+			if name == "Lid" then
+				m:SetAttribute("RoomId", roomId)
+				m:SetAttribute("HingeBackZ", base.Z + size0.Z * k / 2)
+			end
+			m.Parent = model
+		end
+		-- the glow inside, seen when the lid swings open
+		piece({ Name = "ChestGlow", Size = Vector3.new(W * 0.6, 0.3, size0.Z * k * 0.55),
+			Position = ground + Vector3.new(0, size0.Y * k * 0.62, 0), Color = Color3.fromRGB(255, 220, 120),
+			Material = Enum.Material.Neon, CanCollide = false }, 0.25)
+		return body
+	end
+
 	local WOOD = Color3.fromRGB(104, 70, 40)
 	local WOOD_DARK = Color3.fromRGB(82, 54, 30)
 	-- bottom
@@ -843,8 +989,6 @@ local function buildChest(model: Model, center: Vector3, roomId: number)
 	piece({ Name = "ChestGlow", Size = Vector3.new(W - 1.4, 0.8, D - 1.4),
 		Position = base + Vector3.new(0, -H/2 + T + 0.6, 0), Color = Color3.fromRGB(255, 220, 120),
 		Material = Enum.Material.Neon, CanCollide = false }, 0.35)
-	local pl = Instance.new("PointLight")
-	pl.Color = Color3.fromRGB(255, 210, 110); pl.Brightness = 4; pl.Range = 26; pl.Enabled = false; pl.Parent = body
 	return body
 end
 
@@ -885,7 +1029,16 @@ local function buildShrine(model: Model, center: Vector3, roomId: number, kind: 
 		Color = spec.stone, Material = Enum.Material.Slate, CanCollide = true }, 0)
 	piece({ Name = "ShrineBase", Size = Vector3.new(7.5, 1.2, 7.5), Position = center + Vector3.new(0, 1.8, 0),
 		Color = spec.stone, Material = Enum.Material.Cobblestone, CanCollide = true }, 0)
-	if kind == "cursed" then
+	local MESH = { chance = { "ShrineChance", 5.2, "Y" }, pact = { "ShrinePact", 5.4, "X" },
+		trial = { "ShrineTrial", 7.5, "Y" }, cursed = { "CursedChest", 5.2, "X" } }
+	local mspec = MESH[kind]
+	local body = mspec and propMesh(mspec[1], CFrame.new(center + Vector3.new(0, 2.4, 0)), mspec[2], mspec[3])
+	if body then
+		body.Name = "ShrineBody"
+		body.CanCollide = true
+		hidden(body, roomId, 0)
+		body.Parent = model
+	elseif kind == "cursed" then
 		-- a dark iron-bound chest under a violet glow
 		piece({ Name = "CursedChest", Size = Vector3.new(5, 3, 3.4), Position = center + Vector3.new(0, 3.9, 0),
 			Color = Color3.fromRGB(46, 36, 58), Material = Enum.Material.Wood, CanCollide = true }, 0)
@@ -905,14 +1058,15 @@ local function buildShrine(model: Model, center: Vector3, roomId: number, kind: 
 	end
 	local focus = piece({
 		Name = "Interactable", Shape = kind == "cursed" and Enum.PartType.Block or Enum.PartType.Ball,
-		Size = kind == "cursed" and Vector3.new(6, 6, 6) or Vector3.new(2.4, 2.4, 2.4),
-		Position = center + Vector3.new(0, kind == "cursed" and 4.5 or 9.4, 0),
+		Size = kind == "cursed" and Vector3.new(6, 6, 6) or (body and Vector3.new(1.6, 1.6, 1.6) or Vector3.new(2.4, 2.4, 2.4)),
+		Position = center + Vector3.new(0, kind == "cursed" and 4.5
+			or (body and (2.4 + body.Size.Y + 1.6) or 9.4), 0),
 		Color = spec.glow, Material = Enum.Material.Neon, CanCollide = false,
-	}, kind == "cursed" and 1 or 0.1)
+	}, kind == "cursed" and 1 or (body and 0.25 or 0.1))
 	focus:SetAttribute("RoomId", roomId)
 	focus:SetAttribute("InteractType", kind)
 	local pl = Instance.new("PointLight")
-	pl.Color = spec.glow; pl.Brightness = 4; pl.Range = 30; pl.Enabled = false; pl.Parent = focus
+	pl.Color = spec.glow; pl.Brightness = body and 1.8 or 4; pl.Range = body and 24 or 30; pl.Enabled = false; pl.Parent = focus
 	local fx = Instance.new("ParticleEmitter")
 	fx.Color = ColorSequence.new(spec.glow)
 	fx.LightEmission = 1
@@ -923,6 +1077,8 @@ local function buildShrine(model: Model, center: Vector3, roomId: number, kind: 
 	fx.Speed = NumberRange.new(1, 3)
 	fx.SpreadAngle = Vector2.new(180, 180)
 	fx.Acceleration = Vector3.new(0, 2, 0)
+	fx.Name = "RevealFx"
+	fx.Enabled = false -- RoomController starts it on entry, so a hidden room stays hidden
 	fx.Parent = focus
 	-- floating label; RoomController enables it on entry
 	local bb = Instance.new("BillboardGui")
@@ -1129,6 +1285,20 @@ local function buildShopStall(model: Model, center: Vector3, roomId: number)
 	counter:SetAttribute("RoomId", roomId)
 	counter:SetAttribute("InteractType", "shop")
 	counter:SetAttribute("RevealColor", Color3.fromRGB(255, 205, 90))
+	local lamp = piece({ Name = "StallLight", Size = Vector3.one, Position = base + Vector3.new(0, 9, -9),
+		CanCollide = false }, 1)
+	local pl = Instance.new("PointLight")
+	pl.Color = Color3.fromRGB(255, 205, 90); pl.Brightness = 2.2; pl.Range = 34; pl.Enabled = false; pl.Parent = lamp
+	local stall = propMesh("Stall", CFrame.new(base), 12, "X")
+	if stall then
+		-- the generated stall is the look; the counter becomes its hitbox
+		counter:SetAttribute("ShownT", 1)
+		stall.Name = "Stall"
+		stall.CanCollide = true
+		hidden(stall, roomId, 0)
+		stall.Parent = model
+		return counter
+	end
 	piece({ Name = "StallTop", Size = Vector3.new(9.6, 0.5, 3.6),
 		Position = base + Vector3.new(0, 4.2, 0), Color = Color3.fromRGB(140, 100, 60),
 		Material = Enum.Material.Wood, CanCollide = false }, 0)
@@ -1154,8 +1324,6 @@ local function buildShopStall(model: Model, center: Vector3, roomId: number)
 	lbl.BackgroundTransparency = 1; lbl.Size = UDim2.new(1, 0, 1, 0)
 	lbl.Font = Enum.Font.GothamBold; lbl.TextSize = 22; lbl.TextColor3 = Color3.fromRGB(255, 220, 150)
 	lbl.TextStrokeTransparency = 0.3; lbl.Text = "SHOP"; lbl.Parent = bb
-	local pl = Instance.new("PointLight")
-	pl.Color = Color3.fromRGB(255, 205, 90); pl.Brightness = 4; pl.Range = 34; pl.Enabled = false; pl.Parent = counter
 	return counter
 end
 
