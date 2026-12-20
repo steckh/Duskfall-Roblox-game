@@ -10,6 +10,12 @@ local Classes = require(ReplicatedStorage.Shared.Classes)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
+local SoulTree = require(ReplicatedStorage.Shared.SoulTree)
+
+-- Soul Tree rank II (Attuned) makes the ability cheaper and quicker
+local function efficiency(runState): number
+	return (runState.AbilityRank or 0) >= 2 and SoulTree.ABILITY_EFFICIENCY or 1
+end
 
 local AbilityService = {}
 local services
@@ -35,14 +41,14 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?)
 	if not root then return end
 
 	-- mana cost: block the cast if the player can't afford it
-	local cost = ability.ManaCost or 0
+	local cost = math.floor((ability.ManaCost or 0) * efficiency(runState) + 0.5)
 	if cost > 0 and (runState.Mana or 0) < cost then
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "Not enough mana!", rarity = "Common" })
 		return
 	end
 	runState.Mana = (runState.Mana or 0) - cost
 
-	local cooldown = ability.Cooldown * ((runState.Modifiers and runState.Modifiers.AbilityCooldownMult) or 1)
+	local cooldown = ability.Cooldown * ((runState.Modifiers and runState.Modifiers.AbilityCooldownMult) or 1) * efficiency(runState)
 	nextCast[player] = now + cooldown
 
 	local ctx = {
@@ -50,6 +56,8 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?)
 		character = player.Character,
 		root = root,
 		runState = runState,
+		-- the Soul Tree rank of this ability (3 = Awakened)
+		rank = runState.AbilityRank or 0,
 		-- opts: knockback (default 20, negative pulls in), crit
 		damage = function(target, amount, knockFrom, opts)
 			local mult = (runState.Modifiers and runState.Modifiers.AbilityDamageMult) or 1
@@ -107,7 +115,7 @@ function AbilityService:GetCooldown(player: Player): number
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return 0 end
 	local ability = Abilities[runState.AbilityId]
-	return ability and ability.Cooldown or 0
+	return ability and ability.Cooldown * efficiency(runState) or 0
 end
 
 function AbilityService:Clear(player: Player)

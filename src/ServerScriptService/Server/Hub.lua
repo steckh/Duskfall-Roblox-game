@@ -46,6 +46,7 @@ Hub.points = {
 	spawn = Vector3.new(ORIGIN.X, G + 4, ORIGIN.Z - 100),
 	heroSelect = Vector3.new(ORIGIN.X - 54, FLOOR_Y, ORIGIN.Z - 42),
 	forge = Vector3.new(ORIGIN.X + 54, FLOOR_Y, ORIGIN.Z - 42),
+	soulTree = Vector3.new(ORIGIN.X - 54, FLOOR_Y, ORIGIN.Z + 40),
 	dungeonEntry = Vector3.new(ORIGIN.X, FLOOR_Y, ORIGIN.Z + RIFT_Z),
 	-- landmarks for the intro camera
 	fountain = Vector3.new(ORIGIN.X, G, ORIGIN.Z - 236),
@@ -1080,6 +1081,87 @@ local function heroPedestal(pos: Vector3)
 	end
 end
 
+-- The Soul Tree: a pale spectral tree on a rune dais, where Soul Shards are
+-- spent (SoulService). Branches are built by splitting the trunk twice; soul-
+-- light hangs at the tips.
+local function soulTree(pos: Vector3)
+	local SOUL = Color3.fromRGB(140, 220, 255)
+	local BARK = { Material = Enum.Material.Wood, Color = Color3.fromRGB(58, 54, 66) }
+	local base = pos + Vector3.new(0, 1, 0)
+	cylinder("SoulDais", base, Vector3.yAxis, 2, 22, TRIM_DARK)
+	cylinder("SoulDaisRim", base + Vector3.new(0, 1.05, 0), Vector3.yAxis, 0.12, 21, GOLDS, GLOW)
+	cylinder("SoulDaisRunes", base + Vector3.new(0, 1.1, 0), Vector3.yAxis, 0.08, 17,
+		{ Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.6 }, GLOW)
+	cylinder("SoulDaisInner", base + Vector3.new(0, 1.14, 0), Vector3.yAxis, 0.1, 15, TRIM_DARK, GLOW)
+	-- rune marks around the rim
+	for i = 1, 12 do
+		local a = i / 12 * math.pi * 2
+		box("SoulRune" .. i, Vector3.new(0.5, 0.1, 1.6),
+			CFrame.new(base + Vector3.new(math.cos(a) * 9.4, 1.16, math.sin(a) * 9.4)) * CFrame.Angles(0, -a, 0),
+			{ Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.2 }, GLOW)
+	end
+	local ground = base + Vector3.new(0, 1.2, 0)
+	local function limb(name: string, a: Vector3, b: Vector3, d0: number)
+		cylinder(name, (a + b) / 2, b - a, (b - a).Magnitude + d0 * 0.4, d0, BARK, { CanCollide = false })
+	end
+	-- roots gripping the dais
+	for i = 1, 5 do
+		local a = i / 5 * math.pi * 2 + 0.3
+		limb("SoulRoot" .. i, ground + Vector3.new(0, 1.4, 0), ground + Vector3.new(math.cos(a) * 5, -0.2, math.sin(a) * 5), 1.3)
+	end
+	local trunkTop = ground + Vector3.new(0.6, 10, -0.4)
+	limb("SoulTrunk", ground, ground + Vector3.new(0.2, 5, 0), 3.2)
+	limb("SoulTrunk2", ground + Vector3.new(0.2, 5, 0), trunkTop, 2.6)
+	local tips = {}
+	local n = 0
+	local function branch(from: Vector3, dir: Vector3, len: number, d0: number, depth: number)
+		n += 1
+		local to = from + dir.Unit * len
+		limb("SoulBranch" .. n, from, to, d0)
+		if depth <= 0 then table.insert(tips, to) return end
+		for k = -1, 1, 2 do
+			local spin = CFrame.Angles(0, k * math.rad(50 + depth * 10), 0)
+			local d2 = (spin * CFrame.new(dir.Unit)).Position + Vector3.new(0, 0.55, 0)
+			branch(to, d2, len * 0.72, d0 * 0.62, depth - 1)
+		end
+	end
+	for i = 1, 3 do
+		local a = i / 3 * math.pi * 2
+		branch(trunkTop, Vector3.new(math.cos(a), 1.1, math.sin(a)), 6.5, 1.6, 2)
+	end
+	-- soul-light at the tips, and a few lanterns hanging below
+	for i, tip in tips do
+		local s = 2.2 + (i % 3) * 0.6
+		P({ Name = "SoulLeaf" .. i, Shape = Enum.PartType.Ball, Size = Vector3.new(s, s, s), Position = tip,
+			Color = SOUL, Material = Enum.Material.Neon, Transparency = 0.45, CanCollide = false, CanQuery = false, CastShadow = false })
+		if i % 3 == 0 then
+			box("SoulThread" .. i, Vector3.new(0.08, 3, 0.08), CFrame.new(tip - Vector3.new(0, 1.5, 0)), { Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.5 }, GLOW)
+			P({ Name = "SoulLantern" .. i, Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), Position = tip - Vector3.new(0, 3.3, 0),
+				Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, CastShadow = false })
+		end
+	end
+	-- the heart: what you talk to
+	local heart = P({ Name = "SoulHeart", Shape = Enum.PartType.Ball, Size = Vector3.new(2.6, 2.6, 2.6), Position = trunkTop + Vector3.new(0, -1.5, 0),
+		Color = SOUL, Material = Enum.Material.Neon, Transparency = 0.1, CanCollide = false, CastShadow = false })
+	local light = Instance.new("PointLight"); light.Color = SOUL; light.Brightness = 3; light.Range = 34; light.Parent = heart
+	local motes = Instance.new("ParticleEmitter")
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.Color = ColorSequence.new(Color3.new(1, 1, 1), SOUL)
+	motes.LightEmission = 1; motes.LightInfluence = 0
+	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
+	motes.Lifetime = NumberRange.new(3, 5); motes.Rate = 10; motes.Speed = NumberRange.new(0.5, 1.5)
+	motes.SpreadAngle = Vector2.new(180, 180); motes.Acceleration = Vector3.new(0, -0.6, 0)
+	motes.Shape = Enum.ParticleEmitterShape.Sphere; motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	motes.Parent = heart
+	local hit = box("HubInteract", Vector3.new(6, 8, 6), CFrame.new(ground + Vector3.new(0, 4, 0)), { Transparency = 1 }, { CanCollide = false, CastShadow = false })
+	hit:SetAttribute("HubInteract", "soultree")
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 200, 0, 44); bb.StudsOffset = Vector3.new(0, 4, 0)
+	bb.AlwaysOnTop = false; bb.MaxDistance = 80; bb.Adornee = heart; bb.Parent = heart
+	local lbl = Instance.new("TextLabel"); lbl.BackgroundTransparency = 1; lbl.Size = UDim2.new(1, 0, 1, 0)
+	lbl.Font = Enum.Font.Fondamento; lbl.TextSize = 22; lbl.TextColor3 = Color3.fromRGB(190, 235, 255); lbl.TextStrokeTransparency = 0.4
+	lbl.Text = "Soul Tree — press E"; lbl.Parent = bb
+end
+
 local function forgeSmithy(pos: Vector3)
 	local furnace = box("HubInteract", Vector3.new(7, 6, 6), CFrame.new(pos + Vector3.new(0, 3, 2)), { Color = Color3.fromRGB(86, 82, 80), Material = Enum.Material.Slate })
 	furnace:SetAttribute("HubInteract", "forge")
@@ -1303,6 +1385,7 @@ function Hub.build()
 	buildNaveDressing()
 	heroPedestal(Hub.points.heroSelect)
 	forgeSmithy(Hub.points.forge)
+	soulTree(Hub.points.soulTree)
 	buildCourtyard()
 	local spawn = Instance.new("SpawnLocation")
 	spawn.Name = "HubSpawn"; spawn.Size = Vector3.new(12, 1, 12)
@@ -1513,8 +1596,8 @@ function Hub:HandleInteract(player: Player)
 		local Net = require(game:GetService("ReplicatedStorage").Shared.Net)
 		if bestKind == "smith" then
 			Net:Get(Net.Names.OpenHub):FireClient(player, { focus = "smith" })
-		elseif bestKind == "forge" and services.SkillService then
-			services.SkillService:OpenFor(player)
+		elseif bestKind == "soultree" and services.SoulService then
+			services.SoulService:OpenFor(player)
 		else
 			Net:Get(Net.Names.OpenHub):FireClient(player, { focus = bestKind })
 		end

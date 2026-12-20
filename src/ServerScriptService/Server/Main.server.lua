@@ -39,6 +39,7 @@ local services = {
 	Hub = require(server.Hub),
 	MonetizationService = require(server.MonetizationService),
 	SkillService = require(server.SkillService),
+	SoulService = require(server.SoulService),
 	DailyService = require(server.DailyService),
 	GearService = require(server.GearService),
 	CosmeticService = require(server.CosmeticService),
@@ -71,6 +72,7 @@ local initOrder = {
 	"Hub",
 	"MonetizationService",
 	"SkillService",
+	"SoulService",
 	"DailyService",
 	"GearService",
 	"CosmeticService",
@@ -161,9 +163,8 @@ onServer(Net.Names.UnlockClass, function(player, classId)
 	services.MetaService:UnlockClass(player, classId)
 end)
 
-onServer(Net.Names.UpgradeSkill, function(player, skillId)
-	if typeof(skillId) ~= "string" then return end
-	services.SkillService:Upgrade(player, skillId)
+onServer(Net.Names.SoulAction, function(player, action)
+	services.SoulService:HandleAction(player, action)
 end)
 
 onServer(Net.Names.ClaimDaily, function(player)

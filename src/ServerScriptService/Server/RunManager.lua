@@ -181,6 +181,8 @@ MaxManaAdd = 0,
 BerserkerActive = false,
 KillHealPct = 0, AbilityCooldownMult = 1, ExtraChoices = 0,
 DamageReductionPct = 0, ExecuteBonus = 0,
+-- the Soul Tree's passives
+RollCooldownMult = 1, ManaRegenMult = 1, LastStand = false, GeodeChanceMult = 1,
 }
 end
 local function applyMetaUpgrades(profile, modifiers): number
@@ -259,6 +261,8 @@ local startLevel = applyMetaUpgrades(profile, modifiers)
 if services.SkillService then
 services.SkillService:ApplyToModifiers(profile, classId, modifiers)
 end
+-- the Soul Tree: stats and passives, and how far this hero's ability is ranked
+local abilityRank = services.SoulService and services.SoulService:ApplyToRun(profile, classId, modifiers) or 0
 -- the hero's worn armor and charm
 services.GearService:ApplyToRun(profile, classId, modifiers)
 arenaIndexCounter += 1
@@ -277,6 +281,7 @@ Player = player,
 ClassId = classId,
 WeaponId = startWeapon,
 AbilityId = class.Ability,
+AbilityRank = abilityRank,
 Level = startLevel,
 XP = 0,
 XPToNext = GameConfig.GetXPToLevel(startLevel),
@@ -312,6 +317,8 @@ runState.Pacts, runState.Heat = Pacts.sanitize(pactIds)
 end
 runs[player] = runState
 character:SetAttribute("WeaponGlow", Weapons[runState.WeaponId] and (Weapons[runState.WeaponId].Relic and "Relic" or Weapons[runState.WeaponId].Rarity) or nil)
+-- the client paces its roll by this (Tumbler shortens it)
+character:SetAttribute("RollCooldownMult", modifiers.RollCooldownMult ~= 1 and modifiers.RollCooldownMult or nil)
 character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
 character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId))
 services.CosmeticService:Apply(player)
@@ -356,6 +363,9 @@ end
 services.DropService:ClearForOwner(player.UserId)
 local floorData = services.FloorGenerator:Build(floor, runState.Seed, runState.ArenaOrigin)
 runState.Floor_ = floorData
+-- Last Stand comes back on every floor; a Soul Geode may have grown here
+runState.LastStandUsed = false
+if services.SoulService then services.SoulService:MaybeSpawnGeode(player, runState, floorData, floor) end
 -- each band of floors is a biome with its own fog and grade
 if services.LightingController then services.LightingController:ApplyCave(floor) end
 local root = Util.getRoot(player.Character)
@@ -401,6 +411,7 @@ services.DropService:SpawnDrops(owner.UserId, dropPos, gold, info.isBoss == true
 end
 if info.isBoss then
 runState.BossFloorCleared += 1
+if services.SoulService then services.SoulService:OnBossKilled(owner, enemy:GetAttribute("EnemyId")) end
 RunManager:GivePotion(owner, Potions.randomId())
 elseif math.random() < 0.10 then
 RunManager:GivePotion(owner, Potions.randomId())
@@ -456,14 +467,6 @@ if (runState.Heat or 0) > 0 and runState.Floor >= 15 then
 profile.BestHeat = math.max(profile.BestHeat or 0, runState.Heat)
 end
 profile.TotalRuns = (profile.TotalRuns or 0) + 1
-if services.SkillService then
-local earned = services.SkillService:AwardPoints(player, runState.ClassId, runState.Floor, runState.Kills or 0)
-if earned and earned > 0 then
-Net:Get(Net.Names.Notify):FireClient(player, {
-text = ("+%d skill points (%s)"):format(earned, runState.ClassId), rarity = "Uncommon",
-})
-end
-end
 profile.LastRun = {
 floor = runState.Floor, class = runState.ClassId, reason = reason,
 killedBy = runState.LastHitBy, byBoss = runState.LastHitBoss,
@@ -573,7 +576,7 @@ while runs[player] do
 local rs = runs[player]
 if rs and rs.DerivedStats then
 local maxMana = rs.DerivedStats.MaxMana or 100
-rs.Mana = math.min(maxMana, (rs.Mana or maxMana) + 2)
+rs.Mana = math.min(maxMana, (rs.Mana or maxMana) + 2 * (rs.Modifiers.ManaRegenMult or 1))
 end
 RunManager:PushHUD(player)
 task.wait(0.2)

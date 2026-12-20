@@ -19,6 +19,7 @@ export type AbilityContext = {
 	heal: (frac: number) -> (),
 	shoot: (dir: Vector3, damage: number, opts: any?) -> (),
 	aim: () -> Vector3,
+	rank: number,           -- Soul Tree rank: 3 = Awakened (see SoulTree.AWAKENED)
 }
 
 -- Damage lands in step with the caster's animation (EquipmentController plays
@@ -85,13 +86,14 @@ local Abilities: { [string]: Ability } = {
 		Id = "Whirlwind", Name = "Whirlwind", Cooldown = 6, ManaCost = 30,
 		Description = "Spin twice with your weapon out, hitting everything around you twice.",
 		Execute = function(ctx)
-			ctx.playEffect("Whirlwind", ctx.root.CFrame)
+			ctx.playEffect("Whirlwind", ctx.root.CFrame, { awakened = ctx.rank >= 3 })
 			local base = power(ctx) * 1.1
 			local root = ctx.root
-			for pulse = 0, 1 do
+			local awake = ctx.rank >= 3
+			for pulse = 0, awake and 2 or 1 do
 				task.delay(0.1 + pulse * 0.28, function()
 					if not root.Parent then return end
-					for _, enemy in ctx.enemiesNear(root.Position, 16) do
+					for _, enemy in ctx.enemiesNear(root.Position, awake and 19 or 16) do
 						ctx.damage(enemy, base, root.Position)
 					end
 				end)
@@ -114,6 +116,20 @@ local Abilities: { [string]: Ability } = {
 					ctx.damage(enemy, base, aim, { knockback = 35 })
 				end
 			end)
+			-- Awakened: two meteorites follow, each landing near the first
+			if ctx.rank >= 3 then
+				for i = 1, 2 do
+					local a = math.random() * math.pi * 2
+					local spot = aim + Vector3.new(math.cos(a), 0, math.sin(a)) * (5 + math.random() * 4)
+					task.delay(0.6 + i * 0.25, function()
+						ctx.playEffect("Meteorite", CFrame.new(spot))
+						task.wait(0.3)
+						for _, enemy in ctx.enemiesNear(spot, 8) do
+							ctx.damage(enemy, base * 0.45, spot, { knockback = 20 })
+						end
+					end)
+				end
+			end
 		end,
 	},
 	-- ===== Ranger =====
@@ -131,7 +147,11 @@ local Abilities: { [string]: Ability } = {
 			for i = 0, 4 do
 				local p = from + dir * (28 * i / 4)
 				for _, enemy in ctx.enemiesNear(p, 7) do
-					if not hit[enemy] then hit[enemy] = true; ctx.damage(enemy, base, p) end
+					if not hit[enemy] then
+						hit[enemy] = true
+						ctx.damage(enemy, base, p)
+						if ctx.rank >= 3 then ctx.stun(enemy, 1) end
+					end
 				end
 			end
 		end,
@@ -173,6 +193,31 @@ local Abilities: { [string]: Ability } = {
 					ctx.damage(best, base, target, { crit = true, knockback = 10 })
 					ctx.bleed(best, base * 0.6, 3)
 				end)
+				-- Awakened: then on to the next one
+				if ctx.rank >= 3 then
+					task.delay(0.5, function()
+						local root = ctx.root
+						if not root.Parent then return end
+						local here = root.Position
+						local second, d2 = nil, 20
+						for _, e in ctx.enemiesNear(here, 20) do
+							local r = e.PrimaryPart
+							if e ~= best and r and (r.Position - here).Magnitude < d2 then second, d2 = e, (r.Position - here).Magnitude end
+						end
+						if not second or not second.PrimaryPart then return end
+						local ep = second.PrimaryPart.Position
+						local away = Vector3.new(ep.X - here.X, 0, ep.Z - here.Z)
+						away = away.Magnitude > 0.1 and away.Unit or Vector3.zAxis
+						local spot = Vector3.new(ep.X, here.Y, ep.Z) + away * 3.5
+						ctx.playEffect("Shadowstep", root.CFrame, { from = here, to = spot })
+						root.CFrame = CFrame.lookAt(spot, spot - away)
+						task.wait(0.16)
+						if second.Parent then
+							ctx.damage(second, base, spot, { crit = true, knockback = 10 })
+							ctx.bleed(second, base * 0.6, 3)
+						end
+					end)
+				end
 			end
 		end,
 	},
@@ -184,14 +229,24 @@ local Abilities: { [string]: Ability } = {
 			ctx.playEffect("FrostNova", ctx.root.CFrame)
 			local base = power(ctx) * 1.4
 			local root = ctx.root
-			task.delay(0.28, function()
+			local function nova(mult: number)
 				if not root.Parent then return end
 				for _, enemy in ctx.enemiesNear(root.Position, 18) do
-					ctx.damage(enemy, base, root.Position, { knockback = 12 })
+					ctx.damage(enemy, base * mult, root.Position, { knockback = 12 })
 					ctx.stun(enemy, 0.7)
 					ctx.slow(enemy, 0.6, 3)
 				end
-			end)
+			end
+			task.delay(0.28, function() nova(1) end)
+			-- Awakened: a second burst a second later
+			if ctx.rank >= 3 then
+				task.delay(1, function()
+					if not root.Parent then return end
+					ctx.playEffect("FrostNova", root.CFrame, { echo = true })
+					task.wait(0.28)
+					nova(0.7)
+				end)
+			end
 		end,
 	},
 	-- ===== Berserker =====
@@ -202,15 +257,17 @@ local Abilities: { [string]: Ability } = {
 			local dir = ctx.aim()
 			local from = ctx.root.Position
 			local target = landingSpot(ctx, dir, 6, 24, 18)
-			ctx.playEffect("Leap", CFrame.lookAt(target, target + dir), { from = from, to = target })
+			ctx.playEffect("Leap", CFrame.lookAt(target, target + dir), { from = from, to = target, wide = ctx.rank >= 3 })
 			ctx.root.CFrame = CFrame.lookAt(target, target + dir)
 			local base = power(ctx) * 2.4
 			local root = ctx.root
+			local awake = ctx.rank >= 3
 			task.delay(0.42, function()
 				if not root.Parent then return end
 				local n = 0
-				for _, enemy in ctx.enemiesNear(root.Position, 13) do
+				for _, enemy in ctx.enemiesNear(root.Position, awake and 18 or 13) do
 					ctx.damage(enemy, base, root.Position, { knockback = 45 })
+					if awake then ctx.stun(enemy, 1) end
 					n += 1
 				end
 				if n > 0 then ctx.heal(math.min(0.2, n * 0.04)) end
@@ -233,6 +290,7 @@ local Abilities: { [string]: Ability } = {
 					local last = i == 6
 					for _, enemy in inCone(ctx, root.Position, dir, last and 15 or 13, last and 35 or 25) do
 						ctx.damage(enemy, p * (last and 1.4 or 0.6), root.Position, { knockback = last and 45 or 4 })
+						if ctx.rank >= 3 then ctx.bleed(enemy, p * 0.3, 3) end
 					end
 				end)
 			end
@@ -248,10 +306,18 @@ local Abilities: { [string]: Ability } = {
 			ctx.playEffect("Fan", ctx.root.CFrame)
 			local base = power(ctx) * 0.8
 			local root = ctx.root
-			for i = 1, 6 do
-				task.delay((i - 1) * 0.06, function()
+			-- Awakened: reload and fan a second cylinder
+			local shots = ctx.rank >= 3 and 12 or 6
+			if shots > 6 then
+				task.delay(0.42, function()
+					if root.Parent then ctx.playEffect("Fan", root.CFrame) end
+				end)
+			end
+			for i = 1, shots do
+				local k = (i - 1) % 6
+				task.delay((i - 1) * 0.06 + (i > 6 and 0.06 or 0), function()
 					if not root.Parent then return end
-					local ang = math.rad(-30 + (i - 1) * 12)
+					local ang = math.rad(-30 + k * 12 + (i > 6 and 6 or 0))
 					local d = (CFrame.Angles(0, ang, 0) * CFrame.new(dir)).Position
 					ctx.shoot(d, base, { pierce = 1, speed = 160, range = 60, color = Color3.fromRGB(255, 210, 120) })
 				end)
@@ -277,7 +343,14 @@ local Abilities: { [string]: Ability } = {
 					if enemy.PrimaryPart and #souls < 8 then table.insert(souls, enemy.PrimaryPart.Position) end
 				end
 				if n > 0 then
-					ctx.heal(math.min(0.18, n * 0.03))
+					-- Awakened: souls heal twice as much and give mana back
+					if ctx.rank >= 3 then
+						ctx.heal(math.min(0.36, n * 0.06))
+						local st = ctx.runState
+						st.Mana = math.min(st.DerivedStats.MaxMana or 100, (st.Mana or 0) + 5 * n)
+					else
+						ctx.heal(math.min(0.18, n * 0.03))
+					end
 					ctx.playEffect("Souls", root.CFrame, { points = souls })
 				end
 			end)
@@ -288,10 +361,11 @@ local Abilities: { [string]: Ability } = {
 		Id = "Thunderstorm", Name = "Thunderstorm", Cooldown = 9, ManaCost = 45,
 		Description = "Call a storm overhead: six lightning strikes fall on enemies around you, each arcing to another.",
 		Execute = function(ctx)
-			ctx.playEffect("Storm", ctx.root.CFrame)
+			local strikes = ctx.rank >= 3 and 10 or 6
+			ctx.playEffect("Storm", ctx.root.CFrame, { strikes = strikes })
 			local base = power(ctx) * 1.1
 			local root = ctx.root
-			for i = 1, 6 do
+			for i = 1, strikes do
 				task.delay(0.25 + i * 0.16, function()
 					if not root.Parent then return end
 					local foes = ctx.enemiesNear(root.Position, 28)

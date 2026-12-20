@@ -324,6 +324,17 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 			runState.LastHitBoss = best:GetAttribute("IsBoss") == true or best:GetAttribute("Boss") == true
 		end
 	end
+	-- Last Stand (Soul Tree): once per floor, a killing blow leaves 1 health
+	-- (not while a spawn shield is up: that hit wouldn't land anyway)
+	if runState and runState.Modifiers.LastStand and not runState.LastStandUsed and amount >= hum.Health
+		and not player.Character:FindFirstChildOfClass("ForceField") then
+		runState.LastStandUsed = true
+		amount = math.max(0, hum.Health - 1)
+		iframesUntil[player] = os.clock() + 2
+		local r = Util.getRoot(player.Character)
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "LastStand", userId = player.UserId, cframe = r and r.CFrame })
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>Last Stand!</b> You cling on.", rarity = "Legendary" })
+	end
 	hum:TakeDamage(amount)
 	ServerEvents.PlayerDamaged:Fire(player, amount, fromPos)
 
@@ -458,7 +469,8 @@ function CombatService:Dodge(player: Player, dir: Vector3?)
 	if not runState or not runState.Alive then return end
 	local now = os.clock()
 	-- a little slack for network jitter on the client's own cooldown
-	if now - (lastDodge[player] or -math.huge) < DODGE_COOLDOWN * 0.85 then return end
+	local rollCd = DODGE_COOLDOWN * (runState.Modifiers.RollCooldownMult or 1)
+	if now - (lastDodge[player] or -math.huge) < rollCd * 0.85 then return end
 	lastDodge[player] = now
 	iframesUntil[player] = now + DODGE_IFRAMES
 	local root = Util.getRoot(player.Character)

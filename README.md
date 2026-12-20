@@ -303,6 +303,52 @@ descent.
 your run into **Echoes**, a permanent currency spent in the Hub's **Forge** on
 six upgrade tracks. Persistent **questlines** unlock additional heroes.
 
+**The Soul Tree.** A pale spectral tree stands in the castle's west aisle
+(press E). It spends **Soul Shards**, the rarest thing in the game. They
+come from only two places:
+
+- **Bosses:** +3 shards the *first* time you defeat each boss. It can't be
+  farmed.
+- **Soul Geodes:** a glowing crystal sometimes grows on a dungeon floor. The
+  chance is 0 on floor 1, about 6% on floor 2 and at most 14% deep down;
+  the Geode Sense passive raises it. Hold F to mine one: +1 shard, or +2 from
+  floor 20. Shards are banked at once, even if the run then ends in death.
+
+Shards buy three kinds of nodes. All of them are permanent and shared by
+every hero.
+
+- **Body:** Vigor (health), Bulwark (armor), Might (damage), Precision
+  (crit chance), Ferocity (crit damage, needs Precision 2), Haste,
+  Fleetfoot and Wellspring.
+- **Passives:** these unlock after you've spent 6 or 15 shards in the tree.
+  - Soul Siphon: kills heal.
+  - Tumbler: faster roll.
+  - Mana Tide: faster mana regen.
+  - Last Stand: once per floor, a killing blow leaves you at 1 HP with 2s of
+    invulnerability.
+  - Geode Sense: geodes grow more often.
+- **Ability ranks:** these belong to each hero.
+  - I Empowered: +25% ability damage.
+  - II Attuned: cooldown and mana cost −20%.
+  - III Awakened: changes the ability itself.
+
+  | Ability | Awakened |
+  |---|---|
+  | Whirlwind | a third spin and a wider vortex |
+  | Meteor | two extra meteorites |
+  | Dash | stuns for 1s |
+  | Shadowstep | a second step and stab |
+  | Frost Nova | a second nova |
+  | Leap | a wider crash that stuns |
+  | Thousand Cuts | every thrust bleeds |
+  | Fan the Hammer | 12 shots |
+  | Soul Harvest | double healing, plus mana |
+  | Thunderstorm | 10 strikes |
+
+Respec is free and returns every shard. Code: `Shared/SoulTree.lua`
+(definitions and costs), `Server/SoulService.lua` (shards, geodes, applying
+ranks at run start) and `Client/SoulTreeUI.lua`.
+
 **Heroes.** Five heroes are free from the start: Warrior (sword),
 Mage (tome), Ranger (bow), Berserker (axe) and Duelist (spear). A new player
 picks one on a full-screen hero select right after the intro; after that, the

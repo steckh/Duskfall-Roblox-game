@@ -507,7 +507,8 @@ end
 -- ground, with a sheet of frost and a cold mist
 local function frostNova(d)
 	local char, root = casterOf(d)
-	if char and ctx and ctx.playAbilityFor then ctx.playAbilityFor(char, "FrostNova") end
+	-- the Awakened echo bursts again without a second slam
+	if char and ctx and ctx.playAbilityFor and not d.echo then ctx.playAbilityFor(char, "FrostNova") end
 	local at = (root and root.Position) or (d.cframe and d.cframe.Position)
 	if not at then return end
 	local ice = Color3.fromRGB(170, 225, 255)
@@ -578,7 +579,8 @@ local function leap(d)
 	task.delay(0.42, function()
 		local ground = groundBelow(to)
 		local ring = flatRing(ground + Vector3.new(0, 0.25, 0), 3, color, 0.15)
-		expandFade(ring, Vector3.new(0.05, 28, 28), 0.4)
+		local reach = d.wide and 38 or 28
+		expandFade(ring, Vector3.new(0.05, reach, reach), 0.4)
 		local dust = flatRing(ground + Vector3.new(0, 0.5, 0), 4, Color3.fromRGB(150, 135, 115), 0.4)
 		expandFade(dust, Vector3.new(0.05, 22, 22), 0.6)
 		-- crater and cracks that linger
@@ -768,10 +770,10 @@ local function storm(d)
 			Position = center + Vector3.new(math.cos(ang) * r, math.random() * 2, math.sin(ang) * r) })
 		local size = 9 + math.random() * 5
 		TweenService:Create(cloud, TweenInfo.new(0.35), { Size = Vector3.new(size, size * 0.55, size), Transparency = 0.35 }):Play()
-		task.delay(1.6, function()
+		task.delay(1.0 + (d.strikes or 6) * 0.16, function()
 			TweenService:Create(cloud, TweenInfo.new(0.6), { Transparency = 1 }):Play()
 		end)
-		Debris:AddItem(cloud, 2.3)
+		Debris:AddItem(cloud, 1.8 + (d.strikes or 6) * 0.16)
 	end
 	-- the raised hands crackle
 	burst(root.Position + Vector3.new(0, 4, 0), 18, {
@@ -799,6 +801,92 @@ local function lightning(d)
 	sparks(ground + Vector3.new(0, 1, 0), 16, color, 20)
 	flash(ground + Vector3.new(0, 4, 0), color, 30, 0.25)
 	shake(ground, 0.35, 14)
+end
+
+-- a smaller meteor after the first (Meteor, Awakened)
+local function meteorite(d)
+	local cf = d.cframe
+	if not cf then return end
+	local ground = groundBelow(cf.Position)
+	local color = Color3.fromRGB(255, 140, 60)
+	local start = ground + Vector3.new(math.random(-6, 6), 34, math.random(-6, 6))
+	local rock = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(2.2, 2.2, 2.2), Material = Enum.Material.Basalt,
+		Color = Color3.fromRGB(60, 40, 30), CastShadow = false, Position = start })
+	local core = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(2.6, 2.6, 2.6), Color = color, Transparency = 0.4,
+		CastShadow = false, Position = start })
+	local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, 0.8, 0); a0.Parent = rock
+	local a1 = Instance.new("Attachment"); a1.Position = Vector3.new(0, -0.8, 0); a1.Parent = rock
+	local trail = Instance.new("Trail"); trail.Attachment0, trail.Attachment1 = a0, a1
+	trail.Color = ColorSequence.new(Color3.fromRGB(255, 220, 140), Color3.fromRGB(200, 60, 20))
+	trail.Transparency = NumberSequence.new(0.1, 1); trail.Lifetime = 0.25; trail.LightEmission = 1; trail.Parent = rock
+	local info = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	TweenService:Create(rock, info, { Position = ground + Vector3.new(0, 1, 0) }):Play()
+	TweenService:Create(core, info, { Position = ground + Vector3.new(0, 1, 0) }):Play()
+	task.delay(0.3, function()
+		rock:Destroy(); core:Destroy()
+		local blast = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), Color = color, Transparency = 0.35,
+			CastShadow = false, Position = ground + Vector3.new(0, 1, 0) })
+		expandFade(blast, Vector3.new(11, 11, 11), 0.35)
+		local ring = flatRing(ground + Vector3.new(0, 0.25, 0), 2, color, 0.2)
+		expandFade(ring, Vector3.new(0.05, 17, 17), 0.4)
+		sparks(ground + Vector3.new(0, 1, 0), 14, color, 18)
+		smokePuff(ground + Vector3.new(0, 1, 0), 10, Color3.fromRGB(90, 75, 65), 1.4)
+		flash(ground + Vector3.new(0, 3, 0), color, 18, 0.3)
+		shake(ground, 0.45, 14)
+	end)
+end
+
+-- a Soul Geode shatters into shards that fly to the miner
+local function geodeMined(d)
+	local cf = d.cframe
+	if not cf then return end
+	local _, root = casterOf(d)
+	local glow = Color3.fromRGB(150, 230, 255)
+	flash(cf.Position, glow, 26, 0.6)
+	sparks(cf.Position, 30, glow, 16)
+	local ring = flatRing(groundBelow(cf.Position) + Vector3.new(0, 0.3, 0), 2, glow, 0.3)
+	expandFade(ring, Vector3.new(0.05, 18, 18), 0.6)
+	for i = 1, 7 do
+		local shard = quickPart({ Size = Vector3.new(0.35, 0.9, 0.35), Color = glow, Transparency = 0.1, CastShadow = false,
+			CFrame = cf * CFrame.Angles(math.random() * 6, math.random() * 6, 0) })
+		local side = Vector3.new(math.random() - 0.5, 0.8, math.random() - 0.5) * 7
+		local start = shard.Position
+		local t0 = os.clock() + i * 0.04
+		local conn
+		conn = RunService.RenderStepped:Connect(function()
+			local a = (os.clock() - t0) / 0.7
+			if a < 0 then return end
+			local target = root and root.Parent and (root.Position + Vector3.new(0, 1, 0)) or start
+			if a >= 1 then conn:Disconnect(); shard:Destroy(); return end
+			local mid = (start + target) / 2 + side
+			local s = a * a
+			shard.CFrame = CFrame.new((start:Lerp(mid, s)):Lerp(mid:Lerp(target, s), s)) * CFrame.Angles(a * 9, a * 7, 0)
+		end)
+		Debris:AddItem(shard, 1.2)
+	end
+	if root then
+		task.delay(0.75, function()
+			if root.Parent then
+				sparks(root.Position, 20, glow, 8)
+				flash(root.Position, glow, 14, 0.5)
+			end
+		end)
+	end
+end
+
+-- Last Stand: a burst of gold light as the hero refuses to fall
+local function lastStand(d)
+	local _, root = casterOf(d)
+	local at = (root and root.Position) or (d.cframe and d.cframe.Position)
+	if not at then return end
+	local gold = Color3.fromRGB(255, 215, 120)
+	local ball = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3), Color = gold, Transparency = 0.3,
+		CastShadow = false, Position = at })
+	expandFade(ball, Vector3.new(14, 14, 14), 0.5)
+	local ring = flatRing(groundBelow(at) + Vector3.new(0, 0.3, 0), 3, gold, 0.2)
+	expandFade(ring, Vector3.new(0.05, 22, 22), 0.5)
+	sparks(at, 26, gold, 14)
+	flash(at, gold, 22, 0.8)
 end
 
 -- ===== weapon effects ======================================================
@@ -1097,6 +1185,9 @@ local handlers: { [string]: (any) -> () } = {
 	Souls = souls,
 	Storm = storm,
 	Lightning = lightning,
+	Meteorite = meteorite,
+	GeodeMined = geodeMined,
+	LastStand = lastStand,
 	Explosion = explosion,
 	Status = status,
 	Chain = chainBolt,

@@ -150,11 +150,17 @@ local DODGE_COOLDOWN = 0.8
 local ROLL_TIME = 0.32
 local ROLL_SPEED = 52
 local lastDodge = -math.huge
+-- the Soul Tree's Tumbler shortens it (the server publishes the multiplier)
+local function rollCooldown(): number
+	local c = player.Character
+	return DODGE_COOLDOWN * ((c and c:GetAttribute("RollCooldownMult")) or 1)
+end
 
 local function tryDodge()
 	if not canAct() then return end
 	local now = os.clock()
-	if now - lastDodge < DODGE_COOLDOWN then return end
+	local cd = rollCooldown()
+	if now - lastDodge < cd then return end
 	local char = player.Character
 	local root = char and Util.getRoot(char)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -163,8 +169,8 @@ local function tryDodge()
 	-- roll where the hero is walking, or toward the aim when standing still
 	local dir = flat(hum.MoveDirection) or aimDirection() or flat(root.CFrame.LookVector) or Vector3.zAxis
 	Net:Get(Net.Names.RequestDodge):FireServer(dir)
-	ctx.dodgeReadyAt = now + DODGE_COOLDOWN
-	ctx.dodgeCooldown = DODGE_COOLDOWN
+	ctx.dodgeReadyAt = now + cd
+	ctx.dodgeCooldown = cd
 	if ctx.onAction then ctx.onAction("Dodge") end
 
 	root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
@@ -468,7 +474,7 @@ local function menuOpen(): boolean
 			end
 		end
 	end
-	local tree = pg:FindFirstChild("SkillTreeGui")
+	local tree = pg:FindFirstChild("SoulTreeGui")
 	return tree ~= nil and (tree :: ScreenGui).Enabled
 end
 
@@ -522,7 +528,7 @@ function InputController:Init(c)
 		end
 		local now = os.clock()
 		local dr = (ctx.dodgeReadyAt or 0) - now
-		cooldownFills.Dodge.Size = UDim2.fromScale(1, dr > 0 and math.clamp(dr / DODGE_COOLDOWN, 0, 1) or 0)
+		cooldownFills.Dodge.Size = UDim2.fromScale(1, dr > 0 and math.clamp(dr / rollCooldown(), 0, 1) or 0)
 		local ar, at = 0, 1
 		if ctx.abilityRemaining then ar, at = ctx.abilityRemaining() end
 		cooldownFills.Ability.Size = UDim2.fromScale(1, ar > 0 and math.clamp(ar / at, 0, 1) or 0)
