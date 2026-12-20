@@ -20,6 +20,7 @@ local AudioController = require(controllers.AudioController)
 local IntroCinematic = require(controllers.IntroCinematic)
 local Tutorial = require(controllers.Tutorial)
 local HubBanter = require(controllers.HubBanter)
+local PerfController = require(controllers.PerfController)
 
 -- shared client context
 local ctx = {
@@ -40,6 +41,7 @@ SkillTreeUI:Init(ctx)
 InputController:Init(ctx)
 Tutorial:Init(ctx) -- after Input: wraps ctx.onAction
 HubBanter:Init(ctx)
+PerfController:Init()
 
 -- ===== wire server -> client remotes =====
 local function on(remoteName: string, handler: (...any) -> ())

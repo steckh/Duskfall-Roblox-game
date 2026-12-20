@@ -87,6 +87,7 @@ function GearService:Add(player: Player, item): any
 		if worst and worstIdx then
 			table.remove(g.Stash, worstIdx)
 			profile.Echoes += Gear.salvageValue(worst)
+			if services.Analytics then services.Analytics:Echoes(player, Gear.salvageValue(worst), "Salvage", "AutoSalvage") end
 		end
 	end
 	table.insert(g.Stash, item)
@@ -159,6 +160,7 @@ function GearService:Upgrade(player: Player, id: string)
 		return
 	end
 	profile.Echoes -= cost
+	if services.Analytics then services.Analytics:Echoes(player, -cost, "Upgrade", "GearUpgrade") end
 	item.plus = (item.plus or 0) + 1
 	Net:Get(Net.Names.Notify):FireClient(player, { text = "Forged: " .. Gear.nameOf(item), rarity = item.rarity })
 	publishLook(player)
@@ -180,6 +182,7 @@ function GearService:Salvage(player: Player, id: string)
 	table.remove(g.Stash, idx)
 	local value = Gear.salvageValue(item)
 	profile.Echoes += value
+	if services.Analytics then services.Analytics:Echoes(player, value, "Salvage", "Salvage") end
 	Net:Get(Net.Names.Notify):FireClient(player, { text = ("Salvaged %s for %d Echoes"):format(Gear.nameOf(item), value), rarity = "Common" })
 	publishLook(player)
 	sync(player)
@@ -199,6 +202,7 @@ function GearService:Reforge(player: Player, id: string)
 		return
 	end
 	profile.Echoes -= cost
+	if services.Analytics then services.Analytics:Echoes(player, -cost, "Upgrade", "Reforge") end
 	Gear.reforge(rng, item)
 	Net:Get(Net.Names.Notify):FireClient(player, { text = "Reforged: " .. Gear.nameOf(item), rarity = item.rarity })
 	sync(player)
@@ -229,6 +233,7 @@ function GearService:Buy(player: Player, wareId: string)
 				return
 			end
 			profile.Echoes -= price
+			if services.Analytics then services.Analytics:Echoes(player, -price, "Shop", "SmithWare") end
 			profile.SmithBought.ids[wareId] = true
 			item.id, item.sold = nil, nil
 			local added = self:Add(player, item)

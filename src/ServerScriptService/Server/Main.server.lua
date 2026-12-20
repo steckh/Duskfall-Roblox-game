@@ -42,6 +42,7 @@ local services = {
 	DailyService = require(server.DailyService),
 	GearService = require(server.GearService),
 	CosmeticService = require(server.CosmeticService),
+	Analytics = require(server.Analytics),
 }
 
 local Hub = require(server.Hub)
@@ -53,6 +54,7 @@ Net:Init()
 -- Order is otherwise flexible because services resolve each other at call time.
 local initOrder = {
 	"DataService",
+	"Analytics",
 	"ProjectileService",
 	"DungeonGenerator",
 	"EnemyService",
@@ -202,6 +204,7 @@ end)
 onServer(Net.Names.MarkIntroSeen, function(player)
 	local profile = services.DataService:Get(player)
 	if profile then profile.SeenIntro = true end
+	services.Analytics:Onboarding(player, services.Analytics.ONBOARDING.IntroFinished)
 end)
 
 onServer(Net.Names.MarkTutorialDone, function(player)

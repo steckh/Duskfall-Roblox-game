@@ -1309,6 +1309,39 @@ function Hub.build()
 	model.Parent = workspace
 end
 
+-- ===== performance pass ======================================================
+-- Run on every server start, so the saved place and fresh builds both get it.
+-- Nothing in the Hub listens for touches, so no part needs CanTouch. Parts you
+-- can walk through needn't be hit by raycasts. Shadows are kept only on parts
+-- big enough to cast one you'd notice. Lights near the player are switched on
+-- by the client (PerfController), so the server leaves Light.Enabled alone.
+function Hub.optimize()
+	local hub = workspace:FindFirstChild("Hub")
+	if not hub then return end
+	local stats = { touch = 0, query = 0, shadow = 0 }
+	for i, d in hub:GetDescendants() do
+		if d:IsA("BasePart") then
+			if d.CanTouch then d.CanTouch = false; stats.touch += 1 end
+			if not d.CanCollide and d.CanQuery and not d:IsA("SpawnLocation") then
+				d.CanQuery = false; stats.query += 1
+			end
+			if d.CastShadow and not (d.Parent and d.Parent:FindFirstChildOfClass("Humanoid")) then
+				local big = math.max(d.Size.X, d.Size.Y, d.Size.Z)
+				if big < 3 or d.Transparency > 0.5 or d.Material == Enum.Material.Neon
+					or (not d.CanCollide and big < 8) then
+					d.CastShadow = false; stats.shadow += 1
+				end
+			end
+		elseif d:IsA("Light") and d.Shadows then
+			-- shadow-casting point lights are the priciest thing on mobile
+			d.Shadows = false
+		end
+		if i % 2000 == 0 then task.wait() end
+	end
+	hub:SetAttribute("Center", Hub.points.spawn + Vector3.new(0, 0, 100))
+	print(("[Hub] optimized: touch off %d, query off %d, shadows off %d"):format(stats.touch, stats.query, stats.shadow))
+end
+
 -- ===== the Smith =============================================================
 -- A blacksmith at the forge's anvil. Built at server start (the Hub itself is
 -- saved in the place), so it's skipped if already there. Press E by him to
@@ -1447,7 +1480,10 @@ local entryCooldown: { [number]: number } = {}
 function Hub:Init(s)
 	services = s
 	Hub.build()
-	task.spawn(Hub.buildSmith)
+	task.spawn(function()
+		Hub.buildSmith()
+		Hub.optimize()
+	end)
 	RunServiceSvc.Heartbeat:Connect(function()
 		local trig = Hub.entryTrigger
 		if not trig then return end

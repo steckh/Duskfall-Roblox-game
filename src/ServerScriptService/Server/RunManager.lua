@@ -445,6 +445,7 @@ profile.DailyBest = best
 services.DailyService:Submit(player, runState.Daily, runState.Floor)
 end
 profile.Echoes += echoes
+if services.Analytics then services.Analytics:Echoes(player, echoes, "Gameplay", "RunReward") end
 if (runState.Heat or 0) > 0 and runState.Floor >= 15 then
 profile.BestHeat = math.max(profile.BestHeat or 0, runState.Heat)
 end

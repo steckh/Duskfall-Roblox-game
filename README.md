@@ -168,6 +168,24 @@ Dashboard (Associated Items > Passes) and paste its ID into
 `Shared/Monetization.lua` (`CosmeticPass`, `SupporterPass`). Until then those
 items show "Coming soon". Pass purchases only work in a published game.
 
+**Analytics.** `Server/Analytics.lua` logs to the Creator Dashboard (only
+from the published game; Studio playtests send nothing):
+- Funnels > Onboarding: joined, intro finished, first run, first room cleared,
+  floors 2 and 3, first boss floor, first boss killed, first run over, second
+  run started. Shows where new players give up.
+- Funnels > Run Depth: one step per floor reached, per run.
+- Economy > Echoes: every Echo earned or spent, by source (run reward, quest,
+  daily, salvage) and sink (cosmetics, Smith, upgrades, class unlocks).
+- Custom > RunEnd (value = floor; class, reason, what killed you) and
+  RoomCleared (rooms per run).
+Charts fill in about a day after the first events.
+
+**Performance.** On server start `Hub.optimize` turns off touch detection on
+every Hub part, raycasts on parts you can walk through, and shadows on small,
+see-through or glowing parts. The client's `PerfController` switches Hub
+lights and effects on only near the camera (fewer, and at most 18 lights, on
+low graphics or phones) and turns them all off while you're in the dungeon.
+
 **Door previews.** Once a room is safe, a sign over each doorway to an
 unexplored room says what lies beyond (Foes, Merchant, Treasure, a shrine,
 the Way Down or the Boss), and the minimap shows those rooms dimmed, so you

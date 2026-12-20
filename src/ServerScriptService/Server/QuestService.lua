@@ -86,6 +86,7 @@ function QuestService:_checkComplete(player: Player, profile, id: string)
 		state.completed = true
 		state.active = false
 		profile.Echoes += q.RewardEchoes
+		if services.Analytics then services.Analytics:Echoes(player, q.RewardEchoes, "Gameplay", "Quest") end
 
 		local unlockMsg = ""
 		if q.UnlockClass and not profile.UnlockedClasses[q.UnlockClass] then

@@ -52,6 +52,7 @@ function MetaService:BuyMetaUpgrade(player: Player, upgradeId: string)
 	end
 
 	profile.Echoes -= cost
+	if services.Analytics then services.Analytics:Echoes(player, -cost, "Upgrade", "Meta_" .. upgradeId) end
 	profile.MetaLevels[upgradeId] = level + 1
 	Net:Get(Net.Names.Notify):FireClient(player, {
 		text = ("%s upgraded to Lv.%d"):format(up.Name, level + 1), rarity = "Uncommon",
@@ -87,6 +88,7 @@ function MetaService:UnlockClass(player: Player, classId: string)
 		return
 	end
 	profile.Echoes -= class.UnlockCost
+	if services.Analytics then services.Analytics:Echoes(player, -class.UnlockCost, "Shop", "Class_" .. classId) end
 	profile.UnlockedClasses[classId] = true
 	Net:Get(Net.Names.Notify):FireClient(player, {
 		text = ("Unlocked the %s!"):format(class.Name), rarity = "Epic",
@@ -109,6 +111,7 @@ function MetaService:ClaimDaily(player: Player)
 	end
 	profile.LastDailyClaim = now
 	profile.Echoes += GameConfig.DailyRewardEchoes
+	if services.Analytics then services.Analytics:Echoes(player, GameConfig.DailyRewardEchoes, "TimedReward", "DailyReward") end
 	Net:Get(Net.Names.Notify):FireClient(player, {
 		text = ("Daily reward! +%d Echoes"):format(GameConfig.DailyRewardEchoes), rarity = "Epic",
 	})

@@ -102,5 +102,8 @@ that loop compelling.
 - [x] Enemy HP curve: no longer compounds 18% a floor; it matches the old
       curve to floor 10, then grows gently (10x at 20, 18x at 30). Still to
       do: playtest deep floors to confirm
-- [ ] Performance pass on mobile (the Hub is ~7,500 parts); analytics funnel (first run, first boss,
-      return rate)
+- [x] Performance pass: Hub touch/raycast/shadow strip on start; client
+      light and effect culling by distance, capped on low settings, off in
+      the dungeon. Still to do: profile on a real phone after publishing
+- [x] Analytics: onboarding funnel, run-depth funnel, Echo economy, run-end
+      and death-cause events (Server/Analytics.lua)

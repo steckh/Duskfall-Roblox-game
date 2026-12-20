@@ -149,6 +149,7 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 		room.cleared = true
 		unsealRoom(room)
 		showPreviews(player, st, room)
+		if services.Analytics then services.Analytics:RoomCleared(player) end
 		if room.trial then
 			room.trial = nil
 			services.SpecialRooms:TrialReward(player, room)

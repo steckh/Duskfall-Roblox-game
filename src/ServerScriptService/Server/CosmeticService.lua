@@ -91,6 +91,7 @@ function CosmeticService:BuyWithEchoes(player: Player, id: string)
 		return
 	end
 	profile.Echoes -= it.Echoes
+	if services.Analytics then services.Analytics:Echoes(player, -it.Echoes, "Shop", id) end
 	c.Owned[id] = true
 	c.Equip[it.Kind] = id
 	Net:Get(Net.Names.Notify):FireClient(player, { text = "Unlocked: " .. it.Name, rarity = "Epic" })
