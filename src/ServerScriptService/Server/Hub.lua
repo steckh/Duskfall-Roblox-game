@@ -1229,7 +1229,7 @@ end
 
 -- ===== terrain ===============================================================
 
-local TERRAIN_VERSION = 3
+local TERRAIN_VERSION = 4
 
 function Hub.buildTerrain(force: boolean?)
 	local T = workspace.Terrain
@@ -1271,6 +1271,11 @@ function Hub.buildTerrain(force: boolean?)
 		T:FillBall(Vector3.new(px + rr * 0.15, vy + rr * 0.95, pz - rr * 0.05), rr * 0.32, M.Slate)
 		T:FillBall(Vector3.new(px + rr * 0.15, vy + rr * 1.12, pz - rr * 0.05), rr * 0.2, M.Snow)
 	end
+	-- hollow out the Rift: without this the plateau's ground runs flush across
+	-- the pit, so players walk over it and never reach the entry trigger
+	local PIT_DEPTH = 52
+	T:FillBlock(CFrame.new(0, G - PIT_DEPTH / 2 + 4, RIFT_Z),
+		Vector3.new(STAIR_HW * 2 + 4, PIT_DEPTH + 8, STAIR_HD * 2 + 4), M.Air)
 	T:SetAttribute("HubTerrain", TERRAIN_VERSION)
 end
 
