@@ -96,7 +96,8 @@ local function spawnRoomEnemies(player: Player, st, room)
 	local isBossFloor = GameConfig.IsBossFloor(floor)
 	if isBossFloor and room.isExit then
 		-- boss waits in the exit room on boss floors
-		local bossId = Enemies.bossForFloor(floor)
+		local rs = services.RunManager:GetRunState(player)
+		local bossId = Enemies.bossForFloor(floor, rs and rs.Seed)
 		local boss = services.EnemyService:Spawn(bossId, room.center + Vector3.new(0, 6, 0), floor, player.UserId)
 		if boss then boss:SetAttribute("RoomId", room.id); total += 1 end
 		for _ = 1, 2 + math.floor(floor / 5) do
@@ -104,7 +105,10 @@ local function spawnRoomEnemies(player: Player, st, room)
 			local e = services.EnemyService:Spawn(rng:Pick(Enemies.poolForFloor(floor)), sp, floor, player.UserId)
 			if e then e:SetAttribute("RoomId", room.id); total += 1 end
 		end
-		Net:Get(Net.Names.Notify):FireClient(player, { text = "BOSS ROOM", rarity = "Epic" })
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = floor == GameConfig.FinalFloor and "THE HEART OF DUSKFALL: the Nightmare stirs" or "BOSS ROOM",
+			rarity = floor == GameConfig.FinalFloor and "Legendary" or "Epic",
+		})
 	else
 		local base = 3 + math.floor(floor * 0.8)
 		local count = rng:Int(base, base + 3)
@@ -356,9 +360,22 @@ local function tick(player: Player)
 	-- exit door: if standing near a cleared exit room's door, descend
 	local exitRoom = st.floorData.rooms[st.floorData.exitRoomId]
 	if exitRoom and exitRoom.cleared and exitRoom.exitDoor then
-		if (pos - exitRoom.exitDoor.Position).Magnitude <= 7 then
-			RoomController:Stop(player)
-			services.RunManager:AdvanceFloor(player)
+		local d = (pos - exitRoom.exitDoor.Position).Magnitude
+		local rs = services.RunManager:GetRunState(player)
+		local final = rs and rs.Floor == GameConfig.FinalFloor and not rs.Endless
+		if d <= 7 then
+			if final then
+				-- the last door: win, or keep going into the endless dark
+				if not st.dawnAsked then
+					st.dawnAsked = true
+					services.RunManager:ReachDawn(player)
+				end
+			else
+				RoomController:Stop(player)
+				services.RunManager:AdvanceFloor(player)
+			end
+		elseif d > 14 then
+			st.dawnAsked = nil -- walked away without choosing: ask again next time
 		end
 	end
 end

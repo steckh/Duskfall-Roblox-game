@@ -460,6 +460,40 @@ function UIController:ShowRespawnChoice()
 	choiceBtn("▼  Dungeon Floor 1", COL.gold, 20, "dungeon")
 	refs.respawnOverlay = overlay
 end
+-- the last door of the descent: claim the victory, or go on into the endless dark
+function UIController:ShowDawnChoice(d)
+	if refs.dawnOverlay then refs.dawnOverlay:Destroy() end
+	local overlay = create("Frame", {
+		Name = "DawnOverlay", BackgroundColor3 = Color3.fromRGB(30, 20, 12), BackgroundTransparency = 0.08,
+		Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0, ZIndex = 30,
+	}) :: Frame
+	overlay.Parent = gui
+	create("TextLabel", {
+		Text = "DAWN", Font = Theme.Fonts.Title, TextSize = 64, TextColor3 = COL.gold,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 70), Position = UDim2.new(0, 0, 0.26, 0), ZIndex = 31,
+	}).Parent = overlay
+	create("TextLabel", {
+		Text = "The Nightmare is slain and the last door stands open.\nStep out into the light and claim your victory, or descend beyond, where the dark only deepens.",
+		Font = FONT_R, TextSize = 19, TextColor3 = COL.text, TextWrapped = true,
+		BackgroundTransparency = 1, Size = UDim2.new(0.8, 0, 0, 60), Position = UDim2.new(0.1, 0, 0.26, 78), ZIndex = 31,
+	}).Parent = overlay
+	local function choiceBtn(text, color, xoff, choice)
+		local b = create("TextButton", {
+			Text = text, Font = FONT, TextSize = 22, TextColor3 = COL.bg,
+			BackgroundColor3 = color, Size = UDim2.new(0, 260, 0, 64),
+			Position = UDim2.new(0.5, xoff, 0.5, 40), BorderSizePixel = 0, ZIndex = 31,
+			}, { corner(12) }) :: TextButton
+		b.Activated:Connect(function()
+			Net:Get(Net.Names.DawnChoice):FireServer(choice)
+			overlay:Destroy()
+			refs.dawnOverlay = nil
+		end)
+		b.Parent = overlay
+	end
+	choiceBtn("☀  Claim victory", COL.gold, -280, "victory")
+	choiceBtn("▼  Descend beyond", COL.echo, 20, "endless")
+	refs.dawnOverlay = overlay
+end
 function UIController:EnterCastle()
 	UIController:HideHub()
 end
@@ -738,7 +772,9 @@ function UIController:UpdateHUD(d)
 	local xpRatio = d.xpToNext > 0 and (d.xp / d.xpToNext) or 0
 	refs.xpFill.Size = UDim2.new(math.clamp(xpRatio, 0, 1), 0, 1, 0)
 	refs.xpLabel.Text = string.format("XP  %d / %d", d.xp, d.xpToNext)
-	refs.floorLabel.Text = string.format("Floor %d  ·  %s", d.floor, Theme.biomeFor(d.floor).Name)
+	local final = GameConfig.FinalFloor
+	refs.floorLabel.Text = d.floor > final and string.format("Floor %d  ·  Beyond the Dusk", d.floor)
+		or string.format("Floor %d / %d  ·  %s", d.floor, final, Theme.biomeFor(d.floor).Name)
 	refs.goldLabel.Text = string.format("● %s Gold", Util.abbreviate(d.gold))
 	refs.enemiesLabel.Text = "Enemies: " .. tostring(d.enemiesRemaining or 0)
 	ctx.enemiesRemaining = d.enemiesRemaining or 0
@@ -2501,8 +2537,9 @@ function UIController:ShowRunEnd(d)
 	if refs.upgradeOverlay then refs.upgradeOverlay.Visible = false end
 	if ctx and ctx.state then ctx.state.choosingUpgrade = false end
 	local win = d.reason == "victory"
-	refs.runEndTitle.Text = win and "VICTORY" or "YOU FELL"
-	refs.runEndTitle.TextColor3 = win and COL.good or COL.bad
+	refs.runEndTitle.Text = win and "VICTORY" or (d.won and "FALLEN BEYOND THE DUSK" or "YOU FELL")
+	refs.runEndTitle.TextColor3 = (win or d.won) and COL.good or COL.bad
+	if refs.dawnOverlay then refs.dawnOverlay:Destroy(); refs.dawnOverlay = nil end
 	local className = d.classId and Classes[d.classId] and Classes[d.classId].Name or "Hero"
 	refs.runEndBody.Text = string.format(
 		"%s  ·  Floor <b>%d</b>  ·  Level <b>%d</b>%s\nGold collected: %s%s\n\n<font color=\"#%s\"><b>◈ %s Echoes earned</b></font>%s\n<font color=\"#8C8478\">Spend Echoes in the castle on upgrades, heroes and looks.</font>\n\n<font color=\"#8C8478\">Seed: %s</font>",

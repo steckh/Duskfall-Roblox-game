@@ -134,5 +134,6 @@ on(Net.Names.OpenHub, function(d)
 	UIController:ShowHub()
 end)
 on(Net.Names.ShowRespawnChoice, function(d) UIController:ShowRespawnChoice() end)
+on(Net.Names.ShowDawn, function(d) UIController:ShowDawnChoice(d) end)
 
 print("[RoguelikeRPG] Client booted.")

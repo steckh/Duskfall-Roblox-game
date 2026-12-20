@@ -148,7 +148,7 @@ local BIOMES: { Biome } = {
 	},
 }
 
-local FLOORS_PER_BIOME = 3
+local FLOORS_PER_BIOME = 6 -- five biomes across the 30-floor descent
 
 -- biome for a floor number (1-based). The list runs from the surface down, so
 -- the dungeon gets less explored with depth; past the last band it stays there.

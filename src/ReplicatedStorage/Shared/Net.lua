@@ -17,6 +17,7 @@ Net.Names = {
 	OpenHub = "OpenHub",
 	ShowRespawnChoice = "ShowRespawnChoice",
 	RespawnChoice = "RespawnChoice",
+	DawnChoice = "DawnChoice",
 	UsePotion = "UsePotion",
 	SelectClass = "SelectClass",
 	RequestAttack = "RequestAttack",
@@ -43,6 +44,7 @@ Net.Names = {
 	SaveSettings = "SaveSettings",
 
 	-- server -> client
+	ShowDawn = "ShowDawn",
 	Projectile = "Projectile",
 	ProjectileEnd = "ProjectileEnd",
 	UpdateHUD = "UpdateHUD",

@@ -252,11 +252,28 @@ function Enemies.poolForFloor(floor: number): { string }
 	return pool
 end
 
-function Enemies.bossForFloor(floor: number): string
-	-- alternate bosses as you go deeper
-	local bosses = { "Boss_SlimeKing", "Boss_BoneLord", "Boss_SpiderQueen", "Boss_BruteChieftain", "Boss_Lich", "Boss_Archmage", "Boss_Titan", "Boss_DuskWyrm", "Boss_Nightmare" }
-	local index = ((math.floor(floor / 5) - 1) % #bosses) + 1
-	return bosses[index]
+-- The descent's bosses, one slot every 5 floors. A slot with two holds a
+-- pair of similar strength and the run's seed picks one, so runs differ.
+-- The Nightmare always waits on the final floor.
+local BOSS_SLOTS = {
+	{ "Boss_SlimeKing" },
+	{ "Boss_BoneLord" },
+	{ "Boss_SpiderQueen", "Boss_BruteChieftain" },
+	{ "Boss_Archmage", "Boss_Lich" },
+	{ "Boss_DuskWyrm", "Boss_Titan" },
+	{ "Boss_Nightmare" },
+}
+-- endless, past the final floor: every boss in turn, the deep ones first
+local ENDLESS = { "Boss_DuskWyrm", "Boss_Titan", "Boss_Lich", "Boss_Archmage", "Boss_SpiderQueen",
+	"Boss_BruteChieftain", "Boss_BoneLord", "Boss_SlimeKing", "Boss_Nightmare" }
+
+function Enemies.bossForFloor(floor: number, seed: number?): string
+	local slot = math.max(1, math.floor(floor / 5))
+	local pair = BOSS_SLOTS[slot]
+	if pair then
+		return pair[((seed or 0) + slot) % #pair + 1]
+	end
+	return ENDLESS[(slot - #BOSS_SLOTS - 1) % #ENDLESS + 1]
 end
 
 return Enemies

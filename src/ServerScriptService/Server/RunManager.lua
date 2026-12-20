@@ -480,6 +480,8 @@ function RunManager:EndRun(player: Player, reason: string)
 	if profile then
 		echoes = runState.Floor * 12 + runState.Level * 6 + math.floor(runState.Gold / 8)
 		echoes = math.floor(echoes * Pacts.echoMult(runState.Heat or 0))
+		-- reaching the dawn is worth half again, plus a flat purse
+		if runState.Won then echoes = math.floor(echoes * 1.5) + 300 end
 		if runState.Daily and runState.DailyRanked then
 			echoes = math.floor(echoes * Daily.ECHO_MULT)
 			local best = profile.DailyBest
@@ -529,6 +531,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		reason = reason, gearFound = runState.GearFound or 0, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
 		boons = runState.UpgradeStacks, classId = runState.ClassId,
 		killedBy = reason ~= "victory" and runState.LastHitBy or nil,
+		won = runState.Won == true,
 	})
 	runs[player] = nil
 	services.DataService:Save(player)
@@ -543,6 +546,40 @@ function RunManager:EndRun(player: Player, reason: string)
 		end
 	end)
 end
+-- the final boss is down and the hero stands at the last door
+function RunManager:ReachDawn(player: Player)
+	local runState = runs[player]
+	if not runState or not runState.Alive then return end
+	if not runState.Won then
+		runState.Won = true
+		local profile = services.DataService:Get(player)
+		if profile then
+			profile.Wins = (profile.Wins or 0) + 1
+			profile.WinsByClass = profile.WinsByClass or {}
+			profile.WinsByClass[runState.ClassId] = (profile.WinsByClass[runState.ClassId] or 0) + 1
+		end
+		if services.Analytics then services.Analytics:Custom(player, "Victory", runState.Floor) end
+	end
+	runState.AwaitingDawn = true
+	Net:Get(Net.Names.ShowDawn):FireClient(player, { floor = runState.Floor })
+end
+
+function RunManager:HandleDawnChoice(player: Player, choice: string)
+	local runState = runs[player]
+	if not runState or not runState.Alive or not runState.AwaitingDawn then return end
+	runState.AwaitingDawn = false
+	if choice == "endless" then
+		runState.Endless = true
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = "Beyond the Dusk: the dark goes on, and so do you. Your victory is already counted.", rarity = "Legendary",
+		})
+		services.RoomController:Stop(player)
+		RunManager:AdvanceFloor(player)
+	else
+		RunManager:EndRun(player, "victory")
+	end
+end
+
 function RunManager:HandleRespawnChoice(player: Player, choice: string)
 	if runs[player] then return end
 	respawnToken[player] = nil
@@ -620,10 +657,14 @@ local function catchFall(player: Player, rs)
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.Health <= 0 then return end
 	if root.Position.Y < fd.spawnCFrame.Position.Y - 50 then
+		local fellAt = root.Position
 		root.AssemblyLinearVelocity = Vector3.zero
 		root.CFrame = rs.SafeCFrame or fd.spawnCFrame
 		rs.Falls = (rs.Falls or 0) + 1
-		warn(("[RunManager] caught %s falling on floor %d (fall %d)"):format(player.Name, rs.Floor or 0, rs.Falls))
+		local safe = (rs.SafeCFrame or fd.spawnCFrame).Position
+		warn(("[RunManager] caught %s falling on floor %d (fall %d) at %d,%d -> back to %d,%d,%d"):format(
+			player.Name, rs.Floor or 0, rs.Falls, fellAt.X, fellAt.Z, safe.X, safe.Y, safe.Z))
+		if services.Analytics then services.Analytics:Custom(player, "FellThroughFloor", rs.Floor or 0) end
 	elseif hum.FloorMaterial ~= Enum.Material.Air then
 		rs.SafeCFrame = root.CFrame + Vector3.new(0, 2, 0)
 	end

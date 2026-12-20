@@ -50,3 +50,6 @@ sourcemap.json
 
 # rendered video (large); kept out of git
 media/
+
+# the full place (generated models, map, settings) is kept in git on purpose
+!place/Duskfall.rbxl

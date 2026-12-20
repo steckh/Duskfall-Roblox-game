@@ -122,6 +122,21 @@ local function key(player: Player): string
 	return "u_" .. tostring(player.UserId)
 end
 
+-- ===== session lock =====
+-- A server writes { job, t } into the profile while it holds the player, and
+-- refreshes t at every autosave. Another server that finds a fresh lock waits
+-- for it to be released (the old server saves on leave), and only takes it
+-- over once it has gone stale (that server crashed). A server whose lock was
+-- taken stops saving, so an old server can never overwrite newer progress.
+local LOCK_STALE = GameConfig.DataStoreAutoSaveInterval * 3 + 60
+local LOAD_TRIES = 6
+
+local function lockedElsewhere(old): boolean
+	local lock = type(old) == "table" and old._lock
+	return type(lock) == "table" and lock.job ~= game.JobId
+		and os.time() - (tonumber(lock.t) or 0) < LOCK_STALE
+end
+
 -- Load with retries. Returns a profile table (default on total failure so the
 -- player can still play; we just won't save over good data — see _canSave).
 function DataService:Load(player: Player)
@@ -129,15 +144,31 @@ function DataService:Load(player: Player)
 
 	local data, ok
 	if activeStore then
-		for attempt = 1, 4 do
+		for attempt = 1, LOAD_TRIES do
+			local blocked = false
 			local err
 			ok = pcall(function()
-				data = activeStore:GetAsync(key(player))
+				data = activeStore:UpdateAsync(key(player), function(old)
+					blocked = false
+					if lockedElsewhere(old) and attempt < LOAD_TRIES then
+						blocked = true
+						return nil -- leave it: another server still has this player
+					end
+					local new = type(old) == "table" and old or defaultProfile()
+					new._lock = { job = game.JobId, t = os.time() }
+					return new
+				end)
 			end)
-			if ok then break end
+			if ok and not blocked then break end
+			if ok and blocked then
+				ok = false
+				if not player.Parent then break end
+				task.wait(1 + attempt)
+				continue
+			end
 			-- Capture the failure reason. If DataStores are simply unavailable
 			-- (unpublished place / Studio API access off), retrying just burns
-			-- 2-4-6-8s of backoff and stalls the join, so bail immediately to a
+			-- seconds of backoff and stalls the join, so bail immediately to a
 			-- temp profile. Only genuinely transient errors get retried.
 			local _, msg = pcall(function()
 				activeStore:GetAsync(key(player))
@@ -158,6 +189,7 @@ function DataService:Load(player: Player)
 	local profile
 	if ok then
 		profile = data or defaultProfile()
+		profile._lock = nil
 		profile._canSave = true
 	else
 		if activeStore then
@@ -167,7 +199,7 @@ function DataService:Load(player: Player)
 		profile._canSave = false
 	end
 
-	-- migrate / ensure required quests exist
+-- migrate / ensure required quests exist
 	for _, startId in Quests.LineStarts do
 		if profile.QuestProgress[startId] == nil
 			and not DataService:_isLineTouched(profile, startId) then
@@ -182,6 +214,10 @@ function DataService:Load(player: Player)
 	end
 
 	profiles[player] = profile
+	if not player.Parent then
+		-- left while loading: hand the lock straight back
+		DataService:Release(player)
+	end
 	return profile
 end
 
@@ -202,17 +238,32 @@ function DataService:Get(player: Player)
 	return profiles[player]
 end
 
--- returns true when the profile is safely written
-function DataService:Save(player: Player): boolean
+-- returns true when the profile is safely written. `release` drops this
+-- server's lock (the player is leaving).
+function DataService:Save(player: Player, release: boolean?): boolean
 	local profile = profiles[player]
 	if not profile or not profile._canSave then return false end
 	local activeStore = getStore()
 	if not activeStore then return false end
 	local toSave = table.clone(profile)
 	toSave._canSave = nil
+	toSave._lock = if release then nil else { job = game.JobId, t = os.time() }
+	local stolen = false
 	local ok = pcall(function()
-		activeStore:SetAsync(key(player), toSave)
+		activeStore:UpdateAsync(key(player), function(old)
+			stolen = false
+			if type(old) == "table" and type(old._lock) == "table" and old._lock.job ~= game.JobId then
+				stolen = true
+				return nil -- another server took this player over: don't overwrite it
+			end
+			return toSave
+		end)
 	end)
+	if stolen then
+		warn("[DataService] " .. player.Name .. " is active on another server; this server stops saving them.")
+		profile._canSave = false
+		return false
+	end
 	if not ok then
 		warn("[DataService] Save failed for " .. player.Name)
 	end
@@ -220,7 +271,7 @@ function DataService:Save(player: Player): boolean
 end
 
 function DataService:Release(player: Player)
-	DataService:Save(player)
+	DataService:Save(player, true)
 	profiles[player] = nil
 end
 
@@ -235,13 +286,20 @@ function DataService:Init()
 		end
 	end)
 
-	-- flush on shutdown
+	-- flush on shutdown: every save in parallel, releasing the locks, and
+	-- wait for them (Roblox allows ~30s)
 	game:BindToClose(function()
 		if RunService:IsStudio() then return end
+		local pending = 0
 		for player in profiles do
-			DataService:Save(player)
+			pending += 1
+			task.spawn(function()
+				DataService:Save(player, true)
+				pending -= 1
+			end)
 		end
-		task.wait(2)
+		local t0 = os.clock()
+		while pending > 0 and os.clock() - t0 < 25 do task.wait(0.1) end
 	end)
 end
 

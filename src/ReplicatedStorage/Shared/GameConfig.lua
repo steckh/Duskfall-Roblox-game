@@ -12,6 +12,7 @@ GameConfig.StartingClass = "Warrior"
 
 -- ===== Run pacing =====
 GameConfig.FloorsPerBoss = 5                   -- a boss spawns on every Nth floor
+GameConfig.FinalFloor = 30                      -- The Nightmare waits here; beating it wins the run
 GameConfig.BaseEnemiesPerFloor = 6
 GameConfig.EnemiesPerFloorGrowth = 1.35        -- multiplier of count scaling per floor
 GameConfig.FloorDifficultyGrowth = 1.18        -- old compounding HP growth (unused; see GetFloorDifficulty)
