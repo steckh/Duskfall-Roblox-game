@@ -50,14 +50,22 @@ function ProjectileService:FirePlayerProjectile(opts)
 		conn = RunService.Heartbeat:Connect(function(dt)
 			local step = speed * dt
 			traveled += step
+			local from = part.Position
 			part.CFrame = part.CFrame + dir * step
 
-			-- check enemies near the projectile tip
+			-- check every enemy along the path flown this frame (a fast arrow
+			-- must not skip past one), counting the enemy's body width
 			for _, enemy in CollectionService:GetTagged("Enemy") do
 				if hitSet[enemy] then continue end
 				local root = enemy.PrimaryPart
 				if not root then continue end
-				if (root.Position - part.Position).Magnitude <= 3.5 then
+				local rel = root.Position - from
+				local along = math.clamp(rel:Dot(dir), 0, step)
+				local closest = from + dir * along
+				local off = root.Position - closest
+				local radius = math.max(root.Size.X, root.Size.Z) * 0.5 + 1.6
+				local height = math.max(root.Size.Y, 2) * 0.5 + 3
+				if Vector3.new(off.X, 0, off.Z).Magnitude <= radius and math.abs(off.Y) <= height then
 					hitSet[enemy] = true
 					combat:ApplyDamageToEnemy(enemy, opts.damage, {
 						attacker = opts.owner,

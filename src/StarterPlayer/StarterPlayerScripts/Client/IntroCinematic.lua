@@ -89,6 +89,8 @@ local function make(className: string, props: { [string]: any }, parent: Instanc
 end
 
 -- speech for one line; returns the node and its length (0 if it failed)
+local skipped = false -- set by the Skip button, a gamepad, or Stop()
+
 local function speech(text: string, output: AudioDeviceOutput, folder: Instance): (AudioTextToSpeech?, number)
 	local ok, tts = pcall(function()
 		local t = make("AudioTextToSpeech", {
@@ -104,6 +106,11 @@ local function speech(text: string, output: AudioDeviceOutput, folder: Instance)
 		return nil, 0
 	end
 	return tts, tts.TimeLength
+end
+
+-- cut the story short (a run started underneath it)
+function IntroCinematic:Stop()
+	if playing then skipped = true end
 end
 
 function IntroCinematic:IsPlaying(): boolean
@@ -152,7 +159,7 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 	}, gui) :: TextButton
 	make("UICorner", { CornerRadius = UDim.new(0, 8) }, skip)
 
-	local skipped = false
+	skipped = false
 	skip.Activated:Connect(function() skipped = true end)
 	-- a gamepad has no cursor for the button: A or B skips too
 	local padSkip = game:GetService("UserInputService").InputBegan:Connect(function(input)

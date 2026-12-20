@@ -300,6 +300,8 @@ local function enterRoom(player: Player, st, room)
 				if pl then pl.Enabled = true end
 				local bb = d:FindFirstChildOfClass("BillboardGui")
 				if bb then bb.Enabled = true end
+				local fx = d:FindFirstChild("AltarMotes")
+				if fx then (fx :: ParticleEmitter).Enabled = true end
 			end
 		end
 		local ROOM_TEXT = {

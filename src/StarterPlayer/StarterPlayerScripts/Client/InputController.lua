@@ -83,13 +83,49 @@ local function aimDirection(): Vector3?
 	if not root then return nil end
 	local facing = flat(root.CFrame.LookVector) or Vector3.zAxis
 	if usingMouse() then
-		local mouse = player:GetMouse()
-		local target = mouse.Hit and mouse.Hit.Position
-		if target then
-			local dir = flat(target - root.Position)
+		-- aim where the cursor points, ignoring scenery: mouse.Hit stops on
+		-- invisible helpers, walls and the hero's own body and bends the shot
+		local cam = workspace.CurrentCamera
+		local m = UserInputService:GetMouseLocation()
+		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
+			m = cam.ViewportSize / 2
+		end
+		-- an enemy drawn close to the cursor gets the shot
+		local folder = workspace:FindFirstChild("Enemies")
+		local best, bestPx = nil, 70
+		if folder then
+			for _, e in folder:GetChildren() do
+				if e:IsA("Model") and e.PrimaryPart then
+					local hum = e:FindFirstChildOfClass("Humanoid")
+					if hum and hum.Health > 0 then
+						local p = e.PrimaryPart.Position
+						if (p - root.Position).Magnitude < 160 then
+							local sp, onScreen = cam:WorldToViewportPoint(p)
+							if onScreen then
+								local px = (Vector2.new(sp.X, sp.Y) - m).Magnitude
+								if px < bestPx then best, bestPx = p, px end
+							end
+						end
+					end
+				end
+			end
+		end
+		if best then
+			local dir = flat(best - root.Position)
 			if dir then return dir end
 		end
-		return facing
+		-- otherwise: where the cursor ray meets the ground plane at hero height
+		local ray = cam:ViewportPointToRay(m.X, m.Y)
+		local y = root.Position.Y
+		if ray.Direction.Y < -0.02 then
+			local tHit = (y - ray.Origin.Y) / ray.Direction.Y
+			if tHit > 0 then
+				local dir = flat(ray.Origin + ray.Direction * tHit - root.Position)
+				if dir and (ray.Origin + ray.Direction * tHit - root.Position).Magnitude > 1.5 then return dir end
+			end
+		end
+		-- looking at the horizon: the cursor's direction from above
+		return flat(ray.Direction) or facing
 	end
 	-- touch / gamepad: walking direction is the player's intent; an enemy near
 	-- that line (or the nearest one) gets the hit

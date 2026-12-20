@@ -234,6 +234,8 @@ local function recolorRarityCrystal(model, roomId: number, rarity: string)
 			d.Color = col
 			local pl = d:FindFirstChildOfClass("PointLight")
 			if pl then pl.Color = col end
+			local fx = d:FindFirstChild("AltarMotes")
+			if fx then (fx :: ParticleEmitter).Color = ColorSequence.new(col); (fx :: ParticleEmitter).Rate = 30 end
 		end
 	end
 end

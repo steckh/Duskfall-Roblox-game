@@ -721,6 +721,9 @@ function UIController:UpdateHUD(d)
 		refs.hud.Visible = true
 		if refs.hubScreen then refs.hubScreen.Visible = false end
 		if refs.runEnd then refs.runEnd.Visible = false end
+		-- in the dungeon now: the story and the hero pick are over
+		if ctx.intro and ctx.intro:IsPlaying() then ctx.intro:Stop() end
+		if refs.heroPick then refs.heroPick:Destroy(); refs.heroPick = nil end
 	end
 	local className = (Classes[d.classId] or {}).Name or d.classId
 	refs.levelLabel.Text = string.format("Lv %d  •  %s", d.level, className)

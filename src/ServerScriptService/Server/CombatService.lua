@@ -467,6 +467,25 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 end
 
 function CombatService:_resolveRanged(player, runState, weapon, root, dir)
+	-- a light snap: an enemy within 6 degrees of the shot gets it dead-on
+	do
+		local flatDir = Vector3.new(dir.X, 0, dir.Z)
+		if flatDir.Magnitude > 0.01 then
+			flatDir = flatDir.Unit
+			local best, bestDot = nil, math.cos(math.rad(6))
+			for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range or 90) do
+				local er = enemy.PrimaryPart
+				if er then
+					local to = Vector3.new(er.Position.X - root.Position.X, 0, er.Position.Z - root.Position.Z)
+					if to.Magnitude > 0.5 then
+						local d = to.Unit:Dot(flatDir)
+						if d > bestDot then best, bestDot = to.Unit, d end
+					end
+				end
+			end
+			dir = best or flatDir
+		end
+	end
 	local shots = 1 + runState.Modifiers.ProjectilesAdd
 	local pierce = (weapon.Pierce or 0) + runState.Modifiers.PierceAdd
 	local spread = 8 -- degrees between extra shots

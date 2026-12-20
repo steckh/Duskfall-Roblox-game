@@ -24,6 +24,7 @@
 --   exitDoor(BasePart?)  -- only on exit room
 -- }
 
+local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local SceneOptimizer = require(script.Parent.SceneOptimizer)
@@ -955,47 +956,156 @@ local function buildShrine(model: Model, center: Vector3, roomId: number, kind: 
 	return focus
 end
 
--- Build a big ALTAR CRYSTAL the player activates (rarity-colored on interact).
+-- the generated gem mesh (ReplicatedStorage.Assets.Hub.AltarGem), if present
+local function altarGem(): MeshPart?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local hub = assets and assets:FindFirstChild("Hub")
+	local g = hub and hub:FindFirstChild("AltarGem")
+	return (g and g:IsA("MeshPart")) and g or nil
+end
+
+-- Build the ALTAR: a stepped stone dais, four carved pillars carrying small
+-- shards, a rune ring and a floating crystal over a carved pedestal. All of
+-- it is hidden until the room is entered; the crystal, shards and runes take
+-- the granted boon's rarity colour when it is used.
 local function buildAltarCrystal(model: Model, center: Vector3, roomId: number, rng)
 	local base = center
-	local function piece(props, shownT)
+	local floorY = center.Y + 1.5
+	local WHITE = Color3.fromRGB(220, 230, 245)
+	local TRIM = STONE_LIGHT:Lerp(Color3.fromRGB(200, 190, 170), 0.35)
+	local spin = rng:Float(0, math.pi * 2)
+	local function piece(props, shownT, glow: boolean?)
 		props.Transparency = 1
 		local p = part(props)
 		p:SetAttribute("SpecialPiece", roomId)
 		p:SetAttribute("ShownT", shownT)
+		if glow then p:SetAttribute("AltarPiece", true) end
 		p.Parent = model
 		return p
 	end
-	-- stone dais
-	piece({ Name = "AltarDais", Shape = Enum.PartType.Cylinder,
-		Size = Vector3.new(2, 10, 10), CFrame = CFrame.new(base + Vector3.new(0, 1, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = STONE_DARK, Material = Enum.Material.Slate, CanCollide = true }, 0)
-	-- the big crystal (interactable). Neutral white until used; recolored by rarity.
-	local crystal = piece({
-		Name = "Interactable", Size = Vector3.new(3.4, 11, 3.4),
-		Position = base + Vector3.new(0, 7, 0),
-		Color = Color3.fromRGB(220, 230, 245), Material = Enum.Material.Neon, CanCollide = false,
-		Orientation = Vector3.new(0, rng:Int(0, 90), 0),
-	}, 0)
+	local function disc(name, radius, top, h, color, material, collide)
+		return piece({ Name = name, Shape = Enum.PartType.Cylinder, Size = Vector3.new(h, radius * 2, radius * 2),
+			CFrame = CFrame.new(base.X, top - h / 2, base.Z) * CFrame.Angles(0, 0, math.rad(90)),
+			Color = color, Material = material, CanCollide = collide }, 0)
+	end
+	local function block(name, size, cf, color, material, shownT, glow)
+		return piece({ Name = name, Size = size, CFrame = cf, Color = color, Material = material,
+			CanCollide = false }, shownT or 0, glow)
+	end
+
+	-- three stepped tiers (each step 0.8 high, faces well apart)
+	disc("AltarStep1", 15, floorY + 0.8, 1.6, STONE_DARK, Enum.Material.Slate, true)
+	disc("AltarStep1Lip", 15.3, floorY + 0.95, 0.3, TRIM, Enum.Material.Limestone, false)
+	disc("AltarStep2", 11.5, floorY + 1.6, 1.6, STONE_MID, Enum.Material.Slate, true)
+	disc("AltarStep2Lip", 11.8, floorY + 1.75, 0.3, TRIM, Enum.Material.Limestone, false)
+	disc("AltarStep3", 8, floorY + 2.4, 1.6, STONE_DARK, Enum.Material.Slate, true)
+	local top = floorY + 2.4
+
+	-- rune ring on the top tier: 16 glowing marks
+	for i = 1, 16 do
+		local a = spin + i / 16 * math.pi * 2
+		block("AltarRune", Vector3.new(0.5, 0.15, i % 2 == 0 and 1.6 or 0.8),
+			CFrame.new(base.X + math.cos(a) * 6.6, top + 0.07, base.Z + math.sin(a) * 6.6) * CFrame.Angles(0, -a, 0),
+			WHITE, Enum.Material.Neon, 0.15, true)
+	end
+
+	-- carved pedestal: plinth, waisted column, bowl
+	block("AltarPlinth", Vector3.new(4.4, 1, 4.4), CFrame.new(base.X, top + 0.5, base.Z) * CFrame.Angles(0, spin, 0),
+		STONE_MID, Enum.Material.Slate)
+	block("AltarColumn", Vector3.new(2.4, 2.6, 2.4), CFrame.new(base.X, top + 2.3, base.Z) * CFrame.Angles(0, spin + math.pi / 4, 0),
+		STONE_LIGHT, Enum.Material.Limestone)
+	piece({ Name = "AltarBowl", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.7, 4.6, 4.6),
+		CFrame = CFrame.new(base.X, top + 3.95, base.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = TRIM, Material = Enum.Material.Limestone, CanCollide = false }, 0)
+	piece({ Name = "AltarBowlGlow", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 3.6, 3.6),
+		CFrame = CFrame.new(base.X, top + 4.25, base.Z) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = WHITE, Material = Enum.Material.Neon, CanCollide = false }, 0.2, true)
+
+	-- four pillars at the corners of the middle tier, each holding a shard
+	for q = 0, 3 do
+		local a = spin + math.pi / 4 + q * math.pi / 2
+		local px, pz = base.X + math.cos(a) * 9.8, base.Z + math.sin(a) * 9.8
+		local y0 = floorY + 1.6
+		block("AltarPillarBase", Vector3.new(1.9, 0.8, 1.9), CFrame.new(px, y0 + 0.4, pz) * CFrame.Angles(0, a, 0),
+			STONE_MID, Enum.Material.Slate)
+		block("AltarPillar", Vector3.new(1.2, 5.6, 1.2), CFrame.new(px, y0 + 3.6, pz) * CFrame.Angles(0, a + math.pi / 4, 0),
+			STONE_LIGHT, Enum.Material.Limestone)
+		block("AltarPillarCap", Vector3.new(1.8, 0.5, 1.8), CFrame.new(px, y0 + 6.65, pz) * CFrame.Angles(0, a, 0),
+			TRIM, Enum.Material.Limestone)
+		local shard: BasePart
+		local gem = altarGem()
+		if gem then
+			shard = gem:Clone()
+			shard.Name = "AltarShard"
+			shard.Size = Vector3.new(0.75, 1.9, 0.75)
+			shard.CFrame = CFrame.new(px, y0 + 8.1, pz) * CFrame.Angles(0, a, 0)
+			shard.Color = WHITE
+			shard.Transparency = 1
+			shard:SetAttribute("SpecialPiece", roomId)
+			shard:SetAttribute("ShownT", 0.05)
+			shard:SetAttribute("AltarPiece", true)
+			shard.Parent = model
+		else
+			shard = block("AltarShard", Vector3.new(0.7, 1.8, 0.7),
+				CFrame.new(px, y0 + 8.2, pz) * CFrame.Angles(0, a, math.rad(45)) * CFrame.Angles(math.rad(45), 0, 0),
+				WHITE, Enum.Material.Neon, 0.1, true)
+		end
+		shard:SetAttribute("BobAmp", 0.35); shard:SetAttribute("BobSpeed", 1.6)
+		shard:SetAttribute("BobSpin", 1.2); shard:SetAttribute("BobKeep", true)
+		shard:SetAttribute("BobPhase", q * 1.3)
+		CollectionService:AddTag(shard, "Bob")
+	end
+
+	-- the floating crystal: an elongated octahedron (prism + two four-wedge
+	-- points), turning slowly as one piece about its own axis
+	local cy = top + 8.9
+	local pivot = Vector3.new(base.X, cy, base.Z)
+	local function float(p: BasePart)
+		p:SetAttribute("BobAmp", 0.45); p:SetAttribute("BobSpeed", 1.2); p:SetAttribute("BobSpin", 0.5)
+		p:SetAttribute("BobKeep", true); p:SetAttribute("BobPivot", pivot); p:SetAttribute("BobPhase", 0)
+		CollectionService:AddTag(p, "Bob")
+	end
+	local crystal: BasePart
+	local gem = altarGem()
+	if gem then
+		crystal = gem:Clone()
+		crystal.Name = "Interactable"
+		crystal.Size = Vector3.new(3.3, 7.9, 3.3)
+		crystal.CFrame = CFrame.new(pivot) * CFrame.Angles(0, spin, 0)
+		crystal.Color = WHITE
+		crystal.Transparency = 1
+		crystal:SetAttribute("SpecialPiece", roomId)
+		crystal:SetAttribute("ShownT", 0.05)
+		crystal.Parent = model
+	else
+		crystal = piece({
+			Name = "Interactable", Size = Vector3.new(2.4, 7, 2.4),
+			CFrame = CFrame.new(pivot) * CFrame.Angles(0, spin + math.pi / 4, 0),
+			Color = WHITE, Material = Enum.Material.Neon, CanCollide = false,
+		}, 0.05)
+	end
 	crystal:SetAttribute("RoomId", roomId)
 	crystal:SetAttribute("InteractType", "altar")
 	crystal:SetAttribute("RevealColor", Color3.fromRGB(190, 110, 255))
 	crystal:SetAttribute("IsRarityCrystal", true)
-	-- crystal tip
-	for q = 0, 3 do
-		local w = Instance.new("CornerWedgePart")
-		w.Name = "AltarTip"; w.Anchored = true; w.CanCollide = false
-		w.Material = Enum.Material.Neon; w.Color = Color3.fromRGB(220, 230, 245); w.Transparency = 1
-		w.Size = Vector3.new(1.7, 3, 1.7)
-		w.CFrame = CFrame.new(base + Vector3.new(0, 12.5, 0))
-			* CFrame.Angles(0, math.rad(90 * q), 0) * CFrame.new(0.85, 0, 0.85)
-		w:SetAttribute("SpecialPiece", roomId)
-		w:SetAttribute("ShownT", 0)
-		w:SetAttribute("AltarPiece", true)
-		w.Parent = model
-	end
+	float(crystal)
+	-- rising motes
+	local fx = Instance.new("ParticleEmitter")
+	fx.Name = "AltarMotes"
+	fx.Enabled = false
+	fx.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	fx.LightEmission = 1
+	fx.Color = ColorSequence.new(WHITE)
+	fx.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	fx.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
+	fx.Lifetime = NumberRange.new(1.6, 2.6)
+	fx.Rate = 14
+	fx.Speed = NumberRange.new(1.5, 3)
+	fx.SpreadAngle = Vector2.new(25, 25)
+	fx.EmissionDirection = Enum.NormalId.Top
+	fx.Parent = crystal
 	local pl = Instance.new("PointLight")
-	pl.Color = Color3.fromRGB(190, 110, 255); pl.Brightness = 5; pl.Range = 40; pl.Enabled = false; pl.Parent = crystal
+	pl.Color = Color3.fromRGB(190, 110, 255); pl.Brightness = 2.2; pl.Range = 26; pl.Enabled = false; pl.Parent = crystal
 	return crystal
 end
 
