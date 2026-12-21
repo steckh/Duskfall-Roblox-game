@@ -601,7 +601,7 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 		end
 	end
 
-	for _, enemy in services.EnemyService:GetEnemiesNear(origin, weapon.Range) do
+	for _, enemy in services.EnemyService:GetEnemiesNear(origin, weapon.Range + 4) do
 		local eroot = enemy.PrimaryPart
 		if not eroot then continue end
 		local toEnemy = Vector3.new(eroot.Position.X - root.Position.X, 0, eroot.Position.Z - root.Position.Z)
@@ -609,12 +609,12 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 		if dist < 0.1 then continue end
 		-- within reach AND within the forward arc, counting the enemy's body:
 		-- a wide foe is hit when any of it is in the strike, not only its centre
-		local radius = math.max(eroot.Size.X, eroot.Size.Z) * 0.5 + 0.6
+		local radius = enemy:GetAttribute("HitRadius") or (math.max(eroot.Size.X, eroot.Size.Z) * 0.5 + 0.6)
 		local along = toEnemy:Dot(flatDir)
 		local side = (toEnemy - flatDir * along).Magnitude
 		local inArc = toEnemy.Unit:Dot(flatDir) >= coneCos
 			or (along > 0 and side <= math.max(1.5, along * tanCone) + radius)
-		if dist <= weapon.Range + radius * 0.5 and inArc then
+		if dist <= weapon.Range + radius * 0.75 and inArc then
 			local dmg, crit = computeOutgoing(runState, weapon)
 			CombatService:ApplyDamageToEnemy(enemy, dmg * cleave, {
 				attacker = player, knockFrom = root.Position,

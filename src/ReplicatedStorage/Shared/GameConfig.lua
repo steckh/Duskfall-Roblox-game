@@ -80,7 +80,7 @@ end
 
 -- ===== DataStore =====
 GameConfig.DataStoreName = "PlayerProfile_v1"
-GameConfig.DataStoreAutoSaveInterval = 120      -- seconds
+GameConfig.DataStoreAutoSaveInterval = 60       -- seconds
 
 -- ===== Daily reward =====
 GameConfig.DailyRewardEchoes = 100

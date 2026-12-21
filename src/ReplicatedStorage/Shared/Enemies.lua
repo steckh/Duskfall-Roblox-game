@@ -276,4 +276,17 @@ function Enemies.bossForFloor(floor: number, seed: number?): string
 	return ENDLESS[(slot - #BOSS_SLOTS - 1) % #ENDLESS + 1]
 end
 
+-- Everything is drawn bigger than its table size: foes read better on screen
+-- and are easier to hit. Normal foes grow 25% and small ones grow until their
+-- largest side is 4.5 studs; bosses grow 10%. (Hit tests pad small foes
+-- further, see EnemyService HitRadius.)
+for _, def in Enemies do
+	if type(def) == "table" and typeof(def.Size) == "Vector3" and not def.SizeScaled then
+		def.SizeScaled = true
+		local s = def.Size
+		local k = def.IsBoss and 1.1 or math.max(1.25, 4.5 / math.max(s.X, s.Y, s.Z))
+		def.Size = s * k
+	end
+end
+
 return Enemies

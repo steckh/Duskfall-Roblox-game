@@ -124,8 +124,8 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 			if s.hit[enemy] then continue end
 			local root = (enemy :: Model).PrimaryPart
 			if not root then continue end
-			local radius = math.max(root.Size.X, root.Size.Z) * 0.5 + 1.6
-			local height = math.max(root.Size.Y, 2) * 0.5 + 3
+			local radius = math.max(enemy:GetAttribute("HitRadius") or 0, math.max(root.Size.X, root.Size.Z) * 0.5 + 1.6)
+			local height = math.max(root.Size.Y, 2) * 0.5 + 4
 			local flat, up, along = sweep(from, s.dir, len, root.Position)
 			if flat <= radius and up <= height then
 				s.hit[enemy] = true

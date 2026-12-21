@@ -237,6 +237,10 @@ local function buildRig(def, scaledHealth: number): Model
 	hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.DisplayWhenDamaged
 	hum.Parent = model
 	model.PrimaryPart = body
+	-- how far from the centre a hit still counts: generous, more so for small
+	-- foes (the server sees them a moment behind what the player sees)
+	local half = math.max(def.Size.X, def.Size.Z) * 0.5
+	model:SetAttribute("HitRadius", math.max(3.2, half + 1.2))
 
 	if def.IsBoss then
 		hum.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff

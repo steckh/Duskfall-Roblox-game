@@ -731,11 +731,7 @@ end
 function RunManager:PlayEffectAll(name: string, cframe: CFrame)
 	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = name, cframe = cframe })
 end
-function RunManager:CleanupPlayer(player: Player)
-	if runs[player] then
-		RunManager:EndRun(player, "leave")
-	end
-end
+
 
 -- ===== rest sites and saved runs =====
 -- Every 10 floors (10, 20, 30...) the exit door is a rest site: keep going,
@@ -873,10 +869,7 @@ local function clearRunWorld(player: Player, runState)
 	services.SpecialRooms:Clear(player)
 end
 
-function RunManager:SuspendRun(player: Player)
-	local runState = runs[player]
-	local profile = services.DataService:Get(player)
-	if not runState or not profile then return end
+local function snapshot(runState, player: Player)
 	local saved = {}
 	for k, v in runState do
 		if typeof(k) == "string" and not NOT_SAVED[k] and k:sub(1, 1) ~= "_" then
@@ -887,7 +880,14 @@ function RunManager:SuspendRun(player: Player)
 	local hum = Util.getHumanoid(player.Character)
 	saved.HealthFrac = (hum and hum.MaxHealth > 0) and math.clamp(hum.Health / hum.MaxHealth, 0.05, 1) or 1
 	saved.SavedAt = os.time()
-	profile.SavedRun = saved
+	return saved
+end
+
+function RunManager:SuspendRun(player: Player)
+	local runState = runs[player]
+	local profile = services.DataService:Get(player)
+	if not runState or not profile then return end
+	profile.SavedRun = snapshot(runState, player)
 	if runState._diedConn then runState._diedConn:Disconnect() end
 	runState.Alive = false
 	clearRunWorld(player, runState)
@@ -917,6 +917,7 @@ local function restore(player: Player, saved)
 	runState.Pacts = runState.Pacts or {}
 	runState.HealthFrac = nil
 	runState.SavedAt = nil
+	runState.Disconnected = nil
 	arenaIndexCounter += 1
 	runState.ArenaOrigin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
 	return runState
@@ -967,5 +968,30 @@ function RunManager:AbandonSavedRun(player: Player)
 	profile.SavedRun = nil
 	runs[player] = restore(player, saved)
 	RunManager:EndRun(player, "abandoned")
+end
+function RunManager:CleanupPlayer(player: Player)
+	if runs[player] then
+		if not RunManager:SaveRunOnLeave(player) then
+			RunManager:EndRun(player, "leave")
+		end
+	end
+end
+
+-- Leaving mid-run keeps the run: it's saved at the start of the floor the
+-- hero was on, and rejoining puts them straight back there. (A hero who is
+-- down and waiting on a revive has lost the fight: that run ends.)
+function RunManager:SaveRunOnLeave(player: Player): boolean
+	local runState = runs[player]
+	local profile = services.DataService:Get(player)
+	if not runState or not profile or not runState.Alive or runState.Downed or runState.Won then return false end
+	local saved = snapshot(runState, player)
+	saved.Floor = math.max(0, (runState.Floor or 1) - 1)
+	saved.Disconnected = true
+	profile.SavedRun = saved
+	if runState._diedConn then runState._diedConn:Disconnect() end
+	runState.Alive = false
+	pcall(clearRunWorld, player, runState)
+	runs[player] = nil
+	return true
 end
 return RunManager

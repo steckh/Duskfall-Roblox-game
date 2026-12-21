@@ -275,7 +275,8 @@ function DataService:Release(player: Player)
 	profiles[player] = nil
 end
 
-function DataService:Init()
+function DataService:Init(s)
+	DataService._services = s
 	-- autosave loop
 	task.spawn(function()
 		while true do
@@ -288,8 +289,14 @@ function DataService:Init()
 
 	-- flush on shutdown: every save in parallel, releasing the locks, and
 	-- wait for them (Roblox allows ~30s)
+	-- (Studio too: stopping a playtest closes the server, and skipping this
+	-- lost everything since the last autosave)
 	game:BindToClose(function()
-		if RunService:IsStudio() then return end
+		-- a run still going is kept, not lost (RunManager saves it to the profile)
+		local rm = DataService._services and DataService._services.RunManager
+		if rm then
+			for player in profiles do pcall(function() rm:SaveRunOnLeave(player) end) end
+		end
 		local pending = 0
 		for player in profiles do
 			pending += 1

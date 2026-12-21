@@ -126,7 +126,21 @@ function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
 	if not character then return end
 	-- a hero with a saved run belongs in that depth's lobby, not the castle
 	local saved = services.RunManager and services.RunManager:GetSavedRun(player)
-	if saved and services.SanctuaryService and not services.RunManager:GetRunState(player) then
+	if saved and saved.Disconnected and not services.RunManager:GetRunState(player) then
+		-- they left mid-run: put them straight back on that floor
+		if not player:GetAttribute("ResumePending") then
+			player:SetAttribute("ResumePending", true)
+			task.delay(2.5, function()
+				player:SetAttribute("ResumePending", nil)
+				if player.Parent and not services.RunManager:GetRunState(player) then
+					Net:Get(Net.Names.Notify):FireClient(player, {
+						text = "Welcome back: your run picks up where you left it.", rarity = "Epic",
+					})
+					services.RunManager:ResumeRun(player)
+				end
+			end)
+		end
+	elseif saved and services.SanctuaryService and not services.RunManager:GetRunState(player) then
 		services.SanctuaryService:SendTo(player, services.SanctuaryService.bandFor(saved.Floor or 10))
 		return
 	end
