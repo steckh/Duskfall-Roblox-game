@@ -129,7 +129,7 @@ function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
 	if hum then
 		hum.MaxHealth = 100
 		hum.Health = 100
-		hum.WalkSpeed = 16
+		hum.WalkSpeed = 24
 	end
 	if root then
 		root.CFrame = Hub.spawnCFrame()
@@ -155,6 +155,7 @@ function PlayerManager:ApplyHeroLook(player: Player)
 	character:SetAttribute("WeaponFamily", nil) -- relaxed, unarmed stance in the Hub
 	character:SetAttribute("WeaponGlow", nil)
 	character:SetAttribute("HeroFamily", Weapons.familyOf(weaponId))
+	character:SetAttribute("HeroOutfit", classId)
 	if profile then character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId)) end
 	services.CosmeticService:Apply(player)
 end

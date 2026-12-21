@@ -29,7 +29,7 @@ local Classes: { [string]: Class } = {
 		Id = "Warrior", Name = "Warrior",
 		Description = "Tanky bruiser. High health and armor, swings a sword.",
 		BaseStats = {
-			MaxHealth = 160, Damage = 6, MoveSpeed = 16, AttackSpeed = 1.0,
+			MaxHealth = 160, Damage = 6, MoveSpeed = 22, AttackSpeed = 1.0,
 			CritChance = 0.05, CritMult = 1.5, Armor = 3,
 		},
 		StartingWeapon = "RustySword", Ability = "Whirlwind",
@@ -39,7 +39,7 @@ local Classes: { [string]: Class } = {
 		Id = "Mage", Name = "Mage",
 		Description = "Glass cannon. Low health, huge ranged damage.",
 		BaseStats = {
-			MaxHealth = 90, Damage = 10, MoveSpeed = 15, AttackSpeed = 1.0,
+			MaxHealth = 90, Damage = 10, MoveSpeed = 21, AttackSpeed = 1.0,
 			CritChance = 0.08, CritMult = 1.6, Armor = 0,
 		},
 		StartingWeapon = "TatteredTome", Ability = "Meteor",
@@ -49,7 +49,7 @@ local Classes: { [string]: Class } = {
 		Id = "Ranger", Name = "Ranger",
 		Description = "Mobile archer. Fast, pierces enemies, kites well.",
 		BaseStats = {
-			MaxHealth = 110, Damage = 4, MoveSpeed = 18, AttackSpeed = 1.1,
+			MaxHealth = 110, Damage = 4, MoveSpeed = 24, AttackSpeed = 1.1,
 			CritChance = 0.12, CritMult = 1.5, Armor = 1,
 		},
 		StartingWeapon = "FrayedBow", Ability = "Dash",
@@ -59,7 +59,7 @@ local Classes: { [string]: Class } = {
 		Id = "Assassin", Name = "Assassin",
 		Description = "Crit-focused duelist. Twin daggers, high risk/reward.",
 		BaseStats = {
-			MaxHealth = 100, Damage = 3, MoveSpeed = 17, AttackSpeed = 1.25,
+			MaxHealth = 100, Damage = 3, MoveSpeed = 23, AttackSpeed = 1.25,
 			CritChance = 0.20, CritMult = 2.0, Armor = 0,
 		},
 		StartingWeapon = "WornDagger", Ability = "Shadowstep",
@@ -69,7 +69,7 @@ local Classes: { [string]: Class } = {
 		Id = "Frostweaver", Name = "Frostweaver",
 		Description = "Crowd-control specialist. Frost bursts slow everything.",
 		BaseStats = {
-			MaxHealth = 120, Damage = 5, MoveSpeed = 15, AttackSpeed = 1.0,
+			MaxHealth = 120, Damage = 5, MoveSpeed = 21, AttackSpeed = 1.0,
 			CritChance = 0.06, CritMult = 1.5, Armor = 2,
 		},
 		StartingWeapon = "WornStaff", Ability = "FrostNova",
@@ -81,7 +81,7 @@ local Classes: { [string]: Class } = {
 		Id = "Berserker", Name = "Berserker",
 		Description = "Reckless powerhouse. A heavy axe that sends foes flying.",
 		BaseStats = {
-			MaxHealth = 180, Damage = 8, MoveSpeed = 16, AttackSpeed = 0.95,
+			MaxHealth = 180, Damage = 8, MoveSpeed = 22, AttackSpeed = 0.95,
 			CritChance = 0.07, CritMult = 1.7, Armor = 2,
 		},
 		StartingWeapon = "ChippedAxe", Ability = "Leap",
@@ -91,7 +91,7 @@ local Classes: { [string]: Class } = {
 		Id = "Duelist", Name = "Duelist",
 		Description = "Elegant and quick. A spear with deadly reach and crits.",
 		BaseStats = {
-			MaxHealth = 110, Damage = 4, MoveSpeed = 18, AttackSpeed = 1.3,
+			MaxHealth = 110, Damage = 4, MoveSpeed = 24, AttackSpeed = 1.3,
 			CritChance = 0.16, CritMult = 1.9, Armor = 1,
 		},
 		StartingWeapon = "BentSpear", Ability = "ThousandCuts",
@@ -101,7 +101,7 @@ local Classes: { [string]: Class } = {
 		Id = "Gunslinger", Name = "Gunslinger",
 		Description = "Trigger-happy ranged duelist. Fast flintlock shots.",
 		BaseStats = {
-			MaxHealth = 100, Damage = 6, MoveSpeed = 17, AttackSpeed = 1.2,
+			MaxHealth = 100, Damage = 6, MoveSpeed = 23, AttackSpeed = 1.2,
 			CritChance = 0.12, CritMult = 1.8, Armor = 0,
 		},
 		StartingWeapon = "RustyPistol", Ability = "FanTheHammer",
@@ -111,7 +111,7 @@ local Classes: { [string]: Class } = {
 		Id = "Reaper", Name = "Reaper",
 		Description = "Death incarnate. A scythe that cleaves whole crowds.",
 		BaseStats = {
-			MaxHealth = 130, Damage = 7, MoveSpeed = 16, AttackSpeed = 1.05,
+			MaxHealth = 130, Damage = 7, MoveSpeed = 22, AttackSpeed = 1.05,
 			CritChance = 0.10, CritMult = 1.8, Armor = 2,
 		},
 		StartingWeapon = "DullScythe", Ability = "SoulHarvest",
@@ -121,7 +121,7 @@ local Classes: { [string]: Class } = {
 		Id = "Tempest", Name = "Tempest",
 		Description = "Storm caller. Brings lightning down on everything around them.",
 		BaseStats = {
-			MaxHealth = 95, Damage = 9, MoveSpeed = 15, AttackSpeed = 1.0,
+			MaxHealth = 95, Damage = 9, MoveSpeed = 21, AttackSpeed = 1.0,
 			CritChance = 0.08, CritMult = 1.6, Armor = 0,
 		},
 		StartingWeapon = "CrackedWand", Ability = "Thunderstorm",

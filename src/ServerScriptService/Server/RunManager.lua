@@ -320,6 +320,7 @@ function RunManager:StartRun(player: Player, classId: string, seed: number?, pac
 	-- the client paces its roll by this (Tumbler shortens it)
 	character:SetAttribute("RollCooldownMult", modifiers.RollCooldownMult ~= 1 and modifiers.RollCooldownMult or nil)
 	character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
+	character:SetAttribute("HeroOutfit", classId)
 	character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId))
 	services.CosmeticService:Apply(player)
 	RunManager:DeriveStats(runState)

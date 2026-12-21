@@ -51,13 +51,34 @@ function GearService:ApplyToRun(profile, classId: string, modifiers)
 end
 
 -- "Helm=Iron:Rare;Chest=Leather:Epic" for the hero model's armor visuals
+-- What each hero wears in a slot with no gear in it, so a class reads at a
+-- glance (looks only: no stats). The client tints these "Class" pieces in the
+-- hero's colour and adds the class extras (hats, robes, quiver...).
+local OUTFITS: { [string]: { [string]: string } } = {
+	Warrior = { Helm = "Iron", Chest = "Iron", Gloves = "Iron", Boots = "Iron" },
+	Mage = { Chest = "Cloth", Boots = "Cloth" },
+	Ranger = { Helm = "Cloth", Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
+	Assassin = { Helm = "Cloth", Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
+	Frostweaver = { Chest = "Cloth", Boots = "Cloth" },
+	Berserker = { Helm = "Bone", Gloves = "Leather", Boots = "Leather" },
+	Duelist = { Chest = "Gilded", Gloves = "Leather", Boots = "Iron" },
+	Gunslinger = { Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
+	Reaper = { Helm = "Cloth", Chest = "Cloth", Boots = "Cloth" },
+	Tempest = { Chest = "Cloth", Boots = "Cloth" },
+}
+
 function GearService:LookFor(profile, classId: string): string
 	local parts = {}
+	local filled = {}
 	for _, item in self:Worn(profile, classId) do
 		local base = Gear.BASES[item.base]
 		if base then
+			filled[base.Slot] = true
 			table.insert(parts, ("%s=%s:%s:%s"):format(base.Slot, base.Look, item.rarity, item.set or ""))
 		end
+	end
+	for slot, look in OUTFITS[classId] or {} do
+		if not filled[slot] then table.insert(parts, ("%s=%s:Class:"):format(slot, look)) end
 	end
 	return table.concat(parts, ";")
 end

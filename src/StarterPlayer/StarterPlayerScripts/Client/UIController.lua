@@ -1019,7 +1019,7 @@ end
 
 -- First-join hero pick: every free hero side by side; picking one selects it
 -- (the server saves it and stops showing this screen)
-local STAT_MAX = { MaxHealth = 180, Damage = 10, MoveSpeed = 18 }
+local STAT_MAX = { MaxHealth = 180, Damage = 10, MoveSpeed = 24 }
 local function statBar(parent: Instance, y: number, label: string, frac: number, color: Color3)
 	create("TextLabel", {
 		Text = label, Font = FONT, TextSize = 12, TextColor3 = COL.dim, BackgroundTransparency = 1,
@@ -1280,8 +1280,11 @@ local function buildGearOverlay()
 	gearLabel(panel, { Text = "Gear", Font = FONT_T, TextSize = 32, TextColor3 = COL.gold, Size = UDim2.new(0, 120, 0, 36), ZIndex = 32 })
 	refs.gearEchoes = gearLabel(panel, { Text = "", Font = FONT, TextSize = 16, TextColor3 = COL.echo,
 		TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0, 200, 0, 36), Position = UDim2.new(1, -200, 0, 0), ZIndex = 32 })
-	local heroes = create("Frame", {
-		BackgroundTransparency = 1, Size = UDim2.new(1, -340, 0, 32), Position = UDim2.new(0, 130, 0, 2), ZIndex = 32,
+	-- scrolls sideways once there are more heroes than fit
+	local heroes = create("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(1, -340, 0, 40), Position = UDim2.new(0, 130, 0, 0), ZIndex = 32,
+		ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = 4, ScrollBarImageColor3 = COL.stroke,
+		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X, VerticalScrollBarInset = Enum.ScrollBarInset.None,
 		}, { create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
 	heroes.Parent = panel
 	refs.gearHeroes = heroes
@@ -1470,7 +1473,22 @@ function UIController:ShowGear(mode: string?)
 	end
 	local order = 0
 	for _, c in lastProfile.classes or {} do
-		if not c.unlocked then continue end
+		if not c.unlocked then
+			-- a Robux hero shows here too, one tap from the purchase prompt
+			if c.robuxGated and (c.robuxId or 0) ~= 0 then
+				order += 1
+				local lockBtn = makeButton(utf8.char(0xE002) .. " " .. c.name, Color3.fromRGB(70, 52, 24), UDim2.new(0, 112, 1, 0), UDim2.new())
+				lockBtn.TextSize = 13
+				lockBtn.TextColor3 = Color3.fromRGB(255, 205, 90)
+				lockBtn.LayoutOrder = order
+				lockBtn.ZIndex = 33
+				lockBtn.Parent = refs.gearHeroes
+				lockBtn.Activated:Connect(function()
+					game:GetService("MarketplaceService"):PromptGamePassPurchase(Players.LocalPlayer, c.robuxId)
+				end)
+			end
+			continue
+		end
 		order += 1
 		local on = c.id == classId
 		local b = makeButton(c.name, on and COL.gold or COL.panel2, UDim2.new(0, 96, 1, 0), UDim2.new())
@@ -1480,7 +1498,15 @@ function UIController:ShowGear(mode: string?)
 		b.ZIndex = 33
 		b.Parent = refs.gearHeroes
 		b.Activated:Connect(function()
+			-- picking a hero here makes it the active hero too, so the
+			-- character (weapon, outfit) changes along with the loadout shown
 			gearState.classId = c.id
+			gearState.slot = nil
+			gearState.selected = nil
+			if selectedClassId ~= c.id then
+				selectedClassId = c.id
+				Net:Get(Net.Names.SelectHero):FireServer(c.id)
+			end
 			UIController:ShowGear()
 		end)
 	end

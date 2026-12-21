@@ -1263,7 +1263,44 @@ local function buildCourtyard()
 		prop("OakTree", Vector3.new(c[1], G + 3, c[2]), rng:NextInteger(0, 359), 1.4)
 	end
 	for i, z in { -190, -214, -238, -262 } do
-		prop("MarketStall", Vector3.new(COURT_HW - 14, G, z), -90 + (i % 2 == 0 and 4 or -4), 1.2)
+		local stall = prop("MarketStall", Vector3.new(COURT_HW - 14, G, z), -90 + (i % 2 == 0 and 4 or -4), 1.2)
+		if i == 1 then
+			-- the Robux merchant: a glowing sign and a prompt that opens the Store
+			local at = Instance.new("Part")
+			at.Name = "StoreSign"
+			at.Anchored = true; at.CanCollide = false; at.CanQuery = false; at.CanTouch = false
+			at.Transparency = 1
+			at.Size = Vector3.new(1, 1, 1)
+			at.Position = Vector3.new(COURT_HW - 18, G + 4, z)
+			at.Parent = model
+			local pp = Instance.new("ProximityPrompt")
+			pp.Name = "OpenStore"
+			pp.ActionText = "Open the Store"
+			pp.ObjectText = "Robux Merchant"
+			pp.MaxActivationDistance = 14
+			pp.RequiresLineOfSight = false
+			pp.Parent = at
+			game:GetService("CollectionService"):AddTag(pp, "StorePrompt")
+			local bb = Instance.new("BillboardGui")
+			bb.Size = UDim2.fromOffset(220, 60)
+			bb.StudsOffset = Vector3.new(0, 7, 0)
+			bb.AlwaysOnTop = false
+			bb.MaxDistance = 120
+			bb.Parent = at
+			local t = Instance.new("TextLabel")
+			t.Size = UDim2.fromScale(1, 1)
+			t.BackgroundColor3 = Color3.fromRGB(60, 38, 12)
+			t.BackgroundTransparency = 0.15
+			t.Text = utf8.char(0xE002) .. "  STORE"
+			t.Font = Enum.Font.GothamBlack
+			t.TextScaled = true
+			t.TextColor3 = Color3.fromRGB(255, 205, 90)
+			t.Parent = bb
+			local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = t
+			local st = Instance.new("UIStroke"); st.Color = Color3.fromRGB(255, 220, 130); st.Thickness = 2; st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = t
+			local light = Instance.new("PointLight"); light.Color = Color3.fromRGB(255, 200, 110); light.Range = 16; light.Brightness = 1.2; light.Parent = at
+			local _ = stall
+		end
 		crate(Vector3.new(COURT_HW - 6, G, z + 7), 2.6)
 		barrel(Vector3.new(COURT_HW - 6, G, z - 8))
 	end
@@ -1565,6 +1602,17 @@ local entryCooldown: { [number]: number } = {}
 
 function Hub:Init(s)
 	services = s
+	-- the Robux merchant's prompt opens the Store
+	local CollectionService = game:GetService("CollectionService")
+	local function hookStorePrompt(pp: Instance)
+		if pp:IsA("ProximityPrompt") then
+			pp.Triggered:Connect(function(player)
+				services.MonetizationService:Push(player, true)
+			end)
+		end
+	end
+	CollectionService:GetInstanceAddedSignal("StorePrompt"):Connect(hookStorePrompt)
+	for _, pp in CollectionService:GetTagged("StorePrompt") do hookStorePrompt(pp) end
 	Hub.build()
 	task.spawn(function()
 		Hub.buildSmith()
