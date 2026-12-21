@@ -210,9 +210,10 @@ function RunManager:DeriveStats(runState)
 		MaxHealth = math.floor(base.MaxHealth * mod.MaxHealthMult * (1 + 0.04 * (lvl - 1))),
 		Damage = base.Damage + (lvl - 1) * 1.0,
 		DamageMult = mod.DamageMult,
-		MoveSpeed = base.MoveSpeed * mod.MoveSpeedMult,
-		AttackSpeed = base.AttackSpeed * mod.AttackSpeedMult,
-		CritChance = Util.clamp(base.CritChance + mod.CritChanceAdd, 0, 1),
+		-- ceilings keep a stacked build fast but in control (and out of walls)
+		MoveSpeed = base.MoveSpeed * math.min(GameConfig.MoveSpeedCap, mod.MoveSpeedMult),
+		AttackSpeed = base.AttackSpeed * math.min(GameConfig.AttackSpeedCap, mod.AttackSpeedMult),
+		CritChance = Util.clamp(base.CritChance + mod.CritChanceAdd, 0, GameConfig.CritChanceCap),
 		CritMult = base.CritMult + mod.CritMultAdd,
 		Armor = base.Armor + mod.ArmorAdd,
 		MaxMana = 100 + (mod.MaxManaAdd or 0),

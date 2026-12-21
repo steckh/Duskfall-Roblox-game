@@ -290,8 +290,12 @@ local AFFIXES = {
 	Volatile = { color = Color3.fromRGB(255, 120, 50), text = "Volatile" },
 	Shielded = { color = Color3.fromRGB(200, 200, 255), text = "Shielded" },
 	Frenzied = { color = Color3.fromRGB(255, 70, 90), text = "Frenzied" },
+	-- deeper affixes (floor 8+)
+	Splitting = { color = Color3.fromRGB(190, 120, 255), text = "Splitting" },
+	Vampiric = { color = Color3.fromRGB(200, 30, 60), text = "Vampiric" },
 }
 local AFFIX_IDS = { "Swift", "Regenerating", "Volatile", "Shielded", "Frenzied" }
+local DEEP_AFFIX_IDS = { "Swift", "Regenerating", "Volatile", "Shielded", "Frenzied", "Splitting", "Vampiric" }
 
 local function eliteChance(floor: number): number
 	if floor < 3 then return 0 end
@@ -414,7 +418,8 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	end
 	if ownerUserId and not def.IsBoss and not def.Minion and not (opts and opts.noElite)
 		and ((opts and opts.forceElite) or math.random() < eliteChance(floor) * (pacts.Teeming and 3 or 1)) then
-		makeElite(model, def, AFFIX_IDS[math.random(1, #AFFIX_IDS)])
+		local pool = floor >= 8 and DEEP_AFFIX_IDS or AFFIX_IDS
+		makeElite(model, def, pool[math.random(1, #pool)])
 	end
 	if pacts.Restless then
 		model:SetAttribute("SpeedMult", ((model:GetAttribute("SpeedMult") :: number?) or 1) * 1.2)
@@ -487,6 +492,21 @@ function EnemyService:_onEnemyDied(model: Model, def)
 		for i = 1, 2 do
 			local a = i * math.pi + math.random()
 			EnemyService:SpawnMinion(model, "Slimelet", root.Position + Vector3.new(math.cos(a) * 2.5, 0, math.sin(a) * 2.5))
+		end
+	end
+
+	-- Splitting elites break into two lesser copies at half health (worth nothing)
+	if model:GetAttribute("Elite") == "Splitting" and root and not def.IsBoss then
+		local id = model:GetAttribute("EnemyId") :: string?
+		for i = 1, 2 do
+			local a = i * math.pi + math.random()
+			local e = id and EnemyService:SpawnMinion(model, id, root.Position + Vector3.new(math.cos(a) * 3, 0, math.sin(a) * 3))
+			local h = e and e:FindFirstChildOfClass("Humanoid")
+			if e and h then
+				h.Health = h.MaxHealth * 0.5
+				e:SetAttribute("XPValue", 0)
+				e:SetAttribute("GoldValue", 0)
+			end
 		end
 	end
 
@@ -616,6 +636,10 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 						-- a little forgiving: stepping back out of reach dodges it
 						if Util.flatDistance(root.Position, troot.Position) <= attackRange * 1.25 then
 							services.CombatService:ApplyDamageToPlayer(target, dmgNow(), root.Position)
+							-- Vampiric elites drink from every blow that lands
+							if model:GetAttribute("Elite") == "Vampiric" and hum.Health > 0 then
+								hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * 0.08)
+							end
 						end
 					end
 				end

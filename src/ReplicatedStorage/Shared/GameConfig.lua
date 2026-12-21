@@ -82,6 +82,11 @@ end
 GameConfig.DataStoreName = "PlayerProfile_v1"
 GameConfig.DataStoreAutoSaveInterval = 60       -- seconds
 
+-- ===== stat ceilings (RunManager:DeriveStats) =====
+GameConfig.MoveSpeedCap = 1.55    -- x base move speed
+GameConfig.AttackSpeedCap = 2.2   -- x base attack speed
+GameConfig.CritChanceCap = 0.6
+
 -- ===== Daily reward =====
 GameConfig.DailyRewardEchoes = 100
 GameConfig.DailyRewardCooldown = 60 * 60 * 20   -- 20 hours
