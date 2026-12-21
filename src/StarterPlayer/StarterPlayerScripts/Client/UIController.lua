@@ -707,6 +707,7 @@ local function buildHUD()
 	mapCanvas.Parent = mapPanel
 	refs.mapCanvas = mapCanvas
 	refs.hud = hud
+	if refs.fitHud then refs.fitHud() end
 end
 local MAP_CELL = 34
 local MAP_GAP = 5
@@ -2961,6 +2962,16 @@ function UIController:Init(c)
 		local cam = workspace.CurrentCamera
 		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
 		uiScale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.55, 1.25)
+		if refs.fitHud then refs.fitHud() end
+	end
+	-- on small screens the scaled HUD would slide under Roblox's top-bar
+	-- buttons: push it down just enough to clear them
+	refs.fitHud = function()
+		if not refs.hud then return end
+		local inset = game:GetService("GuiService"):GetGuiInset()
+		local d = math.max(0, (inset.Y + 6) / uiScale.Scale - 64)
+		refs.hud.Position = UDim2.new(0, 0, 0, d)
+		refs.hud.Size = UDim2.new(1, 0, 1, -d)
 	end
 	rescale()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
