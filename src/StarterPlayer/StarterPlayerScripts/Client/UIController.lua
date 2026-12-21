@@ -3145,22 +3145,23 @@ function UIController:ShowBuild()
 			local def = Upgrades[id]
 			local got = has(id)
 			local cell = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 88, 1, 0), LayoutOrder = i, ZIndex = 41 })
-			IconFactory.make(got and def.Icon or "question", {
-				size = 44, color = got and color or Color3.fromRGB(90, 84, 96), rarity = def.Rarity, dim = not got,
+			-- unowned pieces show their real icon, greyed, so a build can be planned
+			IconFactory.make(def.Icon or "question", {
+				size = 44, color = got and color or color:Lerp(Color3.fromRGB(90, 84, 96), 0.7), rarity = def.Rarity, dim = not got,
 				position = UDim2.new(0.5, 0, 0, 0), anchor = Vector2.new(0.5, 0), parent = cell, zIndex = 41,
 			})
 			create("TextLabel", {
-				Text = got and def.Name or string.upper(def.Rarity), Font = got and FONT or FONT_R, TextSize = 11,
-				TextColor3 = got and COL.text or Util.rarityColor(def.Rarity), TextTransparency = got and 0 or 0.35,
+				Text = def.Name, Font = got and FONT or FONT_R, TextSize = 11,
+				TextColor3 = got and COL.text or Util.rarityColor(def.Rarity), TextTransparency = got and 0 or 0.4,
 				BackgroundTransparency = 1, TextTruncate = Enum.TextTruncate.AtEnd,
 				Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 48), ZIndex = 41,
 			}).Parent = cell
-			-- hovering a held piece shows what it does
-			if got then
+			-- hovering any piece shows what it does
+			do
 				local hit = create("TextButton", { Text = "", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 42 }) :: TextButton
 				hit.Parent = cell
-				hit.MouseEnter:Connect(function() refs.buildSub.Text = ("<b>%s</b>: %s"):format(def.Name, def.Description) end)
-				hit.Activated:Connect(function() refs.buildSub.Text = ("<b>%s</b>: %s"):format(def.Name, def.Description) end)
+				hit.MouseEnter:Connect(function() refs.buildSub.Text = ("<b>%s</b>%s: %s"):format(def.Name, got and "" or " (not taken yet)", def.Description) end)
+				hit.Activated:Connect(function() refs.buildSub.Text = ("<b>%s</b>%s: %s"):format(def.Name, got and "" or " (not taken yet)", def.Description) end)
 			end
 			cell.Parent = row
 		end
