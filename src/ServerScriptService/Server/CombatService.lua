@@ -347,6 +347,12 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Phoenix", userId = player.UserId, cframe = r and r.CFrame })
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>A Phoenix Feather burns.</b> You rise again.", rarity = "Legendary" })
 	end
+	-- no feather burned: once per run the hero goes down instead of dying,
+	-- and is offered a revive (a feather they hold, or one to buy)
+	if runState and amount >= hum.Health and not runState.ReviveOffered and not runState.FeatherUsed then
+		CombatService:_goDown(player, runState, hum)
+		return
+	end
 	hum:TakeDamage(amount)
 	ServerEvents.PlayerDamaged:Fire(player, amount, fromPos)
 
@@ -356,11 +362,102 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	})
 end
 
+-- ===== downed: the revive offer =====
+local REVIVE_WINDOW = 20 -- seconds to decide
+local REVIVE_BUYING = 45 -- once the purchase prompt is open
+
+local function featherProduct()
+	for _, p in Monetization.Products do
+		if p.Id == "Feather1" then return p end
+	end
+	return nil
+end
+
+function CombatService:_goDown(player: Player, runState, hum: Humanoid)
+	runState.ReviveOffered = true
+	runState.Downed = true
+	hum.Health = 1
+	iframesUntil[player] = math.huge
+	local root = Util.getRoot(player.Character)
+	if root then root.Anchored = true end
+	local token = {}
+	runState.DownToken = token
+	local p = featherProduct()
+	local profile = services.DataService:Get(player)
+	local feathers = profile and profile.Store and profile.Store.Feathers or 0
+	Net:Get(Net.Names.ReviveOffer):FireClient(player, {
+		seconds = REVIVE_WINDOW, feathers = feathers,
+		productId = p and p.ProductId or 0, price = p and p.Price or 0,
+	})
+	task.delay(REVIVE_WINDOW, function()
+		if runState.DownToken == token and runState.Downed and not runState.Buying then
+			CombatService:_stayDown(player, runState)
+		end
+	end)
+end
+
+-- give up (or time ran out): the death goes through as normal
+function CombatService:_stayDown(player: Player, runState)
+	if not runState.Downed then return end
+	runState.Downed = false
+	runState.DownToken = nil
+	iframesUntil[player] = 0
+	local root = Util.getRoot(player.Character)
+	if root then root.Anchored = false end
+	local hum = Util.getHumanoid(player.Character)
+	if hum and hum.Health > 0 then hum.Health = 0 end
+end
+
+-- burn one feather and rise; false when the player has none
+function CombatService:TryRevive(player: Player): boolean
+	local runState = services.RunManager:GetRunState(player)
+	if not runState or not runState.Downed then return false end
+	local profile = services.DataService:Get(player)
+	local s = profile and profile.Store
+	if not s or (s.Feathers or 0) <= 0 then return false end
+	s.Feathers -= 1
+	runState.FeatherUsed = true
+	runState.Downed = false
+	runState.Buying = false
+	runState.DownToken = nil
+	local hum = Util.getHumanoid(player.Character)
+	local root = Util.getRoot(player.Character)
+	if root then root.Anchored = false end
+	if hum then hum.Health = hum.MaxHealth * Monetization.FEATHER_HEAL end
+	iframesUntil[player] = os.clock() + 3
+	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Phoenix", userId = player.UserId, cframe = root and root.CFrame })
+	Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>A Phoenix Feather burns.</b> You rise again.", rarity = "Legendary" })
+	Net:Get(Net.Names.ReviveOffer):FireClient(player, { done = true })
+	if services.MonetizationService then services.MonetizationService:Push(player, false) end
+	return true
+end
+
+function CombatService:HandleReviveChoice(player: Player, choice: string)
+	local runState = services.RunManager:GetRunState(player)
+	if not runState or not runState.Downed then return end
+	if choice == "use" then
+		CombatService:TryRevive(player)
+	elseif choice == "buying" and not runState.Buying then
+		-- the purchase prompt is open: hold on longer
+		runState.Buying = true
+		local token = runState.DownToken
+		task.delay(REVIVE_BUYING, function()
+			if runState.DownToken == token and runState.Downed then
+				CombatService:_stayDown(player, runState)
+			end
+		end)
+	elseif choice == "cancelled" then
+		runState.Buying = false
+	elseif choice == "giveup" then
+		CombatService:_stayDown(player, runState)
+	end
+end
+
 -- ===== resolve a player attack request =====
 -- aimDirection is a unit-ish Vector3 sent from the client (we still validate cooldown).
 function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?)
 	local runState = services.RunManager:GetRunState(player)
-	if not runState or not runState.Alive then return end
+	if not runState or not runState.Alive or runState.Downed then return end
 
 	local root = Util.getRoot(player.Character)
 	if not root then return end

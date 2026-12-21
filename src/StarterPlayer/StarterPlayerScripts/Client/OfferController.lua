@@ -179,10 +179,11 @@ local function buildStoreButton()
 		make("UIStroke", { Color = Color3.fromRGB(255, 240, 190), Thickness = 2 }),
 		make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 225, 120), Color3.fromRGB(230, 150, 40)), Rotation = 90 }),
 	}) :: TextButton
-	make("TextLabel", {
+	local label = make("TextLabel", {
 		Text = ROBUX .. "  STORE", Font = FONT_H, TextSize = 20, TextColor3 = Color3.fromRGB(50, 30, 10), BackgroundTransparency = 1,
 		Size = UDim2.new(1, 0, 1, 0), ZIndex = 41,
-	}).Parent = b
+	})
+	label.Parent = b
 	local badge = make("TextLabel", {
 		Text = "NEW", Font = FONT_B, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), BackgroundColor3 = Color3.fromRGB(220, 50, 60),
 		Size = UDim2.fromOffset(38, 18), Position = UDim2.new(1, -24, 0, -8), ZIndex = 42,
@@ -190,12 +191,42 @@ local function buildStoreButton()
 	badge.Parent = b
 	local scale = make("UIScale", { Scale = 1 })
 	scale.Parent = b
-	TweenService:Create(scale, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.08 }):Play()
 	b.Activated:Connect(function()
 		badge.Visible = false
 		openStore()
 	end)
 	b.Parent = gui
+	-- in the castle: the big pulsing button, top left. In a run it shrinks to a
+	-- small icon beside the Build and Settings buttons, clear of the HUD.
+	local pulse = TweenService:Create(scale, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.08 })
+	local wasInRun: boolean? = nil
+	local function layout()
+		local inRun = (ctx and ctx.state and ctx.state.inRun) and true or false
+		if inRun == wasInRun then return end
+		wasInRun = inRun
+		if inRun then
+			b.Size = UDim2.fromOffset(40, 40)
+			b.Position = UDim2.new(1, -156, 0, 352)
+			label.Text = ROBUX
+			label.TextSize = 22
+			badge.Visible = false
+			pulse:Cancel()
+			scale.Scale = 1
+		else
+			b.Size = UDim2.fromOffset(132, 46)
+			b.Position = UDim2.fromOffset(16, 100)
+			label.Text = ROBUX .. "  STORE"
+			label.TextSize = 20
+			pulse:Play()
+		end
+	end
+	layout()
+	task.spawn(function()
+		while b.Parent do
+			layout()
+			task.wait(0.5)
+		end
+	end)
 end
 
 -- the castle's featured-offer loop
@@ -227,8 +258,88 @@ local function offerLoop()
 	end
 end
 
+-- ===== downed: the revive offer =====
+local revivePanel: Frame? = nil
+local function closeRevive()
+	if revivePanel then revivePanel:Destroy() end
+	revivePanel = nil
+end
+
+local function showRevive(d)
+	closeRevive()
+	if d.done then return end
+	local reviveNet = Net:Get(Net.Names.ReviveChoice)
+	local p = make("Frame", {
+		Name = "Revive", BackgroundColor3 = Color3.fromRGB(14, 8, 10), BackgroundTransparency = 0.35,
+		Size = UDim2.fromScale(1, 1), ZIndex = 60, Active = true,
+	}) :: Frame
+	local box = make("Frame", {
+		BackgroundColor3 = COL.panel, BorderSizePixel = 0, Size = UDim2.fromOffset(440, 270),
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 61,
+	}, { corner(16), make("UIStroke", { Color = Color3.fromRGB(255, 140, 60), Thickness = 2 }) }) :: Frame
+	box.Parent = p
+	make("TextLabel", {
+		Text = "YOU HAVE FALLEN", Font = FONT_H, TextSize = 30, TextColor3 = Color3.fromRGB(255, 120, 90),
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 14), ZIndex = 62,
+	}).Parent = box
+	local timer = make("TextLabel", {
+		Text = "", Font = FONT_R, TextSize = 15, TextColor3 = COL.dim, BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 56), ZIndex = 62,
+	}) :: TextLabel
+	timer.Parent = box
+	IconFactory.make("wing", { size = 64, color = Color3.fromRGB(255, 150, 70), rarity = "Legendary", parent = box, zIndex = 62,
+		position = UDim2.new(0.5, 0, 0, 84), anchor = Vector2.new(0.5, 0) } :: any)
+	local have = (d.feathers or 0) > 0
+	local main = make("TextButton", {
+		Text = have and ("Rise again  (Phoenix Feather, %d left)"):format(d.feathers)
+			or ("Revive now   " .. ROBUX .. " " .. tostring(d.price)),
+		Font = FONT_B, TextSize = 19, TextColor3 = Color3.fromRGB(50, 30, 10), BackgroundColor3 = GOLD,
+		AutoButtonColor = true, BorderSizePixel = 0, Size = UDim2.new(1, -60, 0, 48), Position = UDim2.new(0, 30, 0, 160), ZIndex = 62,
+	}, { corner(10) }) :: TextButton
+	main.Parent = box
+	local give = make("TextButton", {
+		Text = "Give up", Font = FONT_B, TextSize = 15, TextColor3 = COL.dim, BackgroundTransparency = 1,
+		Size = UDim2.new(1, -60, 0, 30), Position = UDim2.new(0, 30, 0, 222), ZIndex = 62,
+	}) :: TextButton
+	give.Parent = box
+	local buying = false
+	main.Activated:Connect(function()
+		if have then
+			reviveNet:FireServer("use")
+		elseif (d.productId or 0) ~= 0 and not buying then
+			buying = true
+			reviveNet:FireServer("buying")
+			MarketplaceService:PromptProductPurchase(player, d.productId)
+		end
+	end)
+	give.Activated:Connect(function()
+		reviveNet:FireServer("giveup")
+		closeRevive()
+	end)
+	local conn
+	conn = MarketplaceService.PromptProductPurchaseFinished:Connect(function(uid, pid, bought)
+		if uid == player.UserId and pid == d.productId and not bought then
+			buying = false
+			reviveNet:FireServer("cancelled")
+		end
+	end)
+	p.Destroying:Connect(function() conn:Disconnect() end)
+	p.Parent = gui
+	revivePanel = p
+	task.spawn(function()
+		local left = d.seconds or 20
+		while revivePanel == p and left > 0 do
+			timer.Text = buying and "Waiting for the purchase…" or ("%d seconds to decide"):format(math.ceil(left))
+			task.wait(0.25)
+			if not buying then left -= 0.25 end
+		end
+		if revivePanel == p and not buying then closeRevive() end
+	end)
+end
+
 -- after a run: rise again next time, and earn more from every run
 function OfferController:OnRunEnd(d)
+	closeRevive()
 	local offers = {}
 	if not d or d.reason ~= "victory" then
 		local f = productOffer("Feather1", "Next time you fall, a feather burns and you rise at half health.")
@@ -264,6 +375,10 @@ function OfferController:Init(c)
 	rescale()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	buildStoreButton()
+	Net:Get(Net.Names.ReviveOffer).OnClientEvent:Connect(function(d)
+		local ok, err = pcall(showRevive, d or {})
+		if not ok then warn("[Offers] revive: " .. tostring(err)) end
+	end)
 	gui.Parent = player:WaitForChild("PlayerGui")
 	-- quietly fetch what the player owns, so offers skip it
 	Net:Get(Net.Names.StoreAction):FireServer({ op = "sync" })

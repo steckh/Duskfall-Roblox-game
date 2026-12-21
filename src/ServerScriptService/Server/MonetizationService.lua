@@ -248,7 +248,13 @@ local function grantProduct(player: Player, product)
 		profile.Echoes = (profile.Echoes or 0) + g.Echoes
 		if services.Analytics then services.Analytics:Echoes(player, g.Echoes, "IAP", product.Id) end
 	end
-	if g.Feathers then s.Feathers += g.Feathers end
+	if g.Feathers then
+		s.Feathers += g.Feathers
+		-- bought while down: rise right away
+		if services.CombatService then
+			task.defer(function() services.CombatService:TryRevive(player) end)
+		end
+	end
 	if g.DeepStarts then s.DeepStarts += g.DeepStarts end
 end
 
