@@ -425,32 +425,236 @@ local function sign(at: BasePart, text: string, color: Color3, offset: number)
 	lbl.TextStrokeTransparency = 0.35; lbl.Text = text; lbl.Parent = bb
 end
 
+-- ===== station props: each one shows what it is for =========================
+-- Every builder works in the station's own frame `f` (origin on the ground,
+-- -Z toward the lobby's centre) and returns the part players interact with.
+local rad = math.rad
+local STONE = { Material = Enum.Material.Slate, Color = Color3.fromRGB(78, 72, 82) }
+local OAK = { Material = Enum.Material.Wood, Color = Color3.fromRGB(96, 66, 42) }
+local IRON = { Material = Enum.Material.Metal, Color = Color3.fromRGB(58, 58, 64) }
+local BRASS = { Material = Enum.Material.Metal, Color = Color3.fromRGB(200, 160, 84) }
+
+local function part(m: Model, name: string, size: Vector3, cf: CFrame, style, extra): BasePart
+	local t = { Name = name, Size = size, CFrame = cf }
+	for k, v in style do t[k] = v end
+	if extra then for k, v in extra do t[k] = v end end
+	return P(m, t)
+end
+local NOHIT = { CanCollide = false, CanQuery = false, CanTouch = false }
+local function nohit(extra)
+	local t = { CanCollide = false, CanQuery = false, CanTouch = false }
+	if extra then for k, v in extra do t[k] = v end end
+	return t
+end
+local function glow(color: Color3, extra)
+	local t = nohit(extra)
+	t.Material = Enum.Material.Neon; t.Color = color; t.CastShadow = false
+	return t
+end
+
+-- Heroes: an armour stand in the hero's steel, flanked by a banner
+local function heroStation(m: Model, f: CFrame, col: Color3): BasePart
+	local base = part(m, "Station", Vector3.new(5, 1.2, 4), f * CFrame.new(0, 0.6, 0), STONE)
+	part(m, "StationTrim", Vector3.new(5.3, 0.3, 4.3), f * CFrame.new(0, 1.25, 0), BRASS, NOHIT)
+	local s = f * CFrame.new(0, 1.4, 0)
+	part(m, "StandPole", Vector3.new(0.35, 4.6, 0.35), s * CFrame.new(0, 2.3, 0.2), OAK)
+	local steel = { Material = Enum.Material.Metal, Color = Color3.fromRGB(150, 152, 160) }
+	part(m, "Breastplate", Vector3.new(2.2, 2.2, 1.2), s * CFrame.new(0, 3.6, 0), steel, NOHIT)
+	part(m, "Tabard", Vector3.new(1.4, 2.4, 0.15), s * CFrame.new(0, 3.1, -0.66), { Material = Enum.Material.Fabric, Color = col:Lerp(Color3.new(0, 0, 0), 0.35) }, NOHIT)
+	for _, x in { -1.35, 1.35 } do
+		part(m, "Pauldron", Vector3.new(1.2, 0.9, 1.4), s * CFrame.new(x, 4.65, 0) * CFrame.Angles(0, 0, rad(x > 0 and -18 or 18)), steel, NOHIT)
+	end
+	part(m, "Helm", Vector3.new(1.3, 1.4, 1.3), s * CFrame.new(0, 5.5, 0), steel, nohit({ Shape = Enum.PartType.Ball }))
+	part(m, "Visor", Vector3.new(0.9, 0.18, 0.2), s * CFrame.new(0, 5.5, -0.62), glow(col))
+	part(m, "Plume", Vector3.new(0.3, 1.1, 1.3), s * CFrame.new(0, 6.4, 0.2), { Material = Enum.Material.Fabric, Color = col }, NOHIT)
+	-- a sword and shield leaning on the stand
+	part(m, "Blade", Vector3.new(0.25, 3.2, 0.5), s * CFrame.new(1.6, 1.7, -0.6) * CFrame.Angles(0, 0, rad(-12)), steel, NOHIT)
+	part(m, "Hilt", Vector3.new(1.1, 0.25, 0.3), s * CFrame.new(1.95, 3.35, -0.6) * CFrame.Angles(0, 0, rad(-12)), BRASS, NOHIT)
+	part(m, "Shield", Vector3.new(0.3, 2.4, 2.4), s * CFrame.new(-1.7, 1.3, -0.4) * CFrame.Angles(0, rad(80), rad(8)),
+		{ Material = Enum.Material.Wood, Color = col:Lerp(Color3.new(0, 0, 0), 0.4) }, nohit({ Shape = Enum.PartType.Cylinder }))
+	part(m, "ShieldBoss", Vector3.new(0.4, 0.9, 0.9), s * CFrame.new(-1.75, 1.3, -0.45) * CFrame.Angles(0, rad(80), rad(8)), BRASS, nohit({ Shape = Enum.PartType.Cylinder }))
+	-- banner on a pole behind
+	part(m, "BannerPole", Vector3.new(0.3, 8, 0.3), f * CFrame.new(2.6, 4, 1.6), OAK)
+	part(m, "BannerBar", Vector3.new(2.4, 0.2, 0.2), f * CFrame.new(1.5, 7.7, 1.6), OAK, NOHIT)
+	part(m, "Banner", Vector3.new(2.1, 3.4, 0.1), f * CFrame.new(1.5, 5.9, 1.6), { Material = Enum.Material.Fabric, Color = col:Lerp(Color3.new(0, 0, 0), 0.25) }, NOHIT)
+	part(m, "BannerSigil", Vector3.new(0.7, 0.7, 0.12), f * CFrame.new(1.5, 6.2, 1.55) * CFrame.Angles(0, 0, rad(45)), glow(col:Lerp(Color3.new(1, 1, 1), 0.3)))
+	return base
+end
+
+-- Forge: a brick hearth of live coals under an iron hood, with an anvil
+local function forgeStation(m: Model, f: CFrame, col: Color3): BasePart
+	local BRICK = { Material = Enum.Material.Brick, Color = Color3.fromRGB(96, 62, 54) }
+	local hearth = part(m, "Station", Vector3.new(5, 2.6, 3.6), f * CFrame.new(0, 1.3, 0.6), BRICK)
+	part(m, "HearthLip", Vector3.new(5.4, 0.4, 4), f * CFrame.new(0, 2.8, 0.6), STONE, NOHIT)
+	local coals = part(m, "Coals", Vector3.new(3.4, 0.3, 2.4), f * CFrame.new(0, 3.05, 0.6), glow(Color3.fromRGB(220, 80, 26)))
+	local fire = Instance.new("Fire"); fire.Size = 3; fire.Heat = 6; fire.Color = Color3.fromRGB(255, 150, 50); fire.SecondaryColor = Color3.fromRGB(255, 60, 10); fire.Parent = coals
+	local l = Instance.new("PointLight"); l.Color = col; l.Range = 18; l.Brightness = 2.2; l.Parent = coals
+	for k = 1, 8 do
+		local hot = k % 3 == 0
+		part(m, "Coal", Vector3.one * (0.45 + (k % 3) * 0.12), f * CFrame.new(-1.4 + (k % 4) * 0.9, 3.25, 0.1 + math.floor(k / 4) * 0.8),
+			hot and glow(Color3.fromRGB(255, 100, 30)) or { Material = Enum.Material.Basalt, Color = Color3.fromRGB(30, 28, 30) }, nohit({ Shape = Enum.PartType.Ball }))
+	end
+	-- back wall, hood and chimney
+	part(m, "ForgeBack", Vector3.new(5, 4.5, 1), f * CFrame.new(0, 4.6, 2.6), BRICK)
+	for k, w in { 5.4, 4.2, 3 } do
+		part(m, "Hood", Vector3.new(w, 0.9, 3.4 - k * 0.5), f * CFrame.new(0, 6.4 + k * 0.85, 1.5 + k * 0.2), IRON, NOHIT)
+	end
+	part(m, "Chimney", Vector3.new(1.8, 3, 1.8), f * CFrame.new(0, 10.4, 2.2), BRICK, NOHIT)
+	for _, x in { -2.5, 2.5 } do part(m, "HoodPost", Vector3.new(0.3, 3.8, 0.3), f * CFrame.new(x, 4.9, -0.9), IRON, NOHIT) end
+	-- the anvil in front, a glowing bar on its face
+	local a = f * CFrame.new(-2.6, 0, -2.6) * CFrame.Angles(0, rad(25), 0)
+	part(m, "AnvilStump", Vector3.new(1.4, 2, 2), a * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, 0, rad(90)), OAK, { Shape = Enum.PartType.Cylinder })
+	part(m, "AnvilWaist", Vector3.new(1, 0.6, 0.8), a * CFrame.new(0, 1.7, 0), IRON)
+	part(m, "AnvilFace", Vector3.new(2.4, 0.5, 1.1), a * CFrame.new(0.1, 2.2, 0), IRON)
+	part(m, "AnvilHorn", Vector3.new(1, 0.5, 1.1), a * CFrame.new(-1.6, 2.2, 0) * CFrame.Angles(0, rad(180), rad(90)), IRON)
+	part(m, "HotBar", Vector3.new(1.3, 0.18, 0.3), a * CFrame.new(0.2, 2.55, 0), glow(Color3.fromRGB(255, 150, 60)))
+	-- a quench bucket
+	part(m, "Bucket", Vector3.new(1.4, 1.5, 1.5), f * CFrame.new(2.9, 0.7, -1.8) * CFrame.Angles(0, 0, rad(90)), OAK, { Shape = Enum.PartType.Cylinder })
+	part(m, "BucketWater", Vector3.new(0.1, 1.2, 1.2), f * CFrame.new(2.9, 1.45, -1.8) * CFrame.Angles(0, 0, rad(90)),
+		{ Material = Enum.Material.Glass, Color = Color3.fromRGB(50, 90, 110), Transparency = 0.2 }, nohit({ Shape = Enum.PartType.Cylinder }))
+	return hearth
+end
+
+-- Soul Tree: a gnarled sapling whose leaves are glowing soul crystals
+local function soulTreeStation(m: Model, f: CFrame, col: Color3): BasePart
+	local base = part(m, "Station", Vector3.new(1.4, 5.5, 5.5), f * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, 0, rad(90)), STONE, { Shape = Enum.PartType.Cylinder })
+	part(m, "SoulRing", Vector3.new(0.2, 5.8, 5.8), f * CFrame.new(0, 1.42, 0) * CFrame.Angles(0, 0, rad(90)), glow(col, { Transparency = 0.35 }), { Shape = Enum.PartType.Cylinder })
+	part(m, "Soil", Vector3.new(0.3, 4.6, 4.6), f * CFrame.new(0, 1.5, 0) * CFrame.Angles(0, 0, rad(90)), { Material = Enum.Material.Ground, Color = Color3.fromRGB(46, 40, 50) }, nohit({ Shape = Enum.PartType.Cylinder }))
+	local BARK = { Material = Enum.Material.Wood, Color = Color3.fromRGB(70, 56, 78) }
+	-- a twisting trunk: segments that lean back and forth as they rise
+	local y, x = 1.5, 0
+	for k = 1, 4 do
+		local lean = (k % 2 == 0) and 10 or -8
+		part(m, "Trunk", Vector3.new(1.2 - k * 0.15, 2.1, 1.2 - k * 0.15), f * CFrame.new(x, y + 0.8, 0) * CFrame.Angles(0, 0, rad(lean)), BARK)
+		x += math.sin(rad(-lean)) * 0.8
+		y += 1.55
+	end
+	-- roots
+	for k = 0, 4 do
+		local a = rad(k * 72 + 20)
+		part(m, "Root", Vector3.new(0.5, 0.45, 2), f * CFrame.new(math.cos(a) * 1, 1.65, math.sin(a) * 1) * CFrame.Angles(0, -a + rad(90), rad(-14)), BARK, NOHIT)
+	end
+	-- branches ending in crystal leaves
+	local top = f * CFrame.new(x, y, 0)
+	local leaves = {
+		{ -2, 1.2, 0.4, 1.0 }, { 2.1, 1.4, -0.3, 1.1 }, { 0.3, 2.6, 0.2, 1.3 }, { -1.2, 2.2, -1.1, 0.8 },
+		{ 1.3, 0.6, 1.2, 0.8 }, { -0.6, 0.9, 1.6, 0.7 }, { 1.0, 2.0, -1.4, 0.7 },
+	}
+	for _, lf in leaves do
+		local tip = top * CFrame.new(lf[1], lf[2], lf[3])
+		local from = top.Position
+		local mid = (from + tip.Position) / 2
+		local len = (tip.Position - from).Magnitude
+		part(m, "Branch", Vector3.new(0.3, 0.3, len), CFrame.lookAt(mid, tip.Position), BARK, NOHIT)
+		-- a pointed crystal: a slim shard with a smaller one beside it
+		local sz = lf[4]
+		local deep = col:Lerp(Color3.fromRGB(30, 90, 170), 0.45)
+		local tilt = tip * CFrame.Angles(rad(lf[3] * 18), 0, rad(-lf[1] * 16))
+		part(m, "SoulCrystal", Vector3.new(0.32 * sz, 1.3 * sz, 0.32 * sz), tilt * CFrame.new(0, 0.3 * sz, 0) * CFrame.Angles(0, rad(45), 0), glow(deep))
+		part(m, "SoulCrystal", Vector3.new(0.22 * sz, 0.8 * sz, 0.22 * sz), tilt * CFrame.new(0.25 * sz, 0.05, 0.1) * CFrame.Angles(0, rad(45), rad(-25)), glow(deep:Lerp(Color3.fromRGB(120, 60, 200), 0.3)))
+	end
+	local heart = part(m, "SoulHeart", Vector3.new(1, 1, 1), top * CFrame.new(0, 0.6, 0) * CFrame.Angles(rad(45), rad(45), 0), glow(Color3.fromRGB(220, 245, 255)))
+	local l = Instance.new("PointLight"); l.Color = col; l.Range = 18; l.Brightness = 2; l.Parent = heart
+	local motes = Instance.new("ParticleEmitter")
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"; motes.Color = ColorSequence.new(col)
+	motes.LightEmission = 1; motes.Size = NumberSequence.new(0.25, 0); motes.Rate = 6
+	motes.Lifetime = NumberRange.new(2, 3.5); motes.Speed = NumberRange.new(0.4, 1); motes.SpreadAngle = Vector2.new(180, 180)
+	motes.Parent = heart
+	return base
+end
+
+-- Smith: a market stall under a striped awning, wares on the counter
+local function smithStation(m: Model, f: CFrame, col: Color3): BasePart
+	local counter = part(m, "Station", Vector3.new(6, 2.6, 2.2), f * CFrame.new(0, 1.3, -0.4), { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(110, 76, 46) })
+	part(m, "CounterTop", Vector3.new(6.4, 0.3, 2.6), f * CFrame.new(0, 2.75, -0.4), OAK)
+	for _, x in { -2.9, 2.9 } do
+		for _, z in { -1.4, 2 } do part(m, "StallPost", Vector3.new(0.35, 6.4, 0.35), f * CFrame.new(x, 3.2, z), OAK) end
+	end
+	part(m, "StallBack", Vector3.new(6, 4, 0.3), f * CFrame.new(0, 2, 2), { Material = Enum.Material.WoodPlanks, Color = Color3.fromRGB(86, 60, 38) })
+	-- the awning: alternating stripes sloping toward the front
+	local A, B = col:Lerp(Color3.fromRGB(150, 40, 30), 0.6), Color3.fromRGB(226, 214, 190)
+	for k = 0, 5 do
+		part(m, "Awning", Vector3.new(1.05, 0.15, 4.4), f * CFrame.new(-2.62 + k * 1.05, 6.6, 0.3) * CFrame.Angles(rad(-14), 0, 0),
+			{ Material = Enum.Material.Fabric, Color = k % 2 == 0 and A or B }, NOHIT)
+	end
+	part(m, "AwningValance", Vector3.new(6.4, 0.5, 0.1), f * CFrame.new(0, 6.0, -1.85), { Material = Enum.Material.Fabric, Color = A }, NOHIT)
+	-- wares: a sword, a helm and a round shield on the counter
+	local steel = { Material = Enum.Material.Metal, Color = Color3.fromRGB(170, 172, 182) }
+	part(m, "WareBlade", Vector3.new(3, 0.12, 0.4), f * CFrame.new(-1.3, 3, -0.6) * CFrame.Angles(0, rad(15), 0), steel, NOHIT)
+	part(m, "WareHilt", Vector3.new(0.25, 0.25, 1), f * CFrame.new(0.2, 3, -0.2) * CFrame.Angles(0, rad(15), 0), BRASS, NOHIT)
+	part(m, "WareHelm", Vector3.new(1.1, 1.1, 1.1), f * CFrame.new(1.5, 3.45, -0.3), steel, nohit({ Shape = Enum.PartType.Ball }))
+	part(m, "WareHelmBand", Vector3.new(1.2, 0.2, 1.2), f * CFrame.new(1.5, 3.25, -0.3), BRASS, NOHIT)
+	part(m, "WareShield", Vector3.new(0.25, 2.2, 2.2), f * CFrame.new(-1.6, 3.6, 1.7) * CFrame.Angles(0, rad(90), 0),
+		{ Material = Enum.Material.Wood, Color = col:Lerp(Color3.new(0, 0, 0), 0.5) }, nohit({ Shape = Enum.PartType.Cylinder }))
+	-- a lantern hanging from the awning
+	part(m, "LanternChain", Vector3.new(0.08, 0.9, 0.08), f * CFrame.new(2.3, 5.9, -1.3), IRON, NOHIT)
+	local lan = part(m, "Lantern", Vector3.new(0.6, 0.8, 0.6), f * CFrame.new(2.3, 5.1, -1.3), glow(Color3.fromRGB(255, 200, 120)))
+	local l = Instance.new("PointLight"); l.Color = Color3.fromRGB(255, 200, 130); l.Range = 14; l.Brightness = 1.6; l.Parent = lan
+	return counter
+end
+
+-- Store: a merchant's open treasure chest under a royal canopy
+local function storeStation(m: Model, f: CFrame, col: Color3): BasePart
+	local VELVET = { Material = Enum.Material.Fabric, Color = Color3.fromRGB(92, 40, 120) }
+	part(m, "Dais", Vector3.new(1, 6, 6), f * CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, rad(90)), STONE, { Shape = Enum.PartType.Cylinder })
+	part(m, "Rug", Vector3.new(0.1, 5.4, 5.4), f * CFrame.new(0, 1.05, 0) * CFrame.Angles(0, 0, rad(90)), VELVET, nohit({ Shape = Enum.PartType.Cylinder }))
+	local chest = part(m, "Station", Vector3.new(3.4, 1.8, 2.2), f * CFrame.new(0, 2, 0.4), { Material = Enum.Material.Wood, Color = Color3.fromRGB(120, 70, 36) })
+	for _, x in { -1.2, 0, 1.2 } do part(m, "ChestBand", Vector3.new(0.25, 1.85, 2.3), f * CFrame.new(x, 2, 0.4), BRASS, NOHIT) end
+	-- the lid tipped open, gold spilling out
+	part(m, "ChestLid", Vector3.new(3.5, 0.4, 2.3), f * CFrame.new(0, 3.6, 1.55) * CFrame.Angles(rad(-70), 0, 0), { Material = Enum.Material.Wood, Color = Color3.fromRGB(120, 70, 36) }, NOHIT)
+	local gold = part(m, "Gold", Vector3.new(3, 0.5, 1.8), f * CFrame.new(0, 2.95, 0.4), glow(Color3.fromRGB(255, 200, 70)))
+	local l = Instance.new("PointLight"); l.Color = Color3.fromRGB(255, 200, 90); l.Range = 18; l.Brightness = 2.4; l.Parent = gold
+	local GOLDC = { Material = Enum.Material.Metal, Color = Color3.fromRGB(240, 190, 70) }
+	for k = 1, 9 do
+		local a = rad(k * 47)
+		local r = 1.2 + (k % 3) * 0.35
+		part(m, "Coin", Vector3.new(0.12, 0.6, 0.6), f * CFrame.new(math.cos(a) * r, 1.1 + (k % 2) * 0.12, -1.2 + math.sin(a) * 0.6) * CFrame.Angles(0, 0, rad(90)),
+			GOLDC, nohit({ Shape = Enum.PartType.Cylinder }))
+	end
+	for k = 0, 2 do part(m, "CoinStack", Vector3.new(0.8 - k * 0.1, 0.7, 0.7), f * CFrame.new(1.9, 1.4 + k * 0.4, -0.8) * CFrame.Angles(0, 0, rad(90)), GOLDC, { Shape = Enum.PartType.Cylinder }) end
+	local gem = part(m, "Gem", Vector3.new(0.8, 0.8, 0.8), f * CFrame.new(-0.6, 3.5, 0.3) * CFrame.Angles(rad(45), rad(30), 0), glow(Color3.fromRGB(110, 230, 160)))
+	-- the canopy: four gilt posts and a velvet roof
+	for _, x in { -2.6, 2.6 } do
+		for _, z in { -2.2, 2.2 } do part(m, "CanopyPost", Vector3.new(0.3, 6.4, 0.3), f * CFrame.new(x, 4.2, z), BRASS) end
+	end
+	part(m, "CanopyRoof", Vector3.new(6, 0.3, 5.2), f * CFrame.new(0, 7.5, 0), VELVET, NOHIT)
+	part(m, "CanopyPeak", Vector3.new(4, 1.2, 3.4), f * CFrame.new(0, 8.2, 0), VELVET, NOHIT)
+	part(m, "CanopyTrim", Vector3.new(6.2, 0.25, 5.4), f * CFrame.new(0, 7.3, 0), BRASS, NOHIT)
+	part(m, "CanopyFinial", Vector3.new(0.7, 0.7, 0.7), f * CFrame.new(0, 9.1, 0), glow(col), { Shape = Enum.PartType.Ball })
+	local sparkle = Instance.new("ParticleEmitter")
+	sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"; sparkle.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120))
+	sparkle.LightEmission = 1; sparkle.Size = NumberSequence.new(0.3, 0); sparkle.Rate = 8
+	sparkle.Lifetime = NumberRange.new(0.8, 1.6); sparkle.Speed = NumberRange.new(1, 2.5); sparkle.SpreadAngle = Vector2.new(40, 40)
+	sparkle.Parent = gold
+	return chest
+end
+
+local STATION_BUILD = { hero = heroStation, forge = forgeStation, soultree = soulTreeStation, smith = smithStation, store = storeStation }
+local SIGN_HEIGHT = { hero = 8.2, forge = 9.4, soultree = 9.2, smith = 8.2, store = 10.2 }
+
 local function stations(m: Model, o: CFrame, band: number)
 	local layout = STATIONS[band]
 	for i, k in STATION_KINDS do
 		local xz = layout.at[i]
 		local ground = o * CFrame.new(xz.X, layout.y, xz.Y)
-		-- face the lobby's centre
-		local facing = CFrame.lookAt(ground.Position, (o * CFrame.new(0, layout.y, 0)).Position)
-		P(m, { Name = "StationStep", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 7, 7),
-			CFrame = facing * CFrame.new(0, 0.4, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Slate, Color = Color3.fromRGB(56, 52, 62) })
-		local plinth = P(m, { Name = "Station", Size = Vector3.new(3.4, 4.2, 3.4), CFrame = facing * CFrame.new(0, 2.9, 0),
-			Material = Enum.Material.Marble, Color = Color3.fromRGB(120, 112, 124) })
-		P(m, { Name = "StationCap", Size = Vector3.new(4, 0.6, 4), CFrame = facing * CFrame.new(0, 5.3, 0), Material = Enum.Material.Metal, Color = Color3.fromRGB(200, 165, 90) })
-		local orb = P(m, { Name = "StationOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(2.2, 2.2, 2.2), CFrame = facing * CFrame.new(0, 6.9, 0),
-			Material = Enum.Material.Neon, Color = k.color, CanCollide = false, Light = { k.color, 16, 1.4 } })
+		-- face the lobby's centre: -Z looks at it, so the fronts point inward
+		local f = CFrame.lookAt(ground.Position, (o * CFrame.new(0, layout.y, 0)).Position)
+		local main = STATION_BUILD[k.kind](m, f, k.color)
 		if k.kind == "store" then
 			-- the Robux merchant: a prompt (Hub hooks every "StorePrompt")
 			local pp = Instance.new("ProximityPrompt")
 			pp.Name = "OpenStore"; pp.ActionText = "Open the Store"; pp.ObjectText = "Robux Merchant"
 			pp.MaxActivationDistance = 14; pp.RequiresLineOfSight = false
-			pp.Parent = plinth
+			pp.Parent = main
 			game:GetService("CollectionService"):AddTag(pp, "StorePrompt")
 		else
-			plinth:SetAttribute("HubInteract", k.kind)
-			table.insert(stationParts, plinth)
+			main:SetAttribute("HubInteract", k.kind)
+			table.insert(stationParts, main)
 		end
-		sign(orb, k.sign, k.color, 2.6)
+		-- the sign floats over the station on an invisible anchor
+		local anchor = part(m, "StationSign", Vector3.new(0.2, 0.2, 0.2), f * CFrame.new(0, SIGN_HEIGHT[k.kind], 0),
+			{ Transparency = 1 }, NOHIT)
+		sign(anchor, k.sign, k.color, 0)
 	end
 end
 
