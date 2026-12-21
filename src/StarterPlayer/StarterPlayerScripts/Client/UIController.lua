@@ -2729,6 +2729,7 @@ local function applySettings(s)
 	player:SetAttribute("OptShake", s.shake ~= false)
 	player:SetAttribute("OptNumbers", s.numbers ~= false)
 	player:SetAttribute("OptRmbAbility", s.rmbAbility == true)
+	player:SetAttribute("OptFx", (s.fx == "low" or s.fx == "high") and s.fx or "auto")
 end
 UIController.ApplySettings = applySettings
 
@@ -2737,6 +2738,7 @@ local function currentSettings()
 		music = player:GetAttribute("OptMusic") or 1, sfx = player:GetAttribute("OptSfx") or 1,
 		shake = player:GetAttribute("OptShake") ~= false, numbers = player:GetAttribute("OptNumbers") ~= false,
 		rmbAbility = player:GetAttribute("OptRmbAbility") == true,
+		fx = player:GetAttribute("OptFx") or "auto",
 	}
 end
 
@@ -2747,7 +2749,7 @@ local function buildSettingsOverlay()
 	}) :: TextButton
 	overlay.Parent = gui
 	local panel = create("Frame", {
-		BackgroundColor3 = COL.panel, Size = UDim2.new(0, 520, 0, 420), AnchorPoint = Vector2.new(0.5, 0.5),
+		BackgroundColor3 = COL.panel, Size = UDim2.new(0, 520, 0, 470), AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.new(0.5, 0, 0.5, 0), BorderSizePixel = 0, ZIndex = 41,
 		}, { corner(14), pad(20), edge() }) :: Frame
 	panel.Parent = overlay
@@ -2801,6 +2803,10 @@ function UIController:ShowSettings()
 	row(5, "Right mouse", { { "Camera", false }, { "Ability", true } }, s.rmbAbility, function(v)
 		player:SetAttribute("OptRmbAbility", v)
 		UIController:RefreshControlHints()
+	end)
+	-- lighter effects for slower phones (Auto follows the device and graphics level)
+	row(6, "Effects", { { "Auto", "auto" }, { "Low", "low" }, { "High", "high" } }, s.fx, function(v)
+		player:SetAttribute("OptFx", v)
 	end)
 	refs.settingsOverlay.Visible = true
 end

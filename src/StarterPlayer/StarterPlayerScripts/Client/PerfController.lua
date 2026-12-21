@@ -29,6 +29,10 @@ type Entry = { scene: Instance, wants: boolean, wrote: boolean? }
 local tracked: { [any]: Entry } = {}
 
 local function isLow(): boolean
+	-- the player's own choice in Settings wins
+	local opt = game:GetService("Players").LocalPlayer:GetAttribute("OptFx")
+	if opt == "low" then return true end
+	if opt == "high" then return false end
 	local ok, level = pcall(function()
 		return (UserSettings():GetService("UserGameSettings") :: any).SavedQualityLevel.Value
 	end)
@@ -41,7 +45,7 @@ end
 local lowCache, lowAt = false, -math.huge
 function PerfController.low(): boolean
 	local now = os.clock()
-	if now - lowAt > 3 then lowCache, lowAt = isLow(), now end
+	if now - lowAt > 1 then lowCache, lowAt = isLow(), now end
 	return lowCache
 end
 

@@ -246,6 +246,7 @@ onServer(Net.Names.SaveSettings, function(player, s)
 		music = vol(s.music), sfx = vol(s.sfx),
 		shake = s.shake ~= false, numbers = s.numbers ~= false,
 		rmbAbility = s.rmbAbility == true,
+		fx = (s.fx == "low" or s.fx == "high") and s.fx or "auto",
 	}
 end)
 
