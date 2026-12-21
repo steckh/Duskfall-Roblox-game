@@ -15,14 +15,15 @@
 local SoulTree = {}
 
 -- ===== where shards come from =====
-SoulTree.BOSS_SHARDS = 3                 -- first kill of each boss
+SoulTree.BOSS_SHARDS = 2                 -- first kill of each boss
 SoulTree.GEODE_SHARDS = 1                -- one geode
 SoulTree.GEODE_SHARDS_DEEP = 2           -- from this floor down
-SoulTree.GEODE_DEEP_FLOOR = 20
+SoulTree.GEODE_DEEP_FLOOR = 25
 -- the chance a floor grows a geode: rare early, a bit less rare deeper
 function SoulTree.geodeChance(floor: number, mult: number?): number
-	if floor < 2 then return 0 end
-	local base = math.min(0.14, 0.06 + floor * 0.002)
+	-- rare on purpose: none near the surface, about one in twenty floors below
+	if floor < 5 then return 0 end
+	local base = math.min(0.07, 0.025 + floor * 0.0015)
 	return base * (mult or 1)
 end
 

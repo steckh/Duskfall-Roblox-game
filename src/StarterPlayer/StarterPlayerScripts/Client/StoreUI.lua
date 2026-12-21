@@ -9,336 +9,224 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
-local GuiService = game:GetService("GuiService")
-local UserInputService = game:GetService("UserInputService")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Theme = require(ReplicatedStorage.Shared.Theme)
+local Util = require(ReplicatedStorage.Shared.Util)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
 local IconFactory = require(script.Parent.IconFactory)
+local UIKit = require(script.Parent.UIKit)
 
 local StoreUI = {}
 local player = Players.LocalPlayer
 local gui: ScreenGui
-local panel: Frame
-local balance: TextLabel
-local tabsFrame: Frame
+local win: any
 local body: ScrollingFrame
-local tabButtons: { [string]: TextButton } = {}
+local setTab: (any) -> ()
 local current = "Shards"
 local last: any = nil
 
 local COL = Theme.UI
 local SOUL = Color3.fromRGB(140, 220, 255)
-local FONT_H, FONT_B, FONT_R = Theme.Fonts.Header, Theme.Fonts.Bold, Theme.Fonts.Regular
-local ROBUX = utf8.char(0xE002)
-local TABS = { "Shards", "Echoes", "Run aids", "Passes", "Heroes" }
+local EMBER = Color3.fromRGB(255, 150, 70)
+local KEY = Color3.fromRGB(120, 230, 160)
+local CARD_H = 172
+local create = UIKit.create
+local render: () -> ()
 
-local function make(class: string, props, children: { Instance }?): any
-	local o = Instance.new(class)
-	for k, v in props do (o :: any)[k] = v end
-	for _, c in children or {} do c.Parent = o end
-	return o
-end
-local function corner(px: number) return make("UICorner", { CornerRadius = UDim.new(0, px) }) end
-local function stroke(c: Color3, t: number?, th: number?) return make("UIStroke", { Color = c, Transparency = t or 0.3, Thickness = th or 1 }) end
-local function label(props)
-	local l = make("TextLabel", { BackgroundTransparency = 1, Font = FONT_R, TextSize = 14, TextColor3 = COL.text,
-		TextXAlignment = Enum.TextXAlignment.Left, RichText = true, TextWrapped = true })
-	for k, v in props do (l :: any)[k] = v end
-	return l
-end
 local function send(action) Net:Get(Net.Names.StoreAction):FireServer(action) end
+local function priceText(price: number) return ("%s %d"):format(UIKit.ROBUX, price) end
 
-local function close() if gui then gui.Enabled = false end end
-
--- a price / action button in a card's bottom-right corner
-local function button(parent: Instance, text: string, color: Color3?, onClick: (() -> ())?): TextButton
-	local enabled = onClick ~= nil
-	local b = make("TextButton", {
-		Text = text, Font = FONT_B, TextSize = 15, AutoButtonColor = enabled, RichText = true,
-		TextColor3 = enabled and COL.bg or COL.dim, BackgroundColor3 = enabled and (color or SOUL) or COL.panel2,
-		Size = UDim2.new(0, 120, 0, 32), Position = UDim2.new(1, -130, 1, -42), BorderSizePixel = 0,
-	}, { corner(8) })
-	if onClick then b.Activated:Connect(onClick) end
-	b.Parent = parent
-	return b
-end
-
-local function card(parent: Instance, order: number, icon: string, color: Color3, title: string, blurb: string, badge: string?, rarity: string?): Frame
-	local c = make("Frame", {
-		-- white fill so the gradient's colours show as they are
-		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, LayoutOrder = order,
-	}, { corner(12), stroke(color, 0.35),
-		make("UIGradient", { Rotation = 90, Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, color:Lerp(COL.panel2, 0.72)),
-			ColorSequenceKeypoint.new(0.55, COL.panel2),
-			ColorSequenceKeypoint.new(1, COL.panel),
-		}) }) })
-	IconFactory.make(icon, { size = 56, color = color, rarity = rarity or "Epic", position = UDim2.fromOffset(14, 14), parent = c, zIndex = 2 })
-	label({ Text = title, Font = FONT_B, TextSize = 17, Size = UDim2.new(1, -90, 0, 22), Position = UDim2.fromOffset(80, 14) }).Parent = c
-	label({ Text = blurb, TextSize = 13, TextColor3 = COL.dim, TextYAlignment = Enum.TextYAlignment.Top,
-		Size = UDim2.new(1, -92, 1, -84), Position = UDim2.fromOffset(80, 38) }).Parent = c
-	if badge then
-		local b = label({ Text = badge, Font = FONT_B, TextSize = 12, TextColor3 = COL.bg, TextXAlignment = Enum.TextXAlignment.Center,
-			BackgroundTransparency = 0, BackgroundColor3 = COL.gold, Size = UDim2.fromOffset(90, 20), Position = UDim2.new(1, -98, 0, -8),
-			ZIndex = 3 })
-		corner(6).Parent = b
-		b.Parent = c
-	end
-	c.Parent = parent
+-- one thing for sale: icon, name, what it does, and a button with its price
+local function card(parent: Instance, order: number, icon: string, color: Color3, title: string, blurb: string, tag: string?, rarity: string?): Frame
+	local c = UIKit.card(parent, { LayoutOrder = order })
+	IconFactory.make(icon, { size = 48, color = color, rarity = rarity or "Epic", position = UDim2.fromOffset(12, 12), parent = c, zIndex = 1 })
+	UIKit.text(c, title, "head", { TextSize = 16, Position = UDim2.fromOffset(70, tag and 12 or 24), Size = UDim2.new(1, -80, 0, 22) })
+	if tag then UIKit.text(c, tag, "tag", { TextColor3 = COL.gold, Position = UDim2.fromOffset(70, 35), Size = UDim2.new(1, -80, 0, 20) }) end
+	UIKit.text(c, blurb, "small", {
+		TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(12, 68), Size = UDim2.new(1, -24, 1, -68 - UIKit.TOUCH - 14),
+	})
 	return c
 end
 
-local function priceText(price: number) return ("%s %d"):format(ROBUX, price) end
+local function buyButton(c: Instance, name: string, text: string, onClick: (() -> ())?)
+	local b = UIKit.button(c, text, "quiet", UDim2.new(1, -24, 0, UIKit.TOUCH), UDim2.new(0, 12, 1, -UIKit.TOUCH - 10), onClick)
+	b.Name = "Buy_" .. name
+	UIKit.setButton(b, { on = onClick ~= nil, color = COL.gold })
+	return b
+end
 
-local function grid(order: number, cellH: number): Frame
-	local g = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = order }, {
-		make("UIGridLayout", { CellSize = UDim2.new(0.333, -10, 0, cellH), CellPadding = UDim2.fromOffset(12, 14), SortOrder = Enum.SortOrder.LayoutOrder }),
-	})
-	g.Parent = body
-	return g
+local function owned(c: Instance)
+	local b = buyButton(c, "Owned", "Owned", nil)
+	b.TextColor3 = COL.good
 end
 
 local function heading(order: number, text: string, sub: string?)
-	label({ Text = text .. (sub and ('   <font size="13" color="#%s">%s</font>'):format(COL.dim:ToHex(), sub) or ""),
-		Font = FONT_H, TextSize = 19, TextColor3 = COL.gold, Size = UDim2.new(1, -8, 0, 30), LayoutOrder = order }).Parent = body
+	UIKit.text(body, text .. (sub and ('   <font size="14" color="#%s">%s</font>'):format(COL.dim:ToHex(), sub) or ""), "head", {
+		RichText = true, TextColor3 = COL.gold, Size = UDim2.new(1, 0, 0, 26), LayoutOrder = order,
+	})
+end
+
+-- cards three across, as tall as they need to be
+local function grid(order: number, cellH: number): Frame
+	return create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = order, Parent = body }, {
+		create("UIGridLayout", { CellSize = UDim2.new(1 / 3, -8, 0, cellH), CellPadding = UDim2.fromOffset(12, 12), SortOrder = Enum.SortOrder.LayoutOrder }),
+	})
 end
 
 local function productCards(section: string, order: number)
-	local g = grid(order, 150)
-	local i = 0
-	for _, p in Monetization.Products do
-		if p.Section == section then
-			i += 1
-			local c = card(g, i, p.Icon, p.Color, p.Name, p.Blurb, p.Badge, section == "Shards" and "Legendary" or "Epic")
-			if p.ProductId ~= 0 then
-				button(c, priceText(p.Price), p.Color, function()
-					MarketplaceService:PromptProductPurchase(player, p.ProductId)
-				end)
-			else
-				button(c, "Coming soon", nil, nil)
-			end
+	local g = grid(order, CARD_H)
+	for i, p in Monetization.Products do
+		if p.Section ~= section then continue end
+		local c = card(g, i, p.Icon, p.Color, p.Name, p.Blurb, p.Badge, section == "Shards" and "Legendary" or "Epic")
+		if p.ProductId ~= 0 then
+			buyButton(c, p.Id, priceText(p.Price), function() MarketplaceService:PromptProductPurchase(player, p.ProductId) end)
+		else
+			buyButton(c, p.Id, "Coming soon", nil)
 		end
 	end
 end
 
 -- Run aids: what you hold, and how it's used
 local function runAids(d)
-	heading(1, "Your run aids")
-	local row = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -8, 0, 168), LayoutOrder = 2 }, {
-		make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 12) }),
-	})
-	row.Parent = body
-	-- feathers
-	local f = make("Frame", { BackgroundColor3 = COL.panel, BorderSizePixel = 0, Size = UDim2.new(0.5, -6, 1, 0) },
-		{ corner(12), stroke(Color3.fromRGB(255, 150, 70), 0.5) })
-	IconFactory.make("wing", { size = 48, color = Color3.fromRGB(255, 150, 70), rarity = "Epic", position = UDim2.fromOffset(14, 14), parent = f, zIndex = 2 })
-	label({ Text = ("Phoenix Feathers: <b>%d</b>"):format(d.feathers), Font = FONT_B, TextSize = 17,
-		Size = UDim2.new(1, -80, 0, 22), Position = UDim2.fromOffset(72, 16) }).Parent = f
-	label({ Text = "On a killing blow, one burns and you rise at half health. At most one per run.",
-		TextSize = 13, TextColor3 = COL.dim, Size = UDim2.new(1, -84, 0, 40), Position = UDim2.fromOffset(72, 42) }).Parent = f
-	local tog = make("TextButton", {
-		Text = d.autoFeather and "✓ Use automatically" or "Saving them (off)", Font = FONT_B, TextSize = 14,
-		TextColor3 = d.autoFeather and COL.bg or COL.text, BackgroundColor3 = d.autoFeather and COL.good or COL.panel2,
-		Size = UDim2.new(0, 190, 0, 32), Position = UDim2.new(0, 72, 1, -46), BorderSizePixel = 0,
-	}, { corner(8) })
-	tog.Activated:Connect(function() send({ op = "feather", on = not d.autoFeather }) end)
-	tog.Parent = f
-	f.Parent = row
+	local g = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 150), LayoutOrder = 1, Parent = body }, { UIKit.list(12, true) })
+	local function held(order: number, icon: string, color: Color3, title: string, note: string): Frame
+		local c = UIKit.card(g, { LayoutOrder = order, Size = UDim2.new(0.5, -6, 1, 0) })
+		IconFactory.make(icon, { size = 40, color = color, rarity = "Epic", position = UDim2.fromOffset(12, 12), parent = c, zIndex = 1 })
+		UIKit.text(c, title, "head", { TextSize = 16, Position = UDim2.fromOffset(62, 10), Size = UDim2.new(1, -74, 0, 22) })
+		UIKit.text(c, note, "small", { TextWrapped = true, RichText = true, Position = UDim2.fromOffset(62, 33), Size = UDim2.new(1, -74, 0, 52) })
+		return c
+	end
+	local f = held(1, "wing", EMBER, ("Phoenix Feathers: %d"):format(d.feathers), "On a killing blow, one burns and you rise at half health. At most one per run.")
+	local auto = UIKit.button(f, d.autoFeather and "Used by themselves" or "Saved: tap to use them", "quiet", UDim2.new(1, -24, 0, UIKit.TOUCH), UDim2.new(0, 12, 1, -UIKit.TOUCH - 10), function()
+		send({ op = "feather", on = not d.autoFeather })
+	end)
+	auto.Name = "Feathers"
+	UIKit.setButton(auto, { color = d.autoFeather and COL.good or COL.text })
 	-- descent keys
-	local k = make("Frame", { BackgroundColor3 = COL.panel, BorderSizePixel = 0, Size = UDim2.new(0.5, -6, 1, 0) },
-		{ corner(12), stroke(Color3.fromRGB(120, 230, 160), 0.5) })
-	IconFactory.make("scroll", { size = 48, color = Color3.fromRGB(120, 230, 160), rarity = "Epic", position = UDim2.fromOffset(14, 14), parent = k, zIndex = 2 })
-	label({ Text = ("Descent Keys: <b>%d</b>"):format(d.deepStarts), Font = FONT_B, TextSize = 17,
-		Size = UDim2.new(1, -80, 0, 22), Position = UDim2.fromOffset(72, 16) }).Parent = k
 	local note
 	if #d.deepFloors == 0 then
 		note = "Beat the first boss (floor 5) to open a starting point past it."
 	elseif d.deepArm then
-		note = ("Armed: your next run starts on <b>floor %d</b>. Pick it again to cancel."):format(d.deepArm)
+		note = ("Your next run starts on <b>floor %d</b>. Pick it again to cancel."):format(d.deepArm)
 	else
-		note = "Pick where your next run starts. Only floors past bosses you've reached."
+		note = "Pick where your next run starts, past bosses you've reached."
 	end
-	label({ Text = note, TextSize = 13, TextColor3 = COL.dim, Size = UDim2.new(1, -84, 0, 40), Position = UDim2.fromOffset(72, 42) }).Parent = k
-	local floors = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -84, 0, 34), Position = UDim2.new(0, 72, 1, -48) }, {
-		make("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6) }),
-	})
+	local k = held(2, "scroll", KEY, ("Descent Keys: %d"):format(d.deepStarts), note)
+	local floors = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -24, 0, UIKit.TOUCH), Position = UDim2.new(0, 12, 1, -UIKit.TOUCH - 10), Parent = k }, { UIKit.list(6, true) })
 	-- the deepest six starting points
 	local list = d.deepFloors
 	for i = math.max(1, #list - 5), #list do
 		local fl = list[i]
 		local armed = d.deepArm == fl
-		local ok = d.deepStarts > 0
-		local b = make("TextButton", {
-			Text = ("F%d"):format(fl), Font = FONT_B, TextSize = 14, AutoButtonColor = ok,
-			TextColor3 = armed and COL.bg or (ok and COL.text or COL.dim),
-			BackgroundColor3 = armed and Color3.fromRGB(120, 230, 160) or COL.panel2,
-			Size = UDim2.fromOffset(46, 32), BorderSizePixel = 0,
-		}, { corner(8) })
-		if ok then b.Activated:Connect(function() send({ op = "deep", floor = (not armed) and fl or nil }) end) end
-		b.Parent = floors
+		local b = UIKit.button(floors, tostring(fl), "quiet", UDim2.new(1 / 6, -5, 1, 0), nil, function()
+			send({ op = "deep", floor = (not armed) and fl or nil })
+		end)
+		b.Name = "Floor_" .. fl
+		b.LayoutOrder = i
+		UIKit.setButton(b, { on = d.deepStarts > 0, color = armed and KEY or COL.text })
+		UIKit.mark(b, armed and KEY or nil)
 	end
-	floors.Parent = k
-	k.Parent = row
-	heading(3, "Buy run aids")
-	productCards("Run aids", 4)
+	productCards("Run aids", 2)
 end
 
 local function passes(d)
 	heading(1, "Passes", "bought once, yours forever")
-	local g = grid(2, 170)
+	local g = grid(2, CARD_H + 20)
 	for i, p in Monetization.Passes do
 		local c = card(g, i, p.Icon, p.Color, p.Name, p.Blurb, nil, "Legendary")
 		if d.owned[p.Id] then
-			button(c, "✓ Owned", COL.good, nil).TextColor3 = COL.good
+			owned(c)
 		elseif p.PassId ~= 0 then
-			button(c, priceText(p.Price), p.Color, function()
-				MarketplaceService:PromptGamePassPurchase(player, p.PassId)
-			end)
+			buyButton(c, p.Id, priceText(p.Price), function() MarketplaceService:PromptGamePassPurchase(player, p.PassId) end)
 		else
-			button(c, "Coming soon", nil, nil)
+			buyButton(c, p.Id, "Coming soon", nil)
 		end
 	end
 	-- the Grimoire's ability picker, for the hero in hand
 	if d.owned.Grimoire then
 		heading(3, ("Grimoire: %s's ability"):format(d.className), d.inRun and "change it in the castle" or "pick one, then start a run")
-		local g2 = grid(4, 64)
+		local g2 = grid(4, 60)
 		for i, a in d.abilities do
 			local chosen = (d.abilityChoice or d.classAbility) == a.id
-			local own = a.id == d.classAbility
-			local b = make("TextButton", {
-				Text = ("<b>%s</b>\n<font size=\"12\">%s</font>"):format(a.name, own and "its own" or ("from the " .. a.from)),
-				RichText = true, Font = FONT_R, TextSize = 15, AutoButtonColor = true, LayoutOrder = i,
-				TextColor3 = chosen and COL.bg or COL.text, BackgroundColor3 = chosen and Color3.fromRGB(200, 140, 255) or COL.panel,
-				BorderSizePixel = 0,
-			}, { corner(10), stroke(Color3.fromRGB(200, 140, 255), chosen and 0 or 0.6) })
-			b.Activated:Connect(function() send({ op = "ability", id = a.id }) end)
-			b.Parent = g2
+			UIKit.row(g2, {
+				name = "Ability_" .. a.id, order = i, h = 60, title = a.name, sub = a.id == d.classAbility and "its own" or "from the " .. a.from,
+				mark = chosen and COL.gold or nil, onClick = function() send({ op = "ability", id = a.id }) end,
+			})
 		end
 	end
-	label({ Text = "Premium looks (slash colours, auras, trails) are in the Wardrobe: open the castle menu and pick <b>Looks</b>.",
-		TextSize = 13, TextColor3 = COL.dim, Size = UDim2.new(1, -8, 0, 36), LayoutOrder = 9 }).Parent = body
+	UIKit.para(body, "Premium looks (slash colours, auras, trails) are in the Wardrobe.", "small", 9, COL.dim)
 end
 
 local function heroes(d)
 	heading(1, "Heroes", "each one unlocks for good")
-	local g = grid(2, 150)
+	local g = grid(2, CARD_H)
 	for i, h in d.heroes do
 		local c = card(g, i, "crown", h.color or COL.gold, h.name, ("Signature ability: %s."):format(h.ability or "?"), nil, "Legendary")
 		if h.owned then
-			button(c, "✓ Owned", COL.good, nil).TextColor3 = COL.good
+			owned(c)
 		elseif h.passId ~= 0 then
-			button(c, "Get hero", COL.gold, function()
-				MarketplaceService:PromptGamePassPurchase(player, h.passId)
+			local b = buyButton(c, "Hero" .. i, "Get hero", function() MarketplaceService:PromptGamePassPurchase(player, h.passId) end)
+			UIKit.passPrice(h.passId, function(price)
+				if b.Parent then b.Text = priceText(price) end
 			end)
 		else
-			button(c, "Coming soon", nil, nil)
+			buyButton(c, "Hero" .. i, "Coming soon", nil)
 		end
 	end
 end
 
-local function render()
+function render()
 	local d = last
 	if not d then return end
-	balance.Text = ('<font color="#%s">◆</font> %d Shards     <font color="#%s">●</font> %d Echoes     <font color="#%s">✦</font> %d Feathers     <font color="#%s">✧</font> %d Keys')
-		:format(SOUL:ToHex(), d.shards, COL.echo:ToHex(), d.echoes, Color3.fromRGB(255, 150, 70):ToHex(), d.feathers,
-			Color3.fromRGB(120, 230, 160):ToHex(), d.deepStarts)
-	for name, b in tabButtons do
-		local on = name == current
-		b.BackgroundColor3 = on and SOUL or COL.panel
-		b.TextColor3 = on and COL.bg or COL.text
-	end
-	for _, c in body:GetChildren() do
-		if c:IsA("GuiObject") then c:Destroy() end
-	end
-	if current == "Shards" then
-		heading(1, "Soul Shards", "for the Soul Tree in the castle")
-		label({ Text = "Bosses (first defeat) and Soul Geodes still give shards free. These just get you there sooner.",
-			TextSize = 13, TextColor3 = COL.dim, Size = UDim2.new(1, -8, 0, 20), LayoutOrder = 2 }).Parent = body
-		productCards("Shards", 3)
-	elseif current == "Echoes" then
-		heading(1, "Echoes", "for the Echo Forge, the Smith, heroes and the Wardrobe")
-		productCards("Echoes", 2)
-	elseif current == "Run aids" then
-		runAids(d)
-	elseif current == "Passes" then
-		passes(d)
-	elseif current == "Heroes" then
-		heroes(d)
-	end
+	win:money("Shards", "◆ " .. d.shards, SOUL)
+	win:money("Echoes", "◈ " .. Util.abbreviate(d.echoes), COL.echo)
+	setTab(current)
+	win:redraw(function()
+		UIKit.clear(body)
+		if current == "Shards" then
+			heading(1, "Soul Shards", "for the Soul Tree in the castle")
+			productCards("Shards", 2)
+			UIKit.para(body, "Bosses (first defeat) and Soul Geodes still give shards free. These just get you there sooner.", "small", 3, COL.dim)
+		elseif current == "Echoes" then
+			heading(1, "Echoes", "for the Forge, the Smith, heroes and the Wardrobe")
+			productCards("Echoes", 2)
+		elseif current == "Run aids" then
+			runAids(d)
+		elseif current == "Passes" then
+			passes(d)
+		elseif current == "Heroes" then
+			heroes(d)
+		end
+		UIKit.para(body, "Prices are in Robux and shown before you buy. Every item is exactly what it says: nothing random.", "small", 99, COL.dim)
+	end)
 end
 
 local function build()
-	gui = make("ScreenGui", { Name = "StoreGui", ResetOnSpawn = false, IgnoreGuiInset = true, Enabled = false,
-		ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 21 })
-	local shade = make("TextButton", { Text = "", AutoButtonColor = false, BackgroundColor3 = Color3.new(0, 0, 0),
-		BackgroundTransparency = 0.35, Size = UDim2.fromScale(1, 1) })
-	shade.Activated:Connect(close)
-	shade.Parent = gui
-	panel = make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1080, 640),
-		BackgroundColor3 = COL.panel2, BorderSizePixel = 0,
-	}, { corner(14), stroke(COL.gold, 0.5, 2),
-		-- a UIGradient multiplies the fill: light keys over the panel colour
-		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 240, 230), Color3.fromRGB(110, 100, 115)) }) })
-	local scale = make("UIScale", {})
-	scale.Parent = panel
-	local function fit()
-		local cam = workspace.CurrentCamera
-		if not cam then return end
-		local v = cam.ViewportSize
-		scale.Scale = math.min(1, (v.X - 24) / 1080, (v.Y - GuiService:GetGuiInset().Y - 24) / 640)
-	end
-	fit()
-	if workspace.CurrentCamera then workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(fit) end
-
-	label({ Text = "Store", Font = FONT_H, TextSize = 30, TextColor3 = COL.gold, Size = UDim2.new(0, 200, 0, 36), Position = UDim2.fromOffset(24, 14) }).Parent = panel
-	balance = label({ Font = FONT_B, TextSize = 16, TextXAlignment = Enum.TextXAlignment.Right,
-		Size = UDim2.new(1, -300, 0, 36), Position = UDim2.fromOffset(220, 14) })
-	balance.Parent = panel
-	local closeBtn = make("TextButton", { Text = "X", Font = FONT_B, TextSize = 20, TextColor3 = COL.text,
-		BackgroundColor3 = COL.panel, Size = UDim2.fromOffset(40, 40), Position = UDim2.new(1, -54, 0, 12), BorderSizePixel = 0 }, { corner(8) })
-	closeBtn.Activated:Connect(close)
-	closeBtn.Parent = panel
-
-	tabsFrame = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0, 170, 1, -90), Position = UDim2.fromOffset(20, 70) }, {
-		make("UIListLayout", { Padding = UDim.new(0, 8), SortOrder = Enum.SortOrder.LayoutOrder }),
+	gui = create("ScreenGui", {
+		Name = "StoreGui", ResetOnSpawn = false, IgnoreGuiInset = true, Enabled = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling, DisplayOrder = 21,
 	})
-	for i, name in TABS do
-		local b = make("TextButton", { Text = name, Font = FONT_B, TextSize = 17, LayoutOrder = i,
-			Size = UDim2.new(1, 0, 0, 44), BackgroundColor3 = COL.panel, TextColor3 = COL.text, BorderSizePixel = 0 }, { corner(10) })
-		b.Activated:Connect(function() current = name; render() end)
-		b.Parent = tabsFrame
-		tabButtons[name] = b
-	end
-	label({ Text = "Prices are in Robux and shown before you buy. Every item is exactly what it says: nothing random.",
-		TextSize = 12, TextColor3 = COL.dim, LayoutOrder = 99, Size = UDim2.new(1, 0, 0, 64) }).Parent = tabsFrame
-	tabsFrame.Parent = panel
-
-	body = make("ScrollingFrame", {
-		BackgroundTransparency = 1, BorderSizePixel = 0, ScrollBarThickness = 5, ScrollBarImageColor3 = COL.stroke,
-		Size = UDim2.new(1, -230, 1, -90), Position = UDim2.fromOffset(206, 70),
-		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.Y,
-	}, { make("UIListLayout", { Padding = UDim.new(0, 10), SortOrder = Enum.SortOrder.LayoutOrder }),
-		make("UIPadding", { PaddingTop = UDim.new(0, 10), PaddingRight = UDim.new(0, 4) }) })
-	body.Parent = panel
-
-	panel.Parent = gui
-	gui.Parent = player:WaitForChild("PlayerGui")
-	UserInputService.InputBegan:Connect(function(input)
-		if gui.Enabled and (input.KeyCode == Enum.KeyCode.Escape or input.KeyCode == Enum.KeyCode.ButtonB) then close() end
+	UIKit.fit(gui)
+	win = UIKit.window({ parent = gui, gui = gui, name = "StoreOverlay", title = "Store", w = 1060, h = 640 })
+	local tabs = {}
+	for _, t in { "Shards", "Echoes", "Run aids", "Passes", "Heroes" } do table.insert(tabs, { t, t }) end
+	setTab = UIKit.tabs(win.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), tabs, function(t)
+		current = t
+		body.CanvasPosition = Vector2.zero
+		render()
 	end)
+	body = UIKit.scroll(win.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, 0, 1, -UIKit.TOUCH - 4), UIKit.list(12))
+	gui.Parent = player:WaitForChild("PlayerGui")
 end
 
 function StoreUI:Show(d)
 	if not gui then build() end
 	last = d
-	if d.open then gui.Enabled = true end
-	if gui.Enabled then render() end
+	if d.open then win:open() end
+	if win.isOpen then render() end
 end
 
 function StoreUI:IsOpen(): boolean
-	return gui ~= nil and gui.Enabled
+	return win ~= nil and win.isOpen
 end
 
 function StoreUI:Init(_ctx)

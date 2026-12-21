@@ -25,7 +25,7 @@ local nextAttackTime: { [Player]: number } = {}
 local swingStreak: { [Player]: { n: number, at: number } } = {}
 
 -- dodge roll (Hades / Dead Cells): a short dash with invulnerability frames
-local DODGE_COOLDOWN = 0.8
+local DODGE_COOLDOWN = GameConfig.RollCooldown
 local DODGE_IFRAMES = 0.34
 local lastDodge: { [Player]: number } = {}
 local iframesUntil: { [Player]: number } = {}
@@ -93,7 +93,7 @@ local function computeOutgoing(runState, weapon): (number, boolean)
 		local hum = Util.getHumanoid(runState.Player.Character)
 		if hum and hum.MaxHealth > 0 then
 			local missing = 1 - (hum.Health / hum.MaxHealth)
-			base *= (1 + missing) -- up to +100%
+			base *= (1 + 0.7 * missing) -- up to +70%
 		end
 	end
 
@@ -218,6 +218,29 @@ CombatService.Stun = stun
 CombatService.Dot = function(enemy: Model, player: Player, total: number, dur: number, kind: string) dot(enemy, player, total, dur, kind) end
 CombatService.Chain = chain
 
+-- ===== healing from fighting =====
+-- Lifesteal, heal on kill and weapon siphons all draw on one pool that refills
+-- slowly. Damage grows far faster than health does, so without it a deep
+-- build healed faster than anything could hurt it.
+local sustain: { [Player]: { pool: number, at: number } } = {}
+function CombatService:Sustain(player: Player, amount: number)
+	local hum = Util.getHumanoid(player.Character)
+	if not hum or hum.Health <= 0 or hum.Health >= hum.MaxHealth or amount <= 0 then return end
+	local runState = services.RunManager:GetRunState(player)
+	if runState and runState.Downed then return end
+	local now = os.clock()
+	local s = sustain[player]
+	if not s then
+		s = { pool = GameConfig.SustainBurst, at = now }
+		sustain[player] = s
+	end
+	s.pool = math.min(GameConfig.SustainBurst, s.pool + (now - s.at) * GameConfig.SustainPerSecond)
+	s.at = now
+	local heal = math.min(amount, s.pool * hum.MaxHealth)
+	s.pool -= heal / hum.MaxHealth
+	hum.Health = math.min(hum.MaxHealth, hum.Health + heal)
+end
+
 -- ===== apply damage to an enemy =====
 -- opts = { attacker(Player?), knockFrom(Vector3?), knockback(number?), isCrit(bool?) }
 function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
@@ -242,12 +265,9 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 		if vuln > 0 and os.clock() < ((enemy:GetAttribute("BurnUntil") :: number?) or 0) then
 			amount *= 1 + vuln
 		end
-		-- lifesteal (capped so it can't make you unkillable)
+		-- lifesteal is capped low: staying alive should cost something
 		if runState and runState.Modifiers.Lifesteal > 0 then
-			-- lifesteal is capped low: staying alive should cost something
-			local heal = amount * math.min(0.08, runState.Modifiers.Lifesteal)
-			local phum = Util.getHumanoid(opts.attacker.Character)
-			if phum then phum.Health = math.min(phum.MaxHealth, phum.Health + heal) end
+			CombatService:Sustain(opts.attacker, amount * math.min(0.08, runState.Modifiers.Lifesteal))
 		end
 	end
 
@@ -268,8 +288,13 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 			end
 		end
 	end
+	-- the weapon's aura has its say on a weapon hit, and on whatever kills
+	if opts.weaponId and opts.attacker and not opts.dot and not opts.sig then
+		amount = services.WeaponAuras:OnHit(opts.attacker, enemy, hum, amount, opts.weaponId)
+	end
 	local hitBefore = amount
 	hum:TakeDamage(amount)
+	if opts.attacker and hum.Health <= 0 then services.WeaponAuras:OnKill(opts.attacker) end
 	if sig then CombatService:_signature(enemy, opts.attacker, sig, sigProc, hitBefore, hum.Health <= 0) end
 	if not opts.dot then services.EnemyService:FlashHit(enemy) end
 	if opts.weaponId and opts.attacker and hum.Health > 0 then
@@ -329,23 +354,27 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	end
 
 	local runState = services.RunManager:GetRunState(player)
+	-- picking a boon while friends fight on: nothing can touch you
+	if runState and services.UpgradeService:IsChoosing(player) and services.RunManager:IsCoop(player) then return end
 
 	if runState then
 		-- dodge
-		if runState.Modifiers.DodgeChance > 0 and math.random() < runState.Modifiers.DodgeChance then
+		if math.random() < math.min(GameConfig.DodgeCap, runState.Modifiers.DodgeChance) then
 			Net:Get(Net.Names.CombatFeedback):FireClient(player, {
 				kind = "dodge",
 				position = (Util.getRoot(player.Character) :: BasePart).Position,
 			})
 			return
 		end
-		-- armor (flat reduction): blocks at most 60% of any hit, so stacking it
+		-- armor (flat reduction): blocks only part of any hit, so stacking it
 		-- softens small hits a lot without making you immune
-		amount = math.max(1, amount * 0.4, amount - runState.DerivedStats.Armor)
-		-- gear's damage reduction (percent, capped in Gear)
-		local dr = runState.Modifiers.DamageReductionPct or 0
+		amount = math.max(1, amount * (1 - GameConfig.ArmorBlockCap), amount - runState.DerivedStats.Armor)
+		-- damage reduction from gear and boons
+		local dr = math.min(GameConfig.DamageReductionCap, runState.Modifiers.DamageReductionPct or 0)
 		if dr > 0 then amount = math.max(1, amount * (1 - dr)) end
 		if curseKills[player] then amount *= CURSE_MULT end
+		-- foes kill in a few hits, never in one from full health
+		amount = math.min(amount, hum.MaxHealth * GameConfig.HitCap)
 		-- thorns reflect to attacker source (handled where enemies hit; reflect on the nearest enemy)
 		if runState.Modifiers.ThornsPct > 0 and fromPos then
 			local reflect = amount * math.min(0.75, runState.Modifiers.ThornsPct)
@@ -392,8 +421,10 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>A Phoenix Feather burns.</b> You rise again.", rarity = "Legendary" })
 	end
 	-- no feather burned: once per run the hero goes down instead of dying,
-	-- and is offered a revive (a feather they hold, or one to buy)
-	if runState and amount >= hum.Health and not runState.ReviveOffered and not runState.FeatherUsed then
+	-- and is offered a revive (a feather they hold, or one to buy). With a
+	-- friend still standing they always go down, and the friend can raise them
+	if runState and amount >= hum.Health and ((not runState.ReviveOffered and not runState.FeatherUsed)
+		or services.RunManager:StandingAllies(player) > 0) then
 		CombatService:_goDown(player, runState, hum)
 		return
 	end
@@ -449,6 +480,8 @@ end
 -- ===== downed: the revive offer =====
 local REVIVE_WINDOW = 20 -- seconds to decide
 local REVIVE_BUYING = 45 -- once the purchase prompt is open
+local ALLY_WINDOW = 45 -- with a friend standing, how long they have to reach you
+local ALLY_HEAL = 0.4 -- health a friend raises you with
 
 local function featherProduct()
 	for _, p in Monetization.Products do
@@ -457,37 +490,126 @@ local function featherProduct()
 	return nil
 end
 
-function CombatService:_goDown(player: Player, runState, hum: Humanoid)
-	runState.ReviveOffered = true
-	runState.Downed = true
-	hum.Health = 1
-	iframesUntil[player] = math.huge
-	local root = Util.getRoot(player.Character)
-	if root then root.Anchored = true end
+-- the prompt a friend holds to raise a downed hero
+local function revivePrompt(player: Player, root: BasePart)
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.Name = "RevivePrompt"
+	prompt.ActionText = "Revive"
+	prompt.ObjectText = player.DisplayName
+	prompt.HoldDuration = 2.5
+	prompt.KeyboardKeyCode = Enum.KeyCode.F -- E already interacts with rooms
+	prompt.MaxActivationDistance = 10
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = root
+	prompt.Triggered:Connect(function(friend)
+		local rs = services.RunManager:GetRunState(friend)
+		if friend == player or not rs or not rs.Alive or rs.Downed then return end
+		if not table.find(services.RunManager:Members(player), friend) then return end
+		if CombatService:ReviveAlly(player, ALLY_HEAL) then
+			Net:Get(Net.Names.Notify):FireClient(player, { text = ("<b>%s</b> pulls you back to your feet."):format(friend.DisplayName), rarity = "Epic" })
+		end
+	end)
+end
+
+function CombatService:_offerRevive(player: Player, runState, window: number, ally: boolean, offer: boolean)
 	local token = {}
 	runState.DownToken = token
 	local p = featherProduct()
 	local profile = services.DataService:Get(player)
-	local feathers = profile and profile.Store and profile.Store.Feathers or 0
 	Net:Get(Net.Names.ReviveOffer):FireClient(player, {
-		seconds = REVIVE_WINDOW, feathers = feathers,
+		seconds = window, feathers = profile and profile.Store and profile.Store.Feathers or 0,
 		productId = p and p.ProductId or 0, price = p and p.Price or 0,
+		ally = ally or nil, noOffer = (not offer) or nil,
 	})
-	task.delay(REVIVE_WINDOW, function()
+	task.delay(window, function()
 		if runState.DownToken == token and runState.Downed and not runState.Buying then
 			CombatService:_stayDown(player, runState)
 		end
 	end)
 end
 
+function CombatService:_goDown(player: Player, runState, hum: Humanoid)
+	local ally = services.RunManager:StandingAllies(player) > 0
+	-- the feather offer comes once per run; a friend can come every time
+	local offer = not runState.ReviveOffered and not runState.FeatherUsed
+	runState.ReviveOffered = true
+	runState.PanelOffer = offer
+	runState.WipeTold = not ally
+	runState.Downed = true
+	player:SetAttribute("Downed", true)
+	hum.Health = 1
+	iframesUntil[player] = math.huge
+	local root = Util.getRoot(player.Character)
+	if root then
+		root.Anchored = true
+		if services.RunManager:IsCoop(player) then
+			-- lying where they fell, so friends can see who needs help
+			root.CFrame = root.CFrame * CFrame.new(0, -2, 0) * CFrame.Angles(math.rad(-90), 0, 0)
+			revivePrompt(player, root)
+		end
+	end
+	CombatService:_offerRevive(player, runState, ally and ALLY_WINDOW or REVIVE_WINDOW, ally, offer)
+	if services.RunManager:IsCoop(player) then
+		for _, m in services.RunManager:Members(player) do
+			if m ~= player then
+				Net:Get(Net.Names.Notify):FireClient(m, { text = ("<b>%s is down!</b> Reach them and hold Revive."):format(player.DisplayName), rarity = "Epic" })
+			end
+		end
+		if not ally then services.RunManager:CheckWipe(runState.Group) end
+	end
+end
+
+-- the last friend standing fell too: a hero with a feather offer gets the
+-- usual time to decide, the rest are lost
+function CombatService:OnWipe(player: Player, runState)
+	if runState.WipeTold then return end
+	runState.WipeTold = true
+	if runState.PanelOffer then
+		if not runState.Buying then CombatService:_offerRevive(player, runState, REVIVE_WINDOW, false, true) end
+	else
+		CombatService:_stayDown(player, runState)
+	end
+end
+
+-- end the downed state, whatever comes next
+local function clearDown(player: Player, runState)
+	runState.Downed = false
+	runState.Buying = false
+	runState.DownToken = nil
+	player:SetAttribute("Downed", nil)
+	local root = Util.getRoot(player.Character)
+	if not root then return end
+	local prompt = root:FindFirstChild("RevivePrompt")
+	if prompt then
+		prompt:Destroy()
+		-- back upright, facing the way they lay
+		local up = root.CFrame.UpVector * Vector3.new(1, 0, 1)
+		local at = root.Position + Vector3.new(0, 2.2, 0)
+		root.CFrame = up.Magnitude > 0.1 and CFrame.lookAt(at, at + up) or CFrame.new(at)
+	end
+	root.Anchored = false
+end
+
+-- a friend (or the way down to the next floor) puts a hero back on their feet
+function CombatService:ReviveAlly(player: Player, frac: number): boolean
+	local runState = services.RunManager:GetRunState(player)
+	if not runState or not runState.Downed then return false end
+	clearDown(player, runState)
+	local hum = Util.getHumanoid(player.Character)
+	local root = Util.getRoot(player.Character)
+	if hum then hum.Health = math.max(1, hum.MaxHealth * frac) end
+	iframesUntil[player] = os.clock() + 2.5
+	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Phoenix", userId = player.UserId, cframe = root and root.CFrame })
+	Net:Get(Net.Names.ReviveOffer):FireClient(player, { done = true })
+	return true
+end
+
 -- give up (or time ran out): the death goes through as normal
 function CombatService:_stayDown(player: Player, runState)
 	if not runState.Downed then return end
-	runState.Downed = false
-	runState.DownToken = nil
+	clearDown(player, runState)
 	iframesUntil[player] = 0
-	local root = Util.getRoot(player.Character)
-	if root then root.Anchored = false end
+	Net:Get(Net.Names.ReviveOffer):FireClient(player, { done = true })
 	local hum = Util.getHumanoid(player.Character)
 	if hum and hum.Health > 0 then hum.Health = 0 end
 end
@@ -501,12 +623,9 @@ function CombatService:TryRevive(player: Player): boolean
 	if not s or (s.Feathers or 0) <= 0 then return false end
 	s.Feathers -= 1
 	runState.FeatherUsed = true
-	runState.Downed = false
-	runState.Buying = false
-	runState.DownToken = nil
+	clearDown(player, runState)
 	local hum = Util.getHumanoid(player.Character)
 	local root = Util.getRoot(player.Character)
-	if root then root.Anchored = false end
 	if hum then hum.Health = hum.MaxHealth * Monetization.FEATHER_HEAL end
 	iframesUntil[player] = os.clock() + 3
 	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Phoenix", userId = player.UserId, cframe = root and root.CFrame })
@@ -552,7 +671,10 @@ function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?
 	local weapon = Weapons[runState.WeaponId] or Weapons.Sword
 	local cooldown = weapon.Cooldown / runState.DerivedStats.AttackSpeed
 	nextAttackTime[player] = now + cooldown
-	if player.Character then player.Character:SetAttribute("AttackInterval", cooldown) end
+	if player.Character then
+		player.Character:SetAttribute("AttackInterval", cooldown)
+		player.Character:SetAttribute("AttackReach", weapon.Range) -- limits the client's touch/gamepad assist
+	end
 
 	local dir = (aimDirection and aimDirection.Magnitude > 0)
 		and aimDirection.Unit
@@ -578,6 +700,18 @@ function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?
 	})
 end
 
+-- walls stop blows as well as shots. The foe counts as reachable when its middle
+-- or the near side of its body is in sight, so a pillar's edge or a low crate
+-- doesn't eat a fair hit.
+local function strikeReaches(root: BasePart, eroot: BasePart, radius: number): boolean
+	local from = root.Position + Vector3.new(0, 1, 0)
+	local to = eroot.Position
+	if services.EnemyService:HasLineOfSight(from, to) then return true end
+	local back = Vector3.new(from.X - to.X, 0, from.Z - to.Z)
+	if back.Magnitude > radius then to += back.Unit * radius end
+	return services.EnemyService:HasLineOfSight(from, Vector3.new(to.X, from.Y, to.Z))
+end
+
 function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 	-- A forward wedge: only enemies that are (a) within range, (b) within the
 	-- swing arc, and (c) actually in front of the player get hit. We sample from
@@ -586,25 +720,9 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 	local flatDir = Vector3.new(dir.X, 0, dir.Z)
 	if flatDir.Magnitude < 0.01 then flatDir = root.CFrame.LookVector end
 	flatDir = flatDir.Unit
-	local cone = weapon.ConeAngle or 55
-	-- aim assist for narrow weapons (spears, rapiers): turn the thrust toward
-	-- the nearest enemy in reach that's roughly where you're aiming
-	if cone < 50 then
-		local best, bestScore = nil, math.huge
-		for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range + 2) do
-			local er = enemy.PrimaryPart
-			if er then
-				local to = Vector3.new(er.Position.X - root.Position.X, 0, er.Position.Z - root.Position.Z)
-				local d = to.Magnitude
-				if d > 0.1 and d <= weapon.Range + 2 and to.Unit:Dot(flatDir) >= math.cos(math.rad(cone + 30)) then
-					-- prefer what's closest to the aim line, then what's closest
-					local score = (1 - to.Unit:Dot(flatDir)) * 20 + d * 0.1
-					if score < bestScore then best, bestScore = to.Unit, score end
-				end
-			end
-		end
-		if best then flatDir = best end
-	end
+	-- the swing goes where the hero aims; narrow weapons (spears, rapiers) get a
+	-- slightly wider arc than they look instead of turning toward a foe
+	local cone = math.max(weapon.ConeAngle or 55, 38)
 	local coneCos = math.cos(math.rad(cone))
 	local tanCone = math.tan(math.rad(math.min(cone, 80)))
 	local origin = root.Position + flatDir * (weapon.Range * 0.35)
@@ -638,7 +756,7 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 		local side = (toEnemy - flatDir * along).Magnitude
 		local inArc = toEnemy.Unit:Dot(flatDir) >= coneCos
 			or (along > 0 and side <= math.max(1.5, along * tanCone) + radius)
-		if dist <= weapon.Range + radius * 0.75 and inArc then
+		if dist <= weapon.Range + radius * 0.75 and inArc and strikeReaches(root, eroot, radius) then
 			local dmg, crit = computeOutgoing(runState, weapon)
 			CombatService:ApplyDamageToEnemy(enemy, dmg * cleave, {
 				attacker = player, knockFrom = root.Position,
@@ -649,33 +767,18 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 end
 
 function CombatService:_resolveRanged(player, runState, weapon, root, dir)
-	-- a light snap: an enemy within a few degrees of the shot gets it dead-on.
-	-- Magic (tomes, staves, wands) snaps wider and its bolts seek their target.
-	local magic = weapon.Family == "Tome" or weapon.Family == "Staff" or weapon.Family == "Wand"
-	local target: Model? = nil
-	do
-		local flatDir = Vector3.new(dir.X, 0, dir.Z)
-		if flatDir.Magnitude > 0.01 then
-			flatDir = flatDir.Unit
-			local best, bestDot = nil, math.cos(math.rad(magic and 20 or 8))
-			for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range or 90) do
-				local er = enemy.PrimaryPart
-				if er then
-					local to = Vector3.new(er.Position.X - root.Position.X, 0, er.Position.Z - root.Position.Z)
-					if to.Magnitude > 0.5 then
-						local d = to.Unit:Dot(flatDir)
-						if d > bestDot then best, bestDot, target = to.Unit, d, enemy end
-					end
-				end
-			end
-			dir = best or flatDir
-		end
+	-- shots fly exactly where the hero aims: no snapping, no seeking
+	local flatDir = Vector3.new(dir.X, 0, dir.Z)
+	if flatDir.Magnitude < 0.01 then
+		flatDir = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 	end
+	dir = flatDir.Magnitude > 0.01 and flatDir.Unit or Vector3.zAxis
 	local shots = 1 + runState.Modifiers.ProjectilesAdd
 	local pierce = (weapon.Pierce or 0) + runState.Modifiers.PierceAdd
 	local spread = 8 -- degrees between extra shots
 	for i = 1, shots do
-		local offset = (i - (shots + 1) / 2) * spread
+		-- the first shot goes dead ahead; extras fan out to alternate sides
+		local offset = math.floor(i / 2) * (i % 2 == 0 and 1 or -1) * spread
 		local rotated = CFrame.Angles(0, math.rad(offset), 0) * CFrame.new(dir)
 		local sdir = rotated.Position
 		local dmg, crit = computeOutgoing(runState, weapon)
@@ -686,7 +789,6 @@ function CombatService:_resolveRanged(player, runState, weapon, root, dir)
 			range = weapon.Range, pierce = pierce,
 			damage = dmg, color = weapon.Color, owner = player, weaponId = weapon.Id,
 			style = ProjectileStyles.forWeapon(weapon), knockback = weapon.Knockback,
-			homing = magic and math.rad(240) or nil, target = magic and target or nil,
 		})
 		if crit then
 			Net:Get(Net.Names.CombatFeedback):FireClient(player, { kind = "critflash" })
@@ -697,6 +799,8 @@ end
 function CombatService:_resolveAoE(player, runState, weapon, root)
 	local hitAt = {}
 	for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range) do
+		local eroot = enemy.PrimaryPart
+		if not eroot or not strikeReaches(root, eroot, enemy:GetAttribute("HitRadius") or 2) then continue end
 		local dmg, crit = computeOutgoing(runState, weapon)
 		CombatService:ApplyDamageToEnemy(enemy, dmg, {
 			attacker = player, knockFrom = root.Position,
@@ -749,6 +853,7 @@ end
 function CombatService:ClearPlayer(player: Player)
 	lastDodge[player] = nil
 	iframesUntil[player] = nil
+	sustain[player] = nil
 	if curseKills[player] then
 		curseKills[player] = nil
 		setCurseAura(player, false)

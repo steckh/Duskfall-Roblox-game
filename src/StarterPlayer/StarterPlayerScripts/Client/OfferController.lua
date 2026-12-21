@@ -1,7 +1,7 @@
 --!strict
 -- OfferController (client)
--- Keeps the Robux store in front of the player:
---   * a pulsing Store button on screen at all times (castle and runs)
+-- The Robux store, within reach but not in the way:
+--   * a Store button in the castle; in a run it is a line in the run's menu
 --   * a featured offer card in the castle, a little after arriving and then
 --     every few minutes, cycling through what the player doesn't own yet
 --   * offers when a run ends: a Phoenix Feather to rise again, the Echo Lantern
@@ -17,6 +17,9 @@ local Theme = require(ReplicatedStorage.Shared.Theme)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local IconFactory = require(script.Parent.IconFactory)
+local UIController = require(script.Parent.UIController)
+local UIKit = require(script.Parent.UIKit)
+local UISkin = require(script.Parent.UISkin)
 
 local OfferController = {}
 local player = Players.LocalPlayer
@@ -27,20 +30,13 @@ local storeData: any = nil
 
 local COL = Theme.UI
 local GOLD = Color3.fromRGB(255, 200, 80)
-local FONT_H, FONT_B, FONT_R = Theme.Fonts.Header, Theme.Fonts.Bold, Theme.Fonts.Regular
-local ROBUX = utf8.char(0xE002)
+local ROBUX = UIKit.ROBUX
 local HERO_PRICE = 249
 
 local FIRST_OFFER_DELAY = 45 -- seconds in the castle before the first card
 local OFFER_EVERY = 240 -- then one every few minutes while in the castle
 
-local function make(class: string, props, children: { Instance }?): any
-	local o = Instance.new(class)
-	for k, v in props do (o :: any)[k] = v end
-	for _, c in children or {} do c.Parent = o end
-	return o
-end
-local function corner(px: number) return make("UICorner", { CornerRadius = UDim.new(0, px) }) end
+local make = UIKit.create
 
 local function openStore()
 	Net:Get(Net.Names.StoreAction):FireServer({ op = "open" })
@@ -104,127 +100,62 @@ local function featured(): { Offer }
 end
 
 local function closeCard()
-	if card then
-		local c = card
-		card = nil
-		TweenService:Create(c, TweenInfo.new(0.2), { Position = c.Position + UDim2.fromOffset(420, 0) }):Play()
-		task.delay(0.22, function() c:Destroy() end)
-	end
+	if not card then return end
+	local c = card
+	card = nil
+	TweenService:Create(c, TweenInfo.new(0.12), { Position = c.Position + UDim2.fromOffset(0, 16) }):Play()
+	task.delay(0.12, function() c:Destroy() end)
 end
 
--- a card sliding in from the right with one offer (or two, stacked)
+-- a card with one offer (or two): bottom right, or beside the side buttons on a
+-- phone, where the right hand is on the action buttons
 local function showOffers(title: string, offers: { Offer })
 	if #offers == 0 then return end
 	closeCard()
-	local h = 64 + #offers * 96
-	local c = make("Frame", {
-		Name = "OfferCard", BackgroundColor3 = COL.panel, BorderSizePixel = 0,
-		Size = UDim2.fromOffset(380, h), AnchorPoint = Vector2.new(1, 1),
-		Position = UDim2.new(1, 420, 1, -130), ZIndex = 50,
-	}, { corner(14), make("UIStroke", { Color = GOLD, Thickness = 2, Transparency = 0.1 }) }) :: Frame
-	make("TextLabel", {
-		Text = title, Font = FONT_H, TextSize = 20, TextColor3 = GOLD, BackgroundTransparency = 1,
-		TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -60, 0, 28), Position = UDim2.fromOffset(16, 12), ZIndex = 51,
-	}).Parent = c
+	local small = UIKit.compact()
+	local at = small and UDim2.fromOffset(172, 88) or UDim2.new(1, -376, 1, -60 - #offers * 88 - 72)
+	local c = UIKit.card(nil, {
+		Name = "OfferCard", BackgroundColor3 = COL.panel, Size = UDim2.fromOffset(360, 60 + #offers * 88 + UIKit.TOUCH), Position = at + UDim2.fromOffset(0, 16),
+		Active = true, Visible = not (UISkin.MenuOpen() or UIKit.anyOpen()),
+	})
+	UIKit.text(c, title, "head", { TextColor3 = GOLD, Size = UDim2.new(1, -70, 0, 48), Position = UDim2.fromOffset(16, 2) })
 	local x = make("TextButton", {
-		Text = "×", Font = FONT_B, TextSize = 22, TextColor3 = COL.dim, BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(36, 36), Position = UDim2.new(1, -42, 0, 6), ZIndex = 52,
-	}) :: TextButton
+		Name = "Close", Text = "×", Font = Theme.Fonts.Bold, TextSize = 28, TextColor3 = COL.text, BackgroundTransparency = 1,
+		Size = UDim2.fromOffset(UIKit.TOUCH, UIKit.TOUCH), Position = UDim2.new(1, -UIKit.TOUCH - 2, 0, 2), Parent = c,
+	})
 	x.Activated:Connect(closeCard)
-	x.Parent = c
 	for i, o in offers do
-		local row = make("Frame", {
-			BackgroundColor3 = COL.bg, BackgroundTransparency = 0.2, BorderSizePixel = 0,
-			Size = UDim2.new(1, -24, 0, 86), Position = UDim2.fromOffset(12, 48 + (i - 1) * 96), ZIndex = 51,
-		}, { corner(10) }) :: Frame
-		IconFactory.make(o.icon, { size = 58, color = o.color, rarity = "Legendary", parent = row, zIndex = 52,
-			position = UDim2.new(0, 8, 0.5, 0), anchor = Vector2.new(0, 0.5) } :: any)
-		make("TextLabel", {
-			Text = o.name, Font = FONT_B, TextSize = 17, TextColor3 = COL.text, BackgroundTransparency = 1,
-			TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd,
-			Size = UDim2.new(1, -190, 0, 22), Position = UDim2.fromOffset(74, 8), ZIndex = 52,
-		}).Parent = row
-		make("TextLabel", {
-			Text = o.blurb, Font = FONT_R, TextSize = 13, TextColor3 = COL.dim, BackgroundTransparency = 1, TextWrapped = true,
-			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-			Size = UDim2.new(1, -190, 0, 50), Position = UDim2.fromOffset(74, 30), ZIndex = 52,
-		}).Parent = row
-		local buy = make("TextButton", {
-			Text = ROBUX .. " " .. tostring(o.price), Font = FONT_B, TextSize = 18, TextColor3 = COL.bg, BackgroundColor3 = GOLD,
-			AutoButtonColor = true, BorderSizePixel = 0, Size = UDim2.fromOffset(100, 40), Position = UDim2.new(1, -110, 0.5, -20), ZIndex = 52,
-		}, { corner(8) }) :: TextButton
-		buy.Activated:Connect(function() o.buy() end)
-		buy.Parent = row
-		row.Parent = c
+		local row = UIKit.card(c, { Size = UDim2.new(1, -24, 0, 80), Position = UDim2.fromOffset(12, 52 + (i - 1) * 88) })
+		IconFactory.make(o.icon, { size = 40, color = o.color, rarity = "Legendary", parent = row, zIndex = 1, position = UDim2.fromOffset(10, 10) } :: any)
+		UIKit.text(row, o.name, "strong", { Position = UDim2.fromOffset(60, 6), Size = UDim2.new(1, -168, 0, 20) })
+		UIKit.text(row, o.blurb, "small", {
+			TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(60, 26), Size = UDim2.new(1, -168, 0, 50),
+		})
+		local buy = UIKit.button(row, ROBUX .. " " .. tostring(o.price), "quiet", UDim2.fromOffset(92, UIKit.TOUCH), UDim2.new(1, -102, 0.5, -UIKit.TOUCH / 2), o.buy)
+		buy.Name = "Buy_" .. o.key
+		UIKit.setButton(buy, { color = GOLD })
 	end
 	local more = make("TextButton", {
-		Text = "See the whole Store  ›", Font = FONT_B, TextSize = 13, TextColor3 = GOLD, BackgroundTransparency = 1,
-		Size = UDim2.new(1, -24, 0, 18), Position = UDim2.new(0, 12, 1, -22), ZIndex = 52,
-	}) :: TextButton
+		Name = "More", Text = "See the whole Store", Font = Theme.Fonts.Bold, TextSize = 14, TextColor3 = COL.dim, BackgroundTransparency = 1,
+		Size = UDim2.new(1, 0, 0, UIKit.TOUCH), Position = UDim2.new(0, 0, 1, -UIKit.TOUCH), Parent = c,
+	})
 	more.Activated:Connect(function() closeCard(); openStore() end)
-	more.Parent = c
 	c.Parent = gui
 	card = c
-	TweenService:Create(c, TweenInfo.new(0.35, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Position = UDim2.new(1, -16, 1, -130) }):Play()
+	TweenService:Create(c, TweenInfo.new(0.15), { Position = at }):Play()
 end
 
--- the always-there Store button, pulsing gold
 local function buildStoreButton()
-	local b = make("TextButton", {
-		Name = "StoreButton", Text = "", AutoButtonColor = true, BackgroundColor3 = GOLD, BorderSizePixel = 0,
-		Size = UDim2.fromOffset(132, 46), Position = UDim2.fromOffset(16, 100), ZIndex = 40,
-	}, {
-		corner(12),
-		make("UIStroke", { Color = Color3.fromRGB(255, 240, 190), Thickness = 2 }),
-		make("UIGradient", { Color = ColorSequence.new(Color3.fromRGB(255, 225, 120), Color3.fromRGB(230, 150, 40)), Rotation = 90 }),
-	}) :: TextButton
-	local label = make("TextLabel", {
-		Text = ROBUX .. "  STORE", Font = FONT_H, TextSize = 20, TextColor3 = Color3.fromRGB(50, 30, 10), BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 1, 0), ZIndex = 41,
-	})
-	label.Parent = b
-	local badge = make("TextLabel", {
-		Text = "NEW", Font = FONT_B, TextSize = 11, TextColor3 = Color3.new(1, 1, 1), BackgroundColor3 = Color3.fromRGB(220, 50, 60),
-		Size = UDim2.fromOffset(38, 18), Position = UDim2.new(1, -24, 0, -8), ZIndex = 42,
-	}, { corner(9) })
-	badge.Parent = b
-	local scale = make("UIScale", { Scale = 1 })
-	scale.Parent = b
-	b.Activated:Connect(function()
-		badge.Visible = false
-		openStore()
-	end)
-	b.Parent = gui
-	-- in the castle: the big pulsing button, top left. In a run it shrinks to a
-	-- small icon beside the Build and Settings buttons, clear of the HUD.
-	local pulse = TweenService:Create(scale, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = 1.08 })
-	local wasInRun: boolean? = nil
-	local function layout()
-		local inRun = (ctx and ctx.state and ctx.state.inRun) and true or false
-		if inRun == wasInRun then return end
-		wasInRun = inRun
-		if inRun then
-			b.Size = UDim2.fromOffset(40, 40)
-			b.Position = UDim2.new(1, -156, 0, 352)
-			label.Text = ROBUX
-			label.TextSize = 22
-			badge.Visible = false
-			pulse:Cancel()
-			scale.Scale = 1
-		else
-			b.Size = UDim2.fromOffset(132, 46)
-			b.Position = UDim2.fromOffset(16, 100)
-			label.Text = ROBUX .. "  STORE"
-			label.TextSize = 20
-			pulse:Play()
-		end
-	end
-	layout()
+	local b = UIKit.sideButton(gui, "StoreButton", 1, "coin", GOLD, "Store", openStore)
+	UIController:AddRunMenu(40, "Store", "coin", "Store", nil, openStore)
+	-- the button and the card step aside for menus, and stay in the castle
 	task.spawn(function()
 		while b.Parent do
-			layout()
-			task.wait(0.5)
+			local busy = UISkin.MenuOpen() or UIKit.anyOpen() or (ctx.intro ~= nil and ctx.intro:IsPlaying())
+			b.Visible = not busy and not ctx.state.inRun
+			if card then card.Visible = not busy end
+			if ctx.state.inRun then closeCard() end
+			task.wait(0.2)
 		end
 	end)
 end
@@ -249,7 +180,7 @@ local function offerLoop()
 				local list = featured()
 				if #list > 0 then
 					turn = turn % #list + 1
-					showOffers("FEATURED OFFER", { list[turn] })
+					showOffers("Featured", { list[turn] })
 					task.delay(20, function() if card then closeCard() end end)
 				end
 				nextAt = inCastleFor + OFFER_EVERY
@@ -260,8 +191,12 @@ end
 
 -- ===== downed: the revive offer =====
 local revivePanel: Frame? = nil
+local reviveScreen: any = nil -- its place among the open menus
 local function closeRevive()
-	if revivePanel then revivePanel:Destroy() end
+	if revivePanel then
+		UIKit.pop(reviveScreen)
+		revivePanel:Destroy()
+	end
 	revivePanel = nil
 end
 
@@ -269,39 +204,29 @@ local function showRevive(d)
 	closeRevive()
 	if d.done then return end
 	local reviveNet = Net:Get(Net.Names.ReviveChoice)
+	-- with a friend still fighting the view stays clear, so you can watch them
+	-- come for you: a low box at the bottom, above the ability slots
+	local ally = d.ally == true
+	local offer = d.noOffer ~= true
 	local p = make("Frame", {
-		Name = "Revive", BackgroundColor3 = Color3.fromRGB(14, 8, 10), BackgroundTransparency = 0.35,
-		Size = UDim2.fromScale(1, 1), ZIndex = 60, Active = true,
+		Name = "Revive", BackgroundColor3 = COL.bg, BackgroundTransparency = ally and 1 or 0.35, Size = UDim2.fromScale(1, 1), ZIndex = 60, Active = not ally,
 	}) :: Frame
-	local box = make("Frame", {
-		BackgroundColor3 = COL.panel, BorderSizePixel = 0, Size = UDim2.fromOffset(440, 270),
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), ZIndex = 61,
-	}, { corner(16), make("UIStroke", { Color = Color3.fromRGB(255, 140, 60), Thickness = 2 }) }) :: Frame
-	box.Parent = p
-	make("TextLabel", {
-		Text = "YOU HAVE FALLEN", Font = FONT_H, TextSize = 30, TextColor3 = Color3.fromRGB(255, 120, 90),
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 14), ZIndex = 62,
-	}).Parent = box
-	local timer = make("TextLabel", {
-		Text = "", Font = FONT_R, TextSize = 15, TextColor3 = COL.dim, BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 56), ZIndex = 62,
-	}) :: TextLabel
-	timer.Parent = box
-	IconFactory.make("wing", { size = 64, color = Color3.fromRGB(255, 150, 70), rarity = "Legendary", parent = box, zIndex = 62,
-		position = UDim2.new(0.5, 0, 0, 84), anchor = Vector2.new(0.5, 0) } :: any)
+	local box = UIKit.card(p, {
+		BackgroundColor3 = COL.panel, Size = UDim2.fromOffset(420, 84 + (offer and 60 or 0) + UIKit.TOUCH + 14), AnchorPoint = Vector2.new(0.5, ally and 1 or 0.5),
+		Position = ally and UDim2.new(0.5, 0, 1, -96) or UDim2.fromScale(0.5, 0.5),
+	})
+	UIKit.text(box, ally and "You are down" or "You have fallen", "title", {
+		TextColor3 = COL.bad, TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 14), Size = UDim2.new(1, 0, 0, 32),
+	})
+	local timer = UIKit.text(box, "", "small", { TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.fromOffset(0, 48), Size = UDim2.new(1, 0, 0, 22) })
 	local have = (d.feathers or 0) > 0
-	local main = make("TextButton", {
-		Text = have and ("Rise again  (Phoenix Feather, %d left)"):format(d.feathers)
-			or ("Revive now   " .. ROBUX .. " " .. tostring(d.price)),
-		Font = FONT_B, TextSize = 19, TextColor3 = Color3.fromRGB(50, 30, 10), BackgroundColor3 = GOLD,
-		AutoButtonColor = true, BorderSizePixel = 0, Size = UDim2.new(1, -60, 0, 48), Position = UDim2.new(0, 30, 0, 160), ZIndex = 62,
-	}, { corner(10) }) :: TextButton
-	main.Parent = box
-	local give = make("TextButton", {
-		Text = "Give up", Font = FONT_B, TextSize = 15, TextColor3 = COL.dim, BackgroundTransparency = 1,
-		Size = UDim2.new(1, -60, 0, 30), Position = UDim2.new(0, 30, 0, 222), ZIndex = 62,
-	}) :: TextButton
-	give.Parent = box
+	local main = UIKit.button(box, have and ("Rise again  ·  Phoenix Feather, %d left"):format(d.feathers) or ("Revive now  ·  %s %s"):format(ROBUX, tostring(d.price)),
+		"primary", UDim2.new(1, -40, 0, 52), UDim2.fromOffset(20, 82))
+	main.Name = "Rise"
+	main.Visible = offer
+	local give = UIKit.button(box, "Give up", "quiet", UDim2.new(1, -40, 0, UIKit.TOUCH), UDim2.new(0, 20, 1, -UIKit.TOUCH - 14))
+	give.Name = "GiveUp"
+	give.Modal = true -- frees the mouse in first person
 	local buying = false
 	main.Activated:Connect(function()
 		if have then
@@ -326,10 +251,14 @@ local function showRevive(d)
 	p.Destroying:Connect(function() conn:Disconnect() end)
 	p.Parent = gui
 	revivePanel = p
+	-- a gamepad starts on the first button; B can't answer this by accident
+	reviveScreen = { overlay = p, body = box, closeButton = give, stay = true, clear = true, first = function() return offer and main or give end }
+	UIKit.push(reviveScreen)
 	task.spawn(function()
 		local left = d.seconds or 20
 		while revivePanel == p and left > 0 do
-			timer.Text = buying and "Waiting for the purchase…" or ("%d seconds to decide"):format(math.ceil(left))
+			timer.Text = buying and "Waiting for the purchase…"
+				or (ally and "A friend can revive you · %d s left" or "%d seconds to decide"):format(math.ceil(left))
 			task.wait(0.25)
 			if not buying then left -= 0.25 end
 		end
@@ -355,7 +284,7 @@ function OfferController:OnRunEnd(d)
 		local o = productOffer("Echoes3000")
 		if o then table.insert(offers, o) end
 	end
-	task.delay(0.8, function() showOffers(d and d.reason == "victory" and "KEEP THE MOMENTUM" or "RISE AGAIN", offers) end)
+	task.delay(0.8, function() showOffers("For your next run", offers) end)
 end
 
 function OfferController:SetStoreData(d)
@@ -364,16 +293,10 @@ end
 
 function OfferController:Init(c)
 	ctx = c
-	gui = make("ScreenGui", { Name = "Offers", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 20 }) :: ScreenGui
-	local uiScale = make("UIScale", {})
-	uiScale.Parent = gui
-	local function rescale()
-		local cam = workspace.CurrentCamera
-		local vp = cam and cam.ViewportSize or Vector2.new(1280, 720)
-		uiScale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.55, 1.25)
-	end
-	rescale()
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
+	gui = make("ScreenGui", {
+		Name = "Offers", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	}) :: ScreenGui
+	UIKit.fit(gui)
 	buildStoreButton()
 	Net:Get(Net.Names.ReviveOffer).OnClientEvent:Connect(function(d)
 		local ok, err = pcall(showRevive, d or {})

@@ -4,18 +4,14 @@
 -- and potion has a crisp, consistent picture without uploaded images.
 --
 --   IconFactory.make(glyph, { size, color, rarity, parent, zIndex }) -> Frame
---     a square badge: dark gradient in the item's colour, a soft glow, the
---     glyph outlined in black, and a frame that grows fancier with rarity
---     (corner gems from Rare, an inner ring from Epic, a moving shine on
---     Legendary).
+--     a square badge: dark gradient in the item's colour, the glyph outlined
+--     in black, and one line around it in the rarity's colour
 --   IconFactory.glyph(glyph, parent, color, zIndex)   just the drawing
 --   IconFactory.pips(level, max, color, size)         level diamonds
 --
 -- Glyphs are lists of shapes in a 0..1 square: rect / circle / diamond /
 -- ring, each with a centre, size, rotation, roundness and a tone ("main",
 -- "light", "dark", "accent"). A glyph can be turned as a whole with `rot`.
-
-local RunService = game:GetService("RunService")
 
 local IconFactory = {}
 
@@ -359,26 +355,6 @@ function IconFactory.glyph(name: string, parent: GuiObject, color: Color3, zInde
 	end
 end
 
--- one moving shine for every Legendary frame on screen
-local shines: { UIGradient } = {}
-local shineConn: RBXScriptConnection? = nil
-local function addShine(g: UIGradient)
-	table.insert(shines, g)
-	if shineConn then return end
-	shineConn = RunService.RenderStepped:Connect(function()
-		local t = os.clock()
-		for i = #shines, 1, -1 do
-			local s = shines[i]
-			if not s.Parent or not s:IsDescendantOf(game) then
-				table.remove(shines, i)
-			else
-				s.Rotation = (t * 90) % 360
-			end
-		end
-		if #shines == 0 and shineConn then shineConn:Disconnect(); shineConn = nil end
-	end)
-end
-
 export type MakeOpts = {
 	size: number?, color: Color3?, rarity: string?, parent: Instance?, zIndex: number?,
 	position: UDim2?, anchor: Vector2?, dim: boolean?,
@@ -410,74 +386,13 @@ function IconFactory.make(name: string, o: MakeOpts?): Frame
 	bg.Color = ColorSequence.new(color:Lerp(DARK, 0.45), color:Lerp(DARK, 0.88))
 	bg.Parent = frame
 
-	-- soft glow behind the glyph
-	local glow = Instance.new("Frame")
-	glow.Name = "Glow"
-	glow.AnchorPoint = Vector2.new(.5, .5)
-	glow.Position = UDim2.fromScale(.5, .5)
-	glow.Size = UDim2.fromScale(.82, .82)
-	glow.BackgroundColor3 = color
-	glow.BackgroundTransparency = 0.72
-	glow.BorderSizePixel = 0
-	glow.ZIndex = z
-	local gc = Instance.new("UICorner")
-	gc.CornerRadius = UDim.new(.5, 0)
-	gc.Parent = glow
-	local gg = Instance.new("UIGradient")
-	gg.Transparency = NumberSequence.new({
-		NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1),
-	})
-	gg.Parent = glow
-	glow.Parent = frame
-
-	-- the rarity frame
+	-- the rarity is one line around it, a little heavier the rarer it is
 	local st = Instance.new("UIStroke")
 	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	st.Color = rc
-	st.Thickness = math.max(1.5, size * (0.025 + rank * 0.006))
+	st.Thickness = math.max(1, size * (0.015 + rank * 0.005))
+	st.Transparency = rank <= 1 and 0.5 or 0
 	st.Parent = frame
-	if rank >= 5 then
-		st.Color = Color3.new(1, 1, 1)
-		local sg = Instance.new("UIGradient")
-		sg.Color = ColorSequence.new({
-			ColorSequenceKeypoint.new(0, rc), ColorSequenceKeypoint.new(0.45, rc),
-			ColorSequenceKeypoint.new(0.5, Color3.fromRGB(255, 252, 230)),
-			ColorSequenceKeypoint.new(0.55, rc), ColorSequenceKeypoint.new(1, rc),
-		})
-		sg.Parent = st
-		addShine(sg)
-	end
-	if rank >= 4 then
-		local inner = Instance.new("Frame")
-		inner.Name = "Inner"
-		inner.AnchorPoint = Vector2.new(.5, .5)
-		inner.Position = UDim2.fromScale(.5, .5)
-		inner.Size = UDim2.new(1, -size * 0.14, 1, -size * 0.14)
-		inner.BackgroundTransparency = 1
-		inner.ZIndex = z
-		local ic = Instance.new("UICorner")
-		ic.CornerRadius = UDim.new(0.2, 0)
-		ic.Parent = inner
-		local is = Instance.new("UIStroke")
-		is.Color = rc
-		is.Thickness = 1
-		is.Transparency = 0.45
-		is.Parent = inner
-		inner.Parent = frame
-	end
-	if rank >= 3 then
-		for _, p in { { 0, 0 }, { 1, 0 }, { 0, 1 }, { 1, 1 } } do
-			local gem = Instance.new("Frame")
-			gem.AnchorPoint = Vector2.new(.5, .5)
-			gem.Position = UDim2.new(p[1], p[1] == 0 and size * 0.1 or -size * 0.1, p[2], p[2] == 0 and size * 0.1 or -size * 0.1)
-			gem.Size = UDim2.fromOffset(math.max(4, size * 0.1), math.max(4, size * 0.1))
-			gem.Rotation = 45
-			gem.BackgroundColor3 = rc
-			gem.BorderSizePixel = 0
-			gem.ZIndex = z + 2
-			gem.Parent = frame
-		end
-	end
 
 	-- the drawing
 	local art = Instance.new("Frame")
@@ -489,23 +404,6 @@ function IconFactory.make(name: string, o: MakeOpts?): Frame
 	art.ZIndex = z + 1
 	art.Parent = frame
 	IconFactory.glyph(name, art, color, z + 1, math.max(1, math.floor(size * 0.035)), size * 0.76)
-
-	-- top sheen
-	local sheen = Instance.new("Frame")
-	sheen.Name = "Sheen"
-	sheen.Size = UDim2.fromScale(1, .5)
-	sheen.BackgroundColor3 = Color3.new(1, 1, 1)
-	sheen.BackgroundTransparency = 0.9
-	sheen.BorderSizePixel = 0
-	sheen.ZIndex = z + 3
-	local sc = Instance.new("UICorner")
-	sc.CornerRadius = UDim.new(0.44, 0)
-	sc.Parent = sheen
-	local sgr = Instance.new("UIGradient")
-	sgr.Rotation = 90
-	sgr.Transparency = NumberSequence.new(0, 1)
-	sgr.Parent = sheen
-	sheen.Parent = frame
 
 	if opts.dim then
 		for _, d in frame:GetDescendants() do

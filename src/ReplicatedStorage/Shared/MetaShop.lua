@@ -43,7 +43,7 @@ local MetaShop: { [string]: MetaUpgrade } = {
 	},
 	StartLevel = {
 		Id = "StartLevel", Name = "Head Start", Field = "StartingLevel",
-		Description = "Start each run +1 level higher (extra boon pick).",
+		Description = "Start each run +1 level higher (a boon every 2 levels).",
 		MaxLevel = 4, BaseCost = 400, CostGrowth = 2.0, PerLevel = 1,
 	},
 }

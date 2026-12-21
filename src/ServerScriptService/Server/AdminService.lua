@@ -133,7 +133,7 @@ ops.clear = function(admin, target)
 	local n = 0
 	local folder = workspace:FindFirstChild("Enemies")
 	for _, m in (folder and folder:GetChildren() or {}) do
-		if m:GetAttribute("RunOwnerUserId") == target.UserId then
+		if m:GetAttribute("RunOwnerUserId") == services.RunManager:RunId(target) then
 			local hum = m:FindFirstChildOfClass("Humanoid")
 			if hum and hum.Health > 0 then
 				hum.Health = 0

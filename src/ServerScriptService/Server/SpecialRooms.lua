@@ -244,7 +244,8 @@ end
 local function openChestLid(model, roomId: number)
 	if not model then return end
 	for _, d in model:GetChildren() do
-		if d.Name == "ChestLid" and d:GetAttribute("RoomId") == roomId then
+		if d.Name == "ChestLid" and d:GetAttribute("RoomId") == roomId and not d:GetAttribute("LidOpen") then
+			d:SetAttribute("LidOpen", true)
 			local backZ = d:GetAttribute("HingeBackZ") or d.Position.Z
 			local hinge = Vector3.new(d.Position.X, d.Position.Y, backZ)
 			local offset = d.Position - hinge
@@ -304,8 +305,11 @@ local function setHint(pedestal, text: string)
 	if hint then (hint :: TextLabel).Text = text end
 end
 
+-- (in a party each hero has their own turn at a shrine: `quiet` marks one
+-- hero's turn, and the shrine itself stays lit for the others)
 local function spend(pedestal, room)
 	room.used = true
+	if room.quiet then return end
 	setHint(pedestal, "Spent")
 	local pl = pedestal:FindFirstChildOfClass("PointLight")
 	if pl then pl.Brightness = 0.6 end
@@ -355,7 +359,9 @@ function SpecialRooms:UseShrine(player, room, pedestal)
 		else
 			notify(player, "The shrine keeps your gold.", "Common")
 		end
-		if not room.used then
+		if not room.used and room.quiet then
+			notify(player, ("It would take %d gold to ask again."):format(price(runState, 25 * (1.5 ^ room.tries))), "Common")
+		elseif not room.used then
 			setHint(pedestal, ("[E] Offer %d gold"):format(price(runState, 25 * (1.5 ^ room.tries))))
 		end
 

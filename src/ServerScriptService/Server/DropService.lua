@@ -6,8 +6,9 @@
 -- Gold orbs award gold (the only gold source now); health orbs heal (the only
 -- in-run healing now, since passive regen has been removed).
 --
--- Each orb is tagged with its run owner so only that player can collect it,
--- keeping solo-per-player runs isolated.
+-- Each orb carries the run it belongs to (RunManager's group Id) or one hero's
+-- UserId. A run's orb can be picked up by anyone in the party; its gold is paid
+-- to every hero in full, while a heart heals the one who took it.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -33,6 +34,14 @@ local TweenService = game:GetService("TweenService")
 
 local activeOrbs: { [BasePart]: any } = {}
 
+-- who may collect this orb
+local function ownersOf(id: number): { Player }
+	local group = services.RunManager:MembersOf(id)
+	if #group > 0 then return group end
+	local p = Players:GetPlayerByUserId(id)
+	return p and { p } or {}
+end
+
 function DropService:Init(s)
 	services = s
 	if not workspace:FindFirstChild("Orbs") then
@@ -50,14 +59,19 @@ function DropService:Init(s)
 				continue
 			end
 			-- pickup check vs the owning player
-			local owner = Players:GetPlayerByUserId(data.ownerId)
-			if owner then
+			for _, owner in ownersOf(data.ownerId) do
 				local root = Util.getRoot(owner.Character)
 				local d = root and (root.Position - orb.Position).Magnitude
 				if d and d <= PICKUP_RADIUS then
-					DropService:_collect(orb, data, owner)
+					local rs = services.RunManager:GetRunState(owner)
+					-- a downed hero can't take the heart they fell on
+					if not (rs and rs.Downed and data.kind ~= "gold") then
+						DropService:_collect(orb, data, owner)
+						break
+					end
 				elseif d and data.kind == "gold" and d <= MAGNET_RADIUS and not data.flying then
 					DropService:_fly(orb, data, owner)
+					break
 				end
 			end
 		end
@@ -132,7 +146,7 @@ local function makeOrb(kind: string, position: Vector3, ownerId: number, amount:
 	return o
 end
 
-function DropService:_spawnOrb(kind: string, position: Vector3, ownerId: number, amount: number)
+function DropService:_spawnOrb(kind: string, position: Vector3, ownerId: number, amount: number, scaled: boolean?)
 	-- scatter slightly so multiple orbs don't stack perfectly
 	local jitter = Vector3.new(math.random(-3, 3), 0, math.random(-3, 3))
 	local pos = position + Vector3.new(0, 2.5, 0) + jitter
@@ -142,7 +156,7 @@ function DropService:_spawnOrb(kind: string, position: Vector3, ownerId: number,
 	orb:SetAttribute("BobSpin", kind == "gold" and 3 or 1.5)
 	CollectionService:AddTag(orb, "Bob")
 	activeOrbs[orb] = {
-		kind = kind, amount = amount, ownerId = ownerId,
+		kind = kind, amount = amount, ownerId = ownerId, scaled = scaled,
 		basePos = pos, born = os.clock(),
 	}
 	Debris:AddItem(orb, ORB_LIFETIME)
@@ -165,8 +179,9 @@ end
 -- a cleared room hands over its loose gold (heart crystals still wait to be
 -- picked up: healing is a choice)
 function DropService:CollectGold(owner: Player)
+	local runId = services.RunManager:RunId(owner)
 	for orb, data in activeOrbs do
-		if data.kind == "gold" and data.ownerId == owner.UserId and not data.flying and orb.Parent then
+		if data.kind == "gold" and (data.ownerId == owner.UserId or data.ownerId == runId) and not data.flying and orb.Parent then
 			DropService:_fly(orb, data, owner)
 		end
 	end
@@ -174,17 +189,19 @@ end
 
 function DropService:_collect(orb: BasePart, data, owner: Player)
 	activeOrbs[orb] = nil
-	local runState = services.RunManager:GetRunState(owner)
-
 	if data.kind == "gold" then
-		if runState then
-			local gold = data.amount
-			runState.Gold += gold
-			ServerEvents.GoldCollected:Fire(owner, gold)
+		for _, p in ownersOf(data.ownerId) do
+			local runState = services.RunManager:GetRunState(p)
+			-- gold from foes takes each hero's own gold bonuses
+			local gold = math.max(1, math.floor(data.amount * (data.scaled and services.RunManager:GoldMult(p) or 1)))
+			if runState then
+				runState.Gold += gold
+				ServerEvents.GoldCollected:Fire(p, gold)
+			end
+			Net:Get(Net.Names.CombatFeedback):FireClient(p, {
+				kind = "pickup", orbKind = "gold", position = orb.Position, amount = gold,
+			})
 		end
-		Net:Get(Net.Names.CombatFeedback):FireClient(owner, {
-			kind = "pickup", orbKind = "gold", position = orb.Position, amount = data.amount,
-		})
 	else -- health
 		local hum = Util.getHumanoid(owner.Character)
 		if hum then
@@ -199,19 +216,23 @@ function DropService:_collect(orb: BasePart, data, owner: Player)
 	orb:Destroy()
 end
 
--- Called by RunManager when an enemy dies. position = where it fell.
-function DropService:SpawnDrops(ownerId: number, position: Vector3, goldAmount: number, isBoss: boolean)
+-- Called by RunManager when an enemy dies. position = where it fell. `scaled`
+-- gold still takes the collector's gold bonuses (see _collect).
+function DropService:SpawnDrops(ownerId: number, position: Vector3, goldAmount: number, isBoss: boolean, scaled: boolean?)
+	local function amount(n: number): number
+		return scaled and n or math.max(1, math.floor(n))
+	end
 	-- gold always drops (split bosses into a few orbs for a satisfying burst)
 	if isBoss then
 		local orbs = 6
 		for _ = 1, orbs do
-			DropService:_spawnOrb("gold", position, ownerId, math.max(1, math.floor(goldAmount / orbs)))
+			DropService:_spawnOrb("gold", position, ownerId, amount(goldAmount / orbs), scaled)
 		end
 		for _ = 1, BOSS_HEALTH_ORBS do
 			DropService:_spawnOrb("health", position, ownerId, 0)
 		end
 	else
-		DropService:_spawnOrb("gold", position, ownerId, math.max(1, goldAmount))
+		DropService:_spawnOrb("gold", position, ownerId, amount(goldAmount), scaled)
 		if math.random() < HEALTH_DROP_CHANCE then
 			DropService:_spawnOrb("health", position, ownerId, 0)
 		end
@@ -219,10 +240,12 @@ function DropService:SpawnDrops(ownerId: number, position: Vector3, goldAmount: 
 end
 
 -- ===== weapon loot =====
--- A found weapon lies on the floor: its generated model (Assets/Gear/<family>)
+-- A found weapon lies on the floor: its own model (Shared/WeaponModels)
 -- turning slowly above a rarity-coloured beam, with a prompt to equip it for the
 -- rest of the run. Only the run's owner can take it.
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
+local WeaponAuraFX = require(ReplicatedStorage.Shared.WeaponAuraFX)
 local RARITY_COLOR = {
 	Common = Color3.fromRGB(200, 200, 205), Uncommon = Color3.fromRGB(90, 220, 130),
 	Rare = Color3.fromRGB(80, 150, 255), Epic = Color3.fromRGB(190, 110, 255),
@@ -237,31 +260,13 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 	local model = Instance.new("Model")
 	model.Name = "WeaponLoot"
 
-	local gear = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Gear")
-	local template = gear and gear:FindFirstChild(Weapons.familyOf(weaponId))
-	local body: BasePart
-	if Weapons.familyOf(weaponId) == "Scythe" then
-		-- built from parts, like the one heroes carry
-		local built = require(ReplicatedStorage.Shared.ScytheModel).build(3.2)
-		body = built.PrimaryPart :: BasePart
-		for _, p in built:GetChildren() do p.Parent = model end
-		built:Destroy()
-	elseif template then
-		local clone = template:Clone()
-		local _, ext = clone:GetBoundingBox()
-		local longest = math.max(ext.X, ext.Y, ext.Z)
-		if longest > 0 then clone:ScaleTo(clone:GetScale() * (3.2 / longest)) end
-		body = clone:FindFirstChildWhichIsA("BasePart", true) :: BasePart
-		body.Parent = model
-		clone:Destroy()
-	else
-		local p = Instance.new("Part")
-		p.Size = Vector3.new(0.4, 3, 0.4)
-		p.Material = Enum.Material.Metal
-		p.Color = w.Color or color
-		p.Parent = model
-		body = p
-	end
+	-- the very weapon a hero would carry (its parts are welded to `body`)
+	local built = WeaponModels.build(weaponId, 3.2)
+	local aura = Weapons.auraOf(weaponId)
+	if aura then WeaponAuraFX.onWeapon(built, aura, false) end
+	local body = built.PrimaryPart :: BasePart
+	for _, p in built:GetChildren() do p.Parent = model end
+	built:Destroy()
 	body.Name = "Item"
 	body.Anchored = true
 	body.CanCollide = false
@@ -293,8 +298,29 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 	prompt.ActionText = "Equip"
 	local tr = Weapons.traitOf(weaponId)
 	local sig = Weapons.signatureOf(weaponId)
-	prompt.ObjectText = ("%s (%s) · %s%s%s"):format(w.Name, w.Rarity, Weapons.statLine(weaponId), tr and (" · " .. tr.Name) or "",
-		sig and (" · " .. sig.Name) or "")
+	prompt.ObjectText = ("%s (%s) · %s%s%s%s"):format(w.Name, w.Rarity, Weapons.statLine(weaponId), tr and (" · " .. tr.Name) or "",
+		sig and (" · " .. sig.Name) or "", aura and (" · " .. aura.Name .. " aura") or "")
+	-- what its aura does, readable from up close
+	if aura then
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "AuraNote"
+		bb.Size = UDim2.fromOffset(300, 54)
+		bb.StudsOffsetWorldSpace = Vector3.new(0, 3.4, 0)
+		bb.MaxDistance = 16
+		bb.LightInfluence = 0
+		local note = Instance.new("TextLabel")
+		note.BackgroundTransparency = 1
+		note.Size = UDim2.fromScale(1, 1)
+		note.Font = Enum.Font.BuilderSansBold
+		note.TextSize = 14
+		note.TextWrapped = true
+		note.TextYAlignment = Enum.TextYAlignment.Bottom
+		note.TextColor3 = aura.Color2
+		note.TextStrokeTransparency = 0.3
+		note.Text = ("%s: %s"):format(aura.Name, aura.Text)
+		note.Parent = bb
+		bb.Parent = body
+	end
 	prompt.HoldDuration = 0.25
 	prompt.KeyboardKeyCode = Enum.KeyCode.F  -- E already interacts with rooms
 	prompt.MaxActivationDistance = 9
@@ -302,6 +328,8 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 	prompt.Parent = body
 	prompt.Triggered:Connect(function(player)
 		if player.UserId ~= ownerId or not model.Parent then return end
+		local rs = services.RunManager:GetRunState(player)
+		if rs and rs.Downed then return end
 		model:Destroy()
 		weaponLoot[model] = nil
 		services.RunManager:EquipWeapon(player, weaponId)

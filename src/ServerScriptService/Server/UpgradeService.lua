@@ -1,6 +1,6 @@
 --!strict
 -- UpgradeService
--- On level-up, offers the player a few random boons (weighted by rarity), tracks
+-- Every other level, offers the player a few random boons (weighted by rarity), tracks
 -- the pending offer, and applies the chosen one to the run's modifiers, then
 -- re-derives the player's stats. The player and their enemies are frozen while
 -- choosing. Level-ups that arrive while an offer is open are queued and offered
@@ -48,7 +48,7 @@ local function describe(runState, up)
 end
 UpgradeService.Describe = describe
 
--- roll `n` distinct boons; every 5th level one of them is Rare or better
+-- roll `n` distinct boons; in every 4th offer one of them is Rare or better
 local function rollChoices(runState, exclude: { [string]: boolean }?)
 	local rng = RNG.new(runState.Seed + runState.Level * 131 + math.floor(os.clock() * 1000) % 100000)
 	local weapon = Weapons[runState.WeaponId]
@@ -69,7 +69,7 @@ local function rollChoices(runState, exclude: { [string]: boolean }?)
 		table.insert(picks, pick)
 		return pick
 	end
-	if runState.Level % 5 == 0 then
+	if runState.Level % (4 * GameConfig.LevelsPerBoon) == 0 then
 		local good = {}
 		for _, e in pool do
 			if Upgrades.rarityRank(e.value.Rarity) >= 3 then table.insert(good, e) end
@@ -98,6 +98,11 @@ local function sendChoices(player: Player, runState, picks)
 	Net:Get(Net.Names.ShowUpgradeChoices):FireClient(player, {
 		choices = choices, rerolls = runState.Rerolls or 0, level = runState.Level,
 	})
+end
+
+-- does reaching this level bring a boon?
+function UpgradeService.boonLevel(level: number): boolean
+	return level % GameConfig.LevelsPerBoon == 0
 end
 
 function UpgradeService:Offer(player: Player, runState)

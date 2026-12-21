@@ -12,9 +12,9 @@
 --   Interact   E                Y            Use
 --   Potion     1-5              D-pad up     (tap a potion slot)
 --
--- Mouse players aim at the cursor. Touch and gamepad players have no cursor,
--- so attacks and abilities lock onto the nearest living enemy in
--- front of them, or go where the hero is walking.
+-- Mouse players hit exactly where the cursor points. Touch and gamepad players
+-- have no cursor, so attacks and abilities go where the hero is walking or
+-- facing, bent a little onto a foe that is already almost in line.
 --
 -- The server stays the authority on cooldowns, damage and state; the client
 -- only asks.
@@ -26,7 +26,9 @@ local RunService = game:GetService("RunService")
 local GuiService = game:GetService("GuiService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Util = require(ReplicatedStorage.Shared.Util)
+local UIKit = require(script.Parent.UIKit)
 
 local player = Players.LocalPlayer
 local InputController = {}
@@ -44,8 +46,8 @@ end
 
 -- ===== aiming ============================================================
 
-local AUTO_AIM_RANGE = 38
-local AUTO_AIM_CONE = math.cos(math.rad(80)) -- in front of the hero, ±80°
+local ASSIST_CONE = math.cos(math.rad(15)) -- touch/gamepad: ±15° of the hero's facing
+local ASSIST_REACH = 40 -- until the server has published the weapon's reach
 
 local function flat(v: Vector3): Vector3?
 	local f = Vector3.new(v.X, 0, v.Z)
@@ -53,22 +55,39 @@ local function flat(v: Vector3): Vector3?
 	return f.Unit
 end
 
--- nearest living enemy, preferring ones in front of `facing`
-local function nearestEnemy(origin: Vector3, facing: Vector3): Vector3?
+-- walls block the assist, the same way they block shots on the server
+local sightParams = RaycastParams.new()
+sightParams.FilterType = Enum.RaycastFilterType.Exclude
+sightParams.RespectCanCollide = true
+local function refreshSight()
+	local list: { Instance } = {}
+	for _, p in Players:GetPlayers() do
+		if p.Character then table.insert(list, p.Character) end
+	end
+	for _, n in { "Enemies", "Orbs", "ClientProjectiles" } do
+		local f = workspace:FindFirstChild(n)
+		if f then table.insert(list, f) end
+	end
+	sightParams.FilterDescendantsInstances = list
+end
+
+-- the living foe closest to the line along `facing`: inside the narrow cone,
+-- within the weapon's reach and in plain sight. Anything else gets no help.
+local function assistTarget(origin: Vector3, facing: Vector3, reach: number): Vector3?
 	local folder = workspace:FindFirstChild("Enemies")
 	if not folder then return nil end
+	refreshSight()
+	local eye = origin + Vector3.new(0, 1, 0)
 	local best, bestScore = nil, math.huge
 	for _, m in folder:GetChildren() do
 		if m:IsA("Model") and not m:GetAttribute("Dead") then
 			local pos = m:GetPivot().Position
-			local to = pos - origin
-			local d = Vector3.new(to.X, 0, to.Z).Magnitude
-			if d <= AUTO_AIM_RANGE and d > 0.1 then
-				local dir = Vector3.new(to.X, 0, to.Z).Unit
-				local front = dir:Dot(facing)
-				-- enemies behind count as farther away, so a foe in front wins
-				local score = d * (front >= AUTO_AIM_CONE and 1 or 2.2)
-				if score < bestScore then
+			local to = Vector3.new(pos.X - origin.X, 0, pos.Z - origin.Z)
+			local d = to.Magnitude
+			if d > 0.1 and d <= reach and to.Unit:Dot(facing) >= ASSIST_CONE then
+				local along = to:Dot(facing)
+				local score = (to - facing * along).Magnitude + d * 0.15
+				if score < bestScore and not workspace:Raycast(eye, pos - eye, sightParams) then
 					best, bestScore = pos, score
 				end
 			end
@@ -77,7 +96,8 @@ local function nearestEnemy(origin: Vector3, facing: Vector3): Vector3?
 	return best
 end
 
-local function aimDirection(): Vector3?
+-- where the attack goes, and which way the hero should face for it
+local function aimDirection(): (Vector3?, Vector3?)
 	local character = player.Character
 	local root = character and Util.getRoot(character)
 	if not root then return nil end
@@ -90,31 +110,7 @@ local function aimDirection(): Vector3?
 		if UserInputService.MouseBehavior == Enum.MouseBehavior.LockCenter then
 			m = cam.ViewportSize / 2
 		end
-		-- an enemy drawn close to the cursor gets the shot
-		local folder = workspace:FindFirstChild("Enemies")
-		local best, bestPx = nil, 70
-		if folder then
-			for _, e in folder:GetChildren() do
-				if e:IsA("Model") and e.PrimaryPart then
-					local hum = e:FindFirstChildOfClass("Humanoid")
-					if hum and hum.Health > 0 then
-						local p = e.PrimaryPart.Position
-						if (p - root.Position).Magnitude < 160 then
-							local sp, onScreen = cam:WorldToViewportPoint(p)
-							if onScreen then
-								local px = (Vector2.new(sp.X, sp.Y) - m).Magnitude
-								if px < bestPx then best, bestPx = p, px end
-							end
-						end
-					end
-				end
-			end
-		end
-		if best then
-			local dir = flat(best - root.Position)
-			if dir then return dir end
-		end
-		-- otherwise: where the cursor ray meets the ground plane at hero height
+		-- where the cursor ray meets the ground plane at hero height
 		local ray = cam:ViewportPointToRay(m.X, m.Y)
 		local y = root.Position.Y
 		if ray.Direction.Y < -0.02 then
@@ -127,16 +123,14 @@ local function aimDirection(): Vector3?
 		-- looking at the horizon: the cursor's direction from above
 		return flat(ray.Direction) or facing
 	end
-	-- touch / gamepad: walking direction is the player's intent; an enemy near
-	-- that line (or the nearest one) gets the hit
+	-- touch / gamepad: walking direction is the player's intent; a foe almost
+	-- on that line gets the hit. The hero keeps facing the line itself, or shot
+	-- after shot would turn them along with a foe that walks past.
 	local hum = character:FindFirstChildOfClass("Humanoid")
-	local moving = hum and flat(hum.MoveDirection)
-	local enemy = nearestEnemy(root.Position, moving or facing)
-	if enemy then
-		local dir = flat(enemy - root.Position)
-		if dir then return dir end
-	end
-	return moving or facing
+	local line = (hum and flat(hum.MoveDirection)) or facing
+	local reach = (character:GetAttribute("AttackReach") :: number?) or ASSIST_REACH
+	local enemy = assistTarget(root.Position, line, reach)
+	return (enemy and flat(enemy - root.Position)) or line, line
 end
 
 -- a mouse click on a menu button must not also swing the sword
@@ -154,9 +148,12 @@ end
 -- ===== verbs ==============================================================
 
 local lastAttackSend = 0
+-- a menu was up at the last check, a moment ago: the gamepad button that
+-- closes it (B) must not cast as well
+local menuUp = false
 
 local function canAct(): boolean
-	return ctx.state.inRun and not ctx.state.choosingUpgrade
+	return ctx.state.inRun and not ctx.state.choosingUpgrade and not menuUp
 end
 
 local function tryAttack()
@@ -169,11 +166,11 @@ local function tryAttack()
 	local interval = (char and char:GetAttribute("AttackInterval") :: number?) or 0.45
 	if now - lastAttackSend < interval * 0.92 then return end
 	lastAttackSend = now
-	local dir = aimDirection()
-	-- face the target so the swing reads on touch/gamepad too
+	local dir, line = aimDirection()
+	-- face the swing so it reads on touch/gamepad too
 	local root = char and Util.getRoot(char)
-	if dir and root and not usingMouse() then
-		root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
+	if line and root and not usingMouse() then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + line)
 	end
 	Net:Get(Net.Names.RequestAttack):FireServer(dir)
 	if ctx.triggerSwing then ctx.triggerSwing() end
@@ -182,7 +179,7 @@ end
 
 -- dodge roll: the client moves its own character (it owns the physics) and the
 -- server grants the invulnerability frames
-local DODGE_COOLDOWN = 0.8
+local DODGE_COOLDOWN = GameConfig.RollCooldown
 local ROLL_TIME = 0.32
 local ROLL_SPEED = 52
 local lastDodge = -math.huge
@@ -244,9 +241,9 @@ local function tryAbility(slot: number?)
 	-- abilities aim the hero first on touch/gamepad
 	local char = player.Character
 	local root = char and Util.getRoot(char)
-	local dir = aimDirection()
-	if dir and root and not usingMouse() then
-		root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
+	local dir, line = aimDirection()
+	if line and root and not usingMouse() then
+		root.CFrame = CFrame.lookAt(root.Position, root.Position + line)
 	end
 	Net:Get(Net.Names.RequestAbility):FireServer(dir, slot)
 	if slot == 1 and ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
@@ -560,7 +557,7 @@ local function menuOpen(): boolean
 		local g = pg:FindFirstChild(name)
 		if g and (g :: ScreenGui).Enabled then return true end
 	end
-	return false
+	return UIKit.anyOpen()
 end
 
 -- In first person Roblox locks the mouse to the screen centre. A visible
@@ -590,6 +587,7 @@ local lastMenu: boolean? = nil
 local function refreshMenuState()
 	local isTouch = preferred() == Enum.PreferredInput.Touch
 	local menu = menuOpen()
+	menuUp = menu
 	touchGui.Enabled = isTouch and not menu
 	local fm = mouseFreer()
 	if fm.Visible ~= menu then
@@ -662,6 +660,7 @@ function InputController:Init(c)
 		local now = os.clock()
 		local dr = (ctx.dodgeReadyAt or 0) - now
 		cooldownFills.Dodge.Size = UDim2.fromScale(1, dr > 0 and math.clamp(dr / rollCooldown(), 0, 1) or 0)
+		touchButtons.Dodge.Text = dr > 0.05 and ("%.1f"):format(dr) or "Roll"
 		local ar, at = 0, 1
 		if ctx.abilityRemaining then ar, at = ctx.abilityRemaining() end
 		cooldownFills.Ability.Size = UDim2.fromScale(1, ar > 0 and math.clamp(ar / at, 0, 1) or 0)

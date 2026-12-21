@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 
 local Net = require(ReplicatedStorage.Shared.Net)
+local LightScenes = require(ReplicatedStorage.Shared.LightScenes)
 
 local controllers = script.Parent
 local UIController = require(controllers.UIController)
@@ -31,6 +32,8 @@ local VitalsFX = require(controllers.VitalsFX)
 local HubLife = require(controllers.HubLife)
 local UISkin = require(controllers.UISkin)
 local AdminUI = require(controllers.AdminUI)
+local PartyUI = require(controllers.PartyUI)
+local WeaponBagUI = require(controllers.WeaponBagUI)
 
 -- shared client context
 local ctx = {
@@ -61,6 +64,8 @@ RestUI:Init()
 VitalsFX:Init()
 HubLife:Init()
 AdminUI:Init()
+PartyUI:Init(ctx)
+WeaponBagUI:Init(ctx)
 
 -- no auto-jump on phones (the server sets it too; the client owns movement)
 local function noAutoJump(char: Model)
@@ -89,8 +94,15 @@ on(Net.Names.CombatFeedback, function(d)
 	AudioController:OnCombatFeedback(d)
 end)
 on(Net.Names.Notify, function(d) UIController:Notify(d) end)
+-- the light follows this player, not whoever moved last
+on(Net.Names.LightScene, function(d)
+	if d.kind == "cave" then LightScenes.cave(d.floor) else LightScenes.hub() end
+end)
 on(Net.Names.QuestUpdate, function(list) UIController:UpdateQuests(list) end)
 on(Net.Names.FloorChanged, function(d)
+	-- a friend may have moved the party on while these questions were open here
+	RestUI:CloseRest()
+	UIController:CloseDawn()
 	UIController:OnFloorChanged(d)
 	AudioController:OnFloorChanged(d)
 	-- tell the server once the new floor is under our feet, so it lets go of us

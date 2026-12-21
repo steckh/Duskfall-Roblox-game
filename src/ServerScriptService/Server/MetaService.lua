@@ -128,7 +128,7 @@ function MetaService:ClaimDaily(player: Player, auto: boolean?)
 	local nextEchoes = GameConfig.DailyStreakEchoes[(day % n) + 1]
 	Net:Get(Net.Names.Notify):FireClient(player, {
 		text = ("<b>Day %d streak!</b> +%d Echoes%s. Come back tomorrow for %d."):format(
-			streak, echoes, shards > 0 and (" and " .. shards .. " Soul Shards") or "", nextEchoes),
+			streak, echoes, shards > 0 and (" and " .. shards .. (shards == 1 and " Soul Shard" or " Soul Shards")) or "", nextEchoes),
 		rarity = day == n and "Legendary" or "Epic",
 	})
 	services.DataService:Save(player)

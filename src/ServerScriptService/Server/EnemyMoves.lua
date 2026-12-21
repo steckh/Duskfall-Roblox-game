@@ -125,6 +125,11 @@ end
 -- each returns true when it used the enemy's turn
 local Moves = {}
 
+-- walk again after being rooted for a wind-up
+local function unroot(model, def, hum)
+	if model.Parent then hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1) end
+end
+
 function Moves.charge(model, def, root, hum, damage, troot, dist): boolean
 	if dist < 10 or dist > 42 then return false end
 	local from = root.Position
@@ -140,10 +145,10 @@ function Moves.charge(model, def, root, hum, damage, troot, dist): boolean
 	effectAll({ name = "LineWarn", cframe = CFrame.lookAt(Vector3.new(mid.X, gy, mid.Z), Vector3.new(goal.X, gy, goal.Z)),
 		length = length, width = def.Size.X + 3, time = 0.65 })
 	task.wait(0.4)
-	if not alive(model, hum) then return true end
+	if not alive(model, hum) then unroot(model, def, hum) return true end
 	attackSeq(model)
 	task.wait(0.25)
-	if not alive(model, hum) then return true end
+	if not alive(model, hum) then unroot(model, def, hum) return true end
 	local hit = {}
 	glide(model, root, goal, length / 75, 0, function(pos)
 		hitPlayersNear(pos, def.Size.X / 2 + 3, damage * 1.3, pos, hit)
@@ -164,7 +169,7 @@ function Moves.leap(model, def, root, hum, damage, troot, dist): boolean
 	effectAll({ name = "SlamWarn", cframe = CFrame.new(landing.X, gy, landing.Z), radius = radius, time = 0.7 })
 	attackSeq(model)
 	task.wait(0.35)
-	if not alive(model, hum) then return true end
+	if not alive(model, hum) then unroot(model, def, hum) return true end
 	glide(model, root, landing, 0.4, 7)
 	if not model.Parent or hum.Health <= 0 then return true end
 	effectAll({ name = "SlamImpact", cframe = CFrame.new(landing.X, gy, landing.Z), radius = radius })
@@ -308,8 +313,7 @@ local Boss = {}
 
 local function bossBanner(model: Model, text: string)
 	local owner = model:GetAttribute("RunOwnerUserId")
-	local plr = owner and Players:GetPlayerByUserId(owner)
-	if plr then
+	for _, plr in services.RunManager:MembersOf(owner) do
 		Net:Get(Net.Names.Notify):FireClient(plr, { text = text, rarity = "Epic" })
 	end
 end

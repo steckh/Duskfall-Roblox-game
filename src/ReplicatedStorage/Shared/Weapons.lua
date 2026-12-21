@@ -23,6 +23,8 @@ export type Weapon = {
 	Family: string?,
 	Relic: boolean?,
 	Premium: boolean?,     -- Exalted Armory pass only; never dropped
+	Extra: boolean?,       -- a second pick in its tier: the tiered family weapons
+	                       -- below ignore it, so saved armories keep theirs
 	Starter: boolean?,
 }
 
@@ -259,6 +261,188 @@ local Weapons: { [string]: Weapon } = {
 		Description = "A cracked staff that coughs out a weak burst.",
 	},
 
+	-- ===== more to find: extra picks for the classes with few weapons ========
+	GutterNeedle = {
+		Id = "GutterNeedle", Name = "Gutter Needle", Type = "Melee", Family = "Dagger", Extra = true,
+		Damage = 9, Range = 8, Cooldown = 0.25, Knockback = 8, ConeAngle = 36,
+		Rarity = "Uncommon", Color = Color3.fromRGB(176, 182, 170),
+		Description = "A long thin spike. It finds the gap and leaves again.",
+	},
+	HarrowHooks = {
+		Id = "HarrowHooks", Name = "Harrow Hooks", Type = "Melee", Family = "Dagger", Extra = true,
+		Damage = 12, Range = 8, Cooldown = 0.30, Knockback = 14, ConeAngle = 66,
+		Rarity = "Rare", Color = Color3.fromRGB(196, 150, 96),
+		Description = "Paired reaping hooks that catch everything beside you.",
+	},
+	Briarfang = {
+		Id = "Briarfang", Name = "Briarfang", Type = "Melee", Family = "Dagger", Extra = true,
+		Damage = 11, Range = 8, Cooldown = 0.23, Knockback = 9, ConeAngle = 48,
+		Rarity = "Epic", Color = Color3.fromRGB(120, 176, 80),
+		Description = "Grown, not forged. The barbs stay behind.",
+	},
+	Cinderkiss = {
+		Id = "Cinderkiss", Name = "Cinderkiss", Type = "Melee", Family = "Dagger", Extra = true,
+		Damage = 13, Range = 8, Cooldown = 0.27, Knockback = 10, ConeAngle = 50,
+		Rarity = "Epic", Color = Color3.fromRGB(255, 128, 60),
+		Description = "Two slivers of a furnace that never went out.",
+	},
+	BarrowSickle = {
+		Id = "BarrowSickle", Name = "Barrow Sickle", Type = "Melee", Family = "Scythe", Extra = true,
+		Damage = 19, Range = 10, Cooldown = 0.66, Knockback = 22, ConeAngle = 95,
+		Rarity = "Uncommon", Color = Color3.fromRGB(150, 140, 104),
+		Description = "Cut the grass on the old graves for a hundred years.",
+	},
+	Gallowsweep = {
+		Id = "Gallowsweep", Name = "Gallowsweep", Type = "Melee", Family = "Scythe", Extra = true,
+		Damage = 24, Range = 11, Cooldown = 0.68, Knockback = 28, ConeAngle = 105,
+		Rarity = "Rare", Color = Color3.fromRGB(120, 92, 84),
+		Description = "Nailed together from a hanging beam. It swings the same way.",
+	},
+	Palewinter = {
+		Id = "Palewinter", Name = "Palewinter", Type = "Melee", Family = "Scythe", Extra = true,
+		Damage = 28, Range = 12, Cooldown = 0.66, Knockback = 24, ConeAngle = 95,
+		Rarity = "Epic", Color = Color3.fromRGB(176, 226, 250),
+		Description = "A crescent of ice on a white haft. Breath fogs around it.",
+	},
+	Tollkeeper = {
+		Id = "Tollkeeper", Name = "Tollkeeper", Type = "Melee", Family = "Scythe", Extra = true,
+		Damage = 34, Range = 11, Cooldown = 0.80, Knockback = 34, ConeAngle = 100,
+		Rarity = "Epic", Color = Color3.fromRGB(230, 186, 84),
+		Description = "Everyone who passes pays. The blade counts the coins.",
+	},
+	Hewer = {
+		Id = "Hewer", Name = "Twinbit Hewer", Type = "Melee", Family = "Axe", Extra = true,
+		Damage = 26, Range = 10, Cooldown = 0.80, Knockback = 44, ConeAngle = 74,
+		Rarity = "Uncommon", Color = Color3.fromRGB(150, 128, 100),
+		Description = "Two edges, so you only sharpen it half as often.",
+	},
+	Stormcleaver = {
+		Id = "Stormcleaver", Name = "Stormcleaver", Type = "Melee", Family = "Axe", Extra = true,
+		Damage = 34, Range = 10, Cooldown = 0.85, Knockback = 50, ConeAngle = 72,
+		Rarity = "Rare", Color = Color3.fromRGB(120, 160, 205),
+		Description = "A slab of sky-iron that hums before the rain.",
+	},
+	Slagjaw = {
+		Id = "Slagjaw", Name = "Slagjaw", Type = "Melee", Family = "Axe", Extra = true,
+		Damage = 42, Range = 11, Cooldown = 0.90, Knockback = 56, ConeAngle = 76,
+		Rarity = "Epic", Color = Color3.fromRGB(255, 116, 44),
+		Description = "Its edge is still molten. Keep it moving.",
+	},
+	Knell = {
+		Id = "Knell", Name = "Knell", Type = "Melee", Family = "Mace", Extra = true,
+		Damage = 30, Range = 9, Cooldown = 0.95, Knockback = 52, ConeAngle = 62,
+		Rarity = "Uncommon", Color = Color3.fromRGB(186, 150, 84),
+		Description = "A cracked chapel bell on a pole. It rings once for each.",
+	},
+	Vowstone = {
+		Id = "Vowstone", Name = "Vowstone", Type = "Melee", Family = "Mace", Extra = true,
+		Damage = 40, Range = 10, Cooldown = 0.90, Knockback = 60, ConeAngle = 66,
+		Rarity = "Epic", Color = Color3.fromRGB(240, 222, 160),
+		Description = "A keystone from a fallen gate, still keeping its promise.",
+	},
+	ThicketPike = {
+		Id = "ThicketPike", Name = "Thicket Pike", Type = "Melee", Family = "Spear", Extra = true,
+		Damage = 15, Range = 13, Cooldown = 0.46, Knockback = 18, ConeAngle = 34,
+		Rarity = "Uncommon", Color = Color3.fromRGB(128, 150, 92),
+		Description = "Cut from a living hedge. The thorns came free.",
+	},
+	RiverglassGlaive = {
+		Id = "RiverglassGlaive", Name = "Riverglass Glaive", Type = "Melee", Family = "Spear", Extra = true,
+		Damage = 20, Range = 12, Cooldown = 0.50, Knockback = 22, ConeAngle = 56,
+		Rarity = "Rare", Color = Color3.fromRGB(110, 200, 190),
+		Description = "A wide green blade ground smooth by the current.",
+	},
+	Zephyrine = {
+		Id = "Zephyrine", Name = "Zephyrine", Type = "Melee", Family = "Spear", Extra = true,
+		Damage = 19, Range = 14, Cooldown = 0.40, Knockback = 18, ConeAngle = 34,
+		Rarity = "Epic", Color = Color3.fromRGB(190, 246, 226),
+		Description = "So light it leads your hand.",
+	},
+	Thornbow = {
+		Id = "Thornbow", Name = "Thornbow", Type = "Ranged", Family = "Bow", Extra = true,
+		Damage = 19, Range = 85, Cooldown = 0.58, Knockback = 15, ProjectileSpeed = 120, Pierce = 1,
+		Rarity = "Uncommon", Color = Color3.fromRGB(112, 156, 84),
+		Description = "A bramble bent into a bow. It bends back.",
+	},
+	Wolfwind = {
+		Id = "Wolfwind", Name = "Wolfwind", Type = "Ranged", Family = "Bow", Extra = true,
+		Damage = 23, Range = 92, Cooldown = 0.58, Knockback = 18, ProjectileSpeed = 130, Pierce = 1,
+		Rarity = "Rare", Color = Color3.fromRGB(168, 160, 176),
+		Description = "Horn and sinew. The arrows howl on the way.",
+	},
+	Galesong = {
+		Id = "Galesong", Name = "Galesong", Type = "Ranged", Family = "Bow", Extra = true,
+		Damage = 24, Range = 98, Cooldown = 0.50, Knockback = 16, ProjectileSpeed = 140, Pierce = 1,
+		Rarity = "Epic", Color = Color3.fromRGB(160, 236, 220),
+		Description = "Plays one clear note for every arrow.",
+	},
+	LatchRepeater = {
+		Id = "LatchRepeater", Name = "Latch Repeater", Type = "Ranged", Family = "Crossbow", Extra = true,
+		Damage = 12, Range = 72, Cooldown = 0.38, Knockback = 12, ProjectileSpeed = 150, Pierce = 0,
+		Rarity = "Uncommon", Color = Color3.fromRGB(150, 120, 84),
+		Description = "A box of bolts and a lever. Light, quick, tireless.",
+	},
+	Stormlatch = {
+		Id = "Stormlatch", Name = "Stormlatch", Type = "Ranged", Family = "Crossbow", Extra = true,
+		Damage = 44, Range = 105, Cooldown = 0.95, Knockback = 34, ProjectileSpeed = 165, Pierce = 2,
+		Rarity = "Epic", Color = Color3.fromRGB(120, 190, 255),
+		Description = "Copper coils wound tight around a captured storm.",
+	},
+	Twinbarrel = {
+		Id = "Twinbarrel", Name = "Twinbarrel", Type = "Ranged", Family = "Gun", Extra = true,
+		Damage = 24, Range = 65, Cooldown = 0.58, Knockback = 30, ProjectileSpeed = 180, Pierce = 1,
+		Rarity = "Rare", Color = Color3.fromRGB(176, 132, 92),
+		Description = "Both barrels, every time. Nobody ever tuned it to do less.",
+	},
+	Tithe = {
+		Id = "Tithe", Name = "The Tithe", Type = "Ranged", Family = "Gun", Extra = true,
+		Damage = 25, Range = 78, Cooldown = 0.50, Knockback = 20, ProjectileSpeed = 200, Pierce = 0,
+		Rarity = "Epic", Color = Color3.fromRGB(255, 208, 92),
+		Description = "A gilded pistol cast from a collection plate.",
+	},
+	RimePsalter = {
+		Id = "RimePsalter", Name = "Rimebound Psalter", Type = "Ranged", Family = "Tome", Extra = true,
+		Damage = 19, Range = 70, Cooldown = 0.48, Knockback = 12, ProjectileSpeed = 100, Pierce = 1,
+		Rarity = "Rare", Color = Color3.fromRGB(150, 214, 244),
+		Description = "Its hymns come out as frost.",
+	},
+	HollowGospel = {
+		Id = "HollowGospel", Name = "Hollow Gospel", Type = "Ranged", Family = "Tome", Extra = true,
+		Damage = 22, Range = 72, Cooldown = 0.46, Knockback = 14, ProjectileSpeed = 95, Pierce = 1,
+		Rarity = "Epic", Color = Color3.fromRGB(168, 104, 240),
+		Description = "The words were cut out. What is left reads you.",
+	},
+	HawthornWand = {
+		Id = "HawthornWand", Name = "Hawthorn Wand", Type = "Ranged", Family = "Wand", Extra = true,
+		Damage = 14, Range = 66, Cooldown = 0.36, Knockback = 9, ProjectileSpeed = 130, Pierce = 0,
+		Rarity = "Rare", Color = Color3.fromRGB(196, 120, 150),
+		Description = "In flower all year. Mind the thorns.",
+	},
+	Stormtwig = {
+		Id = "Stormtwig", Name = "Stormtwig", Type = "Ranged", Family = "Wand", Extra = true,
+		Damage = 17, Range = 70, Cooldown = 0.36, Knockback = 10, ProjectileSpeed = 140, Pierce = 0,
+		Rarity = "Epic", Color = Color3.fromRGB(140, 200, 255),
+		Description = "Snapped from a tree the lightning kept coming back to.",
+	},
+	ShepherdLantern = {
+		Id = "ShepherdLantern", Name = "Shepherd's Lantern", Type = "Ranged", Family = "Staff", Extra = true,
+		Damage = 19, Range = 75, Cooldown = 0.62, Knockback = 16, ProjectileSpeed = 85, Pierce = 0,
+		Rarity = "Uncommon", Color = Color3.fromRGB(255, 196, 110),
+		Description = "A crook with a light on it, for bringing the lost home.",
+	},
+	GeodePillar = {
+		Id = "GeodePillar", Name = "Geode Pillar", Type = "AoE", Family = "Staff", Extra = true,
+		Damage = 22, Range = 16, Cooldown = 1.15, Knockback = 34,
+		Rarity = "Rare", Color = Color3.fromRGB(176, 120, 220),
+		Description = "A split stone full of crystal, and it does not like being struck.",
+	},
+	Frostbough = {
+		Id = "Frostbough", Name = "Frostbough", Type = "AoE", Family = "Staff", Extra = true,
+		Damage = 30, Range = 18, Cooldown = 1.20, Knockback = 30,
+		Rarity = "Epic", Color = Color3.fromRGB(170, 230, 255),
+		Description = "A branch from a tree that froze mid-storm.",
+	},
+
 	-- ===== relics: unique Legendaries, dropped only by bosses (rarely) ========
 	Dawnbreaker = {
 		Id = "Dawnbreaker", Name = "Dawnbreaker", Type = "Melee", Family = "Sword", Relic = true,
@@ -444,7 +628,7 @@ end
 --   cleave  every third hit in a row deals `power` more and knocks harder
 --   keen    `power` more crit chance with this weapon
 --   hobble  the target moves `power` slower for 1.5s
-export type Trait = { Id: string, Name: string, kind: string, power: number, chance: number?, Icon: string, Color: Color3 }
+export type Trait = { Id: string, Name: string, kind: string, power: number, chance: number?, Icon: string, Color: Color3, Aura: any? }
 local TRAITS: { [string]: Trait } = {
 	Bleed = { Id = "Bleed", Name = "Bleed", kind = "bleed", power = 0.6, Icon = "drop", Color = Color3.fromRGB(210, 50, 60) },
 	Burn = { Id = "Burn", Name = "Burn", kind = "burn", power = 0.5, Icon = "flask", Color = Color3.fromRGB(255, 130, 50) },
@@ -466,6 +650,9 @@ local TRAIT_BY_ID = {
 	Chakram = "Bleed", StormCaller = "Chain", Inferno = "Burn", Thundercoil = "Chain", DragonsBreath = "Burn",
 	CodexOfAsh = "Burn", LastLight = "Burn", Voidheart = "Chain", Moonreaver = "Bleed", Earthshaker = "Stagger",
 	HandCannon = "Stagger", Skypiercer = "Chain", Starfall = "Burn",
+	HarrowHooks = "Hobble", Cinderkiss = "Burn", Gallowsweep = "Hobble", Palewinter = "Chill", Slagjaw = "Burn",
+	RiverglassGlaive = "Cleave", Wolfwind = "Bleed", LatchRepeater = "Hobble", Stormlatch = "Chain", Tithe = "Keen",
+	RimePsalter = "Chill", HollowGospel = "Hobble", HawthornWand = "Bleed", ShepherdLantern = "Burn", GeodePillar = "Stagger",
 }
 local TRAIT_TEXT = {
 	bleed = "Hits make enemies bleed for %d%% of the hit over 3s.",
@@ -478,26 +665,142 @@ local TRAIT_TEXT = {
 	hobble = "Hits slow enemies %d%% for 1.5s.",
 }
 
--- the weapon's effect, with power (and chance) scaled up for relics
+-- the weapon's effect, with power (and chance) scaled up for relics; the
+-- weapon's aura rides along, so whatever prints the effect names both
+local traitCache: { [string]: Trait } = {}
 function Weapons.traitOf(id: string?): Trait?
 	local w = id and Weapons[id]
 	if type(w) ~= "table" then return nil end
+	if traitCache[id :: string] then return traitCache[id :: string] end
 	local key = TRAIT_BY_ID[id :: string] or TRAIT_BY_FAMILY[Weapons.familyOf(id)]
 	local base = key and TRAITS[key]
 	if not base then return nil end
-	if not w.Relic then return base end
-	local strong = table.clone(base)
-	strong.power = base.kind == "chain" and base.power + 1 or base.power * 1.5
-	if base.chance then strong.chance = base.chance * 1.5 end
-	return strong
+	local out = table.clone(base)
+	if w.Relic then
+		out.power = base.kind == "chain" and base.power + 1 or base.power * 1.5
+		if base.chance then out.chance = base.chance * 1.5 end
+	end
+	out.Aura = Weapons.auraOf(id)
+	traitCache[id :: string] = out
+	return out
 end
 
-function Weapons.traitText(tr: Trait?): string
-	if not tr then return "" end
+local function traitWords(tr: Trait): string
 	local f = TRAIT_TEXT[tr.kind] or ""
 	if tr.kind == "stun" then return f:format(math.floor((tr.chance or 0) * 100 + 0.5), tr.power) end
 	if tr.kind == "chain" then return f:format(tr.power) end
 	return f:format(math.floor(tr.power * 100 + 0.5))
+end
+function Weapons.traitText(tr: Trait?): string
+	if not tr then return "" end
+	local text = traitWords(tr)
+	if tr.Aura then text ..= (" %s (aura): %s"):format(tr.Aura.Name, tr.Aura.Text) end
+	return text
+end
+-- the effect alone, for screens that show the aura on its own line
+function Weapons.traitOnlyText(tr: Trait?): string
+	return tr and traitWords(tr) or ""
+end
+
+-- ===== auras =====
+-- Epic and Legendary weapons (relics too) carry an aura: a look
+-- (Shared/WeaponAuraFX) and a passive that works while the weapon is held
+-- (Server/WeaponAuras). Damage is in shares of the hero's own DPS with the
+-- weapon, so an aura is worth about the same on a fast weapon and a slow one:
+-- roughly +8-15% for Epic, +15-25% for Legendary. Kinds:
+--   scorch   foes within `radius` burn for `share` of your DPS. A ranged
+--            weapon burns the ground under its last target instead
+--   rime     foes within `radius` move `slow` slower; hits on slowed foes +`bonus`
+--   zap      every `every`s lightning hits the nearest foe within `radius` for `share`
+--   wounded  hits on foes under `below` health deal `bonus` more
+--   echo     every `count`th hit strikes again for `share` of itself
+--   aegis    every `every`s a ward forms; it gives back `share` of the next hit taken
+--   siphon   kills heal `share` of max health
+--   fortune  kills pay `gold` and for `time`s hits deal `bonus` more
+--   rift     every `every`s the next hit drags foes within `radius` together, for `share`
+--   quake    every `every`s the next hit shakes `radius` for `share` and staggers for `time`
+--   gale     hits deal `bonus` more while moving, and for a second after
+--   star     every `every`s the next hit deals `share` of your DPS on top
+export type Aura = { Id: string, Name: string, kind: string, Icon: string, Color: Color3, Color2: Color3, Text: string,
+	Tier: string, radius: number?, share: number?, bonus: number?, every: number?, time: number?, slow: number?,
+	below: number?, count: number?, gold: number? }
+local AURAS: { [string]: any } = {
+	Cinder = { Name = "Cinderwake", kind = "scorch", Icon = "drop", Color = Color3.fromRGB(255, 124, 44), Color2 = Color3.fromRGB(255, 214, 120),
+		Text = "Foes within {radius} studs burn for {share%} of your DPS.",
+		TextRanged = "The ground burns under your target: {share%} of your DPS within {radius} studs.",
+		Epic = { radius = 9, share = 0.10 }, Legendary = { radius = 11, share = 0.17 } },
+	Rime = { Name = "Rimeheart", kind = "rime", Icon = "gem", Color = Color3.fromRGB(150, 222, 255), Color2 = Color3.fromRGB(240, 252, 255),
+		Text = "Foes within {radius} studs are {slow%} slower, and slowed foes take {bonus%} more from your hits.",
+		Epic = { radius = 10, slow = 0.3, bonus = 0.08 }, Legendary = { radius = 12, slow = 0.4, bonus = 0.15 } },
+	Storm = { Name = "Stormcrown", kind = "zap", Icon = "bolt", Color = Color3.fromRGB(110, 180, 255), Color2 = Color3.fromRGB(226, 242, 255),
+		Text = "Every {every}s lightning strikes the nearest foe for {share%} of your DPS.",
+		Epic = { radius = 26, every = 3, share = 0.35 }, Legendary = { radius = 30, every = 2.5, share = 0.5 } },
+	Blood = { Name = "Bloodscent", kind = "wounded", Icon = "drop", Color = Color3.fromRGB(204, 34, 52), Color2 = Color3.fromRGB(255, 110, 110),
+		Text = "Hits on foes under {below%} health deal {bonus%} more.",
+		Epic = { below = 0.5, bonus = 0.2 }, Legendary = { below = 0.5, bonus = 0.34 } },
+	Echo = { Name = "Echoing Edge", kind = "echo", Icon = "twin", Color = Color3.fromRGB(206, 122, 255), Color2 = Color3.fromRGB(255, 196, 240),
+		Text = "Every {count}th hit strikes again for {share%}.",
+		Epic = { count = 5, share = 0.5 }, Legendary = { count = 4, share = 0.75 } },
+	Aegis = { Name = "Oathward", kind = "aegis", Icon = "shield", Color = Color3.fromRGB(255, 226, 140), Color2 = Color3.fromRGB(255, 250, 226),
+		Text = "Every {every}s a ward forms: you get back {share%} of the next hit you take.",
+		Epic = { every = 10, share = 0.5 }, Legendary = { every = 7, share = 0.65 } },
+	Soul = { Name = "Soulsiphon", kind = "siphon", Icon = "skull", Color = Color3.fromRGB(80, 220, 150), Color2 = Color3.fromRGB(206, 255, 224),
+		Text = "Kills heal {share%} of your max health.",
+		Epic = { share = 0.01 }, Legendary = { share = 0.02 } },
+	Fortune = { Name = "Gilded Hand", kind = "fortune", Icon = "coin", Color = Color3.fromRGB(255, 200, 60), Color2 = Color3.fromRGB(255, 242, 180),
+		Text = "Kills pay {gold} gold, and for {time}s your hits deal {bonus%} more.",
+		Epic = { gold = 2, time = 3, bonus = 0.12 }, Legendary = { gold = 4, time = 4, bonus = 0.22 } },
+	Void = { Name = "Event Horizon", kind = "rift", Icon = "orb", Color = Color3.fromRGB(128, 52, 220), Color2 = Color3.fromRGB(226, 160, 255),
+		Text = "Every {every}s your next hit opens a rift: foes within {radius} studs are dragged in for {share%} of your DPS.",
+		Epic = { radius = 10, every = 4, share = 0.4 }, Legendary = { radius = 12, every = 3.5, share = 0.6 } },
+	Quake = { Name = "Stoneheart", kind = "quake", Icon = "hammer", Color = Color3.fromRGB(206, 150, 90), Color2 = Color3.fromRGB(246, 222, 180),
+		Text = "Every {every}s your next hit shakes the ground: {share%} of your DPS within {radius} studs, and foes stagger.",
+		Epic = { radius = 9, every = 5, share = 0.4, time = 0.5 }, Legendary = { radius = 11, every = 4, share = 0.6, time = 0.7 } },
+	Gale = { Name = "Galestride", kind = "gale", Icon = "wing", Color = Color3.fromRGB(140, 240, 210), Color2 = Color3.fromRGB(240, 255, 250),
+		Text = "Hits deal {bonus%} more while you are on the move.",
+		Epic = { bonus = 0.12 }, Legendary = { bonus = 0.2 } },
+	Star = { Name = "Starlit", kind = "star", Icon = "star", Color = Color3.fromRGB(255, 232, 150), Color2 = Color3.fromRGB(190, 210, 255),
+		Text = "Every {every}s your next hit flares for {share%} of your DPS on top.",
+		Epic = { every = 5, share = 0.5 }, Legendary = { every = 4, share = 0.8 } },
+}
+Weapons.AURAS = AURAS
+-- relics get an aura that isn't more of their own signature
+local AURA_BY_ID = {
+	FrostNova = "Rime", Scythe = "Soul", Spellblade = "Echo", Claymore = "Blood", HandCannon = "Quake", Chakram = "Gale",
+	Inferno = "Cinder", StormCaller = "Storm", Earthshaker = "Quake", VoidPulse = "Void",
+	SunforgedBlade = "Star", WyrmboneAxe = "Blood", NightglassFangs = "Echo", Gravecaller = "Soul", Emberstring = "Cinder",
+	Stormglass = "Storm", Duskflare = "Void",
+	Briarfang = "Blood", Cinderkiss = "Cinder", Palewinter = "Rime", Tollkeeper = "Fortune", Slagjaw = "Cinder", Vowstone = "Aegis",
+	Zephyrine = "Gale", Galesong = "Gale", Stormlatch = "Storm", Tithe = "Fortune", HollowGospel = "Void", Stormtwig = "Storm",
+	Frostbough = "Rime",
+	Dawnbreaker = "Cinder", Gorefeast = "Soul", Whisperfang = "Gale", Moonreaver = "Star", Mountainheart = "Aegis",
+	HarvestMoon = "Fortune", Skypiercer = "Gale", Starfall = "Star", Thundercoil = "Storm", DragonsBreath = "Cinder",
+	LastLight = "Aegis", AstralStaff = "Star", Voidheart = "Void", CodexOfAsh = "Cinder",
+}
+-- any other Epic (the Masterwork weapons)
+local AURA_BY_FAMILY = {
+	Sword = "Echo", Axe = "Aegis", Dagger = "Echo", Mace = "Quake", Spear = "Star", Scythe = "Soul", Bow = "Star",
+	Crossbow = "Blood", Gun = "Quake", Tome = "Cinder", Wand = "Echo", Staff = "Cinder",
+}
+local auraCache: { [string]: Aura } = {}
+function Weapons.auraOf(id: string?): Aura?
+	local w = id and Weapons[id]
+	if type(w) ~= "table" or (w.Rarity ~= "Epic" and w.Rarity ~= "Legendary") then return nil end
+	local hit = auraCache[id :: string]
+	if hit then return hit end
+	local key = AURA_BY_ID[id :: string] or AURA_BY_FAMILY[Weapons.familyOf(id)]
+	local def = key and AURAS[key]
+	if not def then return nil end
+	local out: any = { Id = key, Name = def.Name, kind = def.kind, Icon = def.Icon, Color = def.Color, Color2 = def.Color2, Tier = w.Rarity }
+	for k, v in def[w.Rarity] do out[k] = v end
+	-- fill the numbers into the text: {share%} as a percentage, {every} as is
+	local text = w.Type == "Ranged" and def.TextRanged or def.Text
+	out.Text = (string.gsub(text, "{(%a+)(%%?)}", function(k, pct)
+		local v = out[k] or 0
+		return pct == "%" and ("%d%%"):format(math.floor(v * 100 + 0.5)) or tostring(v)
+	end))
+	auraCache[id :: string] = out
+	return out
 end
 
 -- Weapons used to evolve into relics on completing a set. Relics are now
@@ -590,7 +893,7 @@ do
 		if type(w) == "table" and w.Rarity then
 			local f = Weapons.familyOf(id)
 			if w.Starter then starters[f] = w
-			elseif not w.Premium then
+			elseif not w.Premium and not w.Extra then
 				have[f] = have[f] or {}
 				have[f][w.Relic and 5 or (RANKS[w.Rarity] or 1)] = true
 			end

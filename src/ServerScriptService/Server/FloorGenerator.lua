@@ -33,7 +33,7 @@ local Theme = require(ReplicatedStorage.Shared.Theme)
 
 local FloorGenerator = {}
 
-local CELL_SPACING = 200          -- distance between room centers on the grid
+local CELL_SPACING = 160          -- distance between room centers on the grid (rooms are 80-130 wide)
 local WALL_HEIGHT = 38
 local CEIL_HEIGHT = 40
 local DOOR_WIDTH = 16

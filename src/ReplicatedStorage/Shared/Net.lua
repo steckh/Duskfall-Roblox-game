@@ -20,8 +20,8 @@ Net.Names = {
 	ReviveOffer = "ReviveOffer", -- server -> client: you're down, revive?
 	ReviveChoice = "ReviveChoice", -- client -> server: "use" | "buying" | "giveup"
 	DawnChoice = "DawnChoice",
-	RestChoice = "RestChoice", -- client -> server: "continue" | "lobby" | "stay"
-	SanctuaryAction = "SanctuaryAction", -- client -> server: "resume" | "abandon"
+	RestChoice = "RestChoice", -- client -> server: "continue" | "lobby" | "stay" | "prestige:<Mark>"
+	SanctuaryAction = "SanctuaryAction", -- client -> server: "resume" | "abandon" | "prestige:<Mark>"
 	UsePotion = "UsePotion",
 	SelectClass = "SelectClass",
 	RequestAttack = "RequestAttack",
@@ -39,6 +39,8 @@ Net.Names = {
 	RerollUpgrade = "RerollUpgrade",
 	RerollShop = "RerollShop",
 	EquipWeapon = "EquipWeapon",
+	WeaponBag = "WeaponBag", -- both ways: ask for the run's weapons / { held, weapons, wait }
+	WeaponSwap = "WeaponSwap", -- client -> server: hold this one (weaponId)
 	RequestDodge = "RequestDodge",
 	MarkIntroSeen = "MarkIntroSeen",
 	MarkTutorialDone = "MarkTutorialDone",
@@ -47,6 +49,7 @@ Net.Names = {
 	CosmeticAction = "CosmeticAction",
 	SaveSettings = "SaveSettings",
 	AdminAction = "AdminAction", -- owner only; checked on the server
+	PartyAction = "PartyAction", -- (op, userId?): invite | accept | decline | kick | leave | sync
 
 	-- server -> client
 	ShowDawn = "ShowDawn",
@@ -67,6 +70,8 @@ Net.Names = {
 	Minimap = "Minimap",
 	OpenShop = "OpenShop",
 	DailyBoard = "DailyBoard",
+	PartyState = "PartyState", -- { max, leader, members, invites }
+	LightScene = "LightScene", -- which light this player stands in (Shared/LightScenes)
 }
 
 local function getRemotesFolder(): Folder

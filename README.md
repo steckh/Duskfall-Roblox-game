@@ -101,7 +101,8 @@ own:
 
 **Combat.** Left-click swings your weapon in a forward wedge with a smooth
 semicircle slash effect. There is no shield or block: **Shift** rolls through
-danger (you can't be hit mid-roll). **Q** or **right-mouse** (or the hotbar
+danger (you can't be hit mid-roll), once every 2 seconds. With no fight on,
+heroes move 30% faster. **Q** or **right-mouse** (or the hotbar
 slot) fires your class ability, shown on a Roblox-style hotbar with a cooldown
 sweep.
 
@@ -149,22 +150,22 @@ stepped pauldrons, flared bracers with knuckle plates, greaves with knee caps
 and sabatons. Helms add cheek guards, ear flaps, a plume (Gilded), horns and
 glowing eye slits (Bone). Legendary and set pieces shimmer.
 
-**Level-up boons.** Each level offers three boons (more with the Midas set
-or Avarice), and every 5th level guarantees one Rare or better. **Every boon
+**Level-up boons.** Every 2nd level offers three boons (more with the Midas set
+or Avarice), and every 4th offer guarantees one Rare or better. **Every boon
 is unique**: once taken it leaves the pool. Boons come in **9 sets of four**,
 one Common, one Uncommon, one Rare and one Epic each:
 
 | Set | Colour | Boons (C / U / R / E) | Completion bonus |
 |---|---|---|---|
-| Warlord | Might | Sharpened, Brutality, Warcry, Overpower | +20% damage, +10% attack speed |
-| Bastion | Guard | Vitality, Iron Skin, Juggernaut, Warding | +5 armor, +15% max health |
-| Quicksilver | Swift | Swift Feet, Adrenaline, Momentum, Phantom | +10% dodge, +12% move speed |
-| Deadeye | Precision | Keen Eye, Heavy Hits, Executioner, Assassin | +10% crit chance, +50% crit damage |
-| Sanguine | Blood | Bloodthirst, Feast, Lifeblood, Bloodlust | every kill heals 4% |
-| Archon | Arcane | Insight, Quickcast, Archmage, Sorcerer's Pact | −25% ability cooldown |
+| Warlord | Might | Sharpened, Brutality, Warcry, Overpower | +14% damage, +7% attack speed |
+| Bastion | Guard | Vitality, Iron Skin, Juggernaut, Warding | +3 armor, +10% max health |
+| Quicksilver | Swift | Swift Feet, Adrenaline, Momentum, Phantom | +7% dodge, +8% move speed |
+| Deadeye | Precision | Keen Eye, Heavy Hits, Executioner, Assassin | +7% crit chance, +35% crit damage |
+| Sanguine | Blood | Bloodthirst, Feast, Lifeblood, Bloodlust | every kill heals 2.5% |
+| Archon | Arcane | Insight, Quickcast, Archmage, Sorcerer's Pact | −18% ability cooldown |
 | Midas | Fortune | Greed, Scholar, Serendipity, Lucky Star | +10% gold from kills, +1 boon choice |
 | Barrage | Volley | Piercing Rounds, Multishot, Volley, Detonate | +1 projectile, +1 pierce |
-| Briarheart | Thorns | Spiked Hide, Toughened, Thorns, Iron Maiden | +25% thorns, +3 armor |
+| Briarheart | Thorns | Spiked Hide, Toughened, Thorns, Iron Maiden | +18% thorns, +2 armor |
 
 Holding all four completes the set and grants its bonus on top. **Legendary**
 boons (Glass Cannon, Berserker, Unstoppable, Bulwark, Apex Predator, Avarice)
@@ -176,13 +177,32 @@ four icons (held ones lit). Projectile boons are only offered while you hold
 a ranged weapon. Pick with a click, a tap, keys **1–3** (R rerolls) or the
 gamepad. You start a run with one **reroll** and earn one more per floor (up
 to 3). The HUD shows one chip per set (2/4, ✓ when complete); click it, the
-scroll button under the map or press **B** for **Your Build**, a collection
+☰ button under the map or press **B** for **Your Build**, a collection
 sheet of every set with its pieces and bonus, plus your Legendaries.
 
+**Weapon auras and the bag.** Every Epic and Legendary weapon carries an aura
+with its own passive (`Shared/Weapons` for the data, `Server/WeaponAuras` for
+the rules, `Shared/WeaponAuraFX` for the look). **V** (D-pad down, or the bag
+button) opens the weapon bag during a run to swap between weapons found in it.
+
+**Lairs.** The lobbies for each depth are the lairs of beaten bosses
+(`Server/LairDesigns`, built with `LairKit` and `LairRemains`). Each holds a
+hoard that pays Echoes once a day, three hidden keepsakes and a plaque with the
+hero's record (`LairService`).
+
+**Prestige.** At a rest site, at the dawn, or in a lobby with a saved run, a
+hero can give the run up for a permanent rank (`Shared/Prestige`, up to 10 per
+hero). The run pays its Echoes and the hero picks a Mark: +2% damage, +2% max
+health or +5% Echoes. Ranks ask for floor 10, then 20, then 30 every time, and
+each makes that hero's foes about 3% tougher. Daily runs and runs begun with a
+Descent Key don't count. The rank shows as a star before the hero's name.
+
 **Boon balance.** Each pick is budgeted in "+10% damage" units: Common about
-1.5, Uncommon 2.2, Rare 3, Epic 4.5, Legendary 6 or a unique effect, and a set
-bonus is worth about an Epic. Hard caps keep builds sane: dodge 50%,
-lifesteal 30%, damage reduction 60%, and armor blocks at most 60% of any hit.
+1, Uncommon 1.5, Rare 2, Epic 3, Legendary 4 or a unique effect, and a set
+bonus is worth about an Epic. Hard caps keep builds sane: dodge 35%,
+lifesteal 8%, damage reduction 35%, and armor blocks at most 45% of any hit.
+Lifesteal, heal on kill and weapon siphons share one pool that refills 1% of
+max health a second, and no single hit takes more than 60% of max health.
 
 **Icons.** `Client/IconFactory.lua` draws every icon from UI shapes, so nothing
 is uploaded: 52 glyphs (blades, shields, drops, runes, coins...) on a badge
@@ -325,7 +345,7 @@ relic's recipe), and every boon.
 
 **Controls.** Keyboard and mouse, gamepad (R2 attack, X roll, B or L2
 skill, Y use) and touch (on-screen Strike, Roll, Skill and Use buttons,
-with auto-aim) all run on the Input Action System; on-screen hints follow the
+with a light aim assist) all run on the Input Action System; on-screen hints follow the
 device you last used. A new hero gets a short training coach on their first
 descent.
 
@@ -337,12 +357,12 @@ six upgrade tracks. Persistent **questlines** unlock additional heroes.
 (press E). It spends **Soul Shards**, the rarest thing in the game. They
 come from only two places:
 
-- **Bosses:** +3 shards the *first* time you defeat each boss. It can't be
+- **Bosses:** +2 shards the *first* time you defeat each boss. It can't be
   farmed.
 - **Soul Geodes:** a glowing crystal sometimes grows on a dungeon floor. The
-  chance is 0 on floor 1, about 6% on floor 2 and at most 14% deep down;
+  chance is 0 above floor 5, about 3% there and at most 7% deep down;
   the Geode Sense passive raises it. Hold F to mine one: +1 shard, or +2 from
-  floor 20. Shards are banked at once, even if the run then ends in death.
+  floor 25 (each hero in a party gets it). Shards are banked at once, even if the run then ends in death.
 
 Shards buy three kinds of nodes. All of them are permanent and shared by
 every hero.
@@ -393,8 +413,16 @@ heroes (fill in their pass IDs in `Shared/Monetization.lua`).
 
 The game is **server-authoritative**: the client sends intent (attack,
 interact, cast) and renders; the server owns all combat math, enemy state, room
-state, and progression. Each player runs on their own isolated set of floors,
-offset far apart in the world and tagged by owner, so solo runs never collide.
+state, and progression. Each run has its own isolated set of floors, offset far
+apart in the world and tagged by run, so runs never collide.
+
+**Parties.** Up to four heroes in one server can share a run
+(`Server/PartyService.lua` keeps the party, `RunManager`'s "shared runs" section
+the group). Each hero keeps their own `runState` (class, boons, gold, level);
+the group shares the floor, rooms, foes and loose gold. Foes gain 65% health per
+extra hero, XP and gold are paid to everyone in full, a fight pulls the whole
+party into the room, and a fallen hero has 45 seconds for a friend to raise them.
+The Daily Descent stays solo.
 
 `Main.server.lua` builds a single `services` table, requires every server module
 into it, then calls `:Init(services)` on each in dependency order. Modules reach
@@ -425,7 +453,10 @@ src/
 
   StarterPlayer/StarterPlayerScripts/Client/
     ClientMain (LocalScript)     -- boot + remote routing
-    UIController                 -- Hub, HUD, minimap, shop panel, hotbar
+    UIKit                        -- the shared windows, cards, buttons and scaling
+    UIController                 -- owns the screens below and their public methods
+    HubUI, CastleUI, GearUI,     -- one module per group of screens
+      CollectionUI, HudUI, RunUI, PrestigeUI, PartyUI, RestUI, WeaponBagUI
     InputController              -- attack / roll / interact / ability input
     EquipmentController          -- held weapon (by family), armor, hero pose
                                  -- (swing / guard), slash VFX, carried light

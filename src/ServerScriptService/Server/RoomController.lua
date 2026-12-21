@@ -7,8 +7,9 @@
 --   * tracks per-room kills; when a room is cleared, lifts its barriers
 --   * the exit room, once cleared, lets the exit door be used to descend
 --
--- One floor is active per player at a time. RunManager owns the floorData and
--- calls StartFloor / Stop; this controller drives the per-room state machine.
+-- One floor is active per run, shared by everyone in it (a party walks the same
+-- rooms). RunManager owns the floorData and calls StartFloor / Stop / Leave;
+-- this controller drives the per-room state machine.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -23,8 +24,24 @@ local RNG = require(ReplicatedStorage.Shared.RNG)
 local RoomController = {}
 local services
 
--- active[player] = { floorData, currentRoomId, loopConn, floor }
+-- active[player] = { floorData, floor, loopConn, current, asked, runId }
+-- Heroes in one party point at the same table; `current` and `asked` are per hero.
 local active: { [Player]: any } = {}
+
+-- the heroes on this floor right now
+local function folks(st): { Player }
+	local out = {}
+	for p, s in active do
+		if s == st and p.Parent then table.insert(out, p) end
+	end
+	return out
+end
+local function tellAll(st, payload)
+	for _, p in folks(st) do Net:Get(Net.Names.Notify):FireClient(p, payload) end
+end
+local function pushAll(st)
+	for _, p in folks(st) do RoomController:_pushMinimap(p) end
+end
 
 local BARRIER_HEIGHT = 38
 local DOOR_WIDTH = 16
@@ -98,14 +115,14 @@ local function spawnRoomEnemies(player: Player, st, room)
 		-- boss waits in the exit room on boss floors
 		local rs = services.RunManager:GetRunState(player)
 		local bossId = Enemies.bossForFloor(floor, rs and rs.Seed)
-		local boss = services.EnemyService:Spawn(bossId, room.center + Vector3.new(0, 6, 0), floor, player.UserId)
+		local boss = services.EnemyService:Spawn(bossId, room.center + Vector3.new(0, 6, 0), floor, st.runId)
 		if boss then boss:SetAttribute("RoomId", room.id); total += 1 end
 		for _ = 1, 2 + math.floor(floor / 5) do
 			local sp = rng:Pick(room.spawnPoints)
-			local e = services.EnemyService:Spawn(rng:Pick(Enemies.poolForFloor(floor)), sp, floor, player.UserId)
+			local e = services.EnemyService:Spawn(rng:Pick(Enemies.poolForFloor(floor)), sp, floor, st.runId)
 			if e then e:SetAttribute("RoomId", room.id); total += 1 end
 		end
-		Net:Get(Net.Names.Notify):FireClient(player, {
+		tellAll(st, {
 			text = floor == GameConfig.FinalFloor and "THE HEART OF DUSKFALL: the Nightmare stirs" or "BOSS ROOM",
 			rarity = floor == GameConfig.FinalFloor and "Legendary" or "Epic",
 		})
@@ -116,7 +133,7 @@ local function spawnRoomEnemies(player: Player, st, room)
 		local pool = Enemies.poolForFloor(floor)
 		for _ = 1, count do
 			local sp = rng:Pick(room.spawnPoints) + Vector3.new(rng:Int(-5,5), 0, rng:Int(-5,5))
-			local e = services.EnemyService:Spawn(rng:Pick(pool), sp, floor, player.UserId)
+			local e = services.EnemyService:Spawn(rng:Pick(pool), sp, floor, st.runId)
 			if e then e:SetAttribute("RoomId", room.id); total += 1 end
 		end
 	end
@@ -153,19 +170,25 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 		room.cleared = true
 		unsealRoom(room)
 		showPreviews(player, st, room)
-		task.delay(0.6, function() services.DropService:CollectGold(player) end)
-		if services.Analytics then services.Analytics:RoomCleared(player) end
-		if room.trial then
-			room.trial = nil
-			services.SpecialRooms:TrialReward(player, room)
+		task.delay(0.6, function()
+			for _, p in folks(st) do services.DropService:CollectGold(p) end
+		end)
+		local trial = room.trial
+		room.trial = nil
+		for _, p in folks(st) do
+			if services.Analytics then services.Analytics:RoomCleared(p) end
+			if trial then services.SpecialRooms:TrialReward(p, room) end
+		end
+		if trial then
+			-- the prize says it all
 		elseif room.isExit then
 			-- light the exit door fully + tell client it's usable
 			if room.exitDoor then room.exitDoor.Transparency = 0 end
-			Net:Get(Net.Names.Notify):FireClient(player, { text = "The exit is open. Step through the door.", rarity = "Rare" })
+			tellAll(st, { text = "The exit is open. Step through the door.", rarity = "Rare" })
 		else
-			Net:Get(Net.Names.Notify):FireClient(player, { text = "Room cleared!", rarity = "Uncommon" })
+			tellAll(st, { text = "Room cleared!", rarity = "Uncommon" })
 		end
-		RoomController:_pushMinimap(player)
+		pushAll(st)
 	end
 end
 
@@ -250,6 +273,30 @@ local function clearPreviews(st, room)
 	end
 end
 
+-- A fight seals the room: bring everyone in, so no friend is shut outside.
+local function gather(player: Player, st, room)
+	local lead = Util.getRoot(player.Character)
+	if not lead then return end
+	local at = lead.Position
+	local inward = (room.center - at) * Vector3.new(1, 0, 1)
+	inward = inward.Magnitude > 1 and inward.Unit or Vector3.zero
+	local n = 0
+	for _, p in folks(st) do
+		if p == player then continue end
+		local root = Util.getRoot(p.Character)
+		if not root or isInside(root.Position, room) then continue end
+		n += 1
+		local side = inward:Cross(Vector3.yAxis) * (n % 2 == 0 and 4 or -4)
+		local spot = at + inward * (2 + n) + side + Vector3.new(0, 1, 0)
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = root.CFrame.Rotation + spot
+		st.current[p] = room.id
+		local rs = services.RunManager:GetRunState(p)
+		if rs then rs.SafeCFrame = CFrame.new(spot) end
+		Net:Get(Net.Names.Notify):FireClient(p, { text = ("<b>%s</b> found a fight. You're pulled to their side."):format(player.DisplayName), rarity = "Uncommon" })
+	end
+end
+
 -- Combat Shrine (Risk of Rain 2): seal the room and summon a wave with two
 -- guaranteed elites; clearing it pays out through SpecialRooms:TrialReward
 function RoomController:StartTrial(player: Player, room)
@@ -258,13 +305,14 @@ function RoomController:StartTrial(player: Player, room)
 	local floor = st.floor
 	room.cleared = false
 	room.trial = true
+	gather(player, st, room)
 	sealRoom(room)
 	local pool = Enemies.poolForFloor(floor)
 	local total = 0
 	local count = math.min(12, 4 + math.floor(floor * 0.5))
 	for i = 1, count do
 		local sp = room.spawnPoints[((i - 1) % #room.spawnPoints) + 1]
-		local e = services.EnemyService:Spawn(pool[math.random(1, #pool)], sp, floor, player.UserId, { forceElite = i <= 2 })
+		local e = services.EnemyService:Spawn(pool[math.random(1, #pool)], sp, floor, st.runId, { forceElite = i <= 2 })
 		if e then e:SetAttribute("RoomId", room.id); total += 1 end
 	end
 	room.enemyCount = total
@@ -273,28 +321,28 @@ function RoomController:StartTrial(player: Player, room)
 		room.trial = nil
 		unsealRoom(room)
 	end
-	Net:Get(Net.Names.Notify):FireClient(player, { text = "THE TRIAL BEGINS", rarity = "Epic" })
-	RoomController:_pushMinimap(player)
+	tellAll(st, { text = "THE TRIAL BEGINS", rarity = "Epic" })
+	pushAll(st)
 end
 
 local function enterRoom(player: Player, st, room)
 	room.entered = true
-	st.currentRoomId = room.id
+	st.current[player] = room.id
 	clearPreviews(st, room)
 
 	if room.isSpawn then
 		-- spawn room is safe; mark cleared, no seal
 		room.cleared = true
 		showPreviews(player, st, room)
-		RoomController:_pushMinimap(player)
+		pushAll(st)
 		return
 	end
-	RoomController:_pushMinimap(player)
+	pushAll(st)
 	if room.roomType and room.roomType ~= "combat" then
 		-- special room: no seal, no enemies; reveal its prop now that we're in
 		room.cleared = true
 		showPreviews(player, st, room)
-		RoomController:_pushMinimap(player)
+		pushAll(st)
 		for _, d in st.floorData.model:GetChildren() do
 			if d:GetAttribute("SpecialPiece") == room.id then
 				local shown = d:GetAttribute("ShownT")
@@ -320,7 +368,7 @@ local function enterRoom(player: Player, st, room)
 			cursed = "A Cursed Chest. Its treasure is real; so is the curse.",
 			trial = "A Combat Shrine. Call the trial, if you dare.",
 		}
-		Net:Get(Net.Names.Notify):FireClient(player, {
+		tellAll(st, {
 			text = ROOM_TEXT[room.roomType] or "Approach and press E.", rarity = "Rare",
 		})
 		return
@@ -333,6 +381,7 @@ local function enterRoom(player: Player, st, room)
 		local dl = room.exitDoor:FindFirstChildOfClass("PointLight")
 		if dl then dl.Enabled = true end
 	end
+	gather(player, st, room)
 	sealRoom(room)
 	local n = spawnRoomEnemies(player, st, room)
 	if n == 0 then
@@ -342,57 +391,70 @@ local function enterRoom(player: Player, st, room)
 	end
 end
 
--- main per-player tick: detect room entry + exit-door use
-local function tick(player: Player)
-	local st = active[player]
-	if not st then return end
-	local root = Util.getRoot(player.Character)
-	if not root then return end
-	local pos = root.Position
+-- the run moves on: tear this floor's loop down and build the next
+local function descend(player: Player)
+	RoomController:Stop(player)
+	services.RunManager:AdvanceFloor(player)
+end
 
-	-- room entry detection (only enter a not-yet-entered room when inside its bounds)
-	for _, room in st.floorData.rooms do
-		if not room.entered and isInside(pos, room) then
-			enterRoom(player, st, room)
-			break
-		end
+-- a hero at the way out of a cleared floor
+local function atExit(player: Player, st)
+	local rs = services.RunManager:GetRunState(player)
+	if not rs then return end
+	st.asked[player] = true
+	if rs.Floor == GameConfig.FinalFloor and not rs.Endless then
+		-- the last door: win, or keep going into the endless dark
+		services.RunManager:ReachDawn(player)
+	elseif services.RunManager.isRestFloor(rs.Floor) then
+		-- the rest site: keep going, or save the run and go to the lobby
+		services.RunManager:OfferRest(player)
+	else
+		services.RunManager:MoveOn(player, descend)
 	end
+end
 
-	-- exit door: if standing near a cleared exit room's door, descend
+-- main tick: room entry and the exit door, for each hero on the floor
+local function tick(st)
 	local exitRoom = st.floorData.rooms[st.floorData.exitRoomId]
-	if exitRoom and exitRoom.cleared and exitRoom.exitDoor then
-		local d = (pos - exitRoom.exitDoor.Position).Magnitude
-		local rs = services.RunManager:GetRunState(player)
-		local final = rs and rs.Floor == GameConfig.FinalFloor and not rs.Endless
-		if d <= 7 then
-			if not final and rs and services.RunManager.isRestFloor(rs.Floor) then
-				-- the rest site: keep going, or save the run and go to the lobby
-				if not st.restAsked then
-					st.restAsked = true
-					services.RunManager:OfferRest(player)
+	local fight = false
+	for _, room in st.floorData.rooms do
+		if room.entered and not room.cleared then fight = true break end
+	end
+	for _, player in folks(st) do
+		services.RunManager:SetTravelling(player, not fight)
+		if active[player] ~= st then return end -- the floor changed under us
+		local root = Util.getRoot(player.Character)
+		if not root then continue end
+		local pos = root.Position
+
+		for _, room in st.floorData.rooms do
+			if isInside(pos, room) then
+				if not room.entered then
+					enterRoom(player, st, room)
+				elseif st.current[player] ~= room.id then
+					st.current[player] = room.id
+					RoomController:_pushMinimap(player)
 				end
-			elseif final then
-				-- the last door: win, or keep going into the endless dark
-				if not st.dawnAsked then
-					st.dawnAsked = true
-					services.RunManager:ReachDawn(player)
-				end
-			else
-				RoomController:Stop(player)
-				services.RunManager:AdvanceFloor(player)
+				break
 			end
-		elseif d > 14 then
-			st.dawnAsked = nil -- walked away without choosing: ask again next time
-			if st.restAsked then
-				st.restAsked = nil
+		end
+
+		-- exit door: standing by it in a cleared exit room
+		if exitRoom and exitRoom.cleared and exitRoom.exitDoor then
+			local d = (pos - exitRoom.exitDoor.Position).Magnitude
+			if d <= 7 then
+				if not st.asked[player] then atExit(player, st) end
+			elseif d > 14 and st.asked[player] then
+				st.asked[player] = nil -- walked away without choosing: ask again next time
+				local rs = services.RunManager:GetRunState(player)
 				if rs then rs.AwaitingRest = false end
 			end
 		end
 	end
 end
 
-function RoomController:StartFloor(player: Player, floorData, floor: number)
-	RoomController:Stop(player)
+function RoomController:StartFloor(players: { Player }, floorData, floor: number)
+	for _, p in players do RoomController:Leave(p) end
 
 	-- a folder to hold barriers for easy cleanup
 	for _, room in floorData.rooms do
@@ -404,33 +466,51 @@ function RoomController:StartFloor(player: Player, floorData, floor: number)
 		room.known = false
 	end
 
-	local st = { floorData = floorData, currentRoomId = floorData.spawnRoomId, floor = floor }
-	active[player] = st
+	local st = {
+		floorData = floorData, floor = floor, runId = services.RunManager:RunId(players[1]),
+		current = {} :: { [Player]: number }, asked = {} :: { [Player]: boolean }, loopConn = nil :: RBXScriptConnection?,
+	}
+	for _, p in players do
+		active[p] = st
+		st.current[p] = floorData.spawnRoomId
+	end
 
 	-- immediately "enter" the spawn room (safe)
 	local spawnRoom = floorData.rooms[floorData.spawnRoomId]
-	enterRoom(player, st, spawnRoom)
+	enterRoom(players[1], st, spawnRoom)
 
 	st.loopConn = RunService.Heartbeat:Connect(function()
-		local ok, err = pcall(tick, player)
+		local ok, err = pcall(tick, st)
 		if not ok then warn("[RoomController] " .. tostring(err)) end
 	end)
 
-	RoomController:_pushMinimap(player)
+	pushAll(st)
 end
 
+-- the floor is over for everyone on it
 function RoomController:Stop(player: Player)
 	local st = active[player]
 	if not st then return end
 	if st.loopConn then st.loopConn:Disconnect() end
+	for _, p in folks(st) do active[p] = nil end
 	active[player] = nil
+end
+
+-- one hero is out; the floor goes on while anyone is left
+function RoomController:Leave(player: Player)
+	local st = active[player]
+	if not st then return end
+	active[player] = nil
+	st.current[player] = nil
+	st.asked[player] = nil
+	if #folks(st) == 0 and st.loopConn then st.loopConn:Disconnect() end
 end
 
 -- enemies left in the room the player is currently standing in (for the HUD)
 function RoomController:CurrentRoomEnemies(player: Player): number
 	local st = active[player]
 	if not st then return 0 end
-	local room = st.floorData.rooms[st.currentRoomId]
+	local room = st.floorData.rooms[st.current[player]]
 	if not room then return 0 end
 	if room.cleared then return 0 end
 	return room.enemyCount or 0
@@ -442,8 +522,10 @@ function RoomController:HandleInteract(player: Player)
 	if not st then return end
 	local root = Util.getRoot(player.Character)
 	if not root then return end
-	local room = st.floorData.rooms[st.currentRoomId]
+	local room = st.floorData.rooms[st.current[player]]
 	if not room or room.roomType == "combat" then return end
+	local rs = services.RunManager:GetRunState(player)
+	if not rs or rs.Downed then return end
 
 	-- must be near the pedestal
 	local pedestal
@@ -458,23 +540,35 @@ function RoomController:HandleInteract(player: Player)
 		return
 	end
 
+	-- a chest, altar or shrine pays each hero in a party once, on their own
+	-- turn; the trial is one fight for everyone
+	local turn = room
+	if room.roomType ~= "trial" and services.RunManager:IsCoop(player) then
+		room.turns = room.turns or {}
+		turn = room.turns[player]
+		if not turn then
+			turn = { id = room.id, roomType = room.roomType, center = room.center, quiet = true }
+			room.turns[player] = turn
+		end
+	end
+
 	if room.roomType == "shop" then
 		services.SpecialRooms:OpenShop(player, room, pedestal)
 	elseif room.roomType == "treasure" then
-		if room.used then
+		if turn.used then
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "Already looted.", rarity = "Common" })
 			return
 		end
-		room.used = true
+		turn.used = true
 		services.SpecialRooms:GiveTreasure(player, room, pedestal)
 	elseif room.roomType == "chance" or room.roomType == "pact" or room.roomType == "cursed" or room.roomType == "trial" then
-		services.SpecialRooms:UseShrine(player, room, pedestal)
+		services.SpecialRooms:UseShrine(player, turn, pedestal)
 	elseif room.roomType == "altar" then
-		if room.used then
+		if turn.used then
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "The altar is spent.", rarity = "Common" })
 			return
 		end
-		room.used = true
+		turn.used = true
 		services.SpecialRooms:UseAltar(player, room, pedestal)
 	end
 end
@@ -489,7 +583,7 @@ function RoomController:_pushMinimap(player: Player)
 			table.insert(cells, {
 				known = not room.entered,
 				id = id, gx = room.gridX, gy = room.gridY,
-				current = (id == st.currentRoomId),
+				current = (id == st.current[player]),
 				cleared = room.cleared,
 				isExit = room.isExit and (room.cleared or room.known),
 				isSpawn = room.isSpawn,

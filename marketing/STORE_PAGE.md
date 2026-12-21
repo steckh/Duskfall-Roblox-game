@@ -10,11 +10,12 @@ Duskfall
 ## Description (paste as is; Roblox allows up to 1,000 characters)
 
 Descend into the dark beneath the castle. Every run is new: fight through
-floor after floor of monsters, pick a boon each time you level up, and
+floor after floor of monsters, pick boons as you level up, and
 build your hero into something terrible. The Nightmare waits at floor 30.
 
 - 10 heroes: Warrior, Mage, Ranger and more, each with its own weapon and
   ability. Five are free from the start.
+- Bring friends: parties of up to 4 share one run, and can revive each other.
 - 40 boons in 10 sets. Collect all four of a colour to unlock its set bonus.
 - A boss every five floors, and dozens of weapons and relics to find.
 - Your Echoes stay when you fall. Spend them in the castle on permanent

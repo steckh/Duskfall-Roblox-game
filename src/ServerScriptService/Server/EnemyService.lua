@@ -26,6 +26,8 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
 local EnemyMoves = require(script.Parent.EnemyMoves)
 local ProjectileStyles = require(ReplicatedStorage.Shared.ProjectileStyles)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local Prestige = require(ReplicatedStorage.Shared.Prestige)
 
 local EnemyService = {}
 local services
@@ -65,8 +67,19 @@ function EnemyService:SetOwnerFrozen(ownerUserId: number, frozen: boolean)
 	frozenOwners[ownerUserId] = frozen and true or nil
 end
 
+-- Foes stand still while their hero picks a boon. In a party they only stop
+-- when every hero on their feet is choosing; otherwise they leave the ones who
+-- are choosing alone and fight on (see _nearestPlayer).
 function EnemyService:IsOwnerFrozen(ownerUserId: number?): boolean
-	return ownerUserId ~= nil and frozenOwners[ownerUserId] == true
+	if ownerUserId == nil then return false end
+	local any = false
+	for _, p in services.RunManager:MembersOf(ownerUserId) do
+		local rs = services.RunManager:GetRunState(p)
+		if rs and rs.Downed then continue end
+		if not frozenOwners[p.UserId] then return false end
+		any = true
+	end
+	return any
 end
 
 function EnemyService:Init(s)
@@ -396,9 +409,20 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	-- Pacts of the Deep chosen for the owner's run
 	local pacts: { [string]: boolean } = {}
 	if ownerUserId and services and services.RunManager then
-		local owner = game:GetService("Players"):GetPlayerByUserId(ownerUserId)
-		local rs = owner and services.RunManager:GetRunState(owner)
+		local members = services.RunManager:MembersOf(ownerUserId)
+		local rs = members[1] and services.RunManager:GetRunState(members[1])
 		if rs and rs.Pacts then pacts = rs.Pacts end
+		-- a party meets foes for its average rank, so nobody carries the whole weight
+		local ranks = 0
+		for _, p in members do
+			local m = services.RunManager:GetRunState(p)
+			ranks += m and m.Prestige or 0
+		end
+		local rank = #members > 0 and ranks / #members or 0
+		health *= 1 + Prestige.FOE_HEALTH * rank
+		damage *= 1 + Prestige.FOE_DAMAGE * rank
+		-- tougher for each friend along; a party still kills faster than one
+		health *= 1 + GameConfig.PartyHealthPerHero * math.max(0, #members - 1)
 	end
 	if pacts.Hardened then health *= 1.4 end
 	if pacts.Sharpened then damage *= 1.3 end
@@ -462,7 +486,7 @@ function EnemyService:SpawnMinion(parent: Model, enemyId: string, position: Vect
 	local roomId = parent:GetAttribute("RoomId")
 	if roomId then
 		e:SetAttribute("RoomId", roomId)
-		local plr = owner and Players:GetPlayerByUserId(owner)
+		local plr = services.RunManager:OwnerOf(owner)
 		if plr then services.RoomController:AddToRoom(plr, roomId, 1) end
 	end
 	return e
@@ -584,6 +608,60 @@ function EnemyService:HasLineOfSight(from: Vector3, to: Vector3): boolean
 	return workspace:Raycast(from, d, EnemyService:LOSParams()) == nil
 end
 
+-- ===== pressure on a hero who camps =====
+-- Foes hunting a hero who keeps to one spot speed up and use their specials
+-- sooner until the hero moves on. Kept per hero and fed by the foes hunting
+-- them, so it only builds during a fight.
+type Camp = { anchor: Vector3, held: number, at: number, toldRun: any }
+local camps: { [Player]: Camp } = {}
+Players.PlayerRemoving:Connect(function(player) camps[player] = nil end)
+
+local function isCamping(player: Player, pos: Vector3): boolean
+	local now = os.clock()
+	local rs = services.RunManager:GetRunState(player)
+	-- only for those who fight from afar: a melee hero has to stand and trade
+	local weapon = rs and Weapons[rs.WeaponId]
+	if weapon and weapon.Type == "Melee" then
+		camps[player] = nil
+		return false
+	end
+	local c = camps[player]
+	if not c then
+		c = { anchor = pos, held = 0, at = now, toldRun = nil }
+		camps[player] = c
+	end
+	if now - c.at > GameConfig.CampForget or (rs and rs.Downed)
+		or Util.flatDistance(pos, c.anchor) > GameConfig.CampRadius then
+		c.anchor, c.held = pos, 0
+	else
+		-- small steps only, so time spent frozen on a boon pick doesn't count
+		c.held += math.min(now - c.at, 0.4)
+	end
+	c.at = now
+	if c.held < GameConfig.CampTime then return false end
+	-- say why once a run
+	if rs and c.toldRun ~= rs then
+		c.toldRun = rs
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "The dark closes in: keep moving", rarity = "Epic" })
+	end
+	return true
+end
+
+-- a spot a foe can walk straight to: no wall on the way, a floor under it
+local function openSpot(from: Vector3, spot: Vector3): boolean
+	return EnemyService:HasLineOfSight(from, spot)
+		and workspace:Raycast(spot, Vector3.new(0, -16, 0), EnemyService:LOSParams()) ~= nil
+end
+
+-- the point `radius` studs from `center` at world angle `a`, at height `y`
+local function ringPoint(center: Vector3, a: number, radius: number, y: number): Vector3
+	return Vector3.new(center.X + math.cos(a) * radius, y, center.Z + math.sin(a) * radius)
+end
+
+local function bearingFrom(center: Vector3, pos: Vector3): number
+	return math.atan2(pos.Z - center.Z, pos.X - center.X)
+end
+
 function EnemyService:_runAI(model: Model, def, damage: number)
 	task.spawn(function()
 		-- a boss rises and roars before it fights (EnemyAnimator)
@@ -646,6 +724,112 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 				hum:MoveTo(troot.Position)
 			end
 		end
+		-- melee foes come in from different sides instead of queueing in one line:
+		-- each heads for its own bearing around the hero, then closes in
+		local side = math.rad(20 + math.random() * 35) * (math.random() < 0.5 and -1 or 1)
+		local bearing: number? = nil
+		local flankTo: Vector3? = nil
+		local flankAt = 0
+		local function approach(troot: BasePart, dist: number)
+			local ring = attackRange + 8
+			if def.IsBoss or dist <= ring then
+				bearing, flankTo, flankAt = nil, nil, 0
+				chase(troot, true)
+				return
+			end
+			if os.clock() >= flankAt then
+				flankAt = os.clock() + 0.6
+				local from = bearingFrom(troot.Position, root.Position)
+				-- the hero moved a lot: pick a fresh side rather than run round them
+				if not bearing or math.abs((bearing - from + math.pi) % (2 * math.pi) - math.pi) > math.rad(75) then
+					bearing = from + side
+				end
+				local spot = ringPoint(troot.Position, bearing :: number, math.min(dist * 0.6, ring), root.Position.Y)
+				if openSpot(root.Position, spot) and EnemyService:HasLineOfSight(spot, troot.Position) then
+					flankTo = spot
+				else
+					-- blocked there: straight in for now, the other side next
+					bearing, flankTo, side = nil, nil, -side
+				end
+			end
+			if flankTo then
+				wps = nil
+				hum:MoveTo(flankTo)
+			else
+				chase(troot, true)
+			end
+		end
+		-- ranged foes don't shoot from one spot for long: they circle to a new
+		-- angle that still has a clear shot. True while on the way there.
+		local holdAt, holdSince = root.Position, os.clock()
+		local strafeTo: Vector3? = nil
+		local strafeUntil = 0
+		local strafeSide = math.random() < 0.5 and -1 or 1
+		local function strafe(troot: BasePart, dist: number, pressed: boolean): boolean
+			local now = os.clock()
+			if strafeTo then
+				if now < strafeUntil and Util.flatDistance(root.Position, strafeTo) > 2.5 then
+					hum:MoveTo(strafeTo)
+					return true
+				end
+				strafeTo = nil
+				holdAt, holdSince = root.Position, now
+			end
+			if Util.flatDistance(root.Position, holdAt) > 5 then
+				holdAt, holdSince = root.Position, now
+				return false
+			end
+			if now - holdSince < (pressed and 1.6 or 3.2) then return false end
+			local from = bearingFrom(troot.Position, root.Position)
+			local radius = math.clamp(dist, attackRange * 0.65, attackRange * 0.9)
+			for _ = 1, 2 do
+				local a = from + strafeSide * math.rad(30 + math.random() * 30)
+				local spot = ringPoint(troot.Position, a, radius, root.Position.Y)
+				if openSpot(root.Position, spot)
+					and EnemyService:HasLineOfSight(spot + Vector3.new(0, eyeUp, 0), troot.Position + Vector3.new(0, 1, 0)) then
+					strafeTo, strafeUntil = spot, now + 2.5
+					hum:MoveTo(spot)
+					return true
+				end
+				strafeSide = -strafeSide
+			end
+			holdSince = now - (pressed and 0.8 or 2.4) -- boxed in: look again in 0.8s
+			return false
+		end
+		-- a foe shot from far off goes for whoever did it, and hurries
+		local lastHealth = hum.Health
+		local sniper: Player? = nil
+		local angryUntil = 0
+		local function noticeSniper()
+			local h = hum.Health
+			if h < lastHealth then
+				local id = model:GetAttribute("LastAttackerUserId") :: number?
+				local p = id and Players:GetPlayerByUserId(id)
+				local proot = p and Util.getRoot(p.Character)
+				if proot and Util.flatDistance(root.Position, proot.Position) > GameConfig.SnipeRange then
+					sniper, angryUntil = p, os.clock() + GameConfig.SnipeMemory
+				end
+			end
+			lastHealth = h
+		end
+		local function sniperRoot(): BasePart?
+			local p = sniper
+			if not p or os.clock() >= angryUntil then return nil end
+			local rs = services.RunManager:GetRunState(p)
+			if not rs or not rs.Alive or rs.Downed or services.UpgradeService:IsChoosing(p) then return nil end
+			-- only a hero of this foe's own run
+			if not table.find(services.RunManager:MembersOf(model:GetAttribute("RunOwnerUserId")), p) then return nil end
+			return Util.getRoot(p.Character)
+		end
+		-- walking speed with a rush on top. Leaves a slowed foe to the slow, and a
+		-- boss rooted by its own move (speed 0) where it is.
+		local function setPace(mult: number)
+			if model:GetAttribute("Slowed") or (def.IsBoss and hum.WalkSpeed == 0) then return end
+			local base = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1)
+				* (def.IsBoss and model:GetAttribute("Enraged") and 1.3 or 1)
+			local want = math.max(base, math.min(base * mult, GameConfig.FoeRushCap))
+			if math.abs(hum.WalkSpeed - want) > 0.05 then hum.WalkSpeed = want end
+		end
 		local function telegraph(): boolean
 			model:SetAttribute("AttackSeq", ((model:GetAttribute("AttackSeq") :: number?) or 0) + 1)
 			task.wait(windup)
@@ -670,10 +854,22 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			local target, troot = EnemyService:_nearestPlayer(root.Position)
 			if target and troot then
 				local dist = Util.flatDistance(root.Position, troot.Position)
+				-- shot from afar: go for the shooter, unless another hero is in its face
+				noticeSniper()
+				local farRoot = sniperRoot()
+				if farRoot and (sniper == target or dist > 14) then
+					target, troot = sniper :: Player, farRoot
+					dist = Util.flatDistance(root.Position, farRoot.Position)
+				else
+					farRoot = nil
+				end
+				local pressed = dist <= GameConfig.CampReach and isCamping(target, troot.Position)
+				setPace(farRoot and GameConfig.SnipeSpeedMult or (pressed and GameConfig.CampSpeedMult or 1))
 				local see = sees(troot)
 
 				-- special move when it is ready, the hero is in sight and the situation fits
-				if see and behavior and behavior ~= "split" and os.clock() >= nextSpecial
+				if see and behavior and behavior ~= "split"
+					and os.clock() >= nextSpecial - (pressed and GameConfig.CampSpecialHeadstart or 0)
 					and EnemyMoves.try(behavior, model, def, root, hum, dmgNow(), troot, dist) then
 					nextSpecial = os.clock() + (EnemyMoves.COOLDOWN[behavior] or 6) * ((model:GetAttribute("CooldownMult") :: number?) or 1)
 					nextAttack = math.max(nextAttack, os.clock() + 0.5)
@@ -685,9 +881,13 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					-- no clear shot: come round the wall first
 					chase(troot, false)
 				elseif ranged then
-					-- keep some distance and shoot
-					if dist > attackRange then
+					-- keep some distance and shoot, from a new angle every few
+					-- seconds; one that was sniped comes well into range
+					if dist > attackRange * (farRoot and 0.75 or 1) then
+						strafeTo = nil
 						hum:MoveTo(troot.Position)
+					elseif strafe(troot, dist, pressed) then
+						-- on the way to a new angle
 					elseif dist < attackRange * 0.6 then
 						-- back away
 						local away = (root.Position - troot.Position)
@@ -697,6 +897,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					end
 					if dist <= attackRange and os.clock() >= nextAttack then
 						nextAttack = os.clock() + cooldown() + windup
+						hum:MoveTo(root.Position) -- plant the feet: the wind-up reads better
 						if not telegraph() or not troot.Parent or not sees(troot) then continue end
 						local dir = (troot.Position - root.Position).Unit
 						services.ProjectileService:FireEnemyProjectile({
@@ -708,7 +909,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					end
 				else
 					-- melee: walk in (round walls when needed) and hit on contact
-					chase(troot, see)
+					if see then approach(troot, dist) else chase(troot, false) end
 					if see and dist <= attackRange and os.clock() >= nextAttack then
 						nextAttack = os.clock() + cooldown() + windup
 						if not telegraph() or not troot.Parent then continue end
@@ -794,8 +995,10 @@ function EnemyService:_runBoss(model: Model, def, damage: number)
 				hum.WalkSpeed = def.MoveSpeed * 1.3
 				effectAll({ name = "BossEnrage", cframe = root.CFrame })
 			end
-			if os.clock() < nextMove then continue end
-			local _, troot = EnemyService:_nearestPlayer(root.Position)
+			-- a hero camping one spot gets the next special 1.5s sooner
+			if os.clock() < nextMove - 1.5 then continue end
+			local target, troot = EnemyService:_nearestPlayer(root.Position)
+			if os.clock() < nextMove and not (target and troot and isCamping(target, troot.Position)) then continue end
 			if not troot or Util.flatDistance(root.Position, troot.Position) > 90 then continue end
 			-- a ranged boss needs a clear shot; it tries again shortly
 			if def.Ranged and not EnemyService:HasLineOfSight(root.Position, troot.Position + Vector3.new(0, 1, 0)) then continue end
@@ -818,6 +1021,8 @@ function EnemyService:_nearestPlayer(pos: Vector3): (Player?, BasePart?)
 	for _, player in Players:GetPlayers() do
 		local runState = services.RunManager:GetRunState(player)
 		if not runState or not runState.Alive then continue end
+		-- with friends still fighting, leave the fallen and the choosing be
+		if (runState.Downed or services.UpgradeService:IsChoosing(player)) and services.RunManager:IsCoop(player) then continue end
 		local root = Util.getRoot(player.Character)
 		if not root then continue end
 		local d = Util.flatDistance(pos, root.Position)

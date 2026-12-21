@@ -56,12 +56,12 @@ local function inCone(ctx, from: Vector3, dir: Vector3, range: number, halfAngle
 	return out
 end
 
--- where a targeted ability lands: the enemy nearest the aim line within
--- `maxRange` (and no closer than `minRange`), else `fallback` studs ahead
+-- where a targeted ability lands: always along the aim line. A foe close to
+-- that line sets how far (between `minRange` and `maxRange`), else `fallback`
 local function landingSpot(ctx, dir: Vector3, minRange: number, maxRange: number, fallback: number): Vector3
 	local from = ctx.root.Position
 	local best, bestScore = nil, math.huge
-	for _, e in inCone(ctx, from, dir, maxRange, 40) do
+	for _, e in inCone(ctx, from, dir, maxRange, 20) do
 		local r = e.PrimaryPart
 		if r then
 			local to = Vector3.new(r.Position.X - from.X, 0, r.Position.Z - from.Z)
@@ -252,7 +252,7 @@ local Abilities: { [string]: Ability } = {
 	-- ===== Berserker =====
 	Leap = {
 		Id = "Leap", Name = "Skullsplitter Leap", Cooldown = 7, ManaCost = 30,
-		Description = "Leap where you aim and crash down, smashing everything nearby. Each enemy hit heals you 4% (up to 20%).",
+		Description = "Leap where you aim and crash down, smashing everything nearby. Each enemy hit heals you 2% (up to 10%).",
 		Execute = function(ctx)
 			local dir = ctx.aim()
 			local from = ctx.root.Position
@@ -270,7 +270,7 @@ local Abilities: { [string]: Ability } = {
 					if awake then ctx.stun(enemy, 1) end
 					n += 1
 				end
-				if n > 0 then ctx.heal(math.min(0.2, n * 0.04)) end
+				if n > 0 then ctx.heal(math.min(0.1, n * 0.02)) end
 			end)
 		end,
 	},
@@ -327,7 +327,7 @@ local Abilities: { [string]: Ability } = {
 	-- ===== Reaper =====
 	SoulHarvest = {
 		Id = "SoulHarvest", Name = "Soul Harvest", Cooldown = 7, ManaCost = 30,
-		Description = "One great sweep of the scythe pulls everything nearby in. Each soul reaped heals you 3% (up to 18%).",
+		Description = "One great sweep of the scythe pulls everything nearby in. Each soul reaped heals you 2% (up to 10%).",
 		Execute = function(ctx)
 			ctx.playEffect("SoulHarvest", ctx.root.CFrame)
 			local base = power(ctx) * 1.8
@@ -345,11 +345,11 @@ local Abilities: { [string]: Ability } = {
 				if n > 0 then
 					-- Awakened: souls heal twice as much and give mana back
 					if ctx.rank >= 3 then
-						ctx.heal(math.min(0.36, n * 0.06))
+						ctx.heal(math.min(0.2, n * 0.04))
 						local st = ctx.runState
 						st.Mana = math.min(st.DerivedStats.MaxMana or 100, (st.Mana or 0) + 5 * n)
 					else
-						ctx.heal(math.min(0.18, n * 0.03))
+						ctx.heal(math.min(0.1, n * 0.02))
 					end
 					ctx.playEffect("Souls", root.CFrame, { points = souls })
 				end

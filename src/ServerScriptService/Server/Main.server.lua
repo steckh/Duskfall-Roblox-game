@@ -23,6 +23,8 @@ local services = {
 	DataService = require(server.DataService),
 	ProjectileService = require(server.ProjectileService),
 	CombatService = require(server.CombatService),
+	WeaponAuras = require(server.WeaponAuras),
+	WeaponBag = require(server.WeaponBag),
 	EnemyService = require(server.EnemyService),
 	DungeonGenerator = require(server.DungeonGenerator),
 	UpgradeService = require(server.UpgradeService),
@@ -47,6 +49,8 @@ local services = {
 	SanctuaryService = require(server.SanctuaryService),
 	LeaderboardService = require(server.LeaderboardService),
 	AdminService = require(server.AdminService),
+	PartyService = require(server.PartyService),
+	PrestigeService = require(server.PrestigeService),
 }
 
 local Hub = require(server.Hub)
@@ -63,6 +67,8 @@ local initOrder = {
 	"DungeonGenerator",
 	"EnemyService",
 	"CombatService",
+	"WeaponAuras",
+	"WeaponBag",
 	"UpgradeService",
 	"QuestService",
 	"AbilityService",
@@ -82,6 +88,8 @@ local initOrder = {
 	"SanctuaryService",
 	"LeaderboardService",
 	"AdminService",
+	"PartyService",
+	"PrestigeService",
 	"RunManager",
 	"PlayerManager",
 }

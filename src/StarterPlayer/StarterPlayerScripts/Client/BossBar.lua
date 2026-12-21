@@ -12,6 +12,7 @@ local TweenService = game:GetService("TweenService")
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Theme = require(ReplicatedStorage.Shared.Theme)
+local UIKit = require(script.Parent.UIKit)
 
 local BossBar = {}
 
@@ -42,24 +43,24 @@ end
 
 local function build()
 	gui = make("ScreenGui", {
-		Name = "BossUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 5,
+		Name = "BossUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 5, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
 	}, player:WaitForChild("PlayerGui"))
+	UIKit.fit(gui)
 
 	frame = make("Frame", {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0),
-		Size = UDim2.new(0, 560, 0, 64), Position = UDim2.new(0.5, 0, 0, 18), Visible = false,
+		Size = UDim2.fromOffset(520, 60), Position = UDim2.new(0.5, 0, 0, 12), Visible = false,
 	}, gui)
 	nameLabel = make("TextLabel", {
-		Text = "", Font = Theme.Fonts.Title, TextSize = 30, TextColor3 = COL.text,
+		Text = "", Font = Theme.Fonts.Title, TextSize = 26, TextColor3 = COL.text,
 		TextStrokeTransparency = 0.6, BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 30),
+		Size = UDim2.new(1, 0, 0, 28),
 	}, frame)
 	local track = make("Frame", {
 		BackgroundColor3 = COL.bg, BackgroundTransparency = 0.15, BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 34),
+		Size = UDim2.new(1, 0, 0, 10), Position = UDim2.new(0, 0, 0, 30),
 	}, frame)
 	make("UICorner", { CornerRadius = UDim.new(0, 4) }, track)
-	make("UIStroke", { Color = COL.stroke, Thickness = 1.5, Transparency = 0.1 }, track)
 	chip = make("Frame", {
 		BackgroundColor3 = Color3.fromRGB(240, 220, 190), BorderSizePixel = 0,
 		Size = UDim2.new(1, 0, 1, 0),
@@ -70,23 +71,27 @@ local function build()
 	}, track)
 	make("UICorner", { CornerRadius = UDim.new(0, 4) }, fill)
 	tagLabel = make("TextLabel", {
-		Text = "", Font = Theme.Fonts.Bold, TextSize = 13, TextColor3 = COL.accent,
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 50),
+		Text = "", Font = Theme.Fonts.Bold, TextSize = 14, TextColor3 = COL.accent,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 42),
 	}, frame)
 
 	card = make("Frame", {
 		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5),
-		Size = UDim2.new(0, 800, 0, 120), Position = UDim2.new(0.5, 0, 0.32, 0), Visible = false,
+		Size = UDim2.fromOffset(700, 90), Position = UDim2.fromScale(0.5, 0.27), Visible = false,
 	}, gui)
 	cardTitle = make("TextLabel", {
-		Text = "", Font = Theme.Fonts.Title, TextSize = 72, TextColor3 = COL.text,
-		TextStrokeTransparency = 0.5, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 80),
+		Text = "", Font = Theme.Fonts.Title, TextSize = 52, TextColor3 = COL.text,
+		TextStrokeTransparency = 0.5, BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 58),
 	}, card)
 	cardSub = make("TextLabel", {
-		Text = "", Font = Theme.Fonts.Header, TextSize = 20, TextColor3 = COL.accent,
+		Text = "", Font = Theme.Fonts.Header, TextSize = 18, TextColor3 = COL.accent,
 		TextStrokeTransparency = 0.6, BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0, 0, 0, 84),
+		Size = UDim2.new(1, 0, 0, 28), Position = UDim2.new(0, 0, 0, 60),
 	}, card)
+	-- between the vitals and the map buttons, which stand closer on a phone
+	UIKit.onResize("boss", function()
+		frame.Size = UDim2.fromOffset(math.min(520, UIKit.canvas().X - 560), 60)
+	end)
 end
 
 -- big centred title that fades in, holds, and fades out
@@ -133,6 +138,8 @@ local function onDeath(boss: Model)
 end
 
 local function step(dt: number)
+	-- this gui stands above the menus' one: get out of their way
+	gui.Enabled = not UIKit.anyOpen()
 	-- keep the bar on the boss it shows until that boss dies
 	if current and (not current.Parent or current:GetAttribute("Dead")) then
 		local dead = current
@@ -168,7 +175,7 @@ local function step(dt: number)
 	chip.Size = UDim2.new(chipRatio, 0, 1, 0)
 	local enraged = boss:GetAttribute("Enraged") == true
 	fill.BackgroundColor3 = enraged and Color3.fromRGB(240, 110, 50) or COL.hp
-	tagLabel.Text = enraged and "ENRAGED" or ""
+	tagLabel.Text = enraged and "Enraged" or ""
 end
 
 function BossBar:Init()

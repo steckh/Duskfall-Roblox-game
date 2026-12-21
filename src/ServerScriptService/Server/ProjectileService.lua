@@ -23,7 +23,6 @@ type Shot = {
 	id: number, pos: Vector3, dir: Vector3, speed: number, left: number, born: number,
 	hostile: boolean, damage: number, pierce: number, hit: { [Instance]: boolean },
 	owner: Player?, weaponId: string?, knockback: number,
-	homing: number, target: Model?,
 }
 
 local shots: { Shot } = {}
@@ -32,7 +31,6 @@ local nextId = 0
 local function announce(s: Shot, style: string, color: Color3?, size: number?)
 	Net:Get(Net.Names.Projectile):FireAllClients({
 		id = s.id, origin = s.pos, dir = s.dir, speed = s.speed, range = s.left,
-		homing = s.homing > 0 and s.homing or nil, target = s.target,
 		style = style, color = color, size = size, hostile = s.hostile,
 		t0 = workspace:GetServerTimeNow(),
 		owner = s.owner and s.owner.UserId or nil,
@@ -55,7 +53,6 @@ local function new(opts, hostile: boolean): Shot
 		born = os.clock(), hostile = hostile,
 		damage = opts.damage or 0, pierce = opts.pierce or 0, hit = {},
 		owner = opts.owner, weaponId = opts.weaponId, knockback = opts.knockback or 15,
-		homing = opts.homing or 0, target = opts.target,
 	}
 	table.insert(shots, s)
 	return s
@@ -69,48 +66,13 @@ local function sweep(a: Vector3, dir: Vector3, len: number, p: Vector3): (number
 	return Vector3.new(off.X, 0, off.Z).Magnitude, math.abs(off.Y), along
 end
 
--- a seeking shot bends toward its target (or the nearest foe ahead once that
--- target is gone), at most `homing` radians a second
-local function alive(m: Model?): boolean
-	return m ~= nil and m.Parent ~= nil and m.PrimaryPart ~= nil and not m:GetAttribute("Dead")
-end
-local function steer(s: Shot, dt: number)
-	if not alive(s.target) or s.hit[s.target :: Model] then
-		s.target = nil
-		local best, bestD = nil, 30
-		for _, e in CollectionService:GetTagged("Enemy") do
-			local m = e :: Model
-			if s.hit[m] or not alive(m) then continue end
-			local to = m.PrimaryPart.Position - s.pos
-			to = Vector3.new(to.X, 0, to.Z)
-			local d = to.Magnitude
-			if d > 0.5 and d < bestD and to.Unit:Dot(s.dir) > 0.5 then best, bestD = m, d end
-		end
-		s.target = best
-	end
-	local t = s.target
-	if not t then return end
-	local to = t.PrimaryPart.Position - s.pos
-	to = Vector3.new(to.X, 0, to.Z)
-	if to.Magnitude < 0.5 then return end
-	local want = to.Unit
-	local ang = math.acos(math.clamp(s.dir:Dot(want), -1, 1))
-	local turn = s.homing * dt
-	if ang <= turn then
-		s.dir = want
-	else
-		s.dir = s.dir:Lerp(want, turn / ang).Unit
-	end
-end
-
 local function step(s: Shot, dt: number): boolean -- true when the shot is done
-	if not s.hostile and s.homing > 0 then steer(s, dt) end
 	local len = math.min(s.speed * dt, s.left)
 	local from = s.pos
+	-- every shot flies straight and stops at the first wall in its way
+	local wall = services.EnemyService and workspace:Raycast(from, s.dir * len, services.EnemyService:LOSParams())
+	local reach = wall and wall.Distance or len
 	if s.hostile then
-		-- a foe's shot stops at the first wall in its way
-		local wall = services.EnemyService and workspace:Raycast(from, s.dir * len, services.EnemyService:LOSParams())
-		local reach = wall and wall.Distance or len
 		for _, player in Players:GetPlayers() do
 			local root = Util.getRoot(player.Character)
 			if root then
@@ -122,10 +84,6 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 				end
 			end
 		end
-		if wall then
-			finish(s, wall.Position, false)
-			return true
-		end
 	else
 		for _, enemy in CollectionService:GetTagged("Enemy") do
 			if s.hit[enemy] then continue end
@@ -134,7 +92,7 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 			local radius = math.max(enemy:GetAttribute("HitRadius") or 0, math.max(root.Size.X, root.Size.Z) * 0.5 + 1.6)
 			local height = math.max(root.Size.Y, 2) * 0.5 + 4
 			local flat, up, along = sweep(from, s.dir, len, root.Position)
-			if flat <= radius and up <= height then
+			if flat <= radius and up <= height and along <= reach then
 				s.hit[enemy] = true
 				local at = from + s.dir * along
 				services.CombatService:ApplyDamageToEnemy(enemy, s.damage, {
@@ -147,6 +105,10 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 				s.pierce -= 1
 			end
 		end
+	end
+	if wall then
+		finish(s, wall.Position, false)
+		return true
 	end
 	s.pos = from + s.dir * len
 	s.left -= len

@@ -1,0 +1,357 @@
+-- CollectionUI: things collected, not worn for power.
+--   Wardrobe  looks only: slash colours, auras, trails, on a turning hero
+--   Codex     every foe, weapon, boon and piece of gear met so far; tap an
+--             entry to read about it
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local MarketplaceService = game:GetService("MarketplaceService")
+local RunService = game:GetService("RunService")
+local Net = require(ReplicatedStorage.Shared.Net)
+local Codex = require(ReplicatedStorage.Shared.Codex)
+local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Enemies = require(ReplicatedStorage.Shared.Enemies)
+local Gear = require(ReplicatedStorage.Shared.Gear)
+local Theme = require(ReplicatedStorage.Shared.Theme)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
+local Util = require(ReplicatedStorage.Shared.Util)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local IconFactory = require(script.Parent.IconFactory)
+local UIKit = require(script.Parent.UIKit)
+
+local CollectionUI = {}
+local player = Players.LocalPlayer
+local COL = Theme.UI
+local create, corner = UIKit.create, UIKit.corner
+
+local S: any -- shared with the other screens, see UIController
+local wardrobe: any, codex: any
+local refs: { [string]: any } = {}
+
+-- ===== the Wardrobe =====
+
+local kind = "Slash"
+
+-- copy the live hero (armour, weapon, aura shell) into the preview
+local function refreshPreview()
+	local char = player.Character
+	if not wardrobe.isOpen or not char then return end
+	char.Archivable = true
+	local ok, m = pcall(function() return char:Clone() end)
+	if not ok or not m then return end
+	if refs.model then refs.model:Destroy() end
+	for _, d in m:GetDescendants() do
+		if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") or d:IsA("BillboardGui") then d:Destroy() end
+	end
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then p.Anchored = true; p.CanCollide = false end
+	end
+	local hum = m:FindFirstChildOfClass("Humanoid")
+	if hum then hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
+	if m.PrimaryPart == nil then m.PrimaryPart = m:FindFirstChild("HumanoidRootPart") :: BasePart? end
+	m:PivotTo(CFrame.new())
+	m.Parent = refs.vp
+	refs.model = m
+end
+
+local function lookCard(i: number, id: string, owned: { [string]: boolean }, worn: boolean, passes: { [string]: number })
+	local it = Cosmetics.ITEMS[id]
+	local card = UIKit.card(refs.looks, { Name = "Look_" .. id, LayoutOrder = i })
+	-- a swatch of the look's colours, outlined so dark looks still read
+	create("Frame", {
+		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Position = UDim2.fromOffset(12, 12), Size = UDim2.new(1, -24, 0, 12), Parent = card,
+	}, { corner(6), create("UIGradient", { Color = Cosmetics.sequence(it) }), create("UIStroke", { Color = COL.text, Transparency = 0.75 }) })
+	UIKit.text(card, it.Name, "head", { TextSize = 16, Position = UDim2.fromOffset(12, 30), Size = UDim2.new(1, -24, 0, 22) })
+	UIKit.text(card, it.Blurb, "small", { TextWrapped = true, TextTruncate = Enum.TextTruncate.AtEnd, Position = UDim2.fromOffset(12, 53), Size = UDim2.new(1, -24, 0, 34) })
+	local text, on, color, action = "", false, nil, nil
+	if worn then
+		text = "Equipped"
+	elseif owned[id] then
+		text, on = "Equip", true
+		action = function() Net:Get(Net.Names.CosmeticAction):FireServer("equip", id) end
+	elseif it.Echoes then
+		text, on = UIKit.price("Buy", it.Echoes, S.profile.echoes or 0, "◈")
+		color = COL.echo
+		action = function() Net:Get(Net.Names.CosmeticAction):FireServer("buy", id) end
+	elseif it.Floor then
+		text = ("Reach floor %d"):format(it.Floor)
+	else
+		local passId = passes[id] or 0
+		text = "Coming soon"
+		if passId ~= 0 then
+			text, on, color = it.Supporter and "Supporter pass" or "Get with Robux", true, COL.gold
+			action = function() MarketplaceService:PromptGamePassPurchase(player, passId) end
+		end
+	end
+	local b = UIKit.button(card, text, "quiet", UDim2.new(1, -24, 0, UIKit.TOUCH), UDim2.new(0, 12, 1, -UIKit.TOUCH - 10), action)
+	b.Name = "Get_" .. id
+	b.TextSize = 15
+	UIKit.setButton(b, { on = on, color = color })
+	if worn then
+		UIKit.mark(card, COL.gold)
+	elseif color == COL.gold then
+		UIKit.passPrice(passes[id], function(price)
+			if b.Parent then b.Text = ("%s  ·  %s %d"):format(it.Supporter and "Supporter" or "Get", UIKit.ROBUX, price) end
+		end)
+	end
+end
+
+local function drawLooks()
+	local data = S.profile.cosmetics or { owned = {}, equip = {}, passes = {} }
+	wardrobe:money("Echoes", "◈ " .. Util.abbreviate(S.profile.echoes or 0), COL.echo)
+	refs.setKind(kind)
+	wardrobe:redraw(function()
+		UIKit.clear(refs.looks)
+		for i, id in Cosmetics.ORDER[kind] do
+			lookCard(i, id, data.owned or {}, (data.equip or {})[kind] == id, data.passes or {})
+		end
+	end)
+	-- now, and again once a newly equipped look has been put on the hero
+	refreshPreview()
+	task.delay(0.8, refreshPreview)
+end
+
+function CollectionUI.ShowWardrobe(to: string?)
+	if not S.profile then return end
+	kind = to or kind
+	wardrobe:open()
+	drawLooks()
+end
+
+local function buildWardrobe()
+	wardrobe = UIKit.window({ parent = S.gui, name = "WardrobeOverlay", title = "Wardrobe", w = 1040, h = 640 })
+	local tabs = {}
+	for _, k in Cosmetics.KINDS do table.insert(tabs, { k, Cosmetics.KIND_NAME[k] }) end
+	refs.setKind = UIKit.tabs(wardrobe.body, UDim2.new(), UDim2.new(1, -330, 0, UIKit.TOUCH), tabs, function(k)
+		kind = k
+		drawLooks()
+	end)
+	refs.looks = UIKit.grid(wardrobe.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, -330, 1, -UIKit.TOUCH - 4), 186, 156)
+	refs.vp = create("ViewportFrame", {
+		Name = "Preview", BackgroundTransparency = 1, Position = UDim2.new(1, -314, 0, 0), Size = UDim2.new(0, 314, 1, -26),
+		Ambient = Color3.fromRGB(170, 160, 168), LightColor = Color3.fromRGB(255, 238, 215), LightDirection = Vector3.new(-0.6, -1, -0.8), Parent = wardrobe.body,
+	})
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	-- the hero faces -Z: stand the camera in front, a little to one side
+	cam.CFrame = CFrame.lookAt(Vector3.new(-1.8, 1, -14.5), Vector3.new(0, -0.2, 0))
+	cam.Parent = refs.vp
+	refs.vp.CurrentCamera = cam
+	UIKit.text(wardrobe.body, "Looks only. They never change your power.", "small", {
+		TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.new(1, -314, 1, -22), Size = UDim2.fromOffset(314, 20),
+	})
+	RunService.RenderStepped:Connect(function()
+		local m = refs.model
+		if m and m.Parent and wardrobe.isOpen then m:PivotTo(CFrame.Angles(0, math.sin(os.clock() * 0.6) * 0.7, 0)) end
+	end)
+end
+
+-- ===== the Codex =====
+
+local tab = "Foes"
+local entries: { any } = {}
+local open = 1 -- the entry being read
+local cards: { any } = {}
+local UNKNOWN = Color3.fromRGB(70, 64, 76)
+
+local TYPE_WORD = { Melee = "melee", Ranged = "ranged", AoE = "area" }
+-- icon for a foe, by its special move
+local FOE_GLYPH = { charge = "dash", leap = "wing", stomp = "hammer", fan = "arrows", blink = "ghost", summon = "skull", split = "drop" }
+
+local function rgb(c: Color3, text: string): string
+	return ('<font color="#%s">%s</font>'):format(c:ToHex(), text)
+end
+
+-- each tab's entries: { found, name, tag, color, icon, rarity, lines, hint }
+local LIST: { [string]: (any) -> { any } } = {}
+
+function LIST.Foes(book: any): { any }
+	local out = {}
+	for _, id in Codex.FOE_ORDER do
+		local e = Enemies[id]
+		if not e then continue end
+		local kills = (book.foes or {})[id] or 0
+		local stars = Codex.stars(kills)
+		table.insert(out, {
+			found = kills > 0, name = e.Name, tag = kills > 0 and Util.abbreviate(kills) .. " slain" or (e.IsBoss and "Boss" or "Foe"),
+			color = e.IsBoss and COL.gold or e.Color, icon = e.IsBoss and "crown" or FOE_GLYPH[e.Behavior or ""] or (e.Ranged and "orb") or "fang",
+			rarity = e.IsBoss and "Legendary" or "Common",
+			lines = { rgb(COL.gold, string.rep("★", stars) .. string.rep("☆", #Codex.MASTERY_KILLS - stars)), Codex.FOE_LORE[id] or "" },
+			hint = "Not yet met in the deep.",
+		})
+	end
+	return out
+end
+
+function LIST.Arsenal(book: any): { any }
+	local ids = {}
+	for id, w in Weapons do
+		if type(w) == "table" and w.Id then table.insert(ids, id) end
+	end
+	table.sort(ids, function(a, b)
+		local wa, wb = Weapons[a], Weapons[b]
+		if (wa.Relic == true) ~= (wb.Relic == true) then return wb.Relic == true end
+		local ra, rb = Weapons.rank(a), Weapons.rank(b)
+		if ra ~= rb then return ra < rb end
+		return wa.Name < wb.Name
+	end)
+	local out = {}
+	for _, id in ids do
+		local w = Weapons[id]
+		local color = Util.rarityColor(w.Rarity)
+		local lines = { Weapons.statLine(id) }
+		local tr, aura, sig = Weapons.traitOf(id), Weapons.auraOf(id), Weapons.signatureOf(id)
+		if tr then table.insert(lines, rgb(tr.Color, "<b>" .. tr.Name .. "</b>") .. "  " .. Weapons.traitOnlyText(tr)) end
+		if aura then table.insert(lines, rgb(aura.Color, "<b>" .. aura.Name .. "</b>") .. " aura  " .. aura.Text) end
+		if sig then table.insert(lines, rgb(COL.gold, "<b>" .. sig.Name .. "</b>") .. "  " .. sig.Text) end
+		-- a relic's description repeats its signature after its name
+		local about = w.Description or ""
+		local at = sig and about:find("  " .. sig.Name .. ":", 1, true)
+		table.insert(lines, at and about:sub(1, at - 1) or about)
+		table.insert(out, {
+			found = (book.weapons or {})[id] == true, name = w.Name, tag = w.Rarity .. (w.Relic and " relic" or " " .. Weapons.familyOf(id):lower()), color = color,
+			icon = IconFactory.forItem({ kind = "weapon", family = Weapons.familyOf(id), weaponType = w.Type }), rarity = w.Rarity, lines = lines,
+			hint = w.Relic and "A unique relic. Only a boss can drop it, and rarely." or ("A %s weapon, still out there."):format(TYPE_WORD[w.Type] or w.Type),
+		})
+	end
+	return out
+end
+
+function LIST.Boons(book: any): { any }
+	local ids = {}
+	for id, u in Upgrades do
+		if type(u) == "table" and u.Id and not u.Filler then table.insert(ids, id) end
+	end
+	-- by set (legendaries last), then Common to Epic within a set
+	table.sort(ids, function(a, b)
+		local ta, tb = Upgrades.tagOf(a) or "~", Upgrades.tagOf(b) or "~"
+		if ta ~= tb then return ta < tb end
+		local ra, rb = Upgrades.rarityRank(Upgrades[a].Rarity), Upgrades.rarityRank(Upgrades[b].Rarity)
+		if ra ~= rb then return ra < rb end
+		return Upgrades[a].Name < Upgrades[b].Name
+	end)
+	local out = {}
+	for _, id in ids do
+		local u = Upgrades[id]
+		local tag = Upgrades.tagOf(id)
+		local set = Upgrades.Sets[tag or ""]
+		local color = set and set.Color or COL.gold
+		table.insert(out, {
+			found = (book.boons or {})[id] == true, name = u.Name, tag = set and ("%s, %s"):format(tag, u.Rarity:lower()) or "Legendary", color = color,
+			icon = u.Icon or "question", rarity = u.Rarity,
+			lines = { u.Description, set and rgb(color, ("<b>%s</b>, the full set"):format(set.Name)) .. "  " .. set.Description or "In no set." },
+			hint = "A boon you have not yet been offered.",
+		})
+	end
+	return out
+end
+
+function LIST.Gear(book: any): { any }
+	local out = {}
+	local legendary = Util.rarityColor("Legendary")
+	for _, uid in Gear.UNIQUE_ORDER do
+		local u = Gear.UNIQUES[uid]
+		local base = Gear.BASES[u.Base]
+		local stats = {}
+		for _, st in Gear.statsOf({ base = u.Base, rarity = "Legendary", plus = 0, unique = uid, affixes = {} }) do
+			table.insert(stats, Gear.describe(st.s, st.v))
+		end
+		table.insert(out, {
+			found = (book.uniques or {})[uid] == true, name = u.Name, tag = "Unique " .. base.Slot:lower(), color = legendary, icon = IconFactory.SLOT[base.Slot] or "gem",
+			rarity = "Legendary", lines = { table.concat(stats, "\n"), "<i>" .. u.Lore .. "</i>" }, hint = "A unique piece. Only the deep knows where it lies.",
+		})
+	end
+	for _, sid in Gear.SET_ORDER do
+		local set = Gear.SETS[sid]
+		table.insert(out, {
+			found = (book.sets or {})[sid] == true, name = set.Name, tag = "Armor set", color = set.Color, icon = "plate", rarity = "Epic",
+			lines = { "2 pieces: " .. set.TwoText, "4 pieces: " .. set.FourText }, hint = "An armor set. Its pieces drop as Epic or Legendary.",
+		})
+	end
+	local bases = {}
+	for id in Gear.BASES do table.insert(bases, id) end
+	table.sort(bases, function(a, b)
+		local ba, bb = Gear.BASES[a], Gear.BASES[b]
+		if ba.Slot ~= bb.Slot then return (table.find(Gear.SLOTS, ba.Slot) or 0) < (table.find(Gear.SLOTS, bb.Slot) or 0) end
+		return ba.Name < bb.Name
+	end)
+	for _, id in bases do
+		local b = Gear.BASES[id]
+		table.insert(out, {
+			found = (book.gear or {})[id] == true, name = b.Name, tag = b.Slot, color = Color3.fromRGB(200, 180, 150), icon = IconFactory.SLOT[b.Slot] or "gem",
+			rarity = "Common", lines = { "Always carries " .. Gear.STATS[b.Main].name .. "." }, hint = "A piece of gear you have not found yet.",
+		})
+	end
+	return out
+end
+
+local function read(i: number)
+	if cards[open] then UIKit.mark(cards[open], nil) end
+	open = i
+	local e = entries[i]
+	UIKit.clear(refs.page)
+	if not e then return end
+	if cards[i] then UIKit.mark(cards[i], COL.gold) end
+	UIKit.para(refs.page, e.found and e.name or "Undiscovered", "title", 1, e.found and COL.text or COL.dim)
+	UIKit.para(refs.page, e.tag, "small", 2, e.found and e.color or COL.dim)
+	if not e.found then
+		UIKit.para(refs.page, e.hint, "body", 3, COL.dim)
+		return
+	end
+	for n, line in e.lines do
+		if line ~= "" then UIKit.para(refs.page, line, "body", 2 + n) end
+	end
+end
+
+function CollectionUI.ShowCodex(to: string?)
+	local changed = to ~= nil and to ~= tab
+	if to and LIST[to] then tab = to end
+	refs.setTab(tab)
+	entries = LIST[tab]((S.profile and S.profile.codex) or {})
+	if changed or not entries[open] then open = 1 end
+	UIKit.clear(refs.entries)
+	cards = {}
+	local found = 0
+	for i, e in entries do
+		if e.found then found += 1 end
+		-- undiscovered entries keep a dark silhouette of their icon
+		cards[i] = UIKit.row(refs.entries, {
+			name = "Entry_" .. i, order = i, h = 56, icon = e.icon, iconColor = e.found and e.color or UNKNOWN, rarity = e.found and e.rarity or "Common", dim = not e.found,
+			title = e.found and e.name or "? ? ?", titleColor = e.found and COL.text or COL.dim, sub = e.tag, faint = not e.found,
+			onClick = function() read(i) end,
+		})
+	end
+	codex:money("Found", ("%d / %d found"):format(found, #entries), COL.dim)
+	if changed or not codex.isOpen then refs.entries.CanvasPosition = Vector2.zero end
+	codex:open()
+	read(open)
+end
+
+local function buildCodex()
+	codex = UIKit.window({ parent = S.gui, name = "CodexOverlay", title = "Codex", w = 1000, h = 640 })
+	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Boons", "Boons" }, { "Gear", "Gear" } },
+		function(id) CollectionUI.ShowCodex(id) end)
+	refs.entries = UIKit.grid(codex.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, -334, 1, -UIKit.TOUCH - 4), 250, 56, 8)
+	local page = UIKit.card(codex.body, { Name = "Page", Position = UDim2.new(1, -320, 0, UIKit.TOUCH + 4), Size = UDim2.new(0, 320, 1, -UIKit.TOUCH - 4) })
+	UIKit.pad(16, 14).Parent = page
+	refs.page = UIKit.scroll(page, UDim2.new(), UDim2.fromScale(1, 1), UIKit.list(12))
+end
+
+-- ===== both =====
+
+function CollectionUI.Refresh()
+	if wardrobe.isOpen then drawLooks() end
+end
+
+function CollectionUI.CloseAll()
+	wardrobe:close(true)
+	codex:close(true)
+end
+
+function CollectionUI.Init(shared: any)
+	S = shared
+	buildWardrobe()
+	buildCodex()
+end
+
+return CollectionUI

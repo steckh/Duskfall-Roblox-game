@@ -13,15 +13,16 @@ local TweenService = game:GetService("TweenService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local Util = require(ReplicatedStorage.Shared.Util)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Theme = require(ReplicatedStorage.Shared.Theme)
+local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
+local UIKit = require(script.Parent.UIKit)
 
 local player = Players.LocalPlayer
 local Tutorial = {}
 local ctx
 
-local INK = Color3.fromRGB(240, 228, 205)
-local DIM = Color3.fromRGB(170, 160, 150)
-local GOLD = Color3.fromRGB(230, 184, 92)
-local PANEL = Color3.fromRGB(22, 18, 28)
+local COL = Theme.UI
 
 local function device(): Enum.PreferredInput
 	return ctx.preferredInput and ctx.preferredInput() or Enum.PreferredInput.KeyboardAndMouse
@@ -36,11 +37,6 @@ local function press(verb: string): string
 	local key = n()[verb] or verb
 	if d == Enum.PreferredInput.Touch then return "tap <b>" .. key .. "</b>" end
 	return "press <b>" .. key .. "</b>"
-end
-
-local function hold(verb: string): string
-	local key = n()[verb] or verb
-	return "hold <b>" .. key .. "</b>"
 end
 
 -- each step: words (rebuilt on device change) and a check run every frame
@@ -98,76 +94,36 @@ local finished = false
 local wanted = false -- the profile says this hero hasn't done it yet
 
 local function build()
-	gui = Instance.new("ScreenGui")
-	gui.Name = "Tutorial"
-	gui.ResetOnSpawn = false
-	gui.DisplayOrder = 4
-	gui.Enabled = false
+	gui = UIKit.create("ScreenGui", {
+		Name = "Tutorial", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 4, Enabled = false, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	})
+	UIKit.fit(gui)
+	panel = UIKit.card(gui, {
+		Name = "Step", BackgroundColor3 = COL.panel, BackgroundTransparency = 0.2, AnchorPoint = Vector2.new(0.5, 0), Size = UDim2.fromOffset(500, 68),
+	})
+	stepLabel = UIKit.text(panel, "", "tag", { TextColor3 = COL.gold, Position = UDim2.fromOffset(14, 6), Size = UDim2.new(1, -90, 0, 18) })
+	textLabel = UIKit.text(panel, "", "body", { TextWrapped = true, RichText = true, Position = UDim2.fromOffset(14, 26), Size = UDim2.new(1, -90, 0, 38) })
+	local skip = UIKit.button(panel, "Skip", "quiet", UDim2.fromOffset(60, UIKit.TOUCH), UDim2.new(1, -70, 0.5, -UIKit.TOUCH / 2), function() Tutorial:Finish(true) end)
+	skip.Name = "Skip"
+	skip.Selectable = false -- a gamepad fights here, it doesn't browse
+	-- between the vitals and the map buttons; under Roblox's own on a phone
+	UIKit.onResize("tutorial", function()
+		local down = UIKit.topbar()
+		panel.Size = UDim2.fromOffset(math.min(500, UIKit.canvas().X - 540), 68)
+		panel.Position = UDim2.new(0.5, 0, 0, UIKit.compact() and down + 2 or 12)
+	end)
 	gui.Parent = player:WaitForChild("PlayerGui")
-	local scale = Instance.new("UIScale")
-	scale.Parent = gui
-	local function rescale()
-		local vp = workspace.CurrentCamera.ViewportSize
-		scale.Scale = math.clamp(math.min(vp.X / 1280, vp.Y / 720), 0.6, 1.25)
-	end
-	rescale()
-	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
-
-	panel = Instance.new("Frame")
-	panel.AnchorPoint = Vector2.new(0.5, 0)
-	panel.Position = UDim2.new(0.5, 0, 0, 12)
-	panel.Size = UDim2.fromOffset(520, 66)
-	panel.BackgroundColor3 = PANEL
-	panel.BackgroundTransparency = 0.12
-	panel.Parent = gui
-	local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 10); c.Parent = panel
-	local s = Instance.new("UIStroke"); s.Color = GOLD; s.Thickness = 1.5; s.Transparency = 0.25; s.Parent = panel
-
-	stepLabel = Instance.new("TextLabel")
-	stepLabel.BackgroundTransparency = 1
-	stepLabel.Position = UDim2.fromOffset(16, 8)
-	stepLabel.Size = UDim2.new(1, -110, 0, 16)
-	stepLabel.Font = Enum.Font.GothamBold
-	stepLabel.TextSize = 12
-	stepLabel.TextColor3 = GOLD
-	stepLabel.TextXAlignment = Enum.TextXAlignment.Left
-	stepLabel.Parent = panel
-
-	textLabel = Instance.new("TextLabel")
-	textLabel.BackgroundTransparency = 1
-	textLabel.Position = UDim2.fromOffset(16, 26)
-	textLabel.Size = UDim2.new(1, -32, 0, 32)
-	textLabel.Font = Enum.Font.Gotham
-	textLabel.TextSize = 17
-	textLabel.RichText = true
-	textLabel.TextWrapped = true
-	textLabel.TextColor3 = INK
-	textLabel.TextXAlignment = Enum.TextXAlignment.Left
-	textLabel.TextYAlignment = Enum.TextYAlignment.Top
-	textLabel.Parent = panel
-
-	local skip = Instance.new("TextButton")
-	skip.AnchorPoint = Vector2.new(1, 0)
-	skip.Position = UDim2.new(1, -10, 0, 6)
-	skip.Size = UDim2.fromOffset(92, 22)
-	skip.BackgroundTransparency = 1
-	skip.Font = Enum.Font.Gotham
-	skip.TextSize = 13
-	skip.TextColor3 = DIM
-	skip.Text = "Skip training"
-	skip.Parent = panel
-	skip.Activated:Connect(function() Tutorial:Finish(true) end)
 end
 
 local function render()
 	if not active then return end
-	stepLabel.Text = string.format("TRAINING  %d / %d", index, #STEPS)
+	stepLabel.Text = string.format("Training  %d / %d", index, #STEPS)
 	textLabel.Text = STEPS[index].text()
 end
 
 local function flash()
-	panel.BackgroundColor3 = Color3.fromRGB(60, 48, 24)
-	TweenService:Create(panel, TweenInfo.new(0.5), { BackgroundColor3 = PANEL }):Play()
+	panel.BackgroundColor3 = COL.panel:Lerp(COL.gold, 0.3)
+	TweenService:Create(panel, TweenInfo.new(0.5), { BackgroundColor3 = COL.panel }):Play()
 end
 
 local function begin()
@@ -208,7 +164,7 @@ function Tutorial:OnUpgradeChoices()
 	if not wanted or finished or explainedBoons then return end
 	explainedBoons = true
 	if ctx.toast then
-		ctx.toast("Level up! Pick a boon. Collect all four boons of a colour to complete its set.")
+		ctx.toast(("Pick a boon: you get one every %d levels. %d of the same colour complete a set."):format(GameConfig.LevelsPerBoon, Upgrades.SET_SIZE))
 	end
 end
 
@@ -239,6 +195,7 @@ function Tutorial:Init(c)
 			gui.Enabled = false
 			return
 		end
+		gui.Enabled = not UIKit.anyOpen() -- a boon or a menu has the screen
 		local char = player.Character
 		local root = char and Util.getRoot(char)
 		if root then

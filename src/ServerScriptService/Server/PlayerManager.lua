@@ -62,6 +62,7 @@ local function buildProfilePayload(player: Player)
 		metaLevels = profile.MetaLevels,
 		bestFloor = profile.BestFloor,
 		bestHeat = profile.BestHeat or 0,
+		prestige = type(profile.Prestige) == "table" and profile.Prestige or {}, -- see Shared/Prestige
 		wins = profile.Wins or 0,
 		seenIntro = profile.SeenIntro == true,
 		-- veterans from before the tutorial existed skip it
@@ -130,6 +131,7 @@ function PlayerManager:SyncProfile(player: Player)
 	if not payload then return end
 	local profile = services.DataService:Get(player)
 	if profile then leaderstats(player, profile) end
+	services.PrestigeService:Badge(player)
 	Net:Get(Net.Names.ProfileSync):FireClient(player, payload)
 	-- quests ride their own remote
 	if services.QuestService then
@@ -184,7 +186,7 @@ function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
 		-- kill any residual velocity from knockback during the run
 		root.AssemblyLinearVelocity = Vector3.zero
 	end
-	if services.LightingController then services.LightingController:ApplyHub() end
+	if services.LightingController then services.LightingController:ApplyHub(player) end
 	PlayerManager:ApplyHeroLook(player)
 end
 
@@ -202,10 +204,12 @@ function PlayerManager:ApplyHeroLook(player: Player)
 	if chosen and services.RunManager:OwnsWeapon(profile, classId, chosen) then weaponId = chosen end
 	character:SetAttribute("WeaponFamily", nil) -- relaxed, unarmed stance in the Hub
 	character:SetAttribute("WeaponGlow", nil)
+	character:SetAttribute("WeaponId", weaponId)
 	character:SetAttribute("HeroFamily", Weapons.familyOf(weaponId))
 	character:SetAttribute("HeroOutfit", classId)
 	if profile then character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId)) end
 	services.CosmeticService:Apply(player)
+	services.PrestigeService:Badge(player)
 end
 
 -- Heroes wear their class outfit, so the avatar's own clothes and

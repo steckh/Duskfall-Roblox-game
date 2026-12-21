@@ -14,6 +14,8 @@
 -- Affix values are stored after the rarity multiplier; upgrades scale them
 -- (and the main stat) when stats are computed.
 
+local GameConfig = require(script.Parent.GameConfig)
+
 local Gear = {}
 
 Gear.SLOTS = { "Helm", "Chest", "Gloves", "Boots", "Charm" }
@@ -291,13 +293,13 @@ end
 -- fold gear totals into a run's modifiers
 function Gear.applyToModifiers(t: { [string]: number }, m)
 	m.MaxHealthMult *= 1 + (t.Health or 0)
-	m.DamageReductionPct = math.min(0.5, (m.DamageReductionPct or 0) + (t.Guard or 0))
+	m.DamageReductionPct = math.min(GameConfig.DamageReductionCap, (m.DamageReductionPct or 0) + (t.Guard or 0))
 	m.DamageMult *= 1 + (t.Power or 0)
 	m.AttackSpeedMult *= 1 + (t.Haste or 0)
 	m.MoveSpeedMult *= 1 + (t.Swift or 0)
 	m.CritChanceAdd += t.Crit or 0
 	m.CritMultAdd += t.CritDmg or 0
-	m.DodgeChance = math.min(0.75, m.DodgeChance + (t.Dodge or 0))
+	m.DodgeChance = math.min(GameConfig.DodgeCap, m.DodgeChance + (t.Dodge or 0))
 	m.Lifesteal += t.Leech or 0
 	m.AbilityCooldownMult = (m.AbilityCooldownMult or 1) * (1 - (t.Focus or 0))
 	m.GoldMult *= 1 + (t.Greed or 0)

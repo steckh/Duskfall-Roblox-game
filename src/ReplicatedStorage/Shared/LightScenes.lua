@@ -1,0 +1,108 @@
+--!strict
+-- LightScenes
+-- The two moods of the world: the castle's golden hour and the caves of each
+-- biome (see Shared/Theme). Lighting is global on the server, so with several
+-- players at different depths each client sets its own: the server only says
+-- which scene to show (LightingController), and ClientMain calls this.
+--
+-- Look: dark but readable. Ambient is a low violet-neutral so stone shapes still
+-- read; warm torch light and the biome's crystal glow do the colouring; fog and
+-- a gentle grade give depth instead of crushing everything to black.
+
+local Lighting = game:GetService("Lighting")
+local Theme = require(script.Parent.Theme)
+
+local LightScenes = {}
+
+-- the shared colour grade, named by the server's LightingController. Other
+-- scripts keep their own grades in Lighting, so never look for it by class.
+LightScenes.GRADE = "DuskGrade"
+
+local HUB = {
+	-- golden hour over the cathedral: a low warm sun rakes the west front and
+	-- the west windows; inside, ambient stays low so the stained glass,
+	-- chandeliers and braziers do the colouring
+	Ambient = Color3.fromRGB(74, 64, 76),
+	OutdoorAmbient = Color3.fromRGB(150, 118, 112),
+	Brightness = 2.6,
+	ClockTime = 17.35,
+	EnvDiffuse = 0.6,
+	EnvSpecular = 0.8,
+}
+
+-- remembered here because the caves take it out of Lighting
+local parked: Atmosphere? = nil
+local function atmosphere(): Atmosphere?
+	local a = Lighting:FindFirstChildOfClass("Atmosphere")
+	if a then parked = a end
+	return parked
+end
+
+local function setGrade(tint: Color3, brightness: number, contrast: number, saturation: number)
+	local grade = Lighting:FindFirstChild(LightScenes.GRADE)
+	if not grade or not grade:IsA("ColorCorrectionEffect") then return end
+	grade.TintColor = tint
+	grade.Brightness = brightness
+	grade.Contrast = contrast
+	grade.Saturation = saturation
+end
+
+-- sun rays and clouds belong to the open sky only
+local function setSky(open: boolean)
+	local rays = Lighting:FindFirstChildOfClass("SunRaysEffect")
+	if rays then rays.Enabled = open end
+	local clouds = workspace.Terrain:FindFirstChildOfClass("Clouds")
+	if clouds then clouds.Enabled = open end
+end
+
+function LightScenes.hub()
+	Lighting.Ambient = HUB.Ambient
+	Lighting.OutdoorAmbient = HUB.OutdoorAmbient
+	Lighting.Brightness = HUB.Brightness
+	Lighting.ClockTime = HUB.ClockTime
+	Lighting.EnvironmentDiffuseScale = HUB.EnvDiffuse
+	Lighting.EnvironmentSpecularScale = HUB.EnvSpecular
+	Lighting.FogStart = 0
+	Lighting.FogEnd = 100000
+	Lighting.ExposureCompensation = 0
+	local a = atmosphere()
+	if a then
+		a.Parent = Lighting
+		a.Density = 0.34
+		a.Offset = 0.18
+		a.Color = Color3.fromRGB(214, 168, 150)
+		a.Decay = Color3.fromRGB(96, 74, 110)
+		a.Glare = 0.45
+		a.Haze = 1.6
+	end
+	setGrade(Color3.fromRGB(255, 242, 228), 0.02, 0.12, 0.04)
+	setSky(true)
+	Lighting:SetAttribute("CarryLight", 0)
+end
+
+-- floor selects the biome; defaults to the first biome
+function LightScenes.cave(floor: number?)
+	local b = Theme.biomeFor(floor or 1)
+	Lighting.Ambient = b.Ambient
+	Lighting.OutdoorAmbient = b.Ambient:Lerp(Color3.new(0, 0, 0), 0.3)
+	Lighting.Brightness = 0
+	Lighting.ClockTime = 0
+	Lighting.EnvironmentDiffuseScale = 0.15
+	Lighting.EnvironmentSpecularScale = 0.35
+	Lighting.FogColor = b.FogColor
+	Lighting.FogStart = b.FogStart
+	Lighting.FogEnd = b.FogEnd
+	-- caves use classic distance fog (an Atmosphere overrides it, and at night
+	-- it turns the space a few studs away into a dark wall), so park it
+	local a = atmosphere()
+	if a then a.Parent = nil end
+	-- enough that unlit walls still read as stone instead of void
+	Lighting.ExposureCompensation = 0.4
+	setGrade(b.Tint, 0.03, 0.16, -0.08)
+	setSky(false)
+	-- in caves nobody has lit, the player carries a soft light (see
+	-- EquipmentController, which watches this attribute)
+	Lighting:SetAttribute("CarryLight", b.Wild)
+end
+
+return LightScenes

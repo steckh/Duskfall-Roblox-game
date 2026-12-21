@@ -79,12 +79,14 @@ local function defaultProfile()
 		BestFloor = 0,
 		Cleared = 0,             -- deepest floor cleared: picks the home lobby
 		BestHeat = 0,
+		Prestige = {},            -- [classId] = { Rank, Marks } (see Shared/Prestige)
 		SeenIntro = false,
 		TutorialDone = false,
 		HeroPicked = false,      -- chose a hero on the first-join screen
 		SelectedClass = nil,     -- last hero picked in the Hub
 		Codex = { Foes = {}, Weapons = {}, Boons = {}, Gear = {} }, -- see Shared/Codex
 		Gear = { Stash = {}, Equip = {}, NextId = 1 }, -- see GearService
+		Lair = { HoardDay = 0, Keeps = {}, Sets = {} }, -- see LairService
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,

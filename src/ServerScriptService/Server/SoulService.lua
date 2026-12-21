@@ -280,19 +280,22 @@ local function buildGeode(at: Vector3, parent: Instance): (Model, BasePart)
 	return model, heart
 end
 
--- the owner mines a geode: shards are banked at once
+-- a hero of the run mines the geode: shards are banked at once, for each
+-- hero in the party
 function SoulService:MineGeode(who: Player, model: Model)
-	if not model.Parent or who.UserId ~= model:GetAttribute("OwnerUserId") then return end
+	if not model.Parent or services.RunManager:RunId(who) ~= model:GetAttribute("OwnerUserId") then return end
 	local floor = model:GetAttribute("Floor") or 1
 	local heart = model:FindFirstChild("Heart") :: BasePart?
 	local amount = floor >= SoulTree.GEODE_DEEP_FLOOR and SoulTree.GEODE_SHARDS_DEEP or SoulTree.GEODE_SHARDS
-	local profile = services.DataService:Get(who)
-	if profile then soulOf(profile).Geodes += 1 end
-	grant(who, amount)
+	for _, p in services.RunManager:Members(who) do
+		local profile = services.DataService:Get(p)
+		if profile then soulOf(profile).Geodes += 1 end
+		grant(p, amount)
+		notify(p, ("Soul Geode mined: <b>+%d Soul Shard%s</b>. It's yours to keep, even if you fall.")
+			:format(amount, amount > 1 and "s" or ""), "Legendary")
+	end
 	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "GeodeMined", cframe = heart and heart.CFrame or model:GetPivot(), userId = who.UserId })
 	model:Destroy()
-	notify(who, ("Soul Geode mined: <b>+%d Soul Shard%s</b>. It's yours to keep, even if you fall.")
-		:format(amount, amount > 1 and "s" or ""), "Legendary")
 end
 
 -- called when a floor is built: maybe grow one geode in a room off the path
@@ -324,13 +327,14 @@ function SoulService:MaybeSpawnGeode(player: Player, runState, floorData, floor:
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = heart
-	model:SetAttribute("OwnerUserId", player.UserId)
+	model:SetAttribute("OwnerUserId", services.RunManager:RunId(player))
 	model:SetAttribute("Floor", floor)
 	prompt.Triggered:Connect(function(who) SoulService:MineGeode(who, model) end)
 	runState.GeodeFloor = floor
 	-- a hint that one is here, without saying where
 	task.delay(2.5, function()
-		if model.Parent then notify(player, "Something hums with soul-light on this floor…", "Rare") end
+		if not model.Parent then return end
+		for _, p in services.RunManager:Members(player) do notify(p, "Something hums with soul-light on this floor…", "Rare") end
 	end)
 end
 

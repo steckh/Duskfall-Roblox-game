@@ -3,45 +3,39 @@
 -- Two screens for the rest sites (every 10 floors) and saved runs:
 --   * the rest choice at the exit door: keep descending, or return to the
 --     lobby for that depth with the run saved
---   * the lobby panel: what's saved, and Resume / Abandon (the lobby's portal
---     and shrine do the same)
+--   * the saved-run tab: a small tab at the left edge that opens to show
+--     what's saved, with Resume and Abandon (the lobby's portal and shrine do
+--     the same). It hides while a menu is open, so it never covers one.
+-- Both also offer prestige (PrestigeUI), as the quieter choice.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Theme = require(ReplicatedStorage.Shared.Theme)
+local PrestigeUI = require(script.Parent.PrestigeUI)
+local UIKit = require(script.Parent.UIKit)
+local UISkin = require(script.Parent.UISkin)
 
 local RestUI = {}
 local player = Players.LocalPlayer
 local gui: ScreenGui
-local restPanel: Frame?
+local rest: any = nil
 local lobbyPanel: Frame?
 
 local COL = Theme.UI
-local FONT_H, FONT_B, FONT_R = Theme.Fonts.Header, Theme.Fonts.Bold, Theme.Fonts.Regular
-local GOLD = Color3.fromRGB(255, 200, 80)
 
-local function make(class: string, props, children: { Instance }?): any
-	local o = Instance.new(class)
-	for k, v in props do (o :: any)[k] = v end
-	for _, c in children or {} do c.Parent = o end
-	return o
+local function choose(choice: string)
+	Net:Get(Net.Names.RestChoice):FireServer(choice)
 end
-local function corner(px: number) return make("UICorner", { CornerRadius = UDim.new(0, px) }) end
-local function stroke(c: Color3) return make("UIStroke", { Color = c, Thickness = 2, Transparency = 0.2 }) end
-
-local function button(parent: Instance, text: string, color: Color3, pos: UDim2, size: UDim2, onClick: () -> ())
-	local b = make("TextButton", {
-		Text = text, Font = FONT_B, TextSize = 18, TextColor3 = COL.bg, BackgroundColor3 = color,
-		Size = size, Position = pos, BorderSizePixel = 0, AutoButtonColor = true, TextWrapped = true,
-	}, { corner(10) })
-	b.Activated:Connect(onClick)
-	b.Parent = parent
-	return b
+local function act(kind: string)
+	Net:Get(Net.Names.SanctuaryAction):FireServer(kind)
 end
 
 function RestUI:CloseRest()
-	if restPanel then restPanel:Destroy(); restPanel = nil end
+	if rest then
+		rest:destroy()
+		rest = nil
+	end
 end
 function RestUI:CloseLobby()
 	if lobbyPanel then lobbyPanel:Destroy(); lobbyPanel = nil end
@@ -50,84 +44,102 @@ end
 -- the rest site at the exit of floor 10, 20, 30...
 function RestUI:ShowRest(d)
 	RestUI:CloseRest()
-	local p = make("Frame", {
-		Name = "RestChoice", BackgroundColor3 = COL.panel, BackgroundTransparency = 0.05, BorderSizePixel = 0,
-		Size = UDim2.fromOffset(520, 250), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
-	}, { corner(14), stroke(GOLD) })
-	make("TextLabel", {
-		Text = "A PLACE TO REST", Font = FONT_H, TextSize = 30, TextColor3 = GOLD, BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 14),
-	}).Parent = p
-	make("TextLabel", {
-		Text = ("Floor %d is behind you, and the fire has mended you a little.\nKeep descending, or return to <b>%s</b> with your run saved: come back to it any time, even after leaving the game. Castle upgrades stay locked while it's saved.")
-			:format(d.floor or 10, d.lobby or "the lobby"),
-		Font = FONT_R, TextSize = 15, TextColor3 = COL.text, RichText = true, TextWrapped = true, BackgroundTransparency = 1,
-		Size = UDim2.new(1, -40, 0, 80), Position = UDim2.fromOffset(20, 58),
-	}).Parent = p
-	button(p, "▼  Keep descending", COL.echo, UDim2.new(0, 20, 1, -78), UDim2.new(0.5, -30, 0, 54), function()
-		Net:Get(Net.Names.RestChoice):FireServer("continue")
-		RestUI:CloseRest()
-	end)
-	button(p, "⌂  Return to lobby (save run)", GOLD, UDim2.new(0.5, 10, 1, -78), UDim2.new(0.5, -30, 0, 54), function()
-		Net:Get(Net.Names.RestChoice):FireServer("lobby")
-		RestUI:CloseRest()
-	end)
-	local x = make("TextButton", {
-		Text = "×", Font = FONT_B, TextSize = 22, TextColor3 = COL.dim, BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(32, 32), Position = UDim2.new(1, -38, 0, 6),
+	-- among the other menus, so the prestige panel can open over it
+	local win = UIKit.window({
+		parent = player:WaitForChild("PlayerGui"):WaitForChild("RogueUI"), name = "RestOverlay", title = "A place to rest", w = 620, h = d.prestige and 372 or 312, z = 34,
 	})
-	x.Activated:Connect(function()
-		Net:Get(Net.Names.RestChoice):FireServer("stay")
+	rest = win
+	win.title.TextColor3 = COL.gold
+	local up = d.prestige and UIKit.TOUCH + 8 or 0
+	local words = UIKit.scroll(win.body, UDim2.new(), UDim2.new(1, 0, 1, -64 - up), UIKit.list(10))
+	UIKit.para(words, ("Floor %d is behind you, and the fire has mended you a little."):format(d.floor or 10), "body", 1)
+	UIKit.para(words, ("Keep descending, or save the run and return to <b>%s</b>. It waits for you there, even after you leave the game. Castle upgrades stay locked while it's saved.")
+		:format(d.lobby or "the lobby"), "body", 2, COL.dim)
+	local go = UIKit.button(win.body, "Keep descending", "primary", UDim2.new(0.5, -6, 0, 52), UDim2.new(0, 0, 1, -52 - up), function()
+		choose("continue")
 		RestUI:CloseRest()
 	end)
-	x.Parent = p
-	p.Parent = gui
-	restPanel = p
+	go.Name = "Continue"
+	UIKit.button(win.body, "Save and leave", "quiet", UDim2.new(0.5, -6, 0, 52), UDim2.new(0.5, 6, 1, -52 - up), function()
+		choose("lobby")
+		RestUI:CloseRest()
+	end).Name = "Save"
+	-- the server may refuse a prestige: this window stays until the run ends
+	PrestigeUI.slot(win.body, d.prestige, UDim2.new(0, 0, 1, -UIKit.TOUCH), UDim2.new(1, 0, 0, UIKit.TOUCH), choose)
+	win.first = function() return go end
+	-- × means staying a while; walking back to the door asks again
+	win.onClose = function()
+		choose("stay")
+		if rest == win then rest = nil end
+		task.delay(0.2, function() win:destroy() end)
+	end
+	win:open()
 end
 
 -- in a lobby with a saved run
 function RestUI:ShowLobby(d)
 	RestUI:CloseRest()
+	-- the server sends this a few times while a client loads in: keep a tab
+	-- the hero has already opened as they left it
+	local wasOpen = lobbyPanel ~= nil and lobbyPanel:GetAttribute("Open") == true
 	RestUI:CloseLobby()
-	local p = make("Frame", {
-		Name = "SanctuaryPanel", BackgroundColor3 = COL.panel, BackgroundTransparency = 0.1, BorderSizePixel = 0,
-		Size = UDim2.fromOffset(420, 150), AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 70),
-	}, { corner(12), stroke(GOLD) })
-	make("TextLabel", {
-		Text = d.name or "Sanctuary", Font = FONT_H, TextSize = 24, TextColor3 = GOLD, BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 30), Position = UDim2.fromOffset(0, 8),
-	}).Parent = p
-	make("TextLabel", {
-		Text = ("Saved run: %s · Lv %d · cleared floor %d · %d gold"):format(d.className or "Hero", d.level or 1, d.floor or 10, d.gold or 0),
-		Font = FONT_R, TextSize = 14, TextColor3 = COL.text, BackgroundTransparency = 1,
-		Size = UDim2.new(1, -20, 0, 20), Position = UDim2.fromOffset(10, 40),
-	}).Parent = p
-	button(p, "▼  Resume descent", COL.echo, UDim2.new(0, 16, 1, -60), UDim2.new(0.6, -24, 0, 46), function()
-		Net:Get(Net.Names.SanctuaryAction):FireServer("resume")
-	end)
+
+	local root = UIKit.create("Frame", { Name = "SavedRun", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1) }) :: Frame
+	local card: Frame
+	local function setOpen(open: boolean)
+		card.Visible = open
+		root:SetAttribute("Open", open)
+	end
+	-- lines up under the Store and Party buttons
+	UIKit.sideButton(root, "SavedRunTab", 3, "hourglass", COL.gold, "Saved run", function() setOpen(not card.Visible) end)
+
+	local extra = d.prestige and UIKit.TOUCH + 8 or 0
+	card = UIKit.card(root, {
+		Name = "Card", BackgroundColor3 = COL.panel, BackgroundTransparency = 0.04, Active = true, Position = UDim2.fromOffset(172, 88), Size = UDim2.fromOffset(330, 236 + extra),
+	})
+	UIKit.pad(16, 12).Parent = card
+	UIKit.text(card, "Your saved run", "head", { Size = UDim2.new(1, 0, 0, 24) })
+	UIKit.text(card, ("%s, level %d, floor %d cleared, %d gold.\nIt waits for you, even after you leave the game."):format(d.className or "Hero", d.level or 1, d.floor or 10, d.gold or 0), "small", {
+		TextWrapped = true, Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 0, 38),
+	})
+	UIKit.button(card, "Resume descent", "primary", UDim2.new(1, 0, 0, UIKit.TOUCH), UDim2.fromOffset(0, 72), function() act("resume") end)
+	PrestigeUI.slot(card, d.prestige, UDim2.fromOffset(0, 128), UDim2.new(1, 0, 0, UIKit.TOUCH), act)
+	-- giving a run up is a choice with a reward, never the only way on
+	local worth = "Abandon run" .. (d.worth and d.worth > 0 and ("  ·  +%d Echoes"):format(d.worth) or "")
 	local confirm = false
-	local ab
-	ab = button(p, "Abandon run", Color3.fromRGB(170, 70, 70), UDim2.new(0.6, 8, 1, -60), UDim2.new(0.4, -24, 0, 46), function()
+	local ab: TextButton
+	ab = UIKit.button(card, worth, "danger", UDim2.new(1, 0, 0, UIKit.TOUCH), UDim2.fromOffset(0, 128 + extra), function()
 		if not confirm then
 			confirm = true
-			ab.Text = "Sure? Tap again"
+			ab.Text = "This ends the run. Tap again"
 			task.delay(3, function()
-				if ab.Parent then confirm = false; ab.Text = "Abandon run" end
+				if ab.Parent then confirm = false; ab.Text = worth end
 			end)
 			return
 		end
-		Net:Get(Net.Names.SanctuaryAction):FireServer("abandon")
+		act("abandon")
 	end)
-	p.Parent = gui
-	lobbyPanel = p
+	UIKit.text(card, "Pays its Echoes and unlocks upgrades again.", "small", { Position = UDim2.new(0, 0, 1, -24), Size = UDim2.new(1, 0, 0, 20) })
+	setOpen(wasOpen)
+
+	-- out of the way of every menu
+	local function show() root.Visible = not (UISkin.MenuOpen() or UIKit.anyOpen()) end
+	show()
+	root.Parent = gui
+	lobbyPanel = root
+	task.spawn(function()
+		while lobbyPanel == root do
+			show()
+			task.wait(0.15)
+		end
+	end)
 end
 
 function RestUI:Init()
-	gui = Instance.new("ScreenGui")
-	gui.Name = "RestUI"
-	gui.ResetOnSpawn = false
-	gui.IgnoreGuiInset = true
-	gui.DisplayOrder = 20
+	gui = UIKit.create("ScreenGui", {
+		Name = "RestUI", ResetOnSpawn = false, IgnoreGuiInset = true, DisplayOrder = 20, ZIndexBehavior = Enum.ZIndexBehavior.Sibling,
+	})
+	UIKit.fit(gui)
 	gui.Parent = player:WaitForChild("PlayerGui")
 end
 

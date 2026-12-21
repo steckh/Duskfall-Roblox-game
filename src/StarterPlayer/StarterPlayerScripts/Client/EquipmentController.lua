@@ -4,10 +4,10 @@
 -- and use it. All of it is cosmetic and built on each client; combat is
 -- server-authoritative.
 --
--- Gear: the weapon (its model follows the character's WeaponFamily attribute)
--- sits in the right fist; daggers come in pairs, one in each hand. Generated
--- meshes from ReplicatedStorage/Assets/Gear are used when the place has them,
--- otherwise simple Parts.
+-- Gear: the weapon sits in the right fist; daggers come in pairs, one in each
+-- hand. Which one follows the character's WeaponId attribute (its look comes
+-- from Shared/WeaponModels, its aura from Shared/WeaponAuraFX); how it is held
+-- follows WeaponFamily, or HeroFamily in the castle.
 --
 -- Poses are layered over the default walk and idle every PreSimulation step
 -- (after the Animator has written the joints):
@@ -32,7 +32,10 @@ local ctx
 
 local rad = math.rad
 
-local ScytheModel = require(ReplicatedStorage.Shared.ScytheModel)
+local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
+local WeaponAuraFX = require(ReplicatedStorage.Shared.WeaponAuraFX)
+local PerfController = require(script.Parent.PerfController)
 
 local function makePart(name, size, color, material): BasePart
 	local p = Instance.new("Part")
@@ -57,31 +60,7 @@ local function weld(a: BasePart, b: BasePart, c0: CFrame): Motor6D
 	return m
 end
 
--- a generated gear mesh (Assets/Gear/<name>) scaled so its longest side is
--- `length`, ready to weld; nil when the place has none
-local function gearMesh(name: string, length: number): BasePart?
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local gear = assets and assets:FindFirstChild("Gear")
-	local template = gear and gear:FindFirstChild(name)
-	if not template then return nil end
-	local model = template:Clone()
-	local _, size = model:GetBoundingBox()
-	local longest = math.max(size.X, size.Y, size.Z)
-	if longest > 0 then model:ScaleTo(model:GetScale() * (length / longest)) end
-	local mesh = model:FindFirstChildWhichIsA("BasePart", true)
-	if not mesh then return nil end
-	mesh.Name = name .. "Mesh"
-	mesh.Anchored = false
-	mesh.CanCollide = false
-	mesh.CanQuery = false
-	mesh.CanTouch = false
-	mesh.Massless = true
-	mesh.Parent = nil
-	model:Destroy()
-	return mesh
-end
-
--- How each weapon family is held. The generated meshes stand upright with the
+-- How each weapon family is held. The models stand upright with the
 -- grip at the bottom, except guns (barrel along -Z). `hold`:
 --   blade   - out of the thumb side of the fist (swords, axes, maces, daggers, wands)
 --   upright - stood straight up through the fist: polearms, staves, bows
@@ -110,6 +89,13 @@ local function familyOf(char: Model): string
 	local f = char:GetAttribute("WeaponFamily") or char:GetAttribute("HeroFamily")
 	return (type(f) == "string" and GRIPS[f]) and f or "Sword"
 end
+-- the exact weapon, when it is one of that family (it always is, once the
+-- server has set both attributes)
+local function weaponOf(char: Model, family: string): string?
+	local id = char:GetAttribute("WeaponId")
+	if type(id) == "string" and Weapons[id] and Weapons.familyOf(id) == family then return id end
+	return nil
+end
 
 -- ===== gear ================================================================
 
@@ -120,55 +106,34 @@ end
 local BLADE_GRIP = CFrame.new(0, -0.3, -0.05) * CFrame.Angles(rad(-105), 0, 0)
 local HAND_GRIP = CFrame.new(0, -1, 0) * CFrame.Angles(rad(90), 0, 0)
 
-local function buildWeapon(hand: BasePart, family: string, name: string?): Model
+local function buildWeapon(hand: BasePart, family: string, weaponId: string?, name: string?): Model
 	local model = Instance.new("Model")
 	model.Name = name or "EquippedWeapon"
 	local g = GRIPS[family] or GRIPS.Sword
 
 	local handle = makePart("Handle", Vector3.new(0.3, 1, 0.3), Color3.fromRGB(80, 55, 35), Enum.Material.Wood)
+	handle.Transparency = 1
 	handle.Parent = model
 	weld(hand, handle, g.hold == "blade" and BLADE_GRIP or HAND_GRIP)
 
-	local guard = makePart("Guard", Vector3.new(1.2, 0.25, 0.3), Color3.fromRGB(190, 170, 90))
-	guard.Parent = model
-	weld(handle, guard, CFrame.new(0, 0.6, 0))
-	local blade = makePart("Blade", Vector3.new(0.18, 3.2, 0.5), Color3.fromRGB(210, 215, 225))
-	blade.Parent = model
-	weld(handle, blade, CFrame.new(0, 2.3, 0))
-
-	-- the scythe is built from parts (its generated mesh was a pickaxe)
-	local built: Model? = nil
-	local mesh
-	if family == "Scythe" then
-		built = ScytheModel.build(g.len)
-		mesh = (built :: Model).PrimaryPart
+	local built = WeaponModels.build(weaponId, g.len, family)
+	local body = built.PrimaryPart :: BasePart
+	local offset
+	if g.hold == "upright" then
+		local l = body.Size.Y
+		offset = CFrame.new(0, 0.15, -(l * (0.5 - g.grip) + 1.1)) * CFrame.Angles(rad(-90), 0, 0)
+	elseif g.hold == "gun" then
+		-- body +Y (top) up and body -Z (barrel) forward, along the handle's -Y
+		local l = body.Size.Z
+		offset = CFrame.new(0, -l * (0.5 - g.grip), -0.9) * CFrame.Angles(rad(-90), 0, 0)
+	elseif g.hold == "book" then
+		offset = CFrame.new(0, 0.2, -body.Size.Y * 0.35) * CFrame.Angles(rad(-90), 0, 0)
 	else
-		mesh = gearMesh(family, g.len)
+		-- blade: the grip point of the body sits in the fist
+		offset = CFrame.new(0, body.Size.Y * (0.5 - g.grip), 0)
 	end
-	if not mesh and family ~= "Sword" then
-		mesh = gearMesh("Sword", GRIPS.Sword.len)
-		g = GRIPS.Sword
-	end
-	if mesh then
-		handle.Transparency = 1; guard.Transparency = 1; blade.Transparency = 1
-		mesh.Parent = model
-		local offset
-		if g.hold == "upright" then
-			local l = mesh.Size.Y
-			offset = CFrame.new(0, 0.15, -(l * (0.5 - g.grip) + 1.1)) * CFrame.Angles(rad(-90), 0, 0)
-		elseif g.hold == "gun" then
-			-- mesh +Y (top) up and mesh -Z (barrel) forward, along the handle's -Y
-			local l = mesh.Size.Z
-			offset = CFrame.new(0, -l * (0.5 - g.grip), -0.9) * CFrame.Angles(rad(-90), 0, 0)
-		elseif g.hold == "book" then
-			offset = CFrame.new(0, 0.2, -mesh.Size.Y * 0.35) * CFrame.Angles(rad(-90), 0, 0)
-		else
-			-- blade: the grip point of the mesh sits in the fist
-			offset = CFrame.new(0, mesh.Size.Y * (0.5 - g.grip), 0)
-		end
-		weld(handle, mesh, offset)
-		if built then built.Parent = model end
-	end
+	weld(handle, body, offset)
+	built.Parent = model
 
 	model.Parent = hand.Parent
 	return model
@@ -565,6 +530,7 @@ end
 type Rig = {
 	char: Model,
 	family: string,
+	equipQueued: boolean?,
 	swingAt: number,
 	swingKind: string?,
 	swingTime: number,
@@ -1147,13 +1113,7 @@ local GLOW = {
 local function addGlow(model: Model, glow: string?)
 	local color = glow and GLOW[glow]
 	if not color then return end
-	-- the biggest visible part is the blade or head
-	local best: BasePart? = nil
-	for _, p in model:GetDescendants() do
-		if p:IsA("BasePart") and p.Transparency < 1 then
-			if not best or p.Size.Magnitude > best.Size.Magnitude then best = p end
-		end
-	end
+	local best = WeaponAuraFX.mainPart(model)
 	if not best then return end
 	local light = Instance.new("PointLight")
 	light.Color = color
@@ -1187,14 +1147,37 @@ local function equip(rig: Rig)
 	local offHand = (char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")) :: BasePart?
 	if not hand then return end
 	rig.family = familyOf(char)
+	local id = weaponOf(char, rig.family)
 	local g = GRIPS[rig.family] or GRIPS.Sword
+	-- an Epic or better weapon shows its aura, a Rare one its glow
+	local aura = id and Weapons.auraOf(id) or nil
 	local glow = char:GetAttribute("WeaponGlow")
-	local ok, main = pcall(buildWeapon, hand, rig.family)
-	if ok and main then pcall(addGlow, main, glow) end
-	if g.dual and offHand then
-		local ok2, off = pcall(buildWeapon, offHand, rig.family, "EquippedOffhand")
-		if ok2 and off then pcall(addGlow, off, glow) end
+	local low = PerfController.low()
+	local function finish(model: Model)
+		if aura then WeaponAuraFX.onWeapon(model, aura, low) else addGlow(model, glow) end
 	end
+	local ok, main = pcall(buildWeapon, hand, rig.family, id)
+	if ok and main then pcall(finish, main) else warn("[Equipment] " .. tostring(main)) end
+	if g.dual and offHand then
+		local ok2, off = pcall(buildWeapon, offHand, rig.family, id, "EquippedOffhand")
+		if ok2 and off then pcall(finish, off) end
+	end
+	-- the ring on the ground is for a hero in a run, on their feet
+	local plr = Players:GetPlayerFromCharacter(char)
+	WeaponAuraFX.clearBody(char)
+	if aura and plr and char:GetAttribute("WeaponFamily") and not plr:GetAttribute("Downed") then
+		pcall(WeaponAuraFX.onBody, char, aura, low)
+	end
+end
+
+-- a swap changes several attributes at once: rebuild once, after the last
+local function queueEquip(rig: Rig)
+	if rig.equipQueued then return end
+	rig.equipQueued = true
+	task.defer(function()
+		rig.equipQueued = false
+		if rig.char.Parent then equip(rig) end
+	end)
 end
 
 local function playSwing(rig: Rig)
@@ -1401,9 +1384,14 @@ local function setup(char: Model)
 		end)
 	end
 	equip(rig)
-	char:GetAttributeChangedSignal("WeaponFamily"):Connect(function() equip(rig) end)
-	char:GetAttributeChangedSignal("HeroFamily"):Connect(function() equip(rig) end)
-	char:GetAttributeChangedSignal("WeaponGlow"):Connect(function() equip(rig) end)
+	for _, name in { "WeaponId", "WeaponFamily", "HeroFamily", "WeaponGlow" } do
+		char:GetAttributeChangedSignal(name):Connect(function() queueEquip(rig) end)
+	end
+	local plr = Players:GetPlayerFromCharacter(char)
+	if plr then
+		local conn = plr:GetAttributeChangedSignal("Downed"):Connect(function() queueEquip(rig) end)
+		char.Destroying:Connect(function() conn:Disconnect() end)
+	end
 	pcall(buildArmor, char)
 	char:GetAttributeChangedSignal("GearLook"):Connect(function() pcall(buildArmor, char) end)
 	char:GetAttributeChangedSignal("HeroOutfit"):Connect(function() pcall(buildArmor, char) end)
