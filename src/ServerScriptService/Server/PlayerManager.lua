@@ -123,6 +123,7 @@ local function leaderstats(player: Player, profile)
 	if v then v.Value = profile.BestFloor or 0 end
 	-- the castle's all-time board
 	if services.LeaderboardService then services.LeaderboardService:Note(player, profile.BestFloor or 0) end
+end
 
 function PlayerManager:SyncProfile(player: Player)
 	local payload = buildProfilePayload(player)
@@ -245,7 +246,6 @@ function PlayerManager:OnPlayerAdded(player: Player)
 	task.delay(5, function()
 		if player.Parent and services.MetaService then services.MetaService:ClaimDaily(player, true) end
 	end)
-end
 end
 
 function PlayerManager:OnPlayerRemoving(player: Player)
