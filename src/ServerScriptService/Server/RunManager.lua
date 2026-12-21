@@ -504,6 +504,8 @@ function RunManager:_awardXP(player, runState, amount)
 		runState.XPToNext = GameConfig.GetXPToLevel(runState.Level)
 		RunManager:DeriveStats(runState)
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "Level " .. runState.Level .. "!", rarity = "Rare" })
+		local r = Util.getRoot(player.Character)
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "LevelUp", userId = player.UserId, cframe = r and r.CFrame })
 		services.UpgradeService:Offer(player, runState)
 	end
 end

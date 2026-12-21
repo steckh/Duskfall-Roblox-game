@@ -97,8 +97,8 @@ local GRIPS: { [string]: Grip } = {
 	Spear = { len = 7, grip = 0.32, hold = "upright", anim = "slash" },
 	Scythe = { len = 6, grip = 0.34, hold = "upright", anim = "heavy" },
 	Staff = { len = 6, grip = 0.34, hold = "upright", anim = "staff" },
-	Bow = { len = 4.6, grip = 0.4, hold = "upright", anim = "cast" },
-	Crossbow = { len = 3, grip = 0.3, hold = "gun", anim = "cast" },
+	Bow = { len = 4.6, grip = 0.4, hold = "upright", anim = "draw" },
+	Crossbow = { len = 3, grip = 0.3, hold = "gun", anim = "aim" },
 	Gun = { len = 2.2, grip = 0.22, hold = "gun", anim = "cast" },
 	Tome = { len = 1.5, grip = 0.5, hold = "book", anim = "cast" },
 }
@@ -248,6 +248,29 @@ local SWINGS: { [string]: { Key } } = {
 			waist = { 18, 0, 0 }, neck = { 10, 0, 0 } } },
 		{ t = 0.7, p = { rs = { 66, -6, 0 }, re = { 12, 0, 0 }, ls = { 70, 20, 0 }, le = { 24, 0, 0 },
 			waist = { 14, 0, 0 }, neck = { 8, 0, 0 } } },
+		{ t = 1.0, p = {} },
+	},
+	-- bow: turned side-on, bow arm out, the string hand drawn back to the chest
+	-- and loosed
+	draw = {
+		{ t = 0.0, p = {} },
+		{ t = 0.22, p = { rs = { 88, -6, 0 }, re = { 6, 0, 0 }, ls = { 84, 34, 0 }, le = { 70, 0, 0 },
+			waist = { 0, -16, 0 }, neck = { 0, 16, 0 } } },
+		{ t = 0.5, p = { rs = { 90, -4, 0 }, re = { 2, 0, 0 }, ls = { 90, 52, 0 }, le = { 128, 0, 0 },
+			waist = { 0, -20, 0 }, neck = { 0, 20, 0 } } },
+		{ t = 0.58, p = { rs = { 92, -4, 0 }, re = { 4, 0, 0 }, ls = { 74, 72, -10 }, le = { 30, 0, 0 },
+			waist = { 0, -18, 0 }, neck = { 0, 18, 0 } } },
+		{ t = 1.0, p = {} },
+	},
+	-- crossbow: braced at the shoulder, both hands on it, a kick on the shot
+	aim = {
+		{ t = 0.0, p = {} },
+		{ t = 0.25, p = { rs = { 88, -12, 0 }, re = { 18, 0, 0 }, ls = { 80, 36, 0 }, le = { 62, 0, 0 },
+			waist = { 0, -8, 0 }, neck = { 4, 8, 0 } } },
+		{ t = 0.42, p = { rs = { 104, -12, 0 }, re = { 30, 0, 0 }, ls = { 92, 36, 0 }, le = { 70, 0, 0 },
+			waist = { -6, -8, 0 }, neck = { -4, 8, 0 } } },
+		{ t = 0.6, p = { rs = { 90, -12, 0 }, re = { 20, 0, 0 }, ls = { 82, 36, 0 }, le = { 64, 0, 0 },
+			waist = { 0, -8, 0 }, neck = { 2, 8, 0 } } },
 		{ t = 1.0, p = {} },
 	},
 	-- cast / shoot: the weapon thrust out toward the target, then drawn back
@@ -415,6 +438,8 @@ local COMBOS: { [string]: { string } } = {
 	heavy = { "chop", "slashR" },
 	cast = { "cast" },
 	staff = { "staff" },
+	draw = { "draw" },
+	aim = { "aim" },
 }
 -- the slash arc for each swing: start and end angles across the front (+ is
 -- the hero's left), tilt of the plane, and the moment in the swing it plays
@@ -1217,7 +1242,7 @@ end
 local function stepRig(rig: Rig, dt: number)
 	local char = rig.char
 	local g = GRIPS[rig.family] or GRIPS.Sword
-	local melee = g.anim ~= "cast" and g.anim ~= "staff"
+	local melee = g.anim ~= "cast" and g.anim ~= "staff" and g.anim ~= "draw" and g.anim ~= "aim"
 	local now = os.clock()
 
 	-- armed stance fades in while in a run (Hub heroes walk relaxed)

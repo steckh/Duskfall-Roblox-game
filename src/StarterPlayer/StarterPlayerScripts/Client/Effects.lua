@@ -904,6 +904,32 @@ local function lastStand(d)
 	flash(at, gold, 22, 0.8)
 end
 
+-- level up: a column of gold light and sparks rising around the hero
+local function levelUp(d)
+	local _, root = casterOf(d)
+	local at = (root and root.Position) or (d.cframe and d.cframe.Position)
+	if not at then return end
+	local gold = Color3.fromRGB(255, 215, 120)
+	local foot = groundBelow(at)
+	local column = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(14, 3.2, 3.2),
+		CFrame = CFrame.new(foot + Vector3.new(0, 7, 0)) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = gold, Transparency = 0.55, CastShadow = false })
+	TweenService:Create(column, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.new(18, 0.2, 0.2), Transparency = 1, CFrame = column.CFrame + Vector3.new(0, 3, 0) }):Play()
+	Debris:AddItem(column, 0.8)
+	local ring = flatRing(foot + Vector3.new(0, 0.3, 0), 2, gold, 0.15)
+	expandFade(ring, Vector3.new(0.05, 12, 12), 0.6)
+	for i = 1, 8 do
+		local a = i / 8 * math.pi * 2
+		local p = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.5, 0.5, 0.5), Color = gold, CastShadow = false,
+			Position = foot + Vector3.new(math.cos(a) * 2.2, 0.5, math.sin(a) * 2.2) })
+		TweenService:Create(p, TweenInfo.new(0.9, Enum.EasingStyle.Sine, Enum.EasingDirection.Out),
+			{ Position = foot + Vector3.new(math.cos(a + 1.4) * 1.2, 8, math.sin(a + 1.4) * 1.2), Transparency = 1 }):Play()
+		Debris:AddItem(p, 1)
+	end
+	flash(at, gold, 16, 0.6)
+end
+
 -- ===== weapon effects ======================================================
 -- particles on an enemy while a status lasts
 local STATUS_LOOK = {
@@ -1225,6 +1251,7 @@ local handlers: { [string]: (any) -> () } = {
 	Meteorite = meteorite,
 	GeodeMined = geodeMined,
 	LastStand = lastStand,
+	LevelUp = levelUp,
 	Phoenix = function(d) d.phoenix = true; lastStand(d) end,
 	Explosion = explosion,
 	Status = status,
