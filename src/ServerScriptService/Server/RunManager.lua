@@ -282,6 +282,7 @@ function RunManager:StartRun(player: Player, classId: string, seed: number?, pac
 		WeaponId = startWeapon,
 		AbilityId = services.MonetizationService and services.MonetizationService:AbilityFor(player, classId, class.Ability) or class.Ability,
 		AbilityRank = abilityRank,
+		ExtraAbilities = services.SoulService and services.SoulService:ExtraAbilities(profile, classId) or {},
 		Level = startLevel,
 		XP = 0,
 		XPToNext = GameConfig.GetXPToLevel(startLevel),
@@ -459,7 +460,22 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 	-- follows the floor band (see Weapons.dropRank). It lands on the floor,
 	-- where the player can equip it for this run, and it is kept in the
 	-- class's armory either way.
-	if math.random() < (info.isBoss and 0.35 or (info.isElite and 0.06 or 0.012)) then
+	-- A boss alone can drop a relic: a unique Legendary with its own
+	-- signature ability, one of each per class, at a 4% chance.
+	local relicId = nil
+	if info.isBoss and math.random() < 0.04 then
+		local profile = services.DataService:Get(owner)
+		local owned = {}
+		for _, id in (profile and profile.Inventory and profile.Inventory[runState.ClassId]) or {} do owned[id] = true end
+		relicId = Weapons.relicDropId(runState.ClassId, owned)
+	end
+	if relicId then
+		RunManager:AddWeapon(owner, runState.ClassId, relicId)
+		if dropPos then services.DropService:SpawnWeapon(owner.UserId, dropPos, relicId) end
+		Net:Get(Net.Names.Notify):FireClient(owner, {
+			text = ("<b>A relic!</b> %s fell from the boss."):format(Weapons[relicId].Name), rarity = "Legendary",
+		})
+	elseif math.random() < (info.isBoss and 0.35 or (info.isElite and 0.06 or 0.012)) then
 		local rank = Weapons.dropRank(runState.Floor or 1, info.isBoss == true)
 		local wid = Weapons.classDropId(runState.ClassId, rank)
 		if wid then
@@ -637,6 +653,14 @@ function RunManager:PushHUD(player: Player)
 		end)(),
 		rerolls = runState.Rerolls,
 		abilityName = (Abilities[runState.AbilityId] or {}).Name,
+		extraAbilities = (function()
+			local out = {}
+			for i, id in runState.ExtraAbilities or {} do
+				local a = Abilities[id]
+				table.insert(out, { slot = i + 1, id = id, name = a and a.Name or id })
+			end
+			return out
+		end)(),
 		abilityCooldown = services.AbilityService:GetCooldown(player),
 		enemiesRemaining = services.RoomController:CurrentRoomEnemies(player),
 		seed = runState.Seed,

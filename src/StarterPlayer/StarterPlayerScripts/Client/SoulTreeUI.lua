@@ -139,6 +139,30 @@ local function abilityCards(d, parent: Instance)
 		end
 		card.Parent = parent
 	end
+	-- more abilities for this hero: learned one after the other
+	for i, sl in d.slots or {} do
+		local card = make("Frame", {
+			BackgroundColor3 = sl.learned and color:Lerp(COL.panel, 0.84) or COL.panel, BorderSizePixel = 0,
+			Size = UDim2.new(1, -6, 0, 92), LayoutOrder = 10 + i,
+		}, { corner(10), stroke(sl.learned and color or COL.stroke, sl.learned and 0.15 or 0.55) })
+		label({ Text = ("New ability  <font color=\"#%s\">%s</font>  (key %s)"):format((sl.learned and color or COL.dim):ToHex(), sl.name, sl.key),
+			Font = FONT_H, TextSize = 16, Size = UDim2.new(1, -20, 0, 22), Position = UDim2.fromOffset(12, 8) }).Parent = card
+		label({ Text = sl.desc, TextSize = 13, TextColor3 = sl.learned and COL.text or COL.dim, TextWrapped = true,
+			TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, -150, 0, 52), Position = UDim2.fromOffset(12, 32) }).Parent = card
+		if sl.learned then
+			label({ Text = "✓ Learned", Font = FONT_B, TextSize = 13, TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Right,
+				Size = UDim2.new(0, 110, 0, 20), Position = UDim2.new(1, -120, 1, -30) }).Parent = card
+		elseif sl.nextUp then
+			local ok = d.shards >= sl.cost
+			buyButton(card, ok and ("◆ %d  Learn"):format(sl.cost) or ("Needs ◆ %d"):format(sl.cost), ok, function()
+				send({ op = "slot" })
+			end)
+		else
+			label({ Text = ("◆ %d · learn the one above first"):format(sl.cost), TextSize = 12, TextColor3 = COL.dim,
+				TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0, 200, 0, 20), Position = UDim2.new(1, -210, 1, -30) }).Parent = card
+		end
+		card.Parent = parent
+	end
 end
 
 local function render(d)

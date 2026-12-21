@@ -238,8 +238,9 @@ local function tryDodge()
 	if ctx.audio then ctx.audio:Play("Whoosh") end
 end
 
-local function tryAbility()
+local function tryAbility(slot: number?)
 	if not canAct() then return end
+	slot = slot or 1
 	-- abilities aim the hero first on touch/gamepad
 	local char = player.Character
 	local root = char and Util.getRoot(char)
@@ -247,8 +248,8 @@ local function tryAbility()
 	if dir and root and not usingMouse() then
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + dir)
 	end
-	Net:Get(Net.Names.RequestAbility):FireServer(dir)
-	if ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
+	Net:Get(Net.Names.RequestAbility):FireServer(dir, slot)
+	if slot == 1 and ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
 	if ctx.onAction then ctx.onAction("Ability") end
 end
 
@@ -347,6 +348,9 @@ local function buildTouchGui()
 	touchButton("Attack", "Strike", 104, -205, -95, Color3.fromRGB(255, 120, 80))
 	touchButton("Dodge", "Roll", 68, -100, -200)
 	touchButton("Ability", "Skill", 72, -300, -175, Color3.fromRGB(150, 120, 255))
+	-- learned abilities: shown once the hero knows them (see AbilityBar)
+	touchButton("Ability2", "Skill 2", 58, -330, -260, Color3.fromRGB(150, 120, 255)).Visible = false
+	touchButton("Ability3", "Skill 3", 58, -255, -290, Color3.fromRGB(150, 120, 255)).Visible = false
 	touchButton("Interact", "Use", 58, -200, -215, Color3.fromRGB(120, 220, 140))
 end
 
@@ -412,7 +416,9 @@ local function buildActions()
 	-- right mouse turns the camera unless the player chooses it for the ability
 	-- (Settings); gamepad L2 always casts
 	local abilityRmb = makeAction("AbilityRmb", Enum.KeyCode.MouseRightButton, nil, nil)
-	local ability2 = makeAction("Ability2", nil, Enum.KeyCode.ButtonL2, nil)
+	-- learned abilities (Soul Tree): R / L2 and T / L1
+	local ability2 = makeAction("Ability2", Enum.KeyCode.R, Enum.KeyCode.ButtonL2, touchButtons.Ability2)
+	local ability3 = makeAction("Ability3", Enum.KeyCode.T, Enum.KeyCode.ButtonL1, touchButtons.Ability3)
 	local dodge = makeAction("Dodge", Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonX, touchButtons.Dodge)
 	local ability = makeAction("Ability", Enum.KeyCode.Q, Enum.KeyCode.ButtonB, touchButtons.Ability)
 	local use = makeAction("Interact", Enum.KeyCode.E, Enum.KeyCode.ButtonY, touchButtons.Interact)
@@ -430,9 +436,10 @@ local function buildActions()
 		if player:GetAttribute("OptRmbAbility") ~= true or mouseOverButton() then return end
 		guarded(tryAbility)()
 	end)
-	ability2.Pressed:Connect(guarded(tryAbility))
+	ability2.Pressed:Connect(guarded(function() tryAbility(2) end))
+	ability3.Pressed:Connect(guarded(function() tryAbility(3) end))
 	dodge.Pressed:Connect(guarded(tryDodge))
-	ability.Pressed:Connect(guarded(tryAbility))
+	ability.Pressed:Connect(guarded(function() tryAbility(1) end))
 	use.Pressed:Connect(guarded(interact))
 	quick.Pressed:Connect(quickPotion)
 
@@ -612,6 +619,10 @@ function InputController:Init(c)
 		local inRun = ctx.state.inRun == true
 		for _, n in { "Attack", "Dodge", "Ability" } do
 			touchButtons[n].Visible = inRun
+		end
+		for slot = 2, 3 do
+			local b = touchButtons["Ability" .. slot]
+			if b then b.Visible = inRun and ctx.extraKnown ~= nil and ctx.extraKnown[slot] == true end
 		end
 		local now = os.clock()
 		local dr = (ctx.dodgeReadyAt or 0) - now

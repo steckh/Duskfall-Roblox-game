@@ -569,6 +569,33 @@ local function buildHUD()
 		}, { corner(8), create("UIStroke", { Color = COL.accent, Thickness = 2, Transparency = 0.15 }) }) :: Frame
 	abilityHolder.Parent = hud
 	refs.abilityHolder = abilityHolder
+	-- learned abilities (Soul Tree), to the left of the hero's own: R, then T
+	refs.extraSlots = {}
+	for k, key in { "R", "T" } do
+		local size = 54
+		local f = create("Frame", {
+			BackgroundColor3 = COL.panel, BackgroundTransparency = 0.1, Visible = false,
+			Size = UDim2.new(0, size, 0, size),
+			Position = UDim2.new(0.5, -slotSize / 2 - 10 - k * size - (k - 1) * 8, 1, -size - 16), BorderSizePixel = 0,
+			}, { corner(8), create("UIStroke", { Color = COL.echo, Thickness = 2, Transparency = 0.2 }) }) :: Frame
+		local name = create("TextLabel", {
+			Text = "", Font = FONT, TextSize = 11, TextColor3 = COL.text, BackgroundTransparency = 1,
+			TextWrapped = true, TextScaled = true, Size = UDim2.new(1, -6, 0, 26), Position = UDim2.new(0, 3, 0.5, -10), ZIndex = 3,
+			}, { create("UITextSizeConstraint", { MaxTextSize = 11, MinTextSize = 7 }) }) :: TextLabel
+		name.Parent = f
+		create("TextLabel", {
+			Text = key, Font = FONT_R, TextSize = 11, TextColor3 = COL.dim, BackgroundTransparency = 1,
+			TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Bottom,
+			Size = UDim2.new(1, -4, 1, -2), ZIndex = 3,
+		}).Parent = f
+		local cd = create("Frame", {
+			BackgroundColor3 = Color3.fromRGB(0, 0, 0), BackgroundTransparency = 0.45,
+			Size = UDim2.new(1, 0, 0, 0), BorderSizePixel = 0, ZIndex = 2,
+			}, { corner(8) }) :: Frame
+		cd.Parent = f
+		f.Parent = hud
+		refs.extraSlots[k + 1] = { frame = f, name = name, cd = cd, nextReady = 0, total = 6 }
+	end
 	-- dodge-roll readiness, beside the ability
 	local rollPip = create("Frame", {
 		BackgroundColor3 = COL.panel, BackgroundTransparency = 0.1,
@@ -844,6 +871,16 @@ function UIController:UpdateHUD(d)
 	end
 	refs.abilityName.Text = d.abilityName or "Ability"
 	refs.abilityCooldownTotal = d.abilityCooldown or 6
+	ctx.extraKnown = {}
+	for slot, s in refs.extraSlots or {} do
+		local known = nil
+		for _, e in d.extraAbilities or {} do
+			if e.slot == slot then known = e end
+		end
+		s.frame.Visible = known ~= nil
+		s.name.Text = known and known.name or ""
+		ctx.extraKnown[slot] = known ~= nil
+	end
 	if not refs.potionBar then
 		local bar = create("Frame", {
 			Name = "PotionBar", BackgroundTransparency = 1,
@@ -1921,7 +1958,7 @@ function UIController:ShowCodex(tab: string?)
 			local body, footer
 			if w.Relic then
 				local r = RELIC_RECIPE[id]
-				body = have and w.Description or "A relic. It cannot be found, only forged in a run."
+				body = have and w.Description or "A unique relic. Only a boss can drop it, and rarely."
 				footer = r and ("Evolve: %s %s + %d %s boons"):format(TYPE_WORD[r.type] or r.type, r.family, Weapons.EVOLVE_AT, r.set) or nil
 			else
 				local rarity = string.lower(w.Rarity)
@@ -2663,6 +2700,12 @@ function UIController:Toast(text: string, rarity: string?, icon: string?, iconCo
 	end)
 end
 function UIController:Notify(d)
+	-- a learned ability's cooldown, from the server's cast
+	if d.kind == "ability" and d.slot and d.slot > 1 and refs.extraSlots and refs.extraSlots[d.slot] then
+		local s = refs.extraSlots[d.slot]
+		s.total = d.cooldown or 6
+		s.nextReady = os.clock() + s.total
+	end
 	-- some notices only carry data (the ability cooldown); nothing to show
 	if typeof(d.text) ~= "string" or d.text == "" then return end
 	local iconColor = d.tag and Upgrades.Sets[d.tag] and Upgrades.Sets[d.tag].Color or nil
@@ -2954,6 +2997,11 @@ function UIController:Init(c)
 			local left = (ctx.dodgeReadyAt or 0) - os.clock()
 			local total = ctx.dodgeCooldown or 0.8
 			refs.rollCD.Size = UDim2.new(1, 0, left > 0 and math.clamp(left / total, 0, 1) or 0, 0)
+		end
+		for _, s in refs.extraSlots or {} do
+			local left = s.nextReady - os.clock()
+			s.cd.Size = UDim2.new(1, 0, left > 0 and math.clamp(left / s.total, 0, 1) or 0, 0)
+			s.name.TextColor3 = left > 0 and COL.dim or COL.text
 		end
 		if refs.abilityCD then
 			local nextReady = refs.abilityNextReady or 0

@@ -243,7 +243,26 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 		end
 	end
 
+	-- a relic's signature ability (weapon hits only; its own blasts don't chain)
+	local sig = (opts.weaponId and opts.attacker and not opts.dot and not opts.sig) and Weapons.signatureOf(opts.weaponId) or nil
+	local sigProc = false
+	if sig then
+		local rs = services.RunManager:GetRunState(opts.attacker)
+		if rs then
+			if sig.every then
+				rs.SigHits = (rs.SigHits or 0) + 1
+				if rs.SigHits >= sig.every then rs.SigHits = 0; sigProc = true end
+			end
+			if sig.kind == "heavy" and sigProc then
+				amount *= sig.mult
+			elseif sig.kind == "execute" and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < (sig.below or 0.25) then
+				amount *= enemy:GetAttribute("IsBoss") and math.min(sig.mult, 2) or sig.mult
+			end
+		end
+	end
+	local hitBefore = amount
 	hum:TakeDamage(amount)
+	if sig then CombatService:_signature(enemy, opts.attacker, sig, sigProc, hitBefore, hum.Health <= 0) end
 	if not opts.dot then services.EnemyService:FlashHit(enemy) end
 	if opts.weaponId and opts.attacker and hum.Health > 0 then
 		applyTrait(enemy, opts.attacker, amount, opts.weaponId)
@@ -361,6 +380,46 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		kind = "hurt",
 		amount = math.floor(amount),
 	})
+end
+
+-- ===== relic signatures (Weapons.signatureOf) =====
+function CombatService:_signature(enemy: Model, player: Player, sig, proc: boolean, hit: number, killed: boolean)
+	local root = enemy.PrimaryPart
+	local at = root and root.Position
+	if not at then return end
+	local function blast(center: Vector3, radius: number, dmg: number, skip: Model?)
+		for _, e in services.EnemyService:GetEnemiesNear(center, radius) do
+			if e ~= skip then
+				CombatService:ApplyDamageToEnemy(e, dmg, { attacker = player, knockFrom = center, knockback = 25, sig = true })
+			end
+		end
+	end
+	if sig.kind == "burst" and proc then
+		local pr = Util.getRoot(player.Character)
+		local c = pr and pr.Position or at
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Pulse", userId = player.UserId,
+			cframe = pr and pr.CFrame or CFrame.new(c), radius = sig.radius, flavour = "arcane", color = Color3.fromRGB(255, 220, 140) })
+		blast(c, sig.radius or 14, hit * sig.mult, enemy)
+	elseif sig.kind == "lightning" and proc then
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Lightning", cframe = CFrame.new(at) })
+		CombatService:ApplyDamageToEnemy(enemy, hit * sig.mult, { attacker = player, sig = true })
+		local jumps = 0
+		for _, e in services.EnemyService:GetEnemiesNear(at, 16) do
+			if e ~= enemy and e.PrimaryPart and jumps < 2 then
+				jumps += 1
+				Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Lightning", cframe = CFrame.new(e.PrimaryPart.Position) })
+				CombatService:ApplyDamageToEnemy(e, hit * sig.mult, { attacker = player, sig = true })
+			end
+		end
+	elseif sig.kind == "meteor" and proc then
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Meteorite", cframe = CFrame.new(at) })
+		task.delay(0.45, function()
+			blast(at, sig.radius or 10, hit * sig.mult, nil)
+		end)
+	elseif sig.kind == "nova" and killed then
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Explosion", cframe = CFrame.new(at) })
+		blast(at, sig.radius or 12, hit * sig.mult, enemy)
+	end
 end
 
 -- ===== downed: the revive offer =====

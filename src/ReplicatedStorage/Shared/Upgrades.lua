@@ -306,9 +306,12 @@ function Upgrades.weightedPool(stacksById: { [string]: number }, minRank: number
 	return entries
 end
 
--- repeatable picks for when the pool can't fill an offer
+-- Repeatable picks used to top up offers once the pool ran dry, which turned
+-- every late level-up into the same Gold Cache / Second Wind pair. Now an
+-- emptied pool simply offers fewer boons, and none once every boon is taken.
+-- (Gold Cache stays as the altar's payout.)
 function Upgrades.fillers(): { Upgrade }
-	return { Upgrades.GoldCache, Upgrades.Hardy }
+	return {}
 end
 
 -- One stat line at a level: kind "x" compounds (1.15 -> +15%, +32%...),

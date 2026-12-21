@@ -22,21 +22,25 @@ end
 local AbilityService = {}
 local services
 
-local nextCast: { [Player]: number } = {}
+local nextCast: { [Player]: { [number]: number } } = {}
 
 function AbilityService:Init(s)
 	services = s
 end
 
-function AbilityService:HandleRequest(player: Player, aimDir: Vector3?)
+function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: number?)
 	local runState = services.RunManager:GetRunState(player)
-	if not runState or not runState.Alive then return end
+	if not runState or not runState.Alive or runState.Downed then return end
 
-	local ability = Abilities[runState.AbilityId]
+	-- slot 1 is the hero's own ability; 2 and 3 are learned in the Soul Tree
+	slot = (slot == 2 or slot == 3) and slot or 1
+	local abilityId = slot == 1 and runState.AbilityId or (runState.ExtraAbilities or {})[slot - 1]
+	local ability = abilityId and Abilities[abilityId]
 	if not ability then return end
 
 	local now = os.clock()
-	local cd = nextCast[player]
+	nextCast[player] = nextCast[player] or {}
+	local cd = nextCast[player][slot]
 	if cd and now < cd then return end
 
 	local root = Util.getRoot(player.Character)
@@ -51,7 +55,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?)
 	runState.Mana = (runState.Mana or 0) - cost
 
 	local cooldown = ability.Cooldown * ((runState.Modifiers and runState.Modifiers.AbilityCooldownMult) or 1) * efficiency(runState)
-	nextCast[player] = now + cooldown
+	nextCast[player][slot] = now + cooldown
 
 	local ctx = {
 		player = player,
@@ -59,7 +63,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?)
 		root = root,
 		runState = runState,
 		-- the Soul Tree rank of this ability (3 = Awakened)
-		rank = runState.AbilityRank or 0,
+		rank = slot == 1 and (runState.AbilityRank or 0) or 0,
 		-- opts: knockback (default 20, negative pulls in), crit
 		damage = function(target, amount, knockFrom, opts)
 			local mult = (runState.Modifiers and runState.Modifiers.AbilityDamageMult) or 1
@@ -111,7 +115,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?)
 
 	-- tell client the cooldown so the UI can show it
 	Net:Get(Net.Names.Notify):FireClient(player, {
-		text = nil, cooldown = cooldown, abilityName = ability.Name, kind = "ability",
+		text = nil, cooldown = cooldown, abilityName = ability.Name, kind = "ability", slot = slot,
 	})
 end
 

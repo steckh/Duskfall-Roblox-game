@@ -196,7 +196,8 @@ function UpgradeService:HandleSelect(player: Player, upgradeId: string)
 	if (queued[player] or 0) > 0 then
 		queued[player] -= 1
 		UpgradeService:Offer(player, runState)
-		return
+		-- nothing left to offer: fall through and unfreeze
+		if pending[player] then return end
 	end
 	queued[player] = nil
 

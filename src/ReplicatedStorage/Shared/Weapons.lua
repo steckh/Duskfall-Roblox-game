@@ -259,7 +259,7 @@ local Weapons: { [string]: Weapon } = {
 		Description = "A cracked staff that coughs out a weak burst.",
 	},
 
-	-- ===== relics: never dropped, only evolved (see Weapons.EVOLUTIONS) =====
+	-- ===== relics: unique Legendaries, dropped only by bosses (rarely) ========
 	Dawnbreaker = {
 		Id = "Dawnbreaker", Name = "Dawnbreaker", Type = "Melee", Family = "Sword", Relic = true,
 		Damage = 34, Range = 11, Cooldown = 0.40, Knockback = 35, ConeAngle = 60,
@@ -500,11 +500,55 @@ function Weapons.traitText(tr: Trait?): string
 	return f:format(math.floor(tr.power * 100 + 0.5))
 end
 
--- the evolution this weapon is on the way to, if any: { Set, Into }
-function Weapons.evolutionOf(id: string?)
-	local w = id and Weapons[id]
-	if type(w) ~= "table" or w.Relic then return nil end
-	return Weapons.EVOLUTIONS[Weapons.familyOf(id) .. ":" .. tostring(w.Type)]
+-- Weapons used to evolve into relics on completing a set. Relics are now
+-- boss-only finds, so nothing evolves any more.
+function Weapons.evolutionOf(_id: string?)
+	return nil
+end
+
+-- ===== relic signatures =====
+-- Each relic has an ability no other weapon has. Kinds (CombatService):
+--   heavy     every `every`th hit deals `mult` times damage
+--   execute   hits on foes under `below` health deal `mult` times damage
+--   burst     every `every`th hit also blasts foes within `radius` for `mult`
+--   lightning every `every`th hit calls lightning on the target for `mult`,
+--             jumping to two more foes nearby
+--   meteor    every `every`th hit drops a meteor on the target: `mult` in `radius`
+--   nova      kills explode for `mult` of the killing hit within `radius`
+export type Signature = { Name: string, Text: string, kind: string, every: number?, mult: number,
+	radius: number?, below: number? }
+local SIGNATURES: { [string]: Signature } = {
+	Dawnbreaker = { Name = "Sunburst", kind = "burst", every = 5, mult = 1.5, radius = 14,
+		Text = "Every 5th swing bursts with light, hitting everything around you for 150%." },
+	Gorefeast = { Name = "Gorge", kind = "execute", below = 0.3, mult = 2.5,
+		Text = "Hits on foes under 30% health deal 250%." },
+	Whisperfang = { Name = "Shadow Kiss", kind = "heavy", every = 4, mult = 3,
+		Text = "Every 4th strike lands for 300%." },
+	Moonreaver = { Name = "Lunar Shards", kind = "nova", mult = 1.2, radius = 12,
+		Text = "Kills shatter into moonlight, hitting foes nearby for 120% of the blow." },
+	Mountainheart = { Name = "Quake", kind = "burst", every = 3, mult = 1.0, radius = 16,
+		Text = "Every 3rd blow shakes the ground, hitting everything near you for 100%." },
+	HarvestMoon = { Name = "Reap", kind = "execute", below = 0.25, mult = 4,
+		Text = "Hits on foes under 25% health deal 400%." },
+	Skypiercer = { Name = "Skybolt", kind = "lightning", every = 4, mult = 1.5,
+		Text = "Every 4th thrust calls lightning for 150%, jumping to two more foes." },
+	Starfall = { Name = "Falling Star", kind = "meteor", every = 6, mult = 2, radius = 10,
+		Text = "Every 6th arrow brings a star down on the target: 200% around it." },
+	Thundercoil = { Name = "Thunderclap", kind = "lightning", every = 3, mult = 1.2,
+		Text = "Every 3rd bolt calls lightning for 120%, jumping to two more foes." },
+	DragonsBreath = { Name = "Dragonfire", kind = "nova", mult = 1.5, radius = 12,
+		Text = "Kills erupt in dragonfire for 150% of the blow." },
+	LastLight = { Name = "Last Light", kind = "burst", every = 4, mult = 1.0, radius = 24,
+		Text = "Every 4th cast flares, hitting everything in a wide ring for 100%." },
+	AstralStaff = { Name = "Starcall", kind = "meteor", every = 5, mult = 2, radius = 12,
+		Text = "Every 5th bolt calls a falling star: 200% around the target." },
+	Voidheart = { Name = "Void Rend", kind = "heavy", every = 6, mult = 4,
+		Text = "Every 6th bolt tears the Dusk open for 400%." },
+	CodexOfAsh = { Name = "Ashfall", kind = "nova", mult = 1.3, radius = 12,
+		Text = "Kills burst into ash and flame for 130% of the blow." },
+}
+function Weapons.signatureOf(id: string?): Signature?
+	return id and SIGNATURES[id :: string] or nil
 end
 
 -- damage per second of a weapon's basic attack (before run modifiers)
@@ -591,10 +635,10 @@ local RARITY_OF_RANK = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 -- better (0% in the first band). Bosses get double that chance.
 function Weapons.dropRank(floor: number, isBoss: boolean?, rng): number
 	local band = math.floor((math.max(floor, 1) - 1) / 10)
-	local rank = math.min(5, band + 1)
+	local rank = math.min(4, band + 1) -- Legendary is relic-only (Weapons.relicDropId)
 	local up = 0.10 * band * (isBoss and 2 or 1)
 	local roll = rng and rng:Float(0, 1) or math.random()
-	if rank < 5 and roll < up then rank += 1 end
+	if rank < 4 and roll < up then rank += 1 end
 	return rank
 end
 
@@ -606,9 +650,9 @@ function Weapons.classDropId(classId: string, rank: number, rng): string?
 	if not fams then return nil end
 	local byRank: { [number]: { string } } = {}
 	for id, w in Weapons do
-		if type(w) == "table" and w.Rarity and not w.Starter and not w.Premium
+		if type(w) == "table" and w.Rarity and not w.Starter and not w.Premium and not w.Relic
 			and table.find(fams, Weapons.familyOf(id)) then
-			local r = w.Relic and 5 or (RANK[w.Rarity] or 1)
+			local r = math.min(4, RANK[w.Rarity] or 1)
 			byRank[r] = byRank[r] or {}
 			table.insert(byRank[r], id)
 		end
@@ -617,8 +661,8 @@ function Weapons.classDropId(classId: string, rank: number, rng): string?
 	for d = 1, 4 do
 		if rank - d >= 1 then table.insert(order, rank - d) end
 	end
-	for d = 1, 4 do
-		if rank + d <= 5 then table.insert(order, rank + d) end
+	for d = 1, 3 do
+		if rank + d <= 4 then table.insert(order, rank + d) end
 	end
 	for _, r in order do
 		local list = byRank[r]
@@ -630,6 +674,23 @@ function Weapons.classDropId(classId: string, rank: number, rng): string?
 	return nil
 end
 Weapons.RARITY_OF_RANK = RARITY_OF_RANK
+
+-- a relic for this class the player hasn't found yet (`owned` is the class
+-- armory), or nil when there is none left to find
+function Weapons.relicDropId(classId: string, owned: { [string]: any }?): string?
+	local fams = Weapons.CLASS_FAMILIES[classId]
+	if not fams then return nil end
+	local list = {}
+	for id, w in Weapons do
+		if type(w) == "table" and w.Relic and table.find(fams, Weapons.familyOf(id))
+			and not (owned and owned[id]) then
+			table.insert(list, id)
+		end
+	end
+	if #list == 0 then return nil end
+	table.sort(list)
+	return list[math.random(1, #list)]
+end
 
 -- a random NON-starter weapon id, weighted by rarity (for loot drops)
 local DROP_WEIGHT = { Common = 0, Uncommon = 40, Rare = 24, Epic = 10, Legendary = 3 }
@@ -644,6 +705,15 @@ function Weapons.randomDropId(rng, minRank: number?): string?
 	if #pool == 0 then return nil end
 	local idx = rng and rng:Int(1, #pool) or math.random(1, #pool)
 	return pool[idx]
+end
+
+-- relics name their signature in the description
+for id, sig in SIGNATURES do
+	local w = Weapons[id]
+	if type(w) == "table" and not w.SignatureShown then
+		w.SignatureShown = true
+		w.Description = ("%s  %s: %s"):format(w.Description or "", sig.Name, sig.Text)
+	end
 end
 
 return Weapons

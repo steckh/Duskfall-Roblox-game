@@ -533,6 +533,12 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 
 		end
 
+		-- the shards themselves don't collide (thin glass, many parts): one
+		-- invisible pillar keeps heroes and foes from walking through them
+		local blocker = part({ Name = "CrystalBlocker", Shape = Enum.PartType.Cylinder,
+			Size = Vector3.new(heroH + 2, 7, 7), Transparency = 1, CanCollide = true, CastShadow = false })
+		blocker.CFrame = CFrame.new(clusterBase + Vector3.new(0, (heroH + 2) / 2 - 1, 0)) * CFrame.Angles(0, 0, math.rad(90))
+		blocker.Parent = model
 		-- light the cluster in its dominant color
 		local lp = part({ Name = "CrystalLight", Size = Vector3.new(1, 1, 1),
 			Position = clusterBase + Vector3.new(0, heroH * 0.6, 0), Transparency = 1, CanCollide = false })
