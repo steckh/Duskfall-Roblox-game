@@ -541,6 +541,7 @@ type Rig = {
 	arcDone: boolean,
 	rollAt: number,
 	freezeUntil: number,
+	hurtAt: number,
 }
 local rigs: { [Model]: Rig } = {}
 local stepRoll: (Rig, number) -> boolean
@@ -1298,6 +1299,34 @@ local function stepRig(rig: Rig, dt: number)
 	local rolling = stepRoll(rig, now)
 	local armW = math.max(rig.stance * 0.85, swingW)
 	if armW < 0.01 or rolling then return end
+	-- life on top of the pose: breathing in the stance, a lean into a run,
+	-- and a recoil when hit
+	do
+		local layered: Pose = table.clone(pose)
+		local function add(key: string, dx: number, dy: number?, dz: number?)
+			local r = layered[key] or ZERO
+			layered[key] = { (r[1] or 0) + dx, (r[2] or 0) + (dy or 0), (r[3] or 0) + (dz or 0) }
+		end
+		local idle = rig.stance * (1 - swingW)
+		if idle > 0.01 then
+			local b = math.sin(now * 2.2) * idle
+			add("rs", 2.5 * b); add("ls", 2 * b); add("neck", -1.2 * b)
+		end
+		local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			local v = root.AssemblyLinearVelocity
+			local speed = Vector3.new(v.X, 0, v.Z).Magnitude
+			local lean = math.clamp(speed / 26, 0, 1) * 7 * rig.stance
+			if lean > 0.2 then add("waist", lean); add("neck", -lean * 0.5) end
+		end
+		local h = 1 - (now - rig.hurtAt) / 0.28
+		if h > 0 then
+			local k = math.sin(h * math.pi * 0.5)
+			add("waist", -13 * k, 0, 4 * k); add("neck", -10 * k)
+			add("rs", -10 * k); add("ls", -8 * k)
+		end
+		pose = layered
+	end
 	for key in JOINTS do
 		local j = joint(char, key)
 		if not j then continue end
@@ -1323,9 +1352,18 @@ local function setup(char: Model)
 	local rig: Rig = {
 		char = char, family = "Sword", swingAt = -math.huge, swingKind = nil, swingTime = 0.4,
 		combo = 0, lastSwing = -math.huge, stance = 0, arcDone = true, abilityKind = nil, abilityAt = -math.huge, abilityDist = 0,
-		rollAt = -math.huge, freezeUntil = -math.huge,
+		rollAt = -math.huge, freezeUntil = -math.huge, hurtAt = -math.huge,
 	}
 	rigs[char] = rig
+	-- a flinch whenever the hero is hurt
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		local lastHealth = hum.Health
+		hum.HealthChanged:Connect(function(h)
+			if h < lastHealth - 0.5 and h > 0 then rig.hurtAt = os.clock() end
+			lastHealth = h
+		end)
+	end
 	equip(rig)
 	char:GetAttributeChangedSignal("WeaponFamily"):Connect(function() equip(rig) end)
 	char:GetAttributeChangedSignal("HeroFamily"):Connect(function() equip(rig) end)

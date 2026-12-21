@@ -41,7 +41,7 @@ local function price(runState, base: number): number
 	return math.max(5, math.floor(scaled / 5 + 0.5) * 5)
 end
 
-local SLOT_ORDER = { "b1", "b2", "b3", "w1", "p1", "p2", "h1" }
+local SLOT_ORDER = { "b1", "b2", "b3", "b4", "w1", "h1" }
 
 local function pickBoons(runState, count: number, minRank: number?)
 	local rng = RNG.new(os.clock() * 1e6 % 2147483647)
@@ -67,6 +67,18 @@ local function stock(runState, shelf)
 		local cur = shelf.items[key]
 		if not (cur and cur.sold) and boons[i] then
 			shelf.items[key] = { kind = "boon", id = boons[i].Id, cost = price(runState, RARITY_PRICE[boons[i].Rarity] or 100) }
+		end
+	end
+	-- the back shelf: one Rare-or-better boon, at a premium
+	local top = shelf.items.b4
+	if not (top and top.sold) then
+		local taken = {}
+		for i = 1, 3 do local e = shelf.items["b" .. i]; if e then taken[e.id] = true end end
+		for _, up in pickBoons(runState, 4, 3) do
+			if not taken[up.Id] then
+				shelf.items.b4 = { kind = "boon", id = up.Id, cost = price(runState, (RARITY_PRICE[up.Rarity] or 130) * 1.25) }
+				break
+			end
 		end
 	end
 	local cur = shelf.items.w1
