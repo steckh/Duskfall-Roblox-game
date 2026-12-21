@@ -441,7 +441,7 @@ function UIController:ShowRespawnChoice()
 		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.new(0, 0, 0.32, 0), ZIndex = 31,
 	}).Parent = overlay
 	create("TextLabel", {
-		Text = "Where would you like to respawn?", Font = FONT_R, TextSize = 20, TextColor3 = COL.dim,
+		Text = "Back to the castle to regroup.", Font = FONT_R, TextSize = 20, TextColor3 = COL.dim,
 		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0.32, 56), ZIndex = 31,
 	}).Parent = overlay
 	local function choiceBtn(text, color, xoff, choice)
@@ -456,8 +456,7 @@ function UIController:ShowRespawnChoice()
 		end)
 		b.Parent = overlay
 	end
-	choiceBtn("⌂  The Castle", COL.echo, -260, "castle")
-	choiceBtn("▼  Dungeon Floor 1", COL.gold, 20, "dungeon")
+	choiceBtn("⌂  The Castle", COL.echo, -120, "castle")
 	refs.respawnOverlay = overlay
 end
 -- the last door of the descent: claim the victory, or go on into the endless dark
@@ -2574,19 +2573,13 @@ local function buildRunEnd()
 			HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
 	}) })
 	refs.runEndBoons.Parent = panel
-	local toCastle = makeButton("⌂  The Castle", COL.echo, UDim2.new(0.48, 0, 0, 46), UDim2.new(0, 0, 1, -46))
+	-- after a death the way out is the castle only (no straight-back-in restart)
+	local toCastle = makeButton("⌂  The Castle", COL.echo, UDim2.new(0.6, 0, 0, 46), UDim2.new(0.2, 0, 1, -46))
 	toCastle.TextColor3 = COL.bg; toCastle.TextSize = 18; toCastle.ZIndex = 22
 	toCastle.Parent = panel
 	toCastle.Activated:Connect(function()
 		screen.Visible = false
 		Net:Get(Net.Names.RespawnChoice):FireServer("castle")
-	end)
-	local toDungeon = makeButton("▼  Floor 1", COL.gold, UDim2.new(0.48, 0, 0, 46), UDim2.new(0.52, 0, 1, -46))
-	toDungeon.TextColor3 = COL.bg; toDungeon.TextSize = 18; toDungeon.ZIndex = 22
-	toDungeon.Parent = panel
-	toDungeon.Activated:Connect(function()
-		screen.Visible = false
-		Net:Get(Net.Names.RespawnChoice):FireServer("dungeon")
 	end)
 	refs.runEnd = screen
 	-- notices slide to the side while the summary is up, so both can be read

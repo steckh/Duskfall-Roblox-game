@@ -620,14 +620,8 @@ end
 function RunManager:HandleRespawnChoice(player: Player, choice: string)
 	if runs[player] then return end
 	respawnToken[player] = nil
-	if choice == "dungeon" then
-		local classId = lastPlayedClass[player] or selectedClass[player] or "Warrior"
-		if not player.Character then player:LoadCharacter() end
-		task.wait(0.1)
-		RunManager:StartRun(player, classId, nil)
-	else
-		services.PlayerManager:SendToHub(player, true)
-	end
+	-- after a death the only way out is the castle (no instant restart)
+	services.PlayerManager:SendToHub(player, true)
 end
 function RunManager:PushHUD(player: Player)
 	local runState = runs[player]
