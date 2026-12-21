@@ -1446,8 +1446,8 @@ local function buildGearOverlay()
 		TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.new(0, 200, 0, 36), Position = UDim2.new(1, -200, 0, 0), ZIndex = 32 })
 	-- scrolls sideways once there are more heroes than fit
 	local heroes = create("ScrollingFrame", {
-		BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(1, -340, 0, 40), Position = UDim2.new(0, 130, 0, 0), ZIndex = 32,
-		ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = 4, ScrollBarImageColor3 = COL.stroke,
+		BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(1, -330, 0, 40), Position = UDim2.new(0, 116, 0, 0), ZIndex = 32,
+		ScrollingDirection = Enum.ScrollingDirection.X, ScrollBarThickness = 4, ScrollBarImageColor3 = COL.gold,
 		CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X, VerticalScrollBarInset = Enum.ScrollBarInset.None,
 		}, { create("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), SortOrder = Enum.SortOrder.LayoutOrder }) })
 	heroes.Parent = panel
@@ -1673,6 +1673,29 @@ function UIController:ShowGear(mode: string?)
 			end
 			UIController:ShowGear()
 		end)
+	end
+	-- share the row between the heroes so every name fits; only a very long
+	-- roster (tabs below their minimum width) falls back to scrolling
+	do
+		local tabs = {}
+		for _, c in refs.gearHeroes:GetChildren() do
+			if c:IsA("TextButton") then table.insert(tabs, c) end
+		end
+		local row = refs.gearHeroes :: ScrollingFrame
+		local avail = row.AbsoluteSize.X > 0 and row.AbsoluteSize.X or (1040 - 36 - 330)
+		local uiScale = gui:FindFirstChildOfClass("UIScale")
+		if row.AbsoluteSize.X > 0 and uiScale then avail /= uiScale.Scale end
+		local w = math.floor(math.clamp((avail - 6 * math.max(#tabs - 1, 0)) / math.max(#tabs, 1), 70, 112))
+		for _, b in tabs do
+			b.Size = UDim2.new(0, w, 1, -6)
+			b.TextScaled = true
+			if not b:FindFirstChildOfClass("UITextSizeConstraint") then
+				create("UITextSizeConstraint", { MaxTextSize = 14, MinTextSize = 9 }).Parent = b
+			end
+			if not b:FindFirstChildOfClass("UIPadding") then
+				create("UIPadding", { PaddingLeft = UDim.new(0, 4), PaddingRight = UDim.new(0, 4) }).Parent = b
+			end
+		end
 	end
 	for _, c in refs.gearSlots:GetChildren() do
 		if c:IsA("TextButton") then c:Destroy() end
