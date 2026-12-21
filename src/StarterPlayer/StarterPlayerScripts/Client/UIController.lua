@@ -2766,19 +2766,70 @@ local function buildRunEnd()
 		}, { corner(16), pad(20), edge() }) :: Frame
 	panel.Parent = screen
 	refs.runEndTitle = create("TextLabel", {
-		Text = "RUN OVER", Font = FONT, TextSize = 34, TextColor3 = COL.bad,
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 44), ZIndex = 22,
+		Text = "RUN OVER", Font = FONT_T, TextSize = 48, TextColor3 = COL.bad,
+		TextStrokeColor3 = Color3.fromRGB(20, 8, 8), TextStrokeTransparency = 0.3,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), ZIndex = 22,
 	}) :: TextLabel
 	refs.runEndTitle.Parent = panel
-	refs.runEndBody = create("TextLabel", {
-		Text = "", Font = FONT_R, TextSize = 17, TextColor3 = COL.text, RichText = true,
-		BackgroundTransparency = 1, TextYAlignment = Enum.TextYAlignment.Top,
-		Size = UDim2.new(1, 0, 0, 190), Position = UDim2.new(0, 0, 0, 52), ZIndex = 22,
+	refs.runEndSub = create("TextLabel", {
+		Text = "", Font = FONT_R, TextSize = 15, TextColor3 = COL.dim, RichText = true,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 0, 50), ZIndex = 22,
 	}) :: TextLabel
-	refs.runEndBody.Parent = panel
+	refs.runEndSub.Parent = panel
+	-- a ribbon for a new deepest floor
+	refs.runEndRecord = create("TextLabel", {
+		Text = "", Font = FONT, TextSize = 14, TextColor3 = COL.bg, Visible = false,
+		BackgroundColor3 = COL.gold, Size = UDim2.new(0, 300, 0, 24), Position = UDim2.new(0.5, -150, 0, 76), ZIndex = 23,
+		}, { corner(12) }) :: TextLabel
+	refs.runEndRecord.Parent = panel
+	-- four tiles: how deep, how strong, what you found, what you keep
+	local IconFactory = require(script.Parent.IconFactory)
+	refs.runEndTiles = {}
+	local TILES = {
+		{ key = "floor", label = "Floor", glyph = "tower", color = COL.accent },
+		{ key = "level", label = "Level", glyph = "star", color = COL.xp },
+		{ key = "gold", label = "Gold", glyph = "coin", color = COL.gold },
+		{ key = "echoes", label = "Echoes kept", glyph = "gem", color = COL.echo },
+	}
+	for i, t in TILES do
+		local tile = create("Frame", {
+			BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, ZIndex = 22,
+			Size = UDim2.new(0.25, -9, 0, 92), Position = UDim2.new((i - 1) * 0.25, (i - 1) * 3 + 0, 0, 108),
+			}, { corner(10),
+				create("UIGradient", { Rotation = 90, Color = ColorSequence.new(t.color:Lerp(COL.panel2, 0.78), COL.panel2) }),
+				create("UIStroke", { Color = t.color, Thickness = 1, Transparency = 0.5 }) })
+		tile.Parent = panel
+		IconFactory.make(t.glyph, { size = 30, color = t.color, rarity = "Rare", anchor = Vector2.new(0.5, 0),
+			position = UDim2.new(0.5, 0, 0, 8), parent = tile, zIndex = 23 })
+		local v = create("TextLabel", {
+			Text = "0", Font = FONT, TextSize = 24, TextColor3 = COL.text, BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 26), Position = UDim2.new(0, 0, 0, 40), ZIndex = 23,
+		}) :: TextLabel
+		v.Parent = tile
+		create("TextLabel", {
+			Text = string.upper(t.label), Font = FONT, TextSize = 11, TextColor3 = t.color, BackgroundTransparency = 1,
+			Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 68), ZIndex = 23,
+		}).Parent = tile
+		refs.runEndTiles[t.key] = v
+	end
+	refs.runEndNote = create("TextLabel", {
+		Text = "", Font = FONT_R, TextSize = 13, TextColor3 = COL.dim, RichText = true, TextWrapped = true,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.new(0, 0, 0, 206), ZIndex = 22,
+	}) :: TextLabel
+	refs.runEndNote.Parent = panel
+	refs.runEndBoonsHead = create("TextLabel", {
+		Text = "BOONS THIS RUN", Font = FONT, TextSize = 12, TextColor3 = COL.gold,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 244), ZIndex = 22,
+	}) :: TextLabel
+	refs.runEndBoonsHead.Parent = panel
+	refs.runEndSeed = create("TextLabel", {
+		Text = "", Font = FONT_R, TextSize = 11, TextColor3 = COL.locked, TextXAlignment = Enum.TextXAlignment.Left,
+		BackgroundTransparency = 1, Size = UDim2.new(0.2, 0, 0, 14), Position = UDim2.new(0, 0, 1, -14), ZIndex = 22,
+	}) :: TextLabel
+	refs.runEndSeed.Parent = panel
 	-- the boons this run was built from
 	refs.runEndBoons = create("Frame", {
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 120), Position = UDim2.new(0, 0, 0, 246), ZIndex = 22,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 112), Position = UDim2.new(0, 0, 0, 264), ZIndex = 22,
 		}, { create("UIGridLayout", {
 			CellSize = UDim2.new(0, 40, 0, 52), CellPadding = UDim2.new(0, 6, 0, 4),
 			HorizontalAlignment = Enum.HorizontalAlignment.Center, SortOrder = Enum.SortOrder.LayoutOrder,
@@ -2810,16 +2861,17 @@ function UIController:ShowRunEnd(d)
 	refs.runEndTitle.TextColor3 = (win or d.won) and COL.good or COL.bad
 	if refs.dawnOverlay then refs.dawnOverlay:Destroy(); refs.dawnOverlay = nil end
 	local className = d.classId and Classes[d.classId] and Classes[d.classId].Name or "Hero"
-	refs.runEndBody.Text = (d.newBest and ('<font color="#E6B85C"><b>★ NEW RECORD!</b> Deeper than ever (was floor %d)</font>\n'):format(d.prevBest or 0) or "") .. string.format(
-		"%s  ·  Floor <b>%d</b>  ·  Level <b>%d</b>%s\nGold collected: %s%s\n\n<font color=\"#%s\"><b>◈ %s Echoes earned</b></font>%s\n<font color=\"#8C8478\">Spend Echoes in the castle on upgrades, heroes and looks.</font>\n\n<font color=\"#8C8478\">Seed: %s</font>",
-		className, d.floor, d.level,
-		d.killedBy and ("\n<font color=\"#E07060\">Slain by %s</font>"):format(d.killedBy) or "",
-		Util.abbreviate(d.gold),
-		(d.gearFound or 0) > 0 and ("  ·  Gear found: " .. d.gearFound) or "",
-		COL.echo:ToHex(), Util.abbreviate(d.echoes),
-		d.dailyRanked and ("  (×" .. Daily.ECHO_MULT .. " Daily)") or "",
-		d.daily and "Daily Descent" or tostring(d.seed)
-	)
+	refs.runEndSub.Text = className .. (d.killedBy and ('  ·  <font color="#E07060">slain by %s</font>'):format(d.killedBy) or "")
+	refs.runEndRecord.Visible = d.newBest == true
+	refs.runEndRecord.Text = ("★ NEW RECORD — deeper than ever (was floor %d)"):format(d.prevBest or 0)
+	refs.runEndTiles.floor.Text = tostring(d.floor or 0)
+	refs.runEndTiles.level.Text = tostring(d.level or 1)
+	refs.runEndTiles.gold.Text = Util.abbreviate(d.gold or 0)
+	refs.runEndTiles.echoes.Text = Util.abbreviate(d.echoes or 0)
+	refs.runEndNote.Text = ((d.gearFound or 0) > 0 and ("<b>%d gear</b> found and kept.  "):format(d.gearFound) or "")
+		.. (d.dailyRanked and ("Daily bonus ×" .. Daily.ECHO_MULT .. " Echoes.  ") or "")
+		.. "Spend Echoes in the castle on upgrades, heroes and looks."
+	refs.runEndSeed.Text = d.daily and "Daily Descent" or ("Seed " .. tostring(d.seed))
 	for _, c in refs.runEndBoons:GetChildren() do if c:IsA("Frame") then c:Destroy() end end
 	local IconFactory = require(script.Parent.IconFactory)
 	local ids = {}
@@ -2829,6 +2881,7 @@ function UIController:ShowRunEnd(d)
 		if ra ~= rb then return ra > rb end
 		return Upgrades[a].Name < Upgrades[b].Name
 	end)
+	refs.runEndBoonsHead.Text = #ids > 0 and ("BOONS THIS RUN  ·  " .. #ids) or "NO BOONS TAKEN THIS RUN"
 	for i, id in ids do
 		if i > 20 then break end
 		local def = Upgrades[id]
