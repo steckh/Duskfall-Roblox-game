@@ -1552,11 +1552,9 @@ function Hub.buildSmith()
 	lbl.Text = "⚒ Smith — press E"; lbl.Parent = bb
 	npc.Parent = hub
 
-	-- he works the anvil: raise, strike, sparks
-	-- the joint may be a Motor6D or (newer rigs) an AnimationConstraint: both
-	-- take a Transform, which nothing else drives here
-	local shoulder = (npc:FindFirstChild("RightUpperArm") :: BasePart):FindFirstChild("RightShoulder") :: any
-	local sparkAt = Instance.new("Attachment"); sparkAt.Parent = workspace.Terrain
+	-- he works the anvil: raise, strike, sparks. Joint transforms and
+	-- particle bursts don't replicate, so each client plays it (Client/HubLife)
+	local sparkAt = Instance.new("Attachment"); sparkAt.Name = "SmithSparks"; sparkAt.Parent = workspace.Terrain
 	sparkAt.WorldPosition = anvil + Vector3.new(0, 4.3, 0)
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
@@ -1564,35 +1562,7 @@ function Hub.buildSmith()
 	sparks.LightEmission = 1; sparks.Size = NumberSequence.new(0.25, 0)
 	sparks.Lifetime = NumberRange.new(0.3, 0.6); sparks.Speed = NumberRange.new(8, 16); sparks.SpreadAngle = Vector2.new(70, 70)
 	sparks.Acceleration = Vector3.new(0, -40, 0); sparks.Rate = 0; sparks.Parent = sparkAt
-	if shoulder then
-		local rest = CFrame.identity
-		local raised = CFrame.Angles(math.rad(150), 0, 0)
-		local down = CFrame.Angles(math.rad(55), 0, 0)
-		-- eased by hand: Transform can't be tweened
-		local function swing(to: CFrame, t: number, ease: (number) -> number)
-			local from = shoulder.Transform
-			local start = os.clock()
-			while true do
-				local k = math.min(1, (os.clock() - start) / t)
-				shoulder.Transform = from:Lerp(to, ease(k))
-				if k >= 1 then break end
-				task.wait()
-			end
-		end
-		local smooth = function(k) return (1 - math.cos(k * math.pi)) / 2 end
-		local accel = function(k) return k * k end
-		task.spawn(function()
-			while npc.Parent do
-				swing(raised, 0.55, smooth)
-				task.wait(0.05)
-				swing(down, 0.12, accel)
-				sparks:Emit(14)
-				task.wait(0.35)
-				swing(rest, 0.4, smooth)
-				task.wait(0.9)
-			end
-		end)
-	end
+	game:GetService("CollectionService"):AddTag(npc, "SmithNPC")
 end
 
 local services

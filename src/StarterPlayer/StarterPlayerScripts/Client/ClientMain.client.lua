@@ -28,6 +28,7 @@ local HubBanter = require(controllers.HubBanter)
 local PerfController = require(controllers.PerfController)
 local RestUI = require(controllers.RestUI)
 local VitalsFX = require(controllers.VitalsFX)
+local HubLife = require(controllers.HubLife)
 
 -- shared client context
 local ctx = {
@@ -55,6 +56,7 @@ HubBanter:Init(ctx)
 PerfController:Init()
 RestUI:Init()
 VitalsFX:Init()
+HubLife:Init()
 
 -- ===== wire server -> client remotes =====
 local function on(remoteName: string, handler: (...any) -> ())
