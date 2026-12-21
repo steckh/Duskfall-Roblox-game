@@ -195,8 +195,9 @@ local function buildHubScreen()
 	}) :: TextLabel
 	sub.Parent = screen
 	local topbar = create("Frame", {
+		-- below the Settings / Intro / Close row, which used to cover it
 		BackgroundColor3 = COL.panel, Size = UDim2.new(0, 330, 0, 44),
-		Position = UDim2.new(1, -350, 0, 30), BorderSizePixel = 0,
+		Position = UDim2.new(1, -350, 0, 68), BorderSizePixel = 0,
 		}, { corner(10), pad(8) }) :: Frame
 	topbar.Parent = screen
 	refs.hubEchoes = create("TextLabel", {
@@ -213,7 +214,7 @@ local function buildHubScreen()
 		Net:Get(Net.Names.ClaimDaily):FireServer()
 	end)
 	-- bring friends along
-	local invite = makeButton("✉  Invite friends", COL.panel2, UDim2.new(0, 160, 0, 36), UDim2.new(1, -180, 0, 82))
+	local invite = makeButton("✉  Invite friends", COL.panel2, UDim2.new(0, 140, 0, 44), UDim2.new(1, -500, 0, 68))
 	invite.TextSize = 14
 	invite.TextColor3 = COL.text
 	invite.Parent = screen

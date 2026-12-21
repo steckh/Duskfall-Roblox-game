@@ -80,7 +80,7 @@ end
 
 local function skinPanel(f: GuiObject)
 	if f.BackgroundTransparency > 0.4 then return end
-	if f.Name:match("Overlay$") or f.Name == "HeroPick" or f.Name == "RunEnd" then return end
+	if f.Name:match("Overlay$") or f.Name == "HeroPick" or f.Name == "RunEnd" or f.Name == "HubScreen" then return end
 	if not bigEnough(f, 90, 50) then return end
 	if f:GetAttribute(DONE) then return end
 	f:SetAttribute(DONE, true)
@@ -232,7 +232,7 @@ local function menuOpen(pg: PlayerGui): boolean
 	local rogue = pg:FindFirstChild("RogueUI")
 	if rogue and (rogue :: ScreenGui).Enabled then
 		for _, c in rogue:GetChildren() do
-			if c:IsA("GuiObject") and c.Visible and (c.Name:match("Overlay$") or c.Name == "HeroPick" or c.Name == "RunEnd") then
+			if c:IsA("GuiObject") and c.Visible and (c.Name:match("Overlay$") or c.Name == "HeroPick" or c.Name == "RunEnd" or c.Name == "HubScreen") then
 				return true
 			end
 		end
