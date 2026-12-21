@@ -37,6 +37,7 @@ roguelike, dungeon, RPG, action, boss fight, loot
 Roblox shows up to 10; 1920x1080 (16:9) is the recommended size. Use these
 from this folder, in this order (all 1920x1080):
 
+0. `thumb-0-title.png`: the title card, put this one first
 1. `thumb-1-castle.png`: the castle hall, the first thing players see
 2. `thumb-2-combat.png`: a fight in the mines
 3. `thumb-3-boons.png`: the level-up boon choice
@@ -48,7 +49,7 @@ Screenshot button, then crop to 16:9.
 
 ## Icon
 
-`icon-512.png`: 512x512. Roblox crops it to a circle in some places, so
+`icon-512.png`: 512x512, the Bone Lord with the DUSKFALL title. Roblox crops it to a circle in some places, so
 keep the subject centred.
 
 ## Before switching to Public (only you can do these)
