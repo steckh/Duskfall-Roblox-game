@@ -212,6 +212,18 @@ local function buildHubScreen()
 	refs.dailyBtn.Activated:Connect(function()
 		Net:Get(Net.Names.ClaimDaily):FireServer()
 	end)
+	-- bring friends along
+	local invite = makeButton("✉  Invite friends", COL.panel2, UDim2.new(0, 160, 0, 36), UDim2.new(1, -180, 0, 82))
+	invite.TextSize = 14
+	invite.TextColor3 = COL.text
+	invite.Parent = screen
+	invite.Activated:Connect(function()
+		local SocialService = game:GetService("SocialService")
+		local ok, can = pcall(function() return SocialService:CanSendGameInviteAsync(Players.LocalPlayer) end)
+		if ok and can then
+			pcall(function() SocialService:PromptGameInvite(Players.LocalPlayer) end)
+		end
+	end)
 	local left = create("Frame", {
 		BackgroundColor3 = COL.panel, Size = UDim2.new(0, 440, 1, -200), Position = UDim2.new(0, 40, 0, 120),
 		BorderSizePixel = 0,

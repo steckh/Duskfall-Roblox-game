@@ -97,11 +97,12 @@ function MetaService:UnlockClass(player: Player, classId: string)
 	services.PlayerManager:SyncProfile(player)
 end
 
-function MetaService:ClaimDaily(player: Player)
+function MetaService:ClaimDaily(player: Player, auto: boolean?)
 	local profile = services.DataService:Get(player)
 	if not profile then return end
 	local now = os.time()
 	if now - (profile.LastDailyClaim or 0) < GameConfig.DailyRewardCooldown then
+		if auto then return end
 		local remaining = GameConfig.DailyRewardCooldown - (now - profile.LastDailyClaim)
 		local hrs = math.ceil(remaining / 3600)
 		Net:Get(Net.Names.Notify):FireClient(player, {
@@ -109,11 +110,26 @@ function MetaService:ClaimDaily(player: Player)
 		})
 		return
 	end
+	-- the streak: a day in a row extends it, a long gap starts it over
+	local streak = profile.DailyStreak or 0
+	if (profile.LastDailyClaim or 0) > 0 and now - profile.LastDailyClaim > GameConfig.DailyStreakGrace then
+		streak = 0
+	end
+	local n = #GameConfig.DailyStreakEchoes
+	streak += 1
+	local day = ((streak - 1) % n) + 1
+	profile.DailyStreak = streak
 	profile.LastDailyClaim = now
-	profile.Echoes += GameConfig.DailyRewardEchoes
-	if services.Analytics then services.Analytics:Echoes(player, GameConfig.DailyRewardEchoes, "TimedReward", "DailyReward") end
+	local echoes = GameConfig.DailyStreakEchoes[day]
+	local shards = GameConfig.DailyStreakShards[day] or 0
+	profile.Echoes += echoes
+	if shards > 0 and services.SoulService then services.SoulService:GrantShards(player, shards) end
+	if services.Analytics then services.Analytics:Echoes(player, echoes, "TimedReward", "DailyReward") end
+	local nextEchoes = GameConfig.DailyStreakEchoes[(day % n) + 1]
 	Net:Get(Net.Names.Notify):FireClient(player, {
-		text = ("Daily reward! +%d Echoes"):format(GameConfig.DailyRewardEchoes), rarity = "Epic",
+		text = ("<b>Day %d streak!</b> +%d Echoes%s. Come back tomorrow for %d."):format(
+			streak, echoes, shards > 0 and (" and " .. shards .. " Soul Shards") or "", nextEchoes),
+		rarity = day == n and "Legendary" or "Epic",
 	})
 	services.DataService:Save(player)
 	services.PlayerManager:SyncProfile(player)

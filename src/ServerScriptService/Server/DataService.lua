@@ -87,6 +87,7 @@ local function defaultProfile()
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,
+		DailyStreak = 0,         -- days in a row the daily reward was claimed
 		Version = 1,
 	}
 end

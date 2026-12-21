@@ -85,5 +85,10 @@ GameConfig.DataStoreAutoSaveInterval = 60       -- seconds
 -- ===== Daily reward =====
 GameConfig.DailyRewardEchoes = 100
 GameConfig.DailyRewardCooldown = 60 * 60 * 20   -- 20 hours
+-- a login streak: each day in a row pays more; day 7 adds Soul Shards and the
+-- streak loops. Missing more than StreakGrace since the last claim resets it.
+GameConfig.DailyStreakEchoes = { 100, 150, 200, 250, 300, 400, 600 }
+GameConfig.DailyStreakShards = { 0, 0, 0, 0, 0, 0, 2 }
+GameConfig.DailyStreakGrace = 60 * 60 * 48
 
 return GameConfig

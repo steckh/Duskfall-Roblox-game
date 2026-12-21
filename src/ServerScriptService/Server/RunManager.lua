@@ -872,6 +872,8 @@ local function snapshot(runState, player: Player)
 	end
 	local hum = Util.getHumanoid(player.Character)
 	saved.HealthFrac = (hum and hum.MaxHealth > 0) and math.clamp(hum.Health / hum.MaxHealth, 0.05, 1) or 1
+	-- boons still waiting to be picked come back on resume
+	saved.OwedBoons = services.UpgradeService:OwedCount(player)
 	saved.SavedAt = os.time()
 	return saved
 end
@@ -911,6 +913,7 @@ local function restore(player: Player, saved)
 	runState.HealthFrac = nil
 	runState.SavedAt = nil
 	runState.Disconnected = nil
+	runState.OwedBoons = nil
 	arenaIndexCounter += 1
 	runState.ArenaOrigin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
 	return runState
@@ -950,6 +953,14 @@ function RunManager:ResumeRun(player: Player)
 	})
 	RunManager:AdvanceFloor(player)
 	RunManager:_startHUDLoop(player)
+	-- level-ups that were waiting when the run was saved
+	local owed = math.min(30, saved.OwedBoons or 0)
+	if owed > 0 then
+		task.delay(1.5, function()
+			if runs[player] ~= runState then return end
+			for _ = 1, owed do services.UpgradeService:Offer(player, runState) end
+		end)
+	end
 end
 
 -- give the saved run up: it ends as if it ended there, Echoes and all

@@ -108,9 +108,25 @@ local function buildProfilePayload(player: Player)
 end
 
 -- Push the full profile snapshot + quest state to one player.
+-- the player list shows each hero's deepest floor
+local function leaderstats(player: Player, profile)
+	local ls = player:FindFirstChild("leaderstats")
+	if not ls then
+		ls = Instance.new("Folder")
+		ls.Name = "leaderstats"
+		local best = Instance.new("IntValue")
+		best.Name = "Best Floor"
+		best.Parent = ls
+		ls.Parent = player
+	end
+	local v = ls:FindFirstChild("Best Floor")
+	if v then v.Value = profile.BestFloor or 0 end
+
 function PlayerManager:SyncProfile(player: Player)
 	local payload = buildProfilePayload(player)
 	if not payload then return end
+	local profile = services.DataService:Get(player)
+	if profile then leaderstats(player, profile) end
 	Net:Get(Net.Names.ProfileSync):FireClient(player, payload)
 	-- quests ride their own remote
 	if services.QuestService then
@@ -214,6 +230,11 @@ function PlayerManager:OnPlayerAdded(player: Player)
 	task.delay(1.0, function()
 		if player.Parent then PlayerManager:SyncProfile(player) end
 	end)
+	-- the login streak pays out by itself a moment after joining
+	task.delay(5, function()
+		if player.Parent and services.MetaService then services.MetaService:ClaimDaily(player, true) end
+	end)
+end
 end
 
 function PlayerManager:OnPlayerRemoving(player: Player)

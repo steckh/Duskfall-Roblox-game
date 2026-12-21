@@ -216,6 +216,11 @@ function UpgradeService:HandleSelect(player: Player, upgradeId: string)
 	services.RunManager:PushHUD(player)
 end
 
+-- level-up choices still owed (the open one plus any queued behind it)
+function UpgradeService:OwedCount(player: Player): number
+	return (pending[player] and 1 or 0) + (queued[player] or 0)
+end
+
 function UpgradeService:Clear(player: Player)
 	pending[player] = nil
 	queued[player] = nil
