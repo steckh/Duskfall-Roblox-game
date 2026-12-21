@@ -373,9 +373,27 @@ function RunManager:StartRun(player: Player, classId: string, seed: number?, pac
 	RunManager:AdvanceFloor(player)
 	RunManager:_startHUDLoop(player)
 end
+-- the deepest floor this hero has cleared; crossing a tenth floor gives them
+-- a new home lobby (SanctuaryService.homeBand)
+function RunManager:_noteCleared(player: Player, floor: number)
+	local profile = services.DataService:Get(player)
+	if not profile or floor <= 0 then return end
+	local S = services.SanctuaryService
+	local before = S and S.homeBand(profile) or 0
+	profile.Cleared = math.max(profile.Cleared or 0, floor)
+	local after = S and S.homeBand(profile) or 0
+	if S and after > before then
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = ("New home unlocked: <b>%s</b>. Between runs you'll return there now."):format(S.NAMES[after]),
+			rarity = "Legendary",
+		})
+	end
+end
+
 function RunManager:AdvanceFloor(player: Player)
 	local runState = runs[player]
 	if not runState or not runState.Alive then return end
+	if runState.Floor >= 1 then RunManager:_noteCleared(player, runState.Floor) end
 	runState.Floor += 1
 	if runState.Floor > 1 then runState.Rerolls = math.min(3, (runState.Rerolls or 0) + 1) end
 	local floor = runState.Floor
@@ -594,6 +612,7 @@ end
 function RunManager:ReachDawn(player: Player)
 	local runState = runs[player]
 	if not runState or not runState.Alive then return end
+	RunManager:_noteCleared(player, runState.Floor)
 	if not runState.Won then
 		runState.Won = true
 		local profile = services.DataService:Get(player)
@@ -890,6 +909,8 @@ function RunManager:SuspendRun(player: Player)
 	local runState = runs[player]
 	local profile = services.DataService:Get(player)
 	if not runState or not profile then return end
+	-- resting at a camp means the floor was cleared
+	RunManager:_noteCleared(player, runState.Floor)
 	profile.SavedRun = snapshot(runState, player)
 	if runState._diedConn then runState._diedConn:Disconnect() end
 	runState.Alive = false

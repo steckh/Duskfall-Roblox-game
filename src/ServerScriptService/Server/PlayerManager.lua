@@ -159,8 +159,17 @@ function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
 			end)
 		end
 	elseif saved and services.SanctuaryService and not services.RunManager:GetRunState(player) then
-		services.SanctuaryService:SendTo(player, services.SanctuaryService.bandFor(saved.Floor or 10))
+		local home = services.SanctuaryService.homeBand(services.DataService:Get(player))
+		services.SanctuaryService:SendTo(player, math.max(home, services.SanctuaryService.bandFor(saved.Floor or 10)))
 		return
+	end
+	-- past floor 10 the castle is behind you: home is your depth's lobby
+	if services.SanctuaryService and not services.RunManager:GetRunState(player) then
+		local home = services.SanctuaryService.homeBand(services.DataService:Get(player))
+		if home >= 1 then
+			services.SanctuaryService:SendTo(player, home)
+			return
+		end
 	end
 	local hum = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?

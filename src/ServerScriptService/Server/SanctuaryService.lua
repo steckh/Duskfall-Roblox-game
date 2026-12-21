@@ -10,8 +10,12 @@
 --   band 4 (saved at floor 40)    Sunken Grove      a flooded glade of giant mushrooms
 --   band 5 (saved at floor 50)    Starfall Reach    an observatory floating in the void
 --   band 6 (floor 60 and deeper)  The Hollow Throne a bone colonnade under a red moon
--- In a lobby the hero can resume the descent or abandon the run. The castle's
--- upgrades stay locked until the saved run is finished.
+-- Each lobby is also a HOME: a hero who has cleared floor 10 lives in Lantern
+-- Hollow instead of the castle, one who has cleared 20 in Frostspire Refuge,
+-- and so on (SanctuaryService.homeBand). Every lobby has the castle's
+-- stations (heroes, forge, Soul Tree, smith, store) and a portal that resumes
+-- a saved run or begins a new one. The castle is for heroes still below 10.
+-- While a run is saved the upgrades stay locked until it's finished.
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -26,6 +30,18 @@ local BANDS = #SanctuaryService.NAMES
 
 function SanctuaryService.bandFor(floor: number): number
 	return math.clamp(math.floor(floor / 10), 1, BANDS)
+end
+
+-- the deepest floor a hero has cleared (older saves only know the deepest
+-- floor reached, which means the one before it was cleared)
+function SanctuaryService.clearedOf(profile): number
+	if not profile then return 0 end
+	return math.max(profile.Cleared or 0, (profile.BestFloor or 0) - 1)
+end
+
+-- which lobby is home: 0 is the castle
+function SanctuaryService.homeBand(profile): number
+	return math.clamp(math.floor(SanctuaryService.clearedOf(profile) / 10), 0, BANDS)
 end
 
 local built: { [number]: { model: Model, spawn: CFrame } } = {}
@@ -381,6 +397,68 @@ local function ambient(m: Model, o: CFrame, band: number)
 	e.Parent = src
 end
 
+-- the castle's stations, in every lobby: where each stands (x, z from the
+-- lobby's centre) and the height of the ground there
+local STATIONS = {
+	{ y = 0, at = { Vector2.new(35.3, 16.5), Vector2.new(25.1, 29.9), Vector2.new(13.3, 36.6), Vector2.new(-13.3, 36.6), Vector2.new(-27.6, 27.6) } },
+	{ y = 0, at = { Vector2.new(31, 18), Vector2.new(18, 31), Vector2.new(0, 36), Vector2.new(-18, 31), Vector2.new(-31, 18) } },
+	{ y = 0, at = { Vector2.new(-26, -20), Vector2.new(26, -20), Vector2.new(-26, 30), Vector2.new(26, 30), Vector2.new(0, 38) } },
+	{ y = 1, at = { Vector2.new(19, 11), Vector2.new(11, 19), Vector2.new(0, 22), Vector2.new(-11, 19), Vector2.new(-19, 11) } },
+	{ y = 0, at = { Vector2.new(0, 25), Vector2.new(24, -8), Vector2.new(-24, -8), Vector2.new(-12, 14), Vector2.new(12, -15) } },
+	{ y = 0.7, at = { Vector2.new(-15, -9), Vector2.new(15, -9), Vector2.new(-15, 9), Vector2.new(15, 9), Vector2.new(-8, -17) } },
+}
+-- kind (Hub:HandleInteract), sign, glow colour
+local STATION_KINDS = {
+	{ kind = "hero", sign = "Heroes — press E", color = Color3.fromRGB(120, 180, 255) },
+	{ kind = "forge", sign = "⚒ Forge — press E", color = Color3.fromRGB(255, 150, 60) },
+	{ kind = "soultree", sign = "Soul Tree — press E", color = Color3.fromRGB(140, 220, 255) },
+	{ kind = "smith", sign = "⚒ Smith — press E", color = Color3.fromRGB(255, 205, 130) },
+	{ kind = "store", sign = "STORE", color = Color3.fromRGB(255, 205, 90) },
+}
+local stationParts: { BasePart } = {}
+
+local function sign(at: BasePart, text: string, color: Color3, offset: number)
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 190, 0, 46); bb.StudsOffset = Vector3.new(0, offset, 0)
+	bb.AlwaysOnTop = false; bb.MaxDistance = 70; bb.Adornee = at; bb.Parent = at
+	local lbl = Instance.new("TextLabel"); lbl.BackgroundTransparency = 1; lbl.Size = UDim2.fromScale(1, 1)
+	lbl.Font = Enum.Font.Fondamento; lbl.TextSize = 22; lbl.TextColor3 = color:Lerp(Color3.new(1, 1, 1), 0.35)
+	lbl.TextStrokeTransparency = 0.35; lbl.Text = text; lbl.Parent = bb
+end
+
+local function stations(m: Model, o: CFrame, band: number)
+	local layout = STATIONS[band]
+	for i, k in STATION_KINDS do
+		local xz = layout.at[i]
+		local ground = o * CFrame.new(xz.X, layout.y, xz.Y)
+		-- face the lobby's centre
+		local facing = CFrame.lookAt(ground.Position, (o * CFrame.new(0, layout.y, 0)).Position)
+		P(m, { Name = "StationStep", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.8, 7, 7),
+			CFrame = facing * CFrame.new(0, 0.4, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Slate, Color = Color3.fromRGB(56, 52, 62) })
+		local plinth = P(m, { Name = "Station", Size = Vector3.new(3.4, 4.2, 3.4), CFrame = facing * CFrame.new(0, 2.9, 0),
+			Material = Enum.Material.Marble, Color = Color3.fromRGB(120, 112, 124) })
+		P(m, { Name = "StationCap", Size = Vector3.new(4, 0.6, 4), CFrame = facing * CFrame.new(0, 5.3, 0), Material = Enum.Material.Metal, Color = Color3.fromRGB(200, 165, 90) })
+		local orb = P(m, { Name = "StationOrb", Shape = Enum.PartType.Ball, Size = Vector3.new(2.2, 2.2, 2.2), CFrame = facing * CFrame.new(0, 6.9, 0),
+			Material = Enum.Material.Neon, Color = k.color, CanCollide = false, Light = { k.color, 16, 1.4 } })
+		if k.kind == "store" then
+			-- the Robux merchant: a prompt (Hub hooks every "StorePrompt")
+			local pp = Instance.new("ProximityPrompt")
+			pp.Name = "OpenStore"; pp.ActionText = "Open the Store"; pp.ObjectText = "Robux Merchant"
+			pp.MaxActivationDistance = 14; pp.RequiresLineOfSight = false
+			pp.Parent = plinth
+			game:GetService("CollectionService"):AddTag(pp, "StorePrompt")
+		else
+			plinth:SetAttribute("HubInteract", k.kind)
+			table.insert(stationParts, plinth)
+		end
+		sign(orb, k.sign, k.color, 2.6)
+	end
+end
+
+-- the stations in every lobby built so far (Hub:HandleInteract looks here too)
+function SanctuaryService:Stations(): { BasePart }
+	return stationParts
+end
+
 -- the portal and the shrine every lobby has, in its own colours
 local PORTAL_COLOR = { Color3.fromRGB(255, 180, 90), Color3.fromRGB(120, 210, 255), Color3.fromRGB(255, 100, 50),
 	Color3.fromRGB(110, 255, 210), Color3.fromRGB(190, 160, 255), Color3.fromRGB(230, 50, 60) }
@@ -392,6 +470,7 @@ local function build(band: number)
 	local o = CFrame.new(-6000, 400, (band - 2) * 600)
 	local spawn, portalAt, shrineAt = DESIGNS[band](m, o)
 	ambient(m, o, band)
+	stations(m, o, band)
 	local c = PORTAL_COLOR[band]
 	-- the descent portal
 	P(m, { Name = "PortalBase", Size = Vector3.new(12, 1, 6), CFrame = portalAt * CFrame.new(0, 0.5, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(50, 46, 52) })
@@ -401,7 +480,7 @@ local function build(band: number)
 	P(m, { Name = "PortalLintel", Size = Vector3.new(12, 1.6, 1.8), CFrame = portalAt * CFrame.new(0, 14.4, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(60, 56, 64) })
 	local veil = P(m, { Name = "Portal", Size = Vector3.new(8.4, 13, 0.4), CFrame = portalAt * CFrame.new(0, 7, 0), Material = Enum.Material.Neon,
 		Color = c, Transparency = 0.35, CanCollide = false, Light = { c, 22, 2 } })
-	prompt(veil, "Resume descent", "Your saved run", "resume")
+	prompt(veil, "Descend", "Resume your saved run, or begin a new one", "descend")
 	-- the shrine where a run can be given up
 	local shrine = P(m, { Name = "Shrine", Size = Vector3.new(4, 5, 4), CFrame = shrineAt * CFrame.new(0, 2.5, 0), Material = Enum.Material.Marble, Color = Color3.fromRGB(120, 112, 120) })
 	P(m, { Name = "ShrineFlame", Size = Vector3.new(1.2, 1.2, 1.2), CFrame = shrineAt * CFrame.new(0, 5.8, 0), Material = Enum.Material.Neon,
@@ -458,6 +537,14 @@ end
 
 function SanctuaryService:HandleAction(player: Player, kind: string)
 	if services.RunManager:GetRunState(player) then return end
+	if kind == "descend" then
+		if services.RunManager:GetSavedRun(player) then
+			services.RunManager:ResumeRun(player)
+		else
+			services.RunManager:StartRun(player, services.RunManager:GetSelectedClass(player), nil)
+		end
+		return
+	end
 	if not services.RunManager:GetSavedRun(player) then return end
 	if kind == "resume" then
 		services.RunManager:ResumeRun(player)

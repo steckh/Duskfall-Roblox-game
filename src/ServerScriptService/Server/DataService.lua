@@ -77,6 +77,7 @@ local function defaultProfile()
 		Inventory = {},          -- [classId] = { weaponId, weaponId, ... }
 		EquippedWeapon = {},     -- [classId] = weaponId (overrides StartingWeapon)
 		BestFloor = 0,
+		Cleared = 0,             -- deepest floor cleared: picks the home lobby
 		BestHeat = 0,
 		SeenIntro = false,
 		TutorialDone = false,

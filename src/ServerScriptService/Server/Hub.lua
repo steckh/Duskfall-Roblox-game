@@ -1627,7 +1627,12 @@ function Hub:HandleInteract(player: Player)
 		end
 	end
 	local best, bestKind, bestDist = nil, nil, 14
-	for _, d in Hub.stations do
+	local list = table.clone(Hub.stations)
+	-- the same stations stand in every depth lobby (SanctuaryService)
+	if services.SanctuaryService then
+		for _, d in services.SanctuaryService:Stations() do table.insert(list, d) end
+	end
+	for _, d in list do
 		local dist = (root.Position - d.Position).Magnitude
 		if dist < bestDist then best = d; bestKind = d:GetAttribute("HubInteract"); bestDist = dist end
 	end
