@@ -667,6 +667,72 @@ end
 local PORTAL_COLOR = { Color3.fromRGB(255, 180, 90), Color3.fromRGB(120, 210, 255), Color3.fromRGB(255, 100, 50),
 	Color3.fromRGB(110, 255, 210), Color3.fromRGB(190, 160, 255), Color3.fromRGB(230, 50, 60) }
 
+-- where a lobby's leaderboard can stand: the first spot near the portal with
+-- floor under its whole width and nothing in it or just in front of it
+local BOARD_TRIES: { Vector2 } = {}
+for _, x in { 15, -15, 20, -20, 26, -26 } do
+	for _, z in { 0, 6, -6, 12, -12, 18, -18, 26, -26 } do
+		-- keep clear of the portal frame
+		if math.abs(x) >= 14 or math.abs(z) >= 12 then table.insert(BOARD_TRIES, Vector2.new(x, z)) end
+	end
+end
+table.sort(BOARD_TRIES, function(a, b) return a.Magnitude < b.Magnitude end)
+local function boardSpot(m: Model, o: CFrame, portalAt: CFrame): CFrame?
+	local centre = o.Position
+	local groundY = portalAt.Position.Y
+	local down = RaycastParams.new()
+	down.FilterType = Enum.RaycastFilterType.Include
+	down.FilterDescendantsInstances = { m }
+	local box = OverlapParams.new()
+	box.FilterType = Enum.RaycastFilterType.Include
+	box.FilterDescendantsInstances = { m }
+	-- beside the portal first, then on a ring around the lobby's centre
+	local bases: { Vector3 } = {}
+	for _, t in BOARD_TRIES do table.insert(bases, (portalAt * CFrame.new(t.X, 0, t.Y)).Position) end
+	for _, r in { 22, 28, 16, 34 } do
+		for deg = 0, 330, 30 do
+			local a = math.rad(deg)
+			table.insert(bases, Vector3.new(centre.X + math.cos(a) * r, groundY, centre.Z + math.sin(a) * r))
+		end
+	end
+	for _, base in bases do
+		-- never in the walk up to the portal
+		local rel = portalAt:PointToObjectSpace(base)
+		if math.abs(rel.X) < 12 and math.abs(rel.Z) < 60 then continue end
+		local face = CFrame.lookAt(base + Vector3.new(0, 7.6, 0), Vector3.new(centre.X, groundY + 7.6, centre.Z))
+		-- floor under both ends and the middle, at the portal's height
+		local floored = true
+		for _, x in { -5.5, 0, 5.5 } do
+			local p = (face * CFrame.new(x, 0, 0)).Position
+			local hit = workspace:Raycast(p + Vector3.new(0, 4, 0), Vector3.new(0, -20, 0), down)
+			-- solid floor only: not water, glass or anything see-through
+			local inst = hit and hit.Instance :: BasePart?
+			if not hit or not inst or math.abs(hit.Position.Y - groundY) > 1.5 or inst.Transparency > 0.2
+				or inst.Material == Enum.Material.Glass or inst.Material == Enum.Material.Water then
+				floored = false break
+			end
+		end
+		if floored then
+			-- nothing solid where it stands or in the 8 studs before it
+			local clear = true
+			-- { box, how high a part must reach to count }: its own footprint must be
+			-- empty; in front, only things tall enough to hide it (not seats or rugs)
+			for _, b in { { CFrame.new(0, 0.6, 0), Vector3.new(12, 13, 2.4), 0.6 }, { CFrame.new(0, -1, -10), Vector3.new(10, 10, 16), 3.5 } } do
+				for _, hitPart in workspace:GetPartBoundsInBox(face * b[1], b[2], box) do
+					local c, z = hitPart.CFrame, hitPart.Size
+					local top = c.Y + (math.abs(c.RightVector.Y) * z.X + math.abs(c.UpVector.Y) * z.Y + math.abs(c.LookVector.Y) * z.Z) / 2
+					if hitPart.Transparency < 0.95 and hitPart.Name ~= "Net" and hitPart.Position.Y > groundY + 0.6 and top > groundY + b[3] then
+						clear = false break
+					end
+				end
+				if not clear then break end
+			end
+			if clear then return face end
+		end
+	end
+	return nil
+end
+
 local function build(band: number)
 	if built[band] then return built[band] end
 	local m = Instance.new("Model")
@@ -699,6 +765,11 @@ local function build(band: number)
 		if root then root.CFrame = spawn end
 	end)
 	m.Parent = workspace
+	-- the all-time board near the portal, turned to the lobby's centre
+	if services and services.LeaderboardService then
+		local spot = boardSpot(m, o, portalAt)
+		if spot then services.LeaderboardService:PlaceAt(spot, m) end
+	end
 	built[band] = { model = m, spawn = spawn }
 	return built[band]
 end
@@ -755,6 +826,12 @@ function SanctuaryService:HandleAction(player: Player, kind: string)
 	elseif kind == "abandon" then
 		services.RunManager:AbandonSavedRun(player)
 	end
+end
+
+-- for building a lobby in Studio to look at it (no player needed)
+function SanctuaryService._build(band: number, s)
+	services = services or s
+	return build(band)
 end
 
 function SanctuaryService:Init(s)

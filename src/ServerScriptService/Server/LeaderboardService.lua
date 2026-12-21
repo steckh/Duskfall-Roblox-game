@@ -1,7 +1,8 @@
 --!strict
 -- LeaderboardService
 -- The all-time board in the castle: every hero's deepest floor goes into one
--- OrderedDataStore, and a stone board beside the spawn shows the top ten.
+-- OrderedDataStore, and a stone board beside the spawn shows the top ten
+-- (each depth lobby gets a copy too, via PlaceAt).
 -- Scores are sent when a profile's BestFloor rises (PlayerManager:SyncProfile
 -- calls Note). Everything is pcall-guarded: with no DataStore access the board
 -- simply says it is quiet.
@@ -21,8 +22,10 @@ local BOARD_POS = Vector3.new(24, 57, -96)
 local store: OrderedDataStore? = nil
 local sent: { [number]: number } = {}
 local names: { [number]: string } = {}
-local rowLabels: { TextLabel } = {}
-local status: TextLabel
+-- every board placed (the castle's, and one in each depth lobby), refreshed together
+type Board = { rows: { TextLabel }, status: TextLabel }
+local boards: { Board } = {}
+local lastPage: { any }? = nil
 
 local function nameOf(userId: number): string
 	if names[userId] then return names[userId] end
@@ -45,10 +48,13 @@ local function part(props): BasePart
 	return p
 end
 
-local function build()
+local paint: (Board) -> ()
+
+-- a stone board whose front (the CFrame's -Z) shows the top ten; `face` is its centre
+local function build(face: CFrame, parent: Instance)
 	local model = Instance.new("Model")
 	model.Name = "Leaderboard"
-	local face = CFrame.lookAt(BOARD_POS, BOARD_POS + Vector3.new(-1, 0, 0))
+	local rowLabels: { TextLabel } = {}
 	local slab = part({
 		Name = "Board", Size = Vector3.new(11, 13, 0.8), CFrame = face,
 		Material = Enum.Material.Slate, Color = Color3.fromRGB(46, 42, 52),
@@ -82,7 +88,7 @@ local function build()
 	title.TextColor3 = Color3.fromRGB(255, 205, 130)
 	title.Text = "Deepest Descents"
 	title.Parent = gui
-	status = Instance.new("TextLabel")
+	local status = Instance.new("TextLabel")
 	status.BackgroundTransparency = 1
 	status.Size = UDim2.new(1, 0, 0, 30)
 	status.Position = UDim2.new(0, 0, 0, 74)
@@ -105,7 +111,31 @@ local function build()
 		row.Parent = gui
 		rowLabels[i] = row
 	end
-	model.Parent = workspace
+	model.Parent = parent
+	local b: Board = { rows = rowLabels, status = status }
+	table.insert(boards, b)
+	paint(b)
+end
+
+paint = function(b: Board)
+	local page = lastPage
+	if not page then return end
+	for i = 1, ROWS do
+		local e = page[i]
+		if e then
+			local uid = tonumber(e.key) or 0
+			b.rows[i].Text = ("%d.  %s  <font color=\"#E6B85C\">floor %d</font>"):format(i, nameOf(uid), e.value)
+		else
+			b.rows[i].Text = ""
+		end
+	end
+	b.status.Text = #page > 0 and "All heroes, all time" or "No one has descended yet."
+end
+
+-- another board, e.g. in a depth lobby (SanctuaryService); it shows the
+-- same top ten as the castle's and refreshes with it
+function LeaderboardService:PlaceAt(face: CFrame, parent: Instance)
+	pcall(build, face, parent)
 end
 
 local function refresh()
@@ -114,16 +144,10 @@ local function refresh()
 		return (store :: OrderedDataStore):GetSortedAsync(false, ROWS):GetCurrentPage()
 	end)
 	if not ok or type(page) ~= "table" then return end
-	for i = 1, ROWS do
-		local e = page[i]
-		if e then
-			local uid = tonumber(e.key) or 0
-			rowLabels[i].Text = ("%d.  %s  <font color=\"#E6B85C\">floor %d</font>"):format(i, nameOf(uid), e.value)
-		else
-			rowLabels[i].Text = ""
-		end
+	lastPage = page
+	for _, b in boards do
+		if b.status.Parent then pcall(paint, b) end
 	end
-	status.Text = #page > 0 and "All heroes, all time" or "No one has descended yet."
 end
 
 -- a profile's best floor; sent only when it beats what this server last sent
@@ -144,7 +168,7 @@ function LeaderboardService:Init(s)
 	services = s
 	local ok, st = pcall(function() return DataStoreService:GetOrderedDataStore(STORE_NAME) end)
 	store = ok and st or nil
-	pcall(build)
+	pcall(build, CFrame.lookAt(BOARD_POS, BOARD_POS + Vector3.new(-1, 0, 0)), workspace)
 	Players.PlayerRemoving:Connect(function(p) sent[p.UserId] = nil end)
 	task.spawn(function()
 		while true do
