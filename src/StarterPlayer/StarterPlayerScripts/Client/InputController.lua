@@ -286,7 +286,7 @@ local function touchButton(name: string, label: string, size: number, x: number,
 	b.Name = name
 	b.Text = label
 	b.Font = Enum.Font.GothamBold
-	b.TextSize = math.floor(size * 0.24)
+	b.TextSize = math.max(15, math.floor(size * 0.24))
 	b.TextColor3 = INK
 	b.AutoButtonColor = true
 	b.BackgroundColor3 = PANEL
@@ -340,7 +340,7 @@ local function buildTouchGui()
 	scale.Parent = touchGui
 	local function rescale()
 		local vp = workspace.CurrentCamera.ViewportSize
-		scale.Scale = math.clamp(vp.Y / 560, 0.62, 1.2)
+		scale.Scale = math.clamp(vp.Y / 560, 0.72, 1.2)
 	end
 	rescale()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
