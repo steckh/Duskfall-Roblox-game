@@ -46,6 +46,7 @@ Net.Names = {
 	GearAction = "GearAction",
 	CosmeticAction = "CosmeticAction",
 	SaveSettings = "SaveSettings",
+	AdminAction = "AdminAction", -- owner only; checked on the server
 
 	-- server -> client
 	ShowDawn = "ShowDawn",

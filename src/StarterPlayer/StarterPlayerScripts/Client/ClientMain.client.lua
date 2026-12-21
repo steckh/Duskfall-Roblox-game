@@ -30,6 +30,7 @@ local RestUI = require(controllers.RestUI)
 local VitalsFX = require(controllers.VitalsFX)
 local HubLife = require(controllers.HubLife)
 local UISkin = require(controllers.UISkin)
+local AdminUI = require(controllers.AdminUI)
 
 -- shared client context
 local ctx = {
@@ -59,6 +60,7 @@ PerfController:Init()
 RestUI:Init()
 VitalsFX:Init()
 HubLife:Init()
+AdminUI:Init()
 
 -- ===== wire server -> client remotes =====
 local function on(remoteName: string, handler: (...any) -> ())

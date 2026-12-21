@@ -46,6 +46,7 @@ local services = {
 	Analytics = require(server.Analytics),
 	SanctuaryService = require(server.SanctuaryService),
 	LeaderboardService = require(server.LeaderboardService),
+	AdminService = require(server.AdminService),
 }
 
 local Hub = require(server.Hub)
@@ -80,6 +81,7 @@ local initOrder = {
 	"CosmeticService",
 	"SanctuaryService",
 	"LeaderboardService",
+	"AdminService",
 	"RunManager",
 	"PlayerManager",
 }
