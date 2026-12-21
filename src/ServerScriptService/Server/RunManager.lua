@@ -141,6 +141,7 @@ function RunManager:GivePotion(player: Player, potionId: string): boolean
 	return true
 end
 function RunManager:UsePotion(player: Player, slot: number)
+	if true then return end -- potions are gone from the game
 	local runState = runs[player]
 	if not runState or not runState.Alive then return end
 	local id = runState.Potions[slot]
@@ -460,10 +461,8 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 	if info.isBoss then
 		runState.BossFloorCleared += 1
 		if services.SoulService then services.SoulService:OnBossKilled(owner, enemy:GetAttribute("EnemyId")) end
-		RunManager:GivePotion(owner, Potions.randomId())
-	elseif math.random() < 0.10 then
-		RunManager:GivePotion(owner, Potions.randomId())
 	end
+	-- (potions are gone from the game: nothing drops them any more)
 	-- weapon loot is rare and only ever for this hero's class. Its rarity
 	-- follows the floor band (see Weapons.dropRank). It lands on the floor,
 	-- where the player can equip it for this run, and it is kept in the

@@ -889,6 +889,7 @@ function UIController:UpdateHUD(d)
 			Position = UDim2.new(0, 16, 1, -120), ZIndex = 8,
 		})
 		bar.Parent = refs.hud
+		bar.Visible = false -- potions are gone from the game
 		refs.potionBar = bar
 		UIController:RefreshControlHints()
 	end

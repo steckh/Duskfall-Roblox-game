@@ -7,6 +7,9 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local GuiService = game:GetService("GuiService")
+local MarketplaceService = game:GetService("MarketplaceService")
+local Monetization = require(ReplicatedStorage.Shared.Monetization)
+local RESET = Monetization.product("SoulReset")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local IconFactory = require(script.Parent.IconFactory)
@@ -15,6 +18,8 @@ local SoulTreeUI = {}
 local gui: ScreenGui
 local panel: Frame
 local shardLabel: TextLabel
+local resetBtn: TextButton?
+local resetText = "Reset tree"
 local sourceLabel: TextLabel
 local cols: { [string]: ScrollingFrame } = {}
 local abilityHead: TextLabel
@@ -167,6 +172,9 @@ end
 
 local function render(d)
 	last = d
+	resetText = (d.spent or 0) > 0 and ("Reset tree: R$ %d, every shard returned"):format(RESET and RESET.Price or 0)
+		or "Nothing to reset yet"
+	if resetBtn then resetBtn.Text = resetText end
 	shardLabel.Text = ('<font color="#%s">◆</font> %d Soul Shard%s'):format(SOUL:ToHex(), d.shards, d.shards == 1 and "" or "s")
 	sourceLabel.Text = ("Earned %d in all  ·  %d spent  ·  Bosses defeated %d/%d (+%d each, first time only)  ·  Geodes mined %d")
 		:format(d.earned, d.spent, d.bossesDone, d.bossesTotal, d.bossShards, d.geodes)
@@ -242,7 +250,7 @@ local function build()
 		BackgroundColor3 = COL.panel, Size = UDim2.fromOffset(40, 40), Position = UDim2.new(1, -54, 0, 14), BorderSizePixel = 0 }, { corner(8) })
 	closeBtn.Activated:Connect(close)
 	closeBtn.Parent = panel
-	local reset = make("TextButton", { Text = "Reset tree (free, every shard returned)", Font = FONT_B, TextSize = 13,
+	local reset = make("TextButton", { Text = resetText, Font = FONT_B, TextSize = 13,
 		TextColor3 = COL.dim, BackgroundColor3 = COL.panel, Size = UDim2.fromOffset(290, 32), Position = UDim2.new(0, 24, 1, -46),
 		BorderSizePixel = 0 }, { corner(8), stroke(COL.stroke, 0.5) })
 	local armed = false
@@ -253,17 +261,23 @@ local function build()
 			reset.TextColor3 = COL.bad
 			task.delay(3, function()
 				armed = false
-				reset.Text = "Reset tree (free, every shard returned)"
+				reset.Text = resetText
 				reset.TextColor3 = COL.dim
 			end)
 			return
 		end
 		armed = false
-		reset.Text = "Reset tree (free, every shard returned)"
+		reset.Text = resetText
 		reset.TextColor3 = COL.dim
-		send({ op = "reset" })
+		if not last or (last.spent or 0) <= 0 then return end
+		if RESET and RESET.ProductId ~= 0 then
+			MarketplaceService:PromptProductPurchase(Players.LocalPlayer, RESET.ProductId)
+		else
+			reset.Text = "Soul Rewind isn't on sale yet"
+		end
 	end)
 	reset.Parent = panel
+	resetBtn = reset
 	label({ Text = "Press Esc or click outside to close", TextSize = 12, TextColor3 = COL.dim, TextXAlignment = Enum.TextXAlignment.Right,
 		Size = UDim2.new(0.5, -24, 0, 32), Position = UDim2.new(0.5, 0, 1, -46) }).Parent = panel
 

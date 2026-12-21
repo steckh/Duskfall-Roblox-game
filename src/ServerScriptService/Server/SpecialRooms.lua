@@ -77,14 +77,7 @@ local function stock(runState, shelf)
 			shelf.items.w1 = { kind = "weapon", id = wid, cost = price(runState, (RARITY_PRICE[Weapons[wid].Rarity] or 100) * 1.1) }
 		end
 	end
-	for i = 1, 2 do
-		local key = "p" .. i
-		local c = shelf.items[key]
-		if not (c and c.sold) then
-			local pid = Potions.randomId()
-			shelf.items[key] = { kind = "potion", id = pid, cost = price(runState, (RARITY_PRICE[Potions[pid].Rarity] or 100) * 0.6) }
-		end
-	end
+	-- (no potion shelf: potions are gone from the game)
 end
 
 local function rerollCost(runState, shelf): number
@@ -187,12 +180,7 @@ function SpecialRooms:BuyShopItem(player, slot: string)
 	end
 
 	if entry.kind == "potion" then
-		if #runState.Potions >= 5 then
-			Net:Get(Net.Names.Notify):FireClient(player, { text = "Potion bag is full.", rarity = "Common" })
-			return
-		end
-		runState.Gold -= entry.cost
-		services.RunManager:GivePotion(player, entry.id)
+		return -- potions are gone from the game
 	elseif entry.kind == "boon" then
 		runState.Gold -= entry.cost
 		services.UpgradeService:Grant(player, runState, entry.id, "Bought")

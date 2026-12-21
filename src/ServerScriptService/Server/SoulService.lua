@@ -117,6 +117,7 @@ local function payload(player: Player)
 		abilityDesc = ability and ability.Description or "",
 		abilityRank = rank, abilityRanks = ranks,
 		slots = slots,
+		spent = SoulTree.spent(soul),
 	}
 end
 
@@ -173,12 +174,23 @@ function SoulService:HandleAction(player: Player, action)
 			notify(player, ("Learned <b>%s</b> (key %s)."):format(a and a.Name or "an ability", SoulTree.SLOT_KEYS[n + 2]), "Epic")
 		end
 	elseif op == "reset" then
-		-- free respec: every shard spent comes back
-		soul.Shards += SoulTree.spent(soul)
-		soul.Nodes = {}
-		soul.Ability = {}
-		soul.Slots = {}
+		-- a respec is a Robux purchase now (Soul Rewind); the product's
+		-- receipt calls ResetTree. Nothing resets for free here.
+		notify(player, "Resetting the tree takes a Soul Rewind.", "Common")
 	end
+	SoulService:OpenFor(player)
+end
+
+-- Soul Rewind (Robux): every shard spent comes back and the tree is bare
+function SoulService:ResetTree(player: Player)
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	local soul = soulOf(profile)
+	soul.Shards += SoulTree.spent(soul)
+	soul.Nodes = {}
+	soul.Ability = {}
+	soul.Slots = {}
+	notify(player, "<b>Soul Rewind.</b> Every shard is back in your hands.", "Legendary")
 	SoulService:OpenFor(player)
 end
 

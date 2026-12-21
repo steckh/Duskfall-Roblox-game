@@ -256,6 +256,7 @@ local function grantProduct(player: Player, product)
 		end
 	end
 	if g.DeepStarts then s.DeepStarts += g.DeepStarts end
+	if g.SoulReset and services.SoulService then services.SoulService:ResetTree(player) end
 end
 
 -- one Developer Product purchase. Grant once, record it, save, then confirm.

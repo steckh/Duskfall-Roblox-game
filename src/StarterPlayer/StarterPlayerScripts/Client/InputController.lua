@@ -422,11 +422,7 @@ local function buildActions()
 	local dodge = makeAction("Dodge", Enum.KeyCode.LeftShift, Enum.KeyCode.ButtonX, touchButtons.Dodge)
 	local ability = makeAction("Ability", Enum.KeyCode.Q, Enum.KeyCode.ButtonB, touchButtons.Ability)
 	local use = makeAction("Interact", Enum.KeyCode.E, Enum.KeyCode.ButtonY, touchButtons.Interact)
-	local quick = makeAction("QuickPotion", nil, Enum.KeyCode.DPadUp, nil)
-	local keys = { Enum.KeyCode.One, Enum.KeyCode.Two, Enum.KeyCode.Three, Enum.KeyCode.Four, Enum.KeyCode.Five }
-	for i, k in keys do
-		makeAction("Potion" .. i, k, nil, nil).Pressed:Connect(guarded(function() usePotion(i) end))
-	end
+	-- (no potion keys: potions are gone from the game)
 
 	attack.Pressed:Connect(function()
 		if mouseOverButton() then return end
@@ -441,7 +437,7 @@ local function buildActions()
 	dodge.Pressed:Connect(guarded(tryDodge))
 	ability.Pressed:Connect(guarded(function() tryAbility(1) end))
 	use.Pressed:Connect(guarded(interact))
-	quick.Pressed:Connect(quickPotion)
+
 
 	-- held attack keeps swinging
 	RunService.Heartbeat:Connect(function()
