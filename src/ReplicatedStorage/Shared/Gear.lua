@@ -419,4 +419,27 @@ function Gear.waresFor(day: number, userId: number, bestFloor: number): { any }
 	return out
 end
 
+-- each hero's own outfit, worn in any slot without a gear piece
+Gear.OUTFITS = {
+	Warrior = { Helm = "Iron", Chest = "Iron", Gloves = "Iron", Boots = "Iron" },
+	Mage = { Chest = "Cloth", Boots = "Cloth" },
+	Ranger = { Helm = "Cloth", Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
+	Assassin = { Helm = "Cloth", Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
+	Frostweaver = { Chest = "Cloth", Boots = "Cloth" },
+	Berserker = { Helm = "Bone", Gloves = "Leather", Boots = "Leather" },
+	Duelist = { Chest = "Gilded", Gloves = "Leather", Boots = "Iron" },
+	Gunslinger = { Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
+	Reaper = { Helm = "Cloth", Chest = "Cloth", Boots = "Cloth" },
+	Tempest = { Chest = "Cloth", Boots = "Cloth" },
+}
+
+-- the GearLook string for a hero in just their own outfit
+function Gear.outfitLook(classId: string): string
+	local parts = {}
+	for slot, look in Gear.OUTFITS[classId] or {} do
+		table.insert(parts, ("%s=%s:Class:"):format(slot, look))
+	end
+	return table.concat(parts, ";")
+end
+
 return Gear

@@ -1089,6 +1089,76 @@ local function statBar(parent: Instance, y: number, label: string, frac: number,
 		}, { corner(3) }).Parent = track
 end
 
+-- A stripped copy of the local character to dress as each hero in the menu.
+local function heroDummyBase(): Model?
+	local char = player.Character
+	if not char then return nil end
+	char.Archivable = true
+	local ok, base = pcall(function() return char:Clone() end)
+	if not ok or not base then return nil end
+	for _, d in base:GetDescendants() do
+		if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") or d:IsA("BillboardGui")
+			or d:IsA("ParticleEmitter") or d:IsA("Trail") or d:IsA("Light") then
+			d:Destroy()
+		end
+	end
+	for _, n in { "EquippedArmor", "EquippedWeapon", "EquippedOffhand", "EquippedShield", "CosmeticAuraShell" } do
+		local o = base:FindFirstChild(n)
+		if o then o:Destroy() end
+	end
+	for name in base:GetAttributes() do base:SetAttribute(name, nil) end
+	local hum = base:FindFirstChildOfClass("Humanoid")
+	if hum then hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
+	for _, p in base:GetDescendants() do
+		if p:IsA("BasePart") then p.Anchored = p.Name == "HumanoidRootPart"; p.CanCollide = false end
+	end
+	return base
+end
+
+-- a live portrait: the hero in their outfit, weapon raised, turning slowly
+local function heroPortrait(parent: GuiObject, base: Model, classId: string, family: string, color: Color3, spin: { any })
+	local back = create("Frame", {
+		Name = "Portrait", BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0,
+		Size = UDim2.new(1, 0, 0, 170), ZIndex = 43, ClipsDescendants = true,
+	}, { corner(10),
+		create("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, color:Lerp(COL.bg, 0.55)),
+			ColorSequenceKeypoint.new(0.7, color:Lerp(COL.bg, 0.82)),
+			ColorSequenceKeypoint.new(1, COL.bg),
+		}) }) })
+	back.Parent = parent
+	-- a pool of light under the hero's feet
+	create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 1, -18), Size = UDim2.new(0.8, 0, 0, 26),
+		BackgroundColor3 = color, BackgroundTransparency = 0.55, BorderSizePixel = 0, ZIndex = 43,
+	}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		create("UIGradient", { Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }) }) }).Parent = back
+	local vp = create("ViewportFrame", {
+		BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 44,
+		Ambient = Color3.fromRGB(175, 165, 170), LightColor = Color3.fromRGB(255, 240, 220),
+		LightDirection = Vector3.new(-0.6, -1, -0.8),
+	}) :: ViewportFrame
+	vp.Parent = back
+	local world = Instance.new("WorldModel")
+	world.Parent = vp
+	local m = base:Clone()
+	m:SetAttribute("HeroOutfit", classId)
+	m:SetAttribute("HeroFamily", family)
+	m:SetAttribute("WeaponFamily", family) -- the armed stance
+	m:SetAttribute("GearLook", Gear.outfitLook(classId))
+	m:PivotTo(CFrame.new(0, 0, 0))
+	m.Parent = world
+	if ctx and ctx.dressDummy then ctx.dressDummy(m) end
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	-- the character faces -Z: stand the camera in front, a little high and left
+	cam.CFrame = CFrame.lookAt(Vector3.new(-2.2, 1.4, -11.5), Vector3.new(0, 0.3, 0))
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	table.insert(spin, { model = m, phase = #spin * 1.3 })
+end
+
 function UIController:ShowHeroPick(profile, onDone: (() -> ())?)
 	if refs.heroPick then refs.heroPick:Destroy() end
 	local overlay = create("Frame", {
@@ -1097,14 +1167,17 @@ function UIController:ShowHeroPick(profile, onDone: (() -> ())?)
 	}) :: Frame
 	overlay.Parent = gui
 	refs.heroPick = overlay
+	-- a dusk vignette: darker at the edges
+	create("UIGradient", { Rotation = 90, Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.5, 0.35), NumberSequenceKeypoint.new(1, 0) }) }).Parent = overlay
 	create("TextLabel", {
-		Text = "Choose your hero", Font = FONT_T, TextSize = 44, TextColor3 = COL.gold,
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 50), Position = UDim2.new(0, 0, 0.5, -300), ZIndex = 41,
+		Text = "Choose your hero", Font = FONT_T, TextSize = 46, TextColor3 = COL.gold,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(0, 0, 0.5, -330), ZIndex = 41,
 	}).Parent = overlay
 	create("TextLabel", {
 		Text = "Each fights differently. You can switch any time from the hero list in the castle.",
 		Font = FONT_R, TextSize = 16, TextColor3 = COL.dim, BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0.5, -246), ZIndex = 41,
+		Size = UDim2.new(1, 0, 0, 22), Position = UDim2.new(0, 0, 0.5, -274), ZIndex = 41,
 	}).Parent = overlay
 	-- size the cards to the screen: on a small phone the UI is scaled down and
 	-- five 230-wide cards would run off both edges
@@ -1114,16 +1187,23 @@ function UIController:ShowHeroPick(profile, onDone: (() -> ())?)
 	end
 	local uiScale = gui:FindFirstChildOfClass("UIScale")
 	local avail = workspace.CurrentCamera.ViewportSize.X / (uiScale and uiScale.Scale or 1) - 40
-	local GAP = 12
-	local cardW = math.floor(math.clamp((avail - GAP * (shown - 1)) / math.max(shown, 1), 150, 230))
+	local GAP = 14
+	local cardW = math.floor(math.clamp((avail - GAP * (shown - 1)) / math.max(shown, 1), 150, 236))
 	local rowW = shown * cardW + GAP * math.max(shown - 1, 0)
-	local row = create("Frame", {
-		BackgroundTransparency = 1, Size = UDim2.new(0, rowW, 0, 420), Position = UDim2.new(0.5, -rowW / 2, 0.5, -200), ZIndex = 41,
+	-- more heroes than fit: the row scrolls sideways
+	local viewW = math.min(rowW, avail)
+	local row = create("ScrollingFrame", {
+		BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.new(0, viewW, 0, 572), Position = UDim2.new(0.5, -viewW / 2, 0.5, -236), ZIndex = 41,
+		CanvasSize = UDim2.new(0, rowW, 0, 0), ScrollingDirection = Enum.ScrollingDirection.X,
+		ScrollBarThickness = rowW > viewW and 6 or 0, ScrollBarImageColor3 = COL.gold, ElasticBehavior = Enum.ElasticBehavior.Never,
 		}, { create("UIListLayout", {
 			FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Center,
 			Padding = UDim.new(0, GAP), SortOrder = Enum.SortOrder.LayoutOrder,
-	}) }) :: Frame
+	}) }) :: ScrollingFrame
 	row.Parent = overlay
+
+	local base = heroDummyBase()
+	local spin = {}
 	local order = 0
 	for _, c in profile.classes or {} do
 		local def = Classes[c.id]
@@ -1132,46 +1212,62 @@ function UIController:ShowHeroPick(profile, onDone: (() -> ())?)
 		local stats = def.BaseStats or {}
 		local weapon = Weapons[c.equipped or c.weapon] or Weapons[c.weapon]
 		local ability = Abilities[c.ability]
+		local color = def.Color or COL.accent
+		local family = Weapons.familyOf(weapon and weapon.Id or c.weapon)
 		local card = create("TextButton", {
-			Text = "", AutoButtonColor = true, BackgroundColor3 = COL.panel, Size = UDim2.new(0, cardW, 1, 0),
+			Text = "", AutoButtonColor = false, BackgroundColor3 = COL.panel, Size = UDim2.new(0, cardW, 0, 560),
 			BorderSizePixel = 0, LayoutOrder = order, ZIndex = 42,
-			}, { corner(14), pad(16), create("UIStroke", { Color = def.Color or COL.accent, Thickness = 2, Transparency = 0.15 }) }) :: TextButton
+			}, { corner(14), pad(12), create("UIStroke", { Color = color, Thickness = 2, Transparency = 0.15 }) }) :: TextButton
+		if base then
+			heroPortrait(card, base, c.id, family, color, spin)
+		else
+			local ph = create("Frame", { BackgroundColor3 = color:Lerp(COL.bg, 0.7), Size = UDim2.new(1, 0, 0, 170), BorderSizePixel = 0, ZIndex = 43 }, { corner(10) })
+			ph.Parent = card
+		end
+		-- the hero's colour along the top of the portrait
 		create("Frame", {
-			BackgroundColor3 = def.Color or COL.accent, Size = UDim2.new(1, 0, 0, 4), BorderSizePixel = 0, ZIndex = 43,
+			BackgroundColor3 = color, Size = UDim2.new(1, 0, 0, 4), BorderSizePixel = 0, ZIndex = 46,
 			}, { corner(2) }).Parent = card
+		local y = 178
 		create("TextLabel", {
 			Text = c.name, Font = FONT_H, TextSize = 26, TextColor3 = COL.text, BackgroundTransparency = 1,
-			TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 32), Position = UDim2.new(0, 0, 0, 12), ZIndex = 43,
+			TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 30), Position = UDim2.new(0, 0, 0, y), ZIndex = 43,
 		}).Parent = card
 		create("TextLabel", {
-			Text = string.upper(Weapons.familyOf(weapon and weapon.Id or c.weapon)) .. "  ·  " .. string.upper((weapon and weapon.Type) or ""),
-			Font = FONT, TextSize = 12, TextColor3 = def.Color or COL.accent, BackgroundTransparency = 1,
-			TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 46), ZIndex = 43,
+			Text = string.upper(family) .. "  ·  " .. string.upper((weapon and weapon.Type) or ""),
+			Font = FONT, TextSize = 12, TextColor3 = color, BackgroundTransparency = 1,
+			TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, y + 30), ZIndex = 43,
 		}).Parent = card
 		create("TextLabel", {
-			Text = c.description or "", Font = FONT_R, TextSize = 14, TextColor3 = COL.text, BackgroundTransparency = 1,
+			Text = c.description or "", Font = FONT_R, TextSize = 13, TextColor3 = COL.text, BackgroundTransparency = 1,
 			TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-			Size = UDim2.new(1, 0, 0, 58), Position = UDim2.new(0, 0, 0, 70), ZIndex = 43,
+			Size = UDim2.new(1, 0, 0, 46), Position = UDim2.new(0, 0, 0, y + 50), ZIndex = 43,
 		}).Parent = card
-		statBar(card, 136, "Health", (stats.MaxHealth or 100) / STAT_MAX.MaxHealth, COL.bad)
-		statBar(card, 156, "Power", (stats.Damage or 5) / STAT_MAX.Damage, COL.accent)
-		statBar(card, 176, "Speed", ((stats.MoveSpeed or 16) - 12) / (STAT_MAX.MoveSpeed - 12), COL.good)
+		statBar(card, y + 100, "Health", (stats.MaxHealth or 100) / STAT_MAX.MaxHealth, COL.bad)
+		statBar(card, y + 118, "Power", (stats.Damage or 5) / STAT_MAX.Damage, COL.accent)
+		statBar(card, y + 136, "Speed", ((stats.MoveSpeed or 16) - 12) / (STAT_MAX.MoveSpeed - 12), COL.good)
 		create("TextLabel", {
 			Text = ("<b>Weapon</b>  %s\n<b>Skill</b>  %s"):format(weapon and weapon.Name or "?", ability and ability.Name or "?"),
-			Font = FONT_R, TextSize = 14, TextColor3 = COL.text, RichText = true, BackgroundTransparency = 1,
+			Font = FONT_R, TextSize = 13, TextColor3 = COL.text, RichText = true, BackgroundTransparency = 1,
 			TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top,
-			Size = UDim2.new(1, 0, 0, 40), Position = UDim2.new(0, 0, 0, 206), ZIndex = 43,
+			Size = UDim2.new(1, 0, 0, 36), Position = UDim2.new(0, 0, 0, y + 160), ZIndex = 43,
 		}).Parent = card
 		create("TextLabel", {
-			Text = ability and ability.Description or "", Font = FONT_R, TextSize = 13, TextColor3 = COL.dim,
+			Text = ability and ability.Description or "", Font = FONT_R, TextSize = 12, TextColor3 = COL.dim,
 			BackgroundTransparency = 1, TextWrapped = true, TextXAlignment = Enum.TextXAlignment.Left,
-			TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 52), Position = UDim2.new(0, 0, 0, 250), ZIndex = 43,
+			TextYAlignment = Enum.TextYAlignment.Top, Size = UDim2.new(1, 0, 0, 62), Position = UDim2.new(0, 0, 0, y + 198), ZIndex = 43,
 		}).Parent = card
 		local go = create("TextLabel", {
-			Text = "Choose", Font = FONT, TextSize = 18, TextColor3 = COL.bg, BackgroundColor3 = def.Color or COL.accent,
+			Text = "Choose " .. c.name, Font = FONT, TextSize = 17, TextColor3 = COL.bg, BackgroundColor3 = color,
 			Size = UDim2.new(1, 0, 0, 42), AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, 0), ZIndex = 43,
-			}, { corner(8) })
+			}, { corner(8),
+				create("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(175, 175, 175)) }),
+				create("UIStroke", { Color = color:Lerp(Color3.new(0, 0, 0), 0.5), Thickness = 1.5, ApplyStrokeMode = Enum.ApplyStrokeMode.Border }) })
 		go.Parent = card
+		-- hovering a hero brightens its frame
+		local st = card:FindFirstChildOfClass("UIStroke") :: UIStroke
+		card.MouseEnter:Connect(function() st.Thickness = 3; st.Transparency = 0 end)
+		card.MouseLeave:Connect(function() st.Thickness = 2; st.Transparency = 0.15 end)
 		card.Activated:Connect(function()
 			selectedClassId = c.id
 			Net:Get(Net.Names.SelectHero):FireServer(c.id)
@@ -1180,6 +1276,20 @@ function UIController:ShowHeroPick(profile, onDone: (() -> ())?)
 			if onDone then onDone() end
 		end)
 		card.Parent = row
+	end
+	if base then base:Destroy() end
+	-- the heroes turn gently on their spots
+	if #spin > 0 then
+		local t0 = os.clock()
+		local conn
+		conn = game:GetService("RunService").RenderStepped:Connect(function()
+			if not overlay.Parent then conn:Disconnect(); return end
+			local t = os.clock() - t0
+			for _, sp in spin do
+				local root = sp.model:FindFirstChild("HumanoidRootPart") :: BasePart?
+				if root then root.CFrame = CFrame.Angles(0, math.rad(20 + 28 * math.sin(t * 0.6 + sp.phase)), 0) end
+			end
+		end)
 	end
 end
 

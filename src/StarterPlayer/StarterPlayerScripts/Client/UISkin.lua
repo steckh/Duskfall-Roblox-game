@@ -80,7 +80,7 @@ end
 
 local function skinPanel(f: GuiObject)
 	if f.BackgroundTransparency > 0.4 then return end
-	if f.Name:match("Overlay$") then return end
+	if f.Name:match("Overlay$") or f.Name == "HeroPick" then return end
 	if not bigEnough(f, 90, 50) then return end
 	if f:GetAttribute(DONE) then return end
 	f:SetAttribute(DONE, true)

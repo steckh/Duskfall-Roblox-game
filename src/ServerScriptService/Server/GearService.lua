@@ -54,18 +54,7 @@ end
 -- What each hero wears in a slot with no gear in it, so a class reads at a
 -- glance (looks only: no stats). The client tints these "Class" pieces in the
 -- hero's colour and adds the class extras (hats, robes, quiver...).
-local OUTFITS: { [string]: { [string]: string } } = {
-	Warrior = { Helm = "Iron", Chest = "Iron", Gloves = "Iron", Boots = "Iron" },
-	Mage = { Chest = "Cloth", Boots = "Cloth" },
-	Ranger = { Helm = "Cloth", Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
-	Assassin = { Helm = "Cloth", Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
-	Frostweaver = { Chest = "Cloth", Boots = "Cloth" },
-	Berserker = { Helm = "Bone", Gloves = "Leather", Boots = "Leather" },
-	Duelist = { Chest = "Gilded", Gloves = "Leather", Boots = "Iron" },
-	Gunslinger = { Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
-	Reaper = { Helm = "Cloth", Chest = "Cloth", Boots = "Cloth" },
-	Tempest = { Chest = "Cloth", Boots = "Cloth" },
-}
+local OUTFITS = Gear.OUTFITS
 
 function GearService:LookFor(profile, classId: string): string
 	local parts = {}

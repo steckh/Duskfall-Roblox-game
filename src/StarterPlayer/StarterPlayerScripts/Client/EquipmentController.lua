@@ -1476,6 +1476,8 @@ function EquipmentController:Init(c)
 			end
 		end
 		ctx.spawnArc = spawnArc
+		-- dress a display model (menus): weapon, armour and pose from its attributes
+		ctx.dressDummy = function(model: Model) task.spawn(setup, model) end
 		ctx.playRollFor = function(char: Model)
 			local rig = rigs[char]
 			if rig then
