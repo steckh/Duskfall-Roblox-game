@@ -121,6 +121,8 @@ local function leaderstats(player: Player, profile)
 	end
 	local v = ls:FindFirstChild("Best Floor")
 	if v then v.Value = profile.BestFloor or 0 end
+	-- the castle's all-time board
+	if services.LeaderboardService then services.LeaderboardService:Note(player, profile.BestFloor or 0) end
 
 function PlayerManager:SyncProfile(player: Player)
 	local payload = buildProfilePayload(player)
