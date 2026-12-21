@@ -14,7 +14,7 @@ floor after floor of monsters, pick a boon each time you level up, and
 build your hero into something terrible. The Nightmare waits at floor 30.
 
 - 10 heroes: Warrior, Mage, Ranger and more, each with its own weapon and
-  ability. Three are free from the start.
+  ability. Five are free from the start.
 - 40 boons in 10 sets. Collect all four of a colour to unlock its set bonus.
 - A boss every five floors, and dozens of weapons and relics to find.
 - Your Echoes stay when you fall. Spend them in the castle on permanent
@@ -57,7 +57,7 @@ keep the subject centred.
 - [ ] Publish the latest build from Studio (File > Publish to Roblox)
 - [x] Create the "Soul Rewind" developer product (done: 3749621401)
 - [ ] Fill in the Maturity & Compliance questionnaire
-- [ ] Upload the icon and thumbnails, paste the description, set the genre
+- [x] Upload the icon and thumbnails, paste the description, set the genre (RPG / Action RPG)
 - [ ] Quick 2-player test: Studio > Test > Clients and Servers, 2 players
 - [ ] One run on a real phone
 - [ ] Settings > Permissions: set the experience to Public
