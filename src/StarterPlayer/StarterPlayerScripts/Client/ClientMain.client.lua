@@ -29,6 +29,7 @@ local PerfController = require(controllers.PerfController)
 local RestUI = require(controllers.RestUI)
 local VitalsFX = require(controllers.VitalsFX)
 local HubLife = require(controllers.HubLife)
+local UISkin = require(controllers.UISkin)
 
 -- shared client context
 local ctx = {
@@ -37,6 +38,7 @@ local ctx = {
 }
 
 -- init order: UI first (creates the ScreenGui others attach to)
+UISkin.Init() -- before the UI is built: dresses every menu as it appears
 UIController:Init(ctx)
 CombatFeedback:Init(ctx)
 Effects:Init(ctx)

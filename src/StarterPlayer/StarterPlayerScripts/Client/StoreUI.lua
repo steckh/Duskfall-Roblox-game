@@ -66,9 +66,14 @@ end
 
 local function card(parent: Instance, order: number, icon: string, color: Color3, title: string, blurb: string, badge: string?, rarity: string?): Frame
 	local c = make("Frame", {
-		BackgroundColor3 = COL.panel, BorderSizePixel = 0, LayoutOrder = order,
-	}, { corner(12), stroke(color, 0.55),
-		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(color:Lerp(COL.panel, 0.82), COL.panel) }) })
+		-- white fill so the gradient's colours show as they are
+		BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, LayoutOrder = order,
+	}, { corner(12), stroke(color, 0.35),
+		make("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+			ColorSequenceKeypoint.new(0, color:Lerp(COL.panel2, 0.72)),
+			ColorSequenceKeypoint.new(0.55, COL.panel2),
+			ColorSequenceKeypoint.new(1, COL.panel),
+		}) }) })
 	IconFactory.make(icon, { size = 56, color = color, rarity = rarity or "Epic", position = UDim2.fromOffset(14, 14), parent = c, zIndex = 2 })
 	label({ Text = title, Font = FONT_B, TextSize = 17, Size = UDim2.new(1, -90, 0, 22), Position = UDim2.fromOffset(80, 14) }).Parent = c
 	label({ Text = blurb, TextSize = 13, TextColor3 = COL.dim, TextYAlignment = Enum.TextYAlignment.Top,
@@ -272,9 +277,10 @@ local function build()
 	shade.Parent = gui
 	panel = make("Frame", {
 		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(1080, 640),
-		BackgroundColor3 = COL.bg, BorderSizePixel = 0,
+		BackgroundColor3 = COL.panel2, BorderSizePixel = 0,
 	}, { corner(14), stroke(COL.gold, 0.5, 2),
-		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(32, 26, 38), Color3.fromRGB(14, 12, 18)) }) })
+		-- a UIGradient multiplies the fill: light keys over the panel colour
+		make("UIGradient", { Rotation = 90, Color = ColorSequence.new(Color3.fromRGB(255, 240, 230), Color3.fromRGB(110, 100, 115)) }) })
 	local scale = make("UIScale", {})
 	scale.Parent = panel
 	local function fit()
