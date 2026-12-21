@@ -14,7 +14,8 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local ProjectileController = {}
 
 type Live = { model: Instance, origin: Vector3, dir: Vector3, speed: number, range: number,
-	t0: number, spin: number, light: PointLight?, style: string, color: Color3 }
+	t0: number, spin: number, light: PointLight?, style: string, color: Color3,
+	homing: number?, target: Model?, pos: Vector3?, flown: number? }
 local live: { [number]: Live } = {}
 local folder: Folder
 
@@ -213,6 +214,10 @@ function ProjectileController:Init()
 			live[d.id] = { model = body, origin = d.origin, dir = d.dir, speed = d.speed, range = d.range,
 				t0 = d.t0 or workspace:GetServerTimeNow(), spin = spin, light = nil, style = d.style, color = color }
 		end
+		if d.homing then
+			local s = live[d.id]
+			s.homing, s.target, s.pos, s.flown = d.homing, d.target, d.origin, 0
+		end
 		body.CFrame = CFrame.lookAt(d.origin, d.origin + d.dir)
 		body.Parent = folder
 	end)
@@ -229,7 +234,27 @@ function ProjectileController:Init()
 				drop(id, nil, false)
 				continue
 			end
-			local pos = s.origin + s.dir * math.min(dist, s.range)
+			local pos
+			if s.homing then
+				-- seeking bolt: fly step by step, bending toward the target like the server does
+				local step = math.max(0, math.min(dist, s.range) - (s.flown :: number))
+				local tg = s.target
+				if tg and tg.Parent and tg.PrimaryPart and not tg:GetAttribute("Dead") then
+					local to = tg.PrimaryPart.Position - (s.pos :: Vector3)
+					to = Vector3.new(to.X, 0, to.Z)
+					if to.Magnitude > 0.5 then
+						local want = to.Unit
+						local ang = math.acos(math.clamp(s.dir:Dot(want), -1, 1))
+						local turn = s.homing * (step / s.speed)
+						s.dir = ang <= turn and want or s.dir:Lerp(want, turn / ang).Unit
+					end
+				end
+				s.pos = (s.pos :: Vector3) + s.dir * step
+				s.flown = (s.flown :: number) + step
+				pos = s.pos
+			else
+				pos = s.origin + s.dir * math.min(dist, s.range)
+			end
 			local cf = CFrame.lookAt(pos, pos + s.dir)
 			if s.spin ~= 0 then
 				cf = CFrame.new(pos) * CFrame.Angles(0, t * s.spin, 0) * CFrame.Angles(0, 0, math.rad(90))

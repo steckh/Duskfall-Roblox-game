@@ -468,19 +468,22 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 end
 
 function CombatService:_resolveRanged(player, runState, weapon, root, dir)
-	-- a light snap: an enemy within 6 degrees of the shot gets it dead-on
+	-- a light snap: an enemy within a few degrees of the shot gets it dead-on.
+	-- Magic (tomes, staves, wands) snaps wider and its bolts seek their target.
+	local magic = weapon.Family == "Tome" or weapon.Family == "Staff" or weapon.Family == "Wand"
+	local target: Model? = nil
 	do
 		local flatDir = Vector3.new(dir.X, 0, dir.Z)
 		if flatDir.Magnitude > 0.01 then
 			flatDir = flatDir.Unit
-			local best, bestDot = nil, math.cos(math.rad(6))
+			local best, bestDot = nil, math.cos(math.rad(magic and 20 or 8))
 			for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range or 90) do
 				local er = enemy.PrimaryPart
 				if er then
 					local to = Vector3.new(er.Position.X - root.Position.X, 0, er.Position.Z - root.Position.Z)
 					if to.Magnitude > 0.5 then
 						local d = to.Unit:Dot(flatDir)
-						if d > bestDot then best, bestDot = to.Unit, d end
+						if d > bestDot then best, bestDot, target = to.Unit, d, enemy end
 					end
 				end
 			end
@@ -502,6 +505,7 @@ function CombatService:_resolveRanged(player, runState, weapon, root, dir)
 			range = weapon.Range, pierce = pierce,
 			damage = dmg, color = weapon.Color, owner = player, weaponId = weapon.Id,
 			style = ProjectileStyles.forWeapon(weapon), knockback = weapon.Knockback,
+			homing = magic and math.rad(240) or nil, target = magic and target or nil,
 		})
 		if crit then
 			Net:Get(Net.Names.CombatFeedback):FireClient(player, { kind = "critflash" })
