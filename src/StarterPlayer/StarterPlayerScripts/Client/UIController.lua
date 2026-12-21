@@ -2614,7 +2614,7 @@ function UIController:ShowRunEnd(d)
 	refs.runEndTitle.TextColor3 = (win or d.won) and COL.good or COL.bad
 	if refs.dawnOverlay then refs.dawnOverlay:Destroy(); refs.dawnOverlay = nil end
 	local className = d.classId and Classes[d.classId] and Classes[d.classId].Name or "Hero"
-	refs.runEndBody.Text = string.format(
+	refs.runEndBody.Text = (d.newBest and ('<font color="#E6B85C"><b>★ NEW RECORD!</b> Deeper than ever (was floor %d)</font>\n'):format(d.prevBest or 0) or "") .. string.format(
 		"%s  ·  Floor <b>%d</b>  ·  Level <b>%d</b>%s\nGold collected: %s%s\n\n<font color=\"#%s\"><b>◈ %s Echoes earned</b></font>%s\n<font color=\"#8C8478\">Spend Echoes in the castle on upgrades, heroes and looks.</font>\n\n<font color=\"#8C8478\">Seed: %s</font>",
 		className, d.floor, d.level,
 		d.killedBy and ("\n<font color=\"#E07060\">Slain by %s</font>"):format(d.killedBy) or "",

@@ -296,6 +296,8 @@ function RunManager:StartRun(player: Player, classId: string, seed: number?, pac
 		UpgradeStacks = {},
 		Potions = {},
 		DerivedStats = {},
+		-- the record going in (BestFloor rises as the hero descends)
+		StartBest = profile.BestFloor or 0,
 		ArenaOrigin = origin,
 		Floor_ = nil,
 		BossFloorCleared = 0,
@@ -542,7 +544,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		profile.LastRun = {
 			floor = runState.Floor, class = runState.ClassId, reason = reason,
 			killedBy = runState.LastHitBy, byBoss = runState.LastHitBoss,
-			newBest = runState.Floor > (profile.BestFloor or 0) and (profile.TotalRuns or 0) > 1,
+			newBest = runState.Floor > (runState.StartBest or 0) and (profile.TotalRuns or 0) > 1,
 			kills = runState.Kills or 0, gear = runState.GearFound or 0, heat = runState.Heat or 0,
 		}
 		if runState.Floor > (profile.BestFloor or 0) then
@@ -571,6 +573,8 @@ function RunManager:EndRun(player: Player, reason: string)
 		boons = runState.UpgradeStacks, classId = runState.ClassId,
 		killedBy = reason ~= "victory" and runState.LastHitBy or nil,
 		won = runState.Won == true,
+		newBest = runState.Floor > (runState.StartBest or 0) and (runState.StartBest or 0) > 0,
+		prevBest = runState.StartBest or 0,
 	})
 	runs[player] = nil
 	services.DataService:Save(player)
