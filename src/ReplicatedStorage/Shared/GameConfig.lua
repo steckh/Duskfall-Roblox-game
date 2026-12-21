@@ -82,6 +82,17 @@ end
 GameConfig.DataStoreName = "PlayerProfile_v1"
 GameConfig.DataStoreAutoSaveInterval = 60       -- seconds
 
+-- ===== floor size =====
+-- rooms per floor grow with depth; enemy XP and gold are scaled so a floor
+-- pays about what a 7-room floor did (the level curve was fitted to that)
+function GameConfig.RoomRange(floor: number): (number, number)
+	return math.min(6, 3 + math.floor(floor / 8)), math.min(12, 6 + math.floor(floor / 4))
+end
+function GameConfig.RoomRewardScale(floor: number): number
+	local lo, hi = GameConfig.RoomRange(floor)
+	return 7 / ((lo + hi) / 2)
+end
+
 -- ===== stat ceilings (RunManager:DeriveStats) =====
 GameConfig.MoveSpeedCap = 1.55    -- x base move speed
 GameConfig.AttackSpeedCap = 2.2   -- x base attack speed

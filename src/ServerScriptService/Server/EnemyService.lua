@@ -407,8 +407,10 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	model:SetAttribute("Tint", def.Color) -- death bursts take the enemy's colour
 	model:SetAttribute("IsBoss", def.IsBoss == true)
 	model:SetAttribute("Damage", damage)
-	model:SetAttribute("XPValue", def.XP)
-	model:SetAttribute("GoldValue", def.Gold)
+	-- bosses pay the same on every floor; room foes share a floor's worth
+	local share = def.IsBoss and 1 or GameConfig.RoomRewardScale(floor)
+	model:SetAttribute("XPValue", def.XP * share)
+	model:SetAttribute("GoldValue", def.Gold * share)
 	model:SetAttribute("Floor", floor)
 	model:SetAttribute("Ranged", def.Ranged == true)
 	nextUID += 1

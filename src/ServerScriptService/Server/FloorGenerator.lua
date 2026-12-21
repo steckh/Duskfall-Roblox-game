@@ -27,6 +27,7 @@
 local CollectionService = game:GetService("CollectionService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RNG = require(ReplicatedStorage.Shared.RNG)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local SceneOptimizer = require(script.Parent.SceneOptimizer)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 
@@ -1397,7 +1398,9 @@ end
 function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	applyBiome(floor)
 	local rng = RNG.new(seed + floor * 104729)
-	local roomCount = rng:Int(3, 11)
+	-- floors grow with depth: quick early ones (3-6 rooms), sprawling deep ones
+	local minRooms, maxRooms = GameConfig.RoomRange(floor)
+	local roomCount = rng:Int(minRooms, maxRooms)
 
 	-- 1) lay out rooms on a grid using a random walk so they're always connected
 	local occupied = {}            -- ["x,y"] = roomId
