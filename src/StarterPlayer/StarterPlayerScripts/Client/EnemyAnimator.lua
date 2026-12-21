@@ -297,12 +297,25 @@ local function setTelegraph(st: State, on: boolean)
 	end
 end
 
+local Perf = require(script.Parent.PerfController)
+local FAR_ANIM = 240   -- beyond this enemies hold still (another player's arena)
+local HALF_RATE = 90   -- on low devices, beyond this pose every other frame
+local frame = 0
 local function step(dt: number)
 	local now = os.clock()
+	frame += 1
+	local cam = workspace.CurrentCamera
+	local camPos = cam and cam.CFrame.Position
+	local low = Perf.low()
 	for model, st in states do
 		if not model.Parent or not st.joint.Parent then
 			states[model] = nil
 			continue
+		end
+		if camPos then
+			local d = (st.root.Position - camPos).Magnitude
+			if d > FAR_ANIM then continue end
+			if low and d > HALF_RATE and (frame + #model.Name) % 2 == 0 then continue end
 		end
 		local aSeq = (model:GetAttribute("AttackSeq") :: number?) or 0
 		if aSeq ~= st.attackSeq then

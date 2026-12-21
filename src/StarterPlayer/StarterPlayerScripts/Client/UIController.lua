@@ -890,7 +890,9 @@ function UIController:UpdateHUD(d)
 		for _, e in d.extraAbilities or {} do
 			if e.slot == slot then known = e end
 		end
-		s.frame.Visible = known ~= nil
+		-- on touch the Skill 2 / Skill 3 buttons show these instead
+		local touchNow = ctx.preferredInput and ctx.preferredInput() == Enum.PreferredInput.Touch
+		s.frame.Visible = known ~= nil and not touchNow
 		s.name.Text = known and known.name or ""
 		ctx.extraKnown[slot] = known ~= nil
 	end
@@ -2958,6 +2960,11 @@ function UIController:Init(c)
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
 	ctx.toast = function(text) UIController:Toast(text) end
 	ctx.onDeviceChanged = function() UIController:RefreshControlHints() end
+	ctx.slotRemaining = function(slot: number)
+		local s = refs.extraSlots and refs.extraSlots[slot]
+		if not s then return 0, 1 end
+		return (s.nextReady or 0) - os.clock(), s.total or 6
+	end
 	ctx.abilityRemaining = function()
 		return (refs.abilityNextReady or 0) - os.clock(), refs.abilityCooldownTotal or 6
 	end

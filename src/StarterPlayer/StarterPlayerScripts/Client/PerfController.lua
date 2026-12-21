@@ -37,6 +37,14 @@ local function isLow(): boolean
 	return UserInputService.TouchEnabled and not UserInputService.KeyboardEnabled
 end
 
+-- cached for other modules (Effects, EnemyAnimator): re-read every few seconds
+local lowCache, lowAt = false, -math.huge
+function PerfController.low(): boolean
+	local now = os.clock()
+	if now - lowAt > 3 then lowCache, lowAt = isLow(), now end
+	return lowCache
+end
+
 local function track(scene: Instance, d: Instance)
 	if tracked[d] then return end
 	if not (d:IsA("Light") or d:IsA("ParticleEmitter") or d:IsA("Beam")) then return end

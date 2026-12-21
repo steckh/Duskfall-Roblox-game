@@ -619,6 +619,11 @@ function InputController:Init(c)
 		for slot = 2, 3 do
 			local b = touchButtons["Ability" .. slot]
 			if b then b.Visible = inRun and ctx.extraKnown ~= nil and ctx.extraKnown[slot] == true end
+			local fill = cooldownFills["Ability" .. slot]
+			if fill and ctx.slotRemaining then
+				local r, t = ctx.slotRemaining(slot)
+				fill.Size = UDim2.fromScale(1, r > 0 and math.clamp(r / t, 0, 1) or 0)
+			end
 		end
 		local now = os.clock()
 		local dr = (ctx.dodgeReadyAt or 0) - now

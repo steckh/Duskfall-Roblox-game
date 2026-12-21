@@ -10,6 +10,8 @@ local Workspace = game:GetService("Workspace")
 local Debris = game:GetService("Debris")
 
 local Effects = {}
+local Perf = require(script.Parent.PerfController)
+local FAR_FX = 260 -- effects further than this from the camera aren't drawn
 
 local function quickPart(props): BasePart
 	local p = Instance.new("Part")
@@ -112,6 +114,7 @@ local function burst(at: Vector3, count: number, props)
 	pe.SpreadAngle = Vector2.new(180, 180)
 	for k, v in props do (pe :: any)[k] = v end
 	pe.Parent = anchor
+	if Perf.low() then count = math.ceil(count * 0.5) end
 	pe:Emit(count)
 	Debris:AddItem(anchor, 2.5)
 	return pe
@@ -124,6 +127,7 @@ local function flatRing(at: Vector3, size: number, color: Color3, transparency: 
 end
 
 local function flash(at: Vector3, color: Color3, range: number, time: number)
+	if Perf.low() then return end -- dynamic lights are the costliest thing on phones
 	local holder = quickPart({ Size = Vector3.new(0.2, 0.2, 0.2), Position = at, Transparency = 1, CastShadow = false })
 	local light = Instance.new("PointLight")
 	light.Color = color
@@ -1228,8 +1232,22 @@ local handlers: { [string]: (any) -> () } = {
 	Cleave = cleave,
 }
 
+-- where an effect happens, from whichever field it carries
+local function whereOf(d): Vector3?
+	for _, k in { "cframe", "position", "at", "origin", "from", "pos" } do
+		local v = d[k]
+		if typeof(v) == "CFrame" then return v.Position end
+		if typeof(v) == "Vector3" then return v end
+	end
+	return nil
+end
+
 function Effects:Handle(d)
 	local fn = handlers[d.name]
+	-- other players' fights (each in an arena far away) aren't worth drawing
+	local cam = Workspace.CurrentCamera
+	local at = whereOf(d)
+	if fn and cam and at and (at - cam.CFrame.Position).Magnitude > FAR_FX then return end
 	if fn then
 		local ok, err = pcall(fn, d)
 		if not ok then warn("[Effects] " .. tostring(err)) end
