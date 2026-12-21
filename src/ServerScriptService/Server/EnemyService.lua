@@ -382,7 +382,7 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	if not def then return nil end
 
 	local diff = GameConfig.GetFloorDifficulty(floor)
-	local health = def.MaxHealth * diff
+	local health = def.MaxHealth * diff * (def.IsBoss and GameConfig.BossHealthMult or 1)
 	local damage = def.Damage * GameConfig.GetFloorDamageScale(floor)
 	-- Pacts of the Deep chosen for the owner's run
 	local pacts: { [string]: boolean } = {}

@@ -1173,7 +1173,29 @@ local function rockFall(d)
 	end)
 end
 
+-- an AoE weapon's attack: a shockwave ring out to its reach and a flash at the hands
+local function pulse(d)
+	local cf = d.cframe
+	if not cf then return end
+	local col = d.color or Color3.fromRGB(190, 150, 255)
+	if d.flavour == "fire" then col = Color3.fromRGB(255, 120, 50)
+	elseif d.flavour == "storm" then col = Color3.fromRGB(150, 205, 255)
+	elseif d.flavour == "frost" then col = Color3.fromRGB(175, 230, 255) end
+	local r = math.clamp(d.radius or 12, 4, 40)
+	local ground = groundBelow(cf.Position)
+	local ring = flatRing(ground + Vector3.new(0, 0.25, 0), 2, col, 0.05)
+	expandFade(ring, Vector3.new(0.05, r * 2, r * 2), 0.35)
+	local ring2 = flatRing(ground + Vector3.new(0, 0.3, 0), 1.5, Color3.new(1, 1, 1), 0.3)
+	expandFade(ring2, Vector3.new(0.05, r * 1.3, r * 1.3), 0.25)
+	local orb = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(1.5, 1.5, 1.5),
+		CFrame = cf * CFrame.new(0, 1, -1.5), Color = col, Material = Enum.Material.Neon, Transparency = 0.1, CastShadow = false })
+	expandFade(orb, Vector3.new(6, 6, 6), 0.25)
+	local light = Instance.new("PointLight")
+	light.Color = col; light.Range = r; light.Brightness = 3; light.Parent = orb
+end
+
 local handlers: { [string]: (any) -> () } = {
+	Pulse = pulse,
 	LineWarn = lineWarn,
 	Blink = blink,
 	Summon = summon,

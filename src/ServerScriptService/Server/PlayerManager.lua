@@ -162,6 +162,11 @@ end
 
 local function onCharacterAdded(player: Player, character: Model)
 	local hum = character:WaitForChild("Humanoid", 5)
+	-- no passive health regen: drop Roblox's default "Health" script
+	task.spawn(function()
+		local regen = character:WaitForChild("Health", 5)
+		if regen and regen:IsA("Script") then regen:Destroy() end
+	end)
 	-- Land in the hub on (re)spawn unless an active run is repositioning us.
 	task.defer(function()
 		if services.RunManager and services.RunManager:GetRunState(player) then

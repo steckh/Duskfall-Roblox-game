@@ -70,8 +70,8 @@ local function stock(runState, shelf)
 	end
 	local cur = shelf.items.w1
 	if not (cur and cur.sold) then
-		local minRank = (runState.Floor or 1) >= 8 and 3 or 2
-		local wid = Weapons.randomDropId(nil, minRank) or Weapons.randomDropId()
+		-- the shop sells this hero's weapons, at the floor band's rarity
+		local wid = Weapons.classDropId(runState.ClassId, Weapons.dropRank(runState.Floor or 1, false))
 		if wid then
 			shelf.items.w1 = { kind = "weapon", id = wid, cost = price(runState, (RARITY_PRICE[Weapons[wid].Rarity] or 100) * 1.1) }
 		end

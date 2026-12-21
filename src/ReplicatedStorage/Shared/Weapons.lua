@@ -527,6 +527,110 @@ function Weapons.rank(id: string?): number
 	return (type(w) == "table" and RANK[w.Rarity]) or 1
 end
 
+-- ===== tiered family weapons =====
+-- Every family gets a Common, Uncommon, Rare and Epic weapon so each class has
+-- something to find in every floor band. Hand-made weapons keep their slot;
+-- the gaps are filled from the family's starter, hitting harder each tier.
+do
+	local NOUN = { Sword = "Blade", Axe = "Axe", Dagger = "Dagger", Mace = "Mace", Spear = "Spear", Scythe = "Scythe",
+		Bow = "Longbow", Crossbow = "Crossbow", Gun = "Pistol", Tome = "Grimoire", Wand = "Wand", Staff = "Staff" }
+	local TIER = {
+		{ rarity = "Common", prefix = "Iron", dmg = 1.35, cd = 1.0 },
+		{ rarity = "Uncommon", prefix = "Fine", dmg = 1.75, cd = 0.97 },
+		{ rarity = "Rare", prefix = "Runed", dmg = 2.3, cd = 0.94 },
+		{ rarity = "Epic", prefix = "Masterwork", dmg = 3.0, cd = 0.9 },
+	}
+	local RANKS = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
+	local starters, have = {}, {}
+	for id, w in Weapons do
+		if type(w) == "table" and w.Rarity then
+			local f = Weapons.familyOf(id)
+			if w.Starter then starters[f] = w
+			elseif not w.Premium then
+				have[f] = have[f] or {}
+				have[f][w.Relic and 5 or (RANKS[w.Rarity] or 1)] = true
+			end
+		end
+	end
+	for f, base in starters do
+		for r, t in TIER do
+			if not (have[f] and have[f][r]) then
+				local id = ("Gen_%s_%d"):format(f, r)
+				local w = table.clone(base)
+				w.Id = id
+				w.Name = t.prefix .. " " .. (NOUN[f] or f)
+				w.Rarity = t.rarity
+				w.Starter = nil
+				w.Damage = math.floor(base.Damage * t.dmg + 0.5)
+				w.Cooldown = math.floor(base.Cooldown * t.cd * 100 + 0.5) / 100
+				w.Description = ("A %s %s, better made than the one you started with."):format(t.rarity:lower(), (NOUN[f] or f):lower())
+				Weapons[id] = w
+			end
+		end
+	end
+end
+
+-- ===== class loot =====
+-- Each hero only finds weapons it can use.
+Weapons.CLASS_FAMILIES = {
+	Warrior = { "Sword", "Mace" },
+	Mage = { "Tome", "Wand", "Staff" },
+	Ranger = { "Bow", "Crossbow" },
+	Assassin = { "Dagger" },
+	Frostweaver = { "Staff", "Wand" },
+	Berserker = { "Axe", "Mace" },
+	Duelist = { "Spear", "Sword" },
+	Gunslinger = { "Gun", "Crossbow" },
+	Reaper = { "Scythe" },
+	Tempest = { "Wand", "Staff", "Tome" },
+}
+local RARITY_OF_RANK = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
+
+-- the rarity a drop rolls on a floor: floors 1-10 Common, 11-20 Uncommon,
+-- 21-30 Rare and so on; each band of ten adds 10% to the chance of one tier
+-- better (0% in the first band). Bosses get double that chance.
+function Weapons.dropRank(floor: number, isBoss: boolean?, rng): number
+	local band = math.floor((math.max(floor, 1) - 1) / 10)
+	local rank = math.min(5, band + 1)
+	local up = 0.10 * band * (isBoss and 2 or 1)
+	local roll = rng and rng:Float(0, 1) or math.random()
+	if rank < 5 and roll < up then rank += 1 end
+	return rank
+end
+
+-- a weapon this class can use at about `rank`: exact rarity first, then the
+-- nearest lower, then the nearest higher. Starters and Robux weapons never
+-- drop; relics count as Legendary.
+function Weapons.classDropId(classId: string, rank: number, rng): string?
+	local fams = Weapons.CLASS_FAMILIES[classId]
+	if not fams then return nil end
+	local byRank: { [number]: { string } } = {}
+	for id, w in Weapons do
+		if type(w) == "table" and w.Rarity and not w.Starter and not w.Premium
+			and table.find(fams, Weapons.familyOf(id)) then
+			local r = w.Relic and 5 or (RANK[w.Rarity] or 1)
+			byRank[r] = byRank[r] or {}
+			table.insert(byRank[r], id)
+		end
+	end
+	local order = { rank }
+	for d = 1, 4 do
+		if rank - d >= 1 then table.insert(order, rank - d) end
+	end
+	for d = 1, 4 do
+		if rank + d <= 5 then table.insert(order, rank + d) end
+	end
+	for _, r in order do
+		local list = byRank[r]
+		if list and #list > 0 then
+			table.sort(list)
+			return list[rng and rng:Int(1, #list) or math.random(1, #list)]
+		end
+	end
+	return nil
+end
+Weapons.RARITY_OF_RANK = RARITY_OF_RANK
+
 -- a random NON-starter weapon id, weighted by rarity (for loot drops)
 local DROP_WEIGHT = { Common = 0, Uncommon = 40, Rare = 24, Epic = 10, Legendary = 3 }
 function Weapons.randomDropId(rng, minRank: number?): string?

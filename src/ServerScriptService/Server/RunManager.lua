@@ -429,9 +429,9 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 	if not owner then return end
 	local runState = runs[owner]
 	if not runState or not runState.Alive then return end
-	local floorMult = 1 + (runState.Floor - 1) * 0.1
+	local floorMult = 1 + (runState.Floor - 1) * GameConfig.RewardFloorGrowth
 	local xp = math.floor((info.xp or 0) * floorMult * runState.Modifiers.XPMult)
-	local gold = math.floor((info.gold or 0) * floorMult * runState.Modifiers.GoldMult * ((runState.Pacts and runState.Pacts.Lean) and 0.65 or 1))
+	local gold = math.floor((info.gold or 0) * GameConfig.GoldScale * floorMult * runState.Modifiers.GoldMult * ((runState.Pacts and runState.Pacts.Lean) and 0.65 or 1))
 	RunManager:_awardXP(owner, runState, xp)
 	services.CombatService:OnKill(owner)
 	services.DataService:Discover(owner, "Foes", enemy:GetAttribute("EnemyId"))
@@ -440,7 +440,7 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 	if (runState.Modifiers.KillHealPct or 0) > 0 then
 		local hum = Util.getHumanoid(owner.Character)
 		if hum and hum.Health > 0 then
-			hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * runState.Modifiers.KillHealPct)
+			hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * math.min(0.025, runState.Modifiers.KillHealPct))
 		end
 	end
 	local dropPos = enemy.PrimaryPart and enemy.PrimaryPart.Position
@@ -455,12 +455,13 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 	elseif math.random() < 0.10 then
 		RunManager:GivePotion(owner, Potions.randomId())
 	end
-	-- weapon loot: bosses always drop one, others sometimes; deeper floors roll
-	-- better. It lands on the floor, where the player can equip it for this run,
-	-- and it is kept in the class's armory either way.
-	if info.isBoss or math.random() < (info.isElite and 0.4 or 0.08) then
-		local minRank = info.isBoss and 3 or math.max(info.isElite and 2 or 1, runState.Floor >= 10 and 3 or (runState.Floor >= 4 and 2 or 1))
-		local wid = Weapons.randomDropId(nil, minRank) or Weapons.randomDropId()
+	-- weapon loot is rare and only ever for this hero's class. Its rarity
+	-- follows the floor band (see Weapons.dropRank). It lands on the floor,
+	-- where the player can equip it for this run, and it is kept in the
+	-- class's armory either way.
+	if math.random() < (info.isBoss and 0.35 or (info.isElite and 0.06 or 0.012)) then
+		local rank = Weapons.dropRank(runState.Floor or 1, info.isBoss == true)
+		local wid = Weapons.classDropId(runState.ClassId, rank)
 		if wid then
 			RunManager:AddWeapon(owner, runState.ClassId, wid)
 			if dropPos then

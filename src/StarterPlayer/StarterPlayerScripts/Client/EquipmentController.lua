@@ -96,7 +96,7 @@ local GRIPS: { [string]: Grip } = {
 	Wand = { len = 2.0, grip = 0.14, hold = "blade", anim = "cast" },
 	Spear = { len = 7, grip = 0.32, hold = "upright", anim = "slash" },
 	Scythe = { len = 6, grip = 0.34, hold = "upright", anim = "heavy" },
-	Staff = { len = 6, grip = 0.34, hold = "upright", anim = "cast" },
+	Staff = { len = 6, grip = 0.34, hold = "upright", anim = "staff" },
 	Bow = { len = 4.6, grip = 0.4, hold = "upright", anim = "cast" },
 	Crossbow = { len = 3, grip = 0.3, hold = "gun", anim = "cast" },
 	Gun = { len = 2.2, grip = 0.22, hold = "gun", anim = "cast" },
@@ -237,6 +237,17 @@ local SWINGS: { [string]: { Key } } = {
 			ls = { 18, 0, -24 }, le = { 40, 0, 0 }, waist = { 14, 4, 0 }, neck = { 8, 0, 0 } } },
 		{ t = 0.64, p = { rs = { 34, 4, 0 }, re = { 10, 0, 0 }, rw = { -60, 0, 0 },
 			ls = { 18, 0, -24 }, le = { 40, 0, 0 }, waist = { 18, 4, 0 }, neck = { 8, 0, 0 } } },
+		{ t = 1.0, p = {} },
+	},
+	-- staff: raised high in both hands, then driven down and forward at the target
+	staff = {
+		{ t = 0.0, p = {} },
+		{ t = 0.3, p = { rs = { 160, -8, 0 }, re = { 20, 0, 0 }, ls = { 150, 12, 0 }, le = { 30, 0, 0 },
+			waist = { -10, 0, 0 }, neck = { -12, 0, 0 } } },
+		{ t = 0.5, p = { rs = { 70, -6, 0 }, re = { 10, 0, 0 }, ls = { 80, 20, 0 }, le = { 20, 0, 0 },
+			waist = { 18, 0, 0 }, neck = { 10, 0, 0 } } },
+		{ t = 0.7, p = { rs = { 66, -6, 0 }, re = { 12, 0, 0 }, ls = { 70, 20, 0 }, le = { 24, 0, 0 },
+			waist = { 14, 0, 0 }, neck = { 8, 0, 0 } } },
 		{ t = 1.0, p = {} },
 	},
 	-- cast / shoot: the weapon thrust out toward the target, then drawn back
@@ -403,6 +414,7 @@ local COMBOS: { [string]: { string } } = {
 	slash = { "slashR", "slashL", "chop" },
 	heavy = { "chop", "slashR" },
 	cast = { "cast" },
+	staff = { "staff" },
 }
 -- the slash arc for each swing: start and end angles across the front (+ is
 -- the hero's left), tilt of the plane, and the moment in the swing it plays
@@ -1204,7 +1216,7 @@ end
 local function stepRig(rig: Rig, dt: number)
 	local char = rig.char
 	local g = GRIPS[rig.family] or GRIPS.Sword
-	local melee = g.anim ~= "cast"
+	local melee = g.anim ~= "cast" and g.anim ~= "staff"
 	local now = os.clock()
 
 	-- armed stance fades in while in a run (Hub heroes walk relaxed)

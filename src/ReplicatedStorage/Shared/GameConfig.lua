@@ -20,8 +20,8 @@ GameConfig.HealOnFloorClearPct = 0.25          -- heal % of max HP after clearin
 GameConfig.UpgradeChoicesPerLevel = 3          -- how many boons offered on level up
 
 -- ===== Leveling =====
-GameConfig.BaseXPToLevel = 25
-GameConfig.XPCurveGrowth = 1.22                 -- xp-to-next multiplier per level
+GameConfig.BaseXPToLevel = 35
+GameConfig.XPCurveGrowth = 1.27                 -- xp-to-next multiplier per level
 GameConfig.MaxRunLevel = 50
 
 -- ===== Combat feel =====
@@ -57,6 +57,11 @@ end
 function GameConfig.IsBossFloor(floor: number): boolean
 	return floor % GameConfig.FloorsPerBoss == 0
 end
+
+-- ===== Rewards =====
+GameConfig.GoldScale = 0.5          -- every enemy's gold is scaled by this
+GameConfig.RewardFloorGrowth = 0.04 -- XP and gold per kill grow this much a floor
+GameConfig.BossHealthMult = 2.5     -- bosses are this much tougher than their table HP
 
 -- ===== DataStore =====
 GameConfig.DataStoreName = "PlayerProfile_v1"

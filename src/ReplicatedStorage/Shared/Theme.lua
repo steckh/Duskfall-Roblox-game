@@ -51,6 +51,12 @@ export type Biome = {
 	FogEnd: number,
 	Haze: Color3,
 	Tint: Color3,
+	-- stone surfaces. The generated PBR stone (Custom) ignores part colour, so
+	-- only the first biome uses it; deeper biomes use built-in materials, which
+	-- take the biome's stone colours and read as a different place.
+	Custom: boolean?,
+	WallMaterial: Enum.Material?,
+	FloorMaterial: Enum.Material?,
 }
 
 local BIOMES: { Biome } = {
@@ -58,6 +64,7 @@ local BIOMES: { Biome } = {
 		-- the top of the dungeon: an old mine, shored with timber and still lit
 		Name = "The Old Workings",
 		Wild = 0,
+		Custom = true,
 		StoneDark = Color3.fromRGB(48, 42, 38),
 		StoneMid = Color3.fromRGB(72, 64, 58),
 		StoneLight = Color3.fromRGB(100, 90, 80),
@@ -77,10 +84,11 @@ local BIOMES: { Biome } = {
 		-- the same works, given up: broken shoring, dead lanterns
 		Name = "Forsaken Delvings",
 		Wild = 0.35,
-		StoneDark = Color3.fromRGB(40, 36, 40),
-		StoneMid = Color3.fromRGB(62, 56, 60),
-		StoneLight = Color3.fromRGB(88, 80, 84),
-		Floor = Color3.fromRGB(70, 64, 64),
+		WallMaterial = Enum.Material.Slate, FloorMaterial = Enum.Material.Cobblestone,
+		StoneDark = Color3.fromRGB(56, 54, 62),
+		StoneMid = Color3.fromRGB(84, 80, 90),
+		StoneLight = Color3.fromRGB(112, 106, 116),
+		Floor = Color3.fromRGB(86, 80, 82),
 		Dirt = Color3.fromRGB(74, 60, 50),
 		Crystal = Color3.fromRGB(150, 118, 180),
 		CrystalCore = Color3.fromRGB(220, 200, 250),
@@ -95,10 +103,11 @@ local BIOMES: { Biome } = {
 	{
 		Name = "Amethyst Hollows",
 		Wild = 0.7,
-		StoneDark = Color3.fromRGB(38, 34, 46),
-		StoneMid = Color3.fromRGB(58, 52, 66),
-		StoneLight = Color3.fromRGB(82, 74, 88),
-		Floor = Color3.fromRGB(66, 60, 64),
+		WallMaterial = Enum.Material.Rock, FloorMaterial = Enum.Material.Slate,
+		StoneDark = Color3.fromRGB(58, 44, 78),
+		StoneMid = Color3.fromRGB(84, 66, 108),
+		StoneLight = Color3.fromRGB(116, 96, 140),
+		Floor = Color3.fromRGB(78, 66, 90),
 		Dirt = Color3.fromRGB(70, 56, 46),
 		Crystal = Color3.fromRGB(118, 70, 196),
 		CrystalCore = Color3.fromRGB(196, 150, 255),
@@ -113,10 +122,11 @@ local BIOMES: { Biome } = {
 	{
 		Name = "Frostvein Depths",
 		Wild = 0.85,
-		StoneDark = Color3.fromRGB(32, 38, 48),
-		StoneMid = Color3.fromRGB(52, 60, 72),
-		StoneLight = Color3.fromRGB(84, 94, 106),
-		Floor = Color3.fromRGB(62, 66, 72),
+		WallMaterial = Enum.Material.Glacier, FloorMaterial = Enum.Material.Slate,
+		StoneDark = Color3.fromRGB(70, 96, 124),
+		StoneMid = Color3.fromRGB(104, 136, 166),
+		StoneLight = Color3.fromRGB(150, 182, 208),
+		Floor = Color3.fromRGB(96, 112, 130),
 		Dirt = Color3.fromRGB(60, 58, 58),
 		Crystal = Color3.fromRGB(84, 150, 206),
 		CrystalCore = Color3.fromRGB(205, 240, 255),
@@ -131,10 +141,11 @@ local BIOMES: { Biome } = {
 	{
 		Name = "Emberdeep",
 		Wild = 1,
-		StoneDark = Color3.fromRGB(36, 30, 30),
-		StoneMid = Color3.fromRGB(58, 46, 42),
-		StoneLight = Color3.fromRGB(86, 68, 58),
-		Floor = Color3.fromRGB(64, 54, 50),
+		WallMaterial = Enum.Material.Basalt, FloorMaterial = Enum.Material.CrackedLava,
+		StoneDark = Color3.fromRGB(42, 30, 28),
+		StoneMid = Color3.fromRGB(66, 44, 38),
+		StoneLight = Color3.fromRGB(96, 62, 48),
+		Floor = Color3.fromRGB(70, 48, 40),
 		Dirt = Color3.fromRGB(76, 52, 38),
 		Crystal = Color3.fromRGB(196, 84, 40),
 		CrystalCore = Color3.fromRGB(255, 200, 120),

@@ -23,9 +23,9 @@ local DropService = {}
 local services
 
 -- tuning
-local HEALTH_DROP_CHANCE = 0.28      -- chance an enemy also drops a health orb
+local HEALTH_DROP_CHANCE = 0.02      -- chance an enemy also drops a health orb (rare on purpose)
 local HEALTH_ORB_PCT = 0.12          -- heals 12% of max health
-local BOSS_HEALTH_ORBS = 4           -- bosses always drop several health orbs
+local BOSS_HEALTH_ORBS = 1           -- a boss leaves one heart
 local ORB_LIFETIME = 25              -- seconds before an uncollected orb despawns
 local PICKUP_RADIUS = 5
 

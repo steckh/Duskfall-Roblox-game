@@ -67,6 +67,15 @@ local FLOOR_MAT = Theme.Materials.CaveFloor
 local function stoneVariant(p: BasePart)
 	local pos = p.Position
 	local i = math.floor(math.abs(pos.X * 0.13 + pos.Z * 0.29 + pos.Y * 0.07)) + 1
+	if not BIOME.Custom then
+		-- deeper biomes: a built-in stone that takes the biome's colours
+		if p.Material == WALL_MAT.Material then
+			p.Material = BIOME.WallMaterial or WALL_MAT.Material
+		elseif p.Material == FLOOR_MAT.Material then
+			p.Material = BIOME.FloorMaterial or FLOOR_MAT.Material
+		end
+		return
+	end
 	if p.Material == WALL_MAT.Material then
 		p.MaterialVariant = Theme.variant(WALL_MAT, i)
 	elseif p.Material == FLOOR_MAT.Material then

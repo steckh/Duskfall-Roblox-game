@@ -236,7 +236,8 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 		end
 		-- lifesteal (capped so it can't make you unkillable)
 		if runState and runState.Modifiers.Lifesteal > 0 then
-			local heal = amount * math.min(0.3, runState.Modifiers.Lifesteal)
+			-- lifesteal is capped low: staying alive should cost something
+			local heal = amount * math.min(0.08, runState.Modifiers.Lifesteal)
 			local phum = Util.getHumanoid(opts.attacker.Character)
 			if phum then phum.Health = math.min(phum.MaxHealth, phum.Health + heal) end
 		end
@@ -611,12 +612,34 @@ function CombatService:_resolveRanged(player, runState, weapon, root, dir)
 end
 
 function CombatService:_resolveAoE(player, runState, weapon, root)
+	local hitAt = {}
 	for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range) do
 		local dmg, crit = computeOutgoing(runState, weapon)
 		CombatService:ApplyDamageToEnemy(enemy, dmg, {
 			attacker = player, knockFrom = root.Position,
 			knockback = weapon.Knockback, isCrit = crit, weaponId = weapon.Id,
 		})
+		if enemy.PrimaryPart and #hitAt < 4 then table.insert(hitAt, enemy.PrimaryPart.Position) end
+	end
+	-- the burst everyone sees: a ring the size of the reach, flavoured by the weapon
+	local trait = Weapons.traitOf and Weapons.traitOf(weapon.Id)
+	local kind = (trait and trait.kind) or ""
+	local flavour = (weapon.Id == "Inferno" or kind == "burn") and "fire"
+		or ((weapon.Id == "StormCaller" or kind == "chain") and "storm")
+		or ((weapon.Id == "FrostNova" or kind == "chill") and "frost")
+		or "arcane"
+	Net:Get(Net.Names.PlayEffect):FireAllClients({
+		name = "Pulse", userId = player.UserId, cframe = root.CFrame, radius = weapon.Range,
+		color = weapon.Color, flavour = flavour,
+	})
+	if flavour == "storm" then
+		for _, p in hitAt do
+			Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Lightning", cframe = CFrame.new(p) })
+		end
+	elseif flavour == "fire" then
+		for _, p in hitAt do
+			Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Explosion", cframe = CFrame.new(p) })
+		end
 	end
 end
 
