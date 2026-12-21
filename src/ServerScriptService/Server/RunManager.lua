@@ -182,6 +182,7 @@ local function neutralModifiers()
 		BerserkerActive = false,
 		KillHealPct = 0, AbilityCooldownMult = 1, ExtraChoices = 0,
 		DamageReductionPct = 0, ExecuteBonus = 0,
+		BurnChance = 0, ChillChance = 0, ChainChance = 0, BurnVuln = 0,
 		-- the Soul Tree's passives
 		RollCooldownMult = 1, ManaRegenMult = 1, LastStand = false, GeodeChanceMult = 1,
 	}

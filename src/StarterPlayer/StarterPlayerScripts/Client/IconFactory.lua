@@ -287,6 +287,7 @@ IconFactory.GLYPHS = G
 IconFactory.TAG = {
 	Might = "sword", Guard = "shield", Swift = "wing", Precision = "target",
 	Blood = "drop", Arcane = "star", Fortune = "coin", Volley = "arrows", Thorns = "thorns",
+	Elements = "flask",
 }
 IconFactory.SLOT = { Helm = "helm", Chest = "plate", Gloves = "fist", Boots = "boot", Charm = "gem" }
 IconFactory.WEAPON_FAMILY = {

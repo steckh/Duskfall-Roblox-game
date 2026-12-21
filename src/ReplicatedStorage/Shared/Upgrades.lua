@@ -170,6 +170,24 @@ local Upgrades: { [string]: any } = {
 		Stats = { { "Thorns", 0.4, "%" }, { "Armor", 3, "+" }, { "Max health", 1.15, "x" } },
 		Apply = function(r) r.Modifiers.ThornsPct += 0.40; r.Modifiers.ArmorAdd += 3; r.Modifiers.MaxHealthMult *= 1.15 end },
 
+	-- ===== Elements: status on any weapon =====
+	Kindling = { Tag = "Elements", Rarity = "Common", Name = "Kindling", Icon = "flask",
+		Description = "15% chance on hit to set the foe burning (40% of the hit over 2.5s).", Stats = { { "Burn chance", 0.15, "%" } },
+		Apply = function(r) r.Modifiers.BurnChance = (r.Modifiers.BurnChance or 0) + 0.15 end },
+	Frostbite = { Tag = "Elements", Rarity = "Uncommon", Name = "Frostbite", Icon = "gem",
+		Description = "20% chance on hit to chill the foe (30% slower for 2s).", Stats = { { "Chill chance", 0.2, "%" } },
+		Apply = function(r) r.Modifiers.ChillChance = (r.Modifiers.ChillChance or 0) + 0.2 end },
+	Static = { Tag = "Elements", Rarity = "Rare", Name = "Static", Icon = "bolt",
+		Description = "12% chance on hit for lightning to arc to 2 more foes.", Stats = { { "Arc chance", 0.12, "%" } },
+		Apply = function(r) r.Modifiers.ChainChance = (r.Modifiers.ChainChance or 0) + 0.12 end },
+	Wildfire = { Tag = "Elements", Rarity = "Epic", Name = "Wildfire", Icon = "burst",
+		Description = "+15% burn chance, and burning foes take 20% more damage.",
+		Stats = { { "Burn chance", 0.15, "%" }, { "Vs burning", 1.2, "x" } },
+		Apply = function(r)
+			r.Modifiers.BurnChance = (r.Modifiers.BurnChance or 0) + 0.15
+			r.Modifiers.BurnVuln = (r.Modifiers.BurnVuln or 0) + 0.2
+		end },
+
 	-- ===== Legendary one-offs: no set =====
 	GlassCannon = { Rarity = "Legendary", Name = "Glass Cannon", Icon = "cannon",
 		Description = "+80% damage, but -40% max health.", Stats = { { "Damage", 1.8, "x" }, { "Max health", 0.6, "x" } },
@@ -244,6 +262,14 @@ Upgrades.Sets = {
 	Volley = { Tag = "Volley", Name = "Barrage", Color = Color3.fromRGB(120, 220, 140),
 		Description = "+1 projectile and +1 pierce.",
 		Apply = function(r) r.Modifiers.ProjectilesAdd += 1; r.Modifiers.PierceAdd += 1 end },
+	Elements = { Tag = "Elements", Name = "Elementalist", Color = Color3.fromRGB(255, 150, 70),
+		Description = "+10% chance for every elemental effect (burn, chill, arc).",
+		Apply = function(r)
+			local m = r.Modifiers
+			m.BurnChance = (m.BurnChance or 0) + 0.1
+			m.ChillChance = (m.ChillChance or 0) + 0.1
+			m.ChainChance = (m.ChainChance or 0) + 0.1
+		end },
 	Thorns = { Tag = "Thorns", Name = "Briarheart", Color = Color3.fromRGB(110, 160, 80),
 		Description = "Reflect 25% more damage, and +3 armor.",
 		Apply = function(r) r.Modifiers.ThornsPct += 0.25; r.Modifiers.ArmorAdd += 3 end },

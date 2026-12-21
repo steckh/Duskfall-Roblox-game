@@ -127,6 +127,9 @@ local function dot(enemy: Model, player: Player, total: number, dur: number, kin
 	if n >= MAX_DOTS or total < 1 then return end
 	enemy:SetAttribute("Dots", n + 1)
 	statusFx(enemy, kind, dur)
+	if kind == "burn" then
+		enemy:SetAttribute("BurnUntil", math.max(os.clock() + dur, (enemy:GetAttribute("BurnUntil") :: number?) or 0))
+	end
 	local ticks = math.max(1, math.floor(dur / 0.5))
 	task.spawn(function()
 		for _ = 1, ticks do
@@ -234,6 +237,11 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 		if exec > 0 and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < 0.35 then
 			amount *= 1 + exec
 		end
+		-- Wildfire: burning foes take more
+		local vuln = runState and runState.Modifiers.BurnVuln or 0
+		if vuln > 0 and os.clock() < ((enemy:GetAttribute("BurnUntil") :: number?) or 0) then
+			amount *= 1 + vuln
+		end
 		-- lifesteal (capped so it can't make you unkillable)
 		if runState and runState.Modifiers.Lifesteal > 0 then
 			-- lifesteal is capped low: staying alive should cost something
@@ -266,6 +274,22 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	if not opts.dot then services.EnemyService:FlashHit(enemy) end
 	if opts.weaponId and opts.attacker and hum.Health > 0 then
 		applyTrait(enemy, opts.attacker, amount, opts.weaponId)
+	end
+	-- Elements boons: burn, chill and arc on any hit (not from other procs)
+	if opts.attacker and not opts.dot and not opts.sig and hum.Health > 0 then
+		local rs = services.RunManager:GetRunState(opts.attacker)
+		local m = rs and rs.Modifiers
+		if m then
+			if (m.BurnChance or 0) > 0 and math.random() < m.BurnChance then
+				dot(enemy, opts.attacker, amount * 0.4, 2.5, "burn")
+			end
+			if (m.ChillChance or 0) > 0 and math.random() < m.ChillChance then
+				slow(enemy, 0.3, 2, "chill")
+			end
+			if (m.ChainChance or 0) > 0 and math.random() < m.ChainChance then
+				chain(enemy, opts.attacker, amount, 2)
+			end
+		end
 	end
 
 	-- knockback
