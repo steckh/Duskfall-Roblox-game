@@ -20,8 +20,12 @@ GameConfig.HealOnFloorClearPct = 0.25          -- heal % of max HP after clearin
 GameConfig.UpgradeChoicesPerLevel = 3          -- how many boons offered on level up
 
 -- ===== Leveling =====
-GameConfig.BaseXPToLevel = 35
-GameConfig.XPCurveGrowth = 1.27                 -- xp-to-next multiplier per level
+-- XP to the next level: 40 + 54 * (level-1)^1.4. Tuned against the floors'
+-- real XP so a run reaches about level 3 after floor 1, 7 at the first boss,
+-- 13 by floor 10, 21 by floor 20 and 27 at the Nightmare.
+GameConfig.BaseXPToLevel = 40
+GameConfig.XPCurveScale = 54
+GameConfig.XPCurvePower = 1.4
 GameConfig.MaxRunLevel = 50
 
 -- ===== Combat feel =====
@@ -35,8 +39,10 @@ GameConfig.DamageNumberLifetime = 1.0
 -- 23x at 20, 121x at 30), which outran any build: deep foes became sponges.
 -- This curve matches the old one through floor 10, then grows gently
 -- (about 10x at floor 20, 18x at 30, 29x at 40).
-GameConfig.FloorHealthLinear = 0.25
-GameConfig.FloorHealthQuad = 0.012
+-- Balance pass 2: gentler again (x3.6 at floor 10, x8 at 20, x13 at 30), so
+-- normal foes take about 3 hits at floor 5 and 5-6 deep down.
+GameConfig.FloorHealthLinear = 0.18
+GameConfig.FloorHealthQuad = 0.002
 function GameConfig.GetFloorDifficulty(floor: number): number
 	local f = math.max(floor - 1, 0)
 	return 1 + GameConfig.FloorHealthLinear * f + GameConfig.FloorHealthQuad * f * f
@@ -51,7 +57,7 @@ function GameConfig.GetFloorDamageScale(floor: number): number
 end
 
 function GameConfig.GetXPToLevel(level: number): number
-	return math.floor(GameConfig.BaseXPToLevel * (GameConfig.XPCurveGrowth ^ (level - 1)))
+	return math.floor(GameConfig.BaseXPToLevel + GameConfig.XPCurveScale * math.max(level - 1, 0) ^ GameConfig.XPCurvePower)
 end
 
 function GameConfig.IsBossFloor(floor: number): boolean
@@ -59,9 +65,18 @@ function GameConfig.IsBossFloor(floor: number): boolean
 end
 
 -- ===== Rewards =====
-GameConfig.GoldScale = 0.5          -- every enemy's gold is scaled by this
-GameConfig.RewardFloorGrowth = 0.04 -- XP and gold per kill grow this much a floor
-GameConfig.BossHealthMult = 2.5     -- bosses are this much tougher than their table HP
+GameConfig.GoldScale = 0.35         -- every enemy's gold is scaled by this
+GameConfig.RewardFloorGrowth = 0    -- XP and gold per kill grow this much a floor
+                                    -- (deeper foes already give more)
+GameConfig.ShopPriceGrowth = 0.18   -- shop prices rise this much a floor
+-- Bosses: table HP x BossHealthMult, +3% a floor. They no longer ride the
+-- normal HP curve, which stacked on their own table growth and made deep
+-- bosses take minutes. Aim: ~25s at floor 5 up to ~55s for the Nightmare.
+GameConfig.BossHealthMult = 3.1
+GameConfig.BossFloorGrowth = 0.03
+function GameConfig.GetBossHealthScale(floor: number): number
+	return GameConfig.BossHealthMult * (1 + GameConfig.BossFloorGrowth * math.max(floor - 1, 0))
+end
 
 -- ===== DataStore =====
 GameConfig.DataStoreName = "PlayerProfile_v1"

@@ -17,6 +17,7 @@ local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local RNG = require(ReplicatedStorage.Shared.RNG)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local SpecialRooms = {}
 local services
@@ -36,7 +37,7 @@ local RARITY_PRICE = {
 	Common = 40, Uncommon = 75, Rare = 130, Epic = 220, Legendary = 350,
 }
 local function price(runState, base: number): number
-	local scaled = base * (1 + 0.1 * math.max(0, (runState.Floor or 1) - 1))
+	local scaled = base * (1 + GameConfig.ShopPriceGrowth * math.max(0, (runState.Floor or 1) - 1))
 	return math.max(5, math.floor(scaled / 5 + 0.5) * 5)
 end
 
@@ -151,7 +152,7 @@ function SpecialRooms:OpenShop(player, room, pedestal)
 	if not shelf then
 		shelf = { rerolls = 0, items = {} }
 		stock(runState, shelf)
-		shelf.items.h1 = { kind = "heal", cost = price(runState, 30) }
+		shelf.items.h1 = { kind = "heal", cost = price(runState, 60) }
 		shops[player][key] = shelf
 	end
 	openShop[player] = key

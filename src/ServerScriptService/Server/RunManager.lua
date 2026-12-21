@@ -343,7 +343,8 @@ function RunManager:StartRun(player: Player, classId: string, seed: number?, pac
 		runState.Floor = skipped
 		runState.BossFloorCleared = math.floor(skipped / 5)
 		runState.Gold += skipped * 45
-		local bonus = math.min(14, math.floor(skipped * 0.75 + 0.5))
+		-- about the level a run would have reached by then (GameConfig XP curve)
+		local bonus = math.min(26, math.floor(skipped * 1.2 + 0.5))
 		for _ = 1, bonus do
 			runState.Level += 1
 			services.UpgradeService:Offer(player, runState)
