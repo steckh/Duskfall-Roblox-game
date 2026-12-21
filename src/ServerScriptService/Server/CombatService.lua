@@ -348,8 +348,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	end
 	-- Last Stand (Soul Tree): once per floor, a killing blow leaves 1 health
 	-- (not while a spawn shield is up: that hit wouldn't land anyway)
-	-- (retired: no free survives. Kept inert so old saved runs load cleanly.)
-	if false and runState and runState.Modifiers.LastStand and not runState.LastStandUsed and amount >= hum.Health
+	if runState and runState.Modifiers.LastStand and not runState.LastStandUsed and amount >= hum.Health
 		and not player.Character:FindFirstChildOfClass("ForceField") then
 		runState.LastStandUsed = true
 		amount = math.max(0, hum.Health - 1)

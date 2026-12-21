@@ -79,11 +79,9 @@ local NODES: { Node } = {
 	{ Id = "ManaTide", Name = "Mana Tide", Kind = "passive", Icon = "rune", Ranks = 1, Cost = 3, Per = 0, Fmt = "flat", Spent = 6,
 		Text = "Mana refills 60% faster.",
 		Apply = function(m) m.ManaRegenMult = (m.ManaRegenMult or 1) * 1.6 end },
-	-- (this slot was Last Stand, a free survive every floor: no more free
-	-- second chances. The id stays so heroes who bought it keep the node.)
-	{ Id = "LastStand", Name = "Killing Edge", Kind = "passive", Icon = "crown", Ranks = 1, Cost = 5, Per = 0, Fmt = "flat", Spent = 15,
-		Text = "+25% damage to foes under 35% health.",
-		Apply = function(m) m.ExecuteBonus = (m.ExecuteBonus or 0) + 0.25 end },
+	{ Id = "LastStand", Name = "Last Stand", Kind = "passive", Icon = "crown", Ranks = 1, Cost = 5, Per = 0, Fmt = "flat", Spent = 15,
+		Text = "Once per floor, a killing blow leaves you at 1 health and untouchable for 2s.",
+		Apply = function(m) m.LastStand = true end },
 	{ Id = "GeodeSense", Name = "Geode Sense", Kind = "passive", Icon = "gem", Ranks = 1, Cost = 5, Per = 0, Fmt = "flat", Spent = 15,
 		Text = "Soul Geodes grow 50% more often on your floors.",
 		Apply = function(m) m.GeodeChanceMult = (m.GeodeChanceMult or 1) * 1.5 end },
