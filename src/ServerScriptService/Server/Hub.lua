@@ -1178,28 +1178,132 @@ local function soulTree(pos: Vector3)
 	lbl.Text = "Soul Tree — press E"; lbl.Parent = bb
 end
 
+-- The forge: a brick hearth with a bed of live coals under an iron hood and
+-- chimney, bellows on its flank, an anvil with a hot ingot, a steaming quench
+-- barrel and the smith's tools on the wall. Built from parts (no mesh) so it
+-- matches the castle's stone. The hearth is the "forge" station.
 local function forgeSmithy(pos: Vector3)
-	local furnace = box("HubInteract", Vector3.new(7, 6, 6), CFrame.new(pos + Vector3.new(0, 3, 2)), { Color = Color3.fromRGB(86, 82, 80), Material = Enum.Material.Slate })
-	furnace:SetAttribute("HubInteract", "forge")
-	local m = prop("Forge", pos + Vector3.new(0, 0, 3), 180, 1.4)
-	if m then furnace.Transparency = 1 end
-	local mouth = P({ Name = "ForgeMouth", Size = Vector3.new(3.4, 2.4, 1), Position = pos + Vector3.new(0, 2.6, -1.4),
-		Color = Color3.fromRGB(255, 130, 40), Material = Enum.Material.Neon, Transparency = 0.1, CanCollide = false })
-	if m then mouth.Transparency = 1 end
-	local fire = Instance.new("Fire"); fire.Heat = 9; fire.Size = 5; fire.Color = Color3.fromRGB(255, 160, 50); fire.SecondaryColor = Color3.fromRGB(255, 70, 10); fire.Parent = mouth
-	local fl = Instance.new("PointLight"); fl.Color = Color3.fromRGB(255, 150, 60); fl.Brightness = 5; fl.Range = 30; fl.Shadows = true; fl.Parent = mouth
-	-- hood and flue up through the aisle vault
-	box("ForgeHood", Vector3.new(10, 3, 9), CFrame.new(pos + Vector3.new(0, 15, 3)), { Color = Color3.fromRGB(60, 56, 56), Material = Enum.Material.Slate })
-	box("ForgeFlue", Vector3.new(4, AISLE_CEIL - 16, 4), CFrame.new(pos + Vector3.new(0, 16 + (AISLE_CEIL - 16) / 2, 3)), { Color = Color3.fromRGB(70, 66, 64), Material = Enum.Material.Brick })
-	box("AnvilStump", Vector3.new(2.4, 3, 2.4), CFrame.new(pos + Vector3.new(-6, 1.5, -3)), { Color = WOOD, Material = Enum.Material.Wood })
-	box("AnvilBody", Vector3.new(3, 1.1, 1.5), CFrame.new(pos + Vector3.new(-6, 3.5, -3)), { Color = Color3.fromRGB(48, 48, 54), Material = Enum.Material.Metal })
-	box("AnvilHorn", Vector3.new(1.4, 0.8, 1), CFrame.new(pos + Vector3.new(-7.6, 3.5, -3)), { Color = Color3.fromRGB(48, 48, 54), Material = Enum.Material.Metal })
-	box("Ingot", Vector3.new(1.2, 0.3, 0.6), CFrame.new(pos + Vector3.new(-6, 4.2, -3)), { Color = Color3.fromRGB(255, 150, 60), Material = Enum.Material.Neon }, GLOW)
-	box("Trough", Vector3.new(4, 1.6, 2), CFrame.new(pos + Vector3.new(6, 0.8, -3)), { Color = Color3.fromRGB(70, 52, 34), Material = Enum.Material.Wood })
-	box("TroughWater", Vector3.new(3.6, 0.4, 1.7), CFrame.new(pos + Vector3.new(6, 1.5, -3)), { Color = Color3.fromRGB(60, 110, 140), Material = Enum.Material.Glass, Transparency = 0.35 }, GLOW)
-	weaponRack(pos + Vector3.new(10, 0, 4), -90)
+	local g = pos + Vector3.new(0, 1, 0)
+	local function at(x: number, y: number, z: number): CFrame return CFrame.new(g + Vector3.new(x, y, z)) end
+	local BRICK = { Material = Enum.Material.Brick, Color = Color3.fromRGB(92, 60, 52) }
+	local SOOT = { Material = Enum.Material.Slate, Color = Color3.fromRGB(46, 42, 44) }
+	local IRON = { Material = Enum.Material.Metal, Color = Color3.fromRGB(44, 42, 46) }
+	local STEEL = { Material = Enum.Material.Metal, Color = Color3.fromRGB(70, 72, 80) }
+	local COPPER = { Material = Enum.Material.Metal, Color = Color3.fromRGB(168, 98, 54) }
+	local OAK = { Material = Enum.Material.Wood, Color = WOOD }
+	local LEATHER = { Material = Enum.Material.Leather, Color = Color3.fromRGB(96, 58, 34) }
+
+	-- flagstones under the whole smithy
+	box("ForgeFloor", Vector3.new(22, 0.3, 16), at(0, 0.15, 0), { Material = Enum.Material.Slate, Color = Color3.fromRGB(84, 78, 76) })
+
+	-- the hearth (the station), its stone lip and the coal bed in it
+	local hearth = box("HubInteract", Vector3.new(9, 3.4, 7), at(0, 1.7, 3), BRICK)
+	hearth:SetAttribute("HubInteract", "forge")
+	box("HearthLip", Vector3.new(9.6, 0.5, 7.6), at(0, 3.65, 3), SOOT)
+	box("HearthLipFront", Vector3.new(9.6, 0.9, 0.6), at(0, 0.45, -0.6), SOOT)
+	local coals = box("Coals", Vector3.new(5.6, 0.4, 3.8), at(0, 3.95, 2.6), { Material = Enum.Material.Neon, Color = Color3.fromRGB(200, 70, 24) }, GLOW)
+	local fire = Instance.new("Fire"); fire.Heat = 7; fire.Size = 4; fire.Color = Color3.fromRGB(255, 150, 50); fire.SecondaryColor = Color3.fromRGB(255, 60, 10); fire.Parent = coals
+	local fl = Instance.new("PointLight"); fl.Color = Color3.fromRGB(255, 140, 60); fl.Brightness = 4; fl.Range = 32; fl.Shadows = true; fl.Parent = coals
+	local sparks = Instance.new("ParticleEmitter")
+	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 210, 120), Color3.fromRGB(255, 80, 20))
+	sparks.LightEmission = 1; sparks.Size = NumberSequence.new(0.18, 0); sparks.Rate = 9
+	sparks.Lifetime = NumberRange.new(1.2, 2.2); sparks.Speed = NumberRange.new(3, 7); sparks.SpreadAngle = Vector2.new(25, 25)
+	sparks.Acceleration = Vector3.new(0, 2, 0); sparks.Parent = coals
+	-- lumps of coal, some still glowing
+	for k = 1, 14 do
+		local x, z = rng:NextNumber(-2.5, 2.5), rng:NextNumber(1, 4.2)
+		local hot = k % 3 == 0
+		P({ Name = "Coal", Shape = Enum.PartType.Ball, Size = Vector3.one * rng:NextNumber(0.5, 0.9), CFrame = at(x, 4.2, z),
+			Material = hot and Enum.Material.Neon or Enum.Material.Basalt, Color = hot and Color3.fromRGB(255, 90, 30) or Color3.fromRGB(28, 26, 28),
+			CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
+	end
+
+	-- back wall with the tools hung on it
+	box("ForgeBackWall", Vector3.new(11, 9, 1.4), at(0, 4.5, 7.2), BRICK)
+	box("ForgeBackWallCap", Vector3.new(11.6, 0.6, 1.8), at(0, 9.2, 7.2), SOOT)
+	for k, x in { -3.6, -2.2, 2.2, 3.6 } do
+		box("ToolPeg", Vector3.new(0.25, 0.25, 0.8), at(x, 7.6, 6.3), IRON, DECOR)
+		if k % 2 == 1 then
+			-- tongs: two long jaws
+			for _, dx in { -0.12, 0.12 } do
+				box("Tongs", Vector3.new(0.14, 3.2, 0.14), at(x + dx, 6, 6.1) * CFrame.Angles(0, 0, dx * 0.6), STEEL, DECOR)
+			end
+		else
+			-- a hammer hung by its handle
+			box("HungHammer", Vector3.new(0.22, 2.4, 0.22), at(x, 6.3, 6.1), OAK, DECOR)
+			box("HungHammerHead", Vector3.new(1.1, 0.5, 0.5), at(x, 5.1, 6.1), STEEL, DECOR)
+		end
+	end
+
+	-- the hood: iron slabs narrowing upward, riveted, on two iron posts
+	for k, d in { { 10, 7.6, 10.6 }, { 8, 6.2, 11.8 }, { 6, 4.8, 13 }, { 4.4, 3.6, 14.2 } } do
+		box("ForgeHood", Vector3.new(d[1], 1.25, d[2]), at(0, d[3], 3.6 + k * 0.35), IRON)
+	end
+	box("HoodBand", Vector3.new(10.2, 0.3, 7.8), at(0, 10.05, 3.95), COPPER, DECOR)
+	for _, x in { -4.6, 4.6 } do
+		box("HoodPost", Vector3.new(0.5, 6.3, 0.5), at(x, 7.1, -0.2), IRON)
+		for _, y in { 10.6, 11.0 } do
+			P({ Name = "Rivet", Shape = Enum.PartType.Ball, Size = Vector3.one * 0.3, CFrame = at(x * 0.98, y, 0.2),
+				Material = Enum.Material.Metal, Color = Color3.fromRGB(110, 106, 104), CanCollide = false, CanQuery = false, CanTouch = false })
+		end
+	end
+	-- the chimney, up through the aisle vault
+	local flueH = AISLE_CEIL - 15
+	box("ForgeFlue", Vector3.new(3.6, flueH, 3.6), at(0, 14.8 + flueH / 2, 5.3), BRICK)
+
+	-- bellows on the left, piped into the hearth
+	local bel = at(-6.2, 2.2, 3)
+	box("BellowsBoard", Vector3.new(1.8, 0.25, 3.6), bel * CFrame.new(0, 0.7, 0) * CFrame.Angles(math.rad(-6), 0, 0), OAK)
+	box("BellowsBoard", Vector3.new(1.8, 0.25, 3.6), bel * CFrame.new(0, -0.7, 0) * CFrame.Angles(math.rad(6), 0, 0), OAK)
+	box("BellowsHide", Vector3.new(1.6, 1.2, 3), bel, LEATHER)
+	box("BellowsHandle", Vector3.new(0.25, 0.25, 2), bel * CFrame.new(0, 0.9, -2.4), OAK)
+	cylinder("BellowsPipe", g + Vector3.new(-5, 2.2, 3), Vector3.xAxis, 1.8, 0.5, COPPER)
+	box("BellowsStand", Vector3.new(1.4, 1.2, 1.4), at(-6.2, 0.6, 3), OAK)
+
+	-- the anvil on its stump, a glowing bar and a hammer on its face
+	local av = at(-4.5, 0, -4)
+	cylinder("AnvilStump", (av * CFrame.new(0, 0.8, 0)).Position, Vector3.yAxis, 1.6, 2.8, OAK)
+	box("AnvilFoot", Vector3.new(2.6, 0.5, 1.6), av * CFrame.new(0, 1.85, 0), STEEL)
+	box("AnvilWaist", Vector3.new(1.3, 0.8, 1), av * CFrame.new(0, 2.5, 0), STEEL)
+	box("AnvilFace", Vector3.new(3, 0.65, 1.4), av * CFrame.new(0.2, 3.2, 0), STEEL)
+	box("AnvilHorn", Vector3.new(1.4, 0.65, 1.4), av * CFrame.new(-2.0, 3.2, 0) * CFrame.Angles(0, math.rad(180), math.rad(90)), STEEL, nil, "WedgePart")
+	box("AnvilHeel", Vector3.new(0.4, 0.4, 0.4), av * CFrame.new(1.4, 3.65, 0), STEEL, DECOR)
+	local bar = box("HotBar", Vector3.new(1.6, 0.22, 0.4), av * CFrame.new(0.3, 3.65, -0.1), { Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 150, 60) }, GLOW)
+	local bl = Instance.new("PointLight"); bl.Color = Color3.fromRGB(255, 150, 70); bl.Brightness = 1.6; bl.Range = 8; bl.Parent = bar
+	box("AnvilHammer", Vector3.new(0.2, 0.2, 2), av * CFrame.new(0.6, 3.65, 0.9) * CFrame.Angles(0, math.rad(25), 0), OAK, DECOR)
+	box("AnvilHammerHead", Vector3.new(0.9, 0.45, 0.45), av * CFrame.new(1.0, 3.75, 0.0) * CFrame.Angles(0, math.rad(25), 0), STEEL, DECOR)
+	-- where the Smith's hammer strikes (Hub.buildSmith reads this)
+	Hub.points.anvil = (av * CFrame.new(0.2, 3.6, 0)).Position
+
+	-- quench barrel, steaming
+	local qb = g + Vector3.new(5.2, 0, -3.6)
+	barrel(qb)
+	local water = cylinder("QuenchWater", qb + Vector3.new(0, 3.35, 0), Vector3.yAxis, 0.2, 2.2,
+		{ Material = Enum.Material.Glass, Color = Color3.fromRGB(50, 90, 110), Transparency = 0.25 }, GLOW)
+	local steam = Instance.new("ParticleEmitter")
+	steam.Texture = "rbxasset://textures/particles/smoke_main.dds"
+	steam.Color = ColorSequence.new(Color3.fromRGB(220, 220, 225))
+	steam.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.85), NumberSequenceKeypoint.new(1, 1) })
+	steam.Size = NumberSequence.new(0.8, 2.6); steam.Rate = 3; steam.Lifetime = NumberRange.new(2, 3)
+	steam.Speed = NumberRange.new(1, 2); steam.SpreadAngle = Vector2.new(15, 15); steam.Parent = water
+
+	-- coal heap and ingots stacked by the hearth
+	for k = 1, 9 do
+		P({ Name = "CoalHeap", Shape = Enum.PartType.Ball, Size = Vector3.one * rng:NextNumber(0.8, 1.3),
+			CFrame = at(6.4 + rng:NextNumber(-0.8, 0.8), 0.5 + (k > 6 and 0.7 or 0), 3 + rng:NextNumber(-1, 1)),
+			Material = Enum.Material.Basalt, Color = Color3.fromRGB(30, 28, 30) })
+	end
+	for k = 0, 2 do
+		box("Ingot", Vector3.new(1.2, 0.35, 0.55), at(6.6, 0.5 + k * 0.36, -0.6 + (k % 2) * 0.3) * CFrame.Angles(0, math.rad(k * 12), 0),
+			{ Material = Enum.Material.Metal, Color = Color3.fromRGB(150, 150, 160) }, DECOR)
+	end
+
+	weaponRack(pos + Vector3.new(10.5, 0, 4), -90)
 	prop("ArmorStand", Vector3.new(pos.X + 10, G, pos.Z - 6), -90, 1.3)
-	local sign = box("ForgeSign", Vector3.new(6, 2.5, 0.3), CFrame.new(pos + Vector3.new(0, 11, -2)), { Color = Color3.fromRGB(50, 38, 26), Material = Enum.Material.Wood }, DECOR)
+	-- the sign over the hearth
+	local sign = box("ForgeSign", Vector3.new(5, 2, 0.3), at(0, 17.5, 3.3), { Color = Color3.fromRGB(50, 38, 26), Material = Enum.Material.Wood }, DECOR)
+	box("ForgeSignTrim", Vector3.new(5.4, 2.4, 0.2), at(0, 17.5, 3.4), COPPER, DECOR)
 	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 170, 0, 50); bb.AlwaysOnTop = false; bb.MaxDistance = 80; bb.Adornee = sign; bb.Parent = sign
 	local lbl = Instance.new("TextLabel"); lbl.BackgroundTransparency = 1; lbl.Size = UDim2.new(1, 0, 1, 0)
 	lbl.Font = Enum.Font.Fondamento; lbl.TextSize = 24; lbl.TextColor3 = Color3.fromRGB(255, 205, 130); lbl.TextStrokeTransparency = 0.3
@@ -1473,7 +1577,7 @@ function Hub.buildSmith()
 	local hub = workspace:FindFirstChild("Hub")
 	if not hub or hub:FindFirstChild("Smith") then return end
 	local pos = Hub.points.forge
-	local anvil = pos + Vector3.new(-6, 0, -3)
+	local anvil = pos + Vector3.new(-4.5, 0, -4)
 	-- behind the anvil, facing out into the nave where players walk in
 	local stand = anvil + Vector3.new(3.3, 0, 0)
 
@@ -1555,7 +1659,7 @@ function Hub.buildSmith()
 	-- he works the anvil: raise, strike, sparks. Joint transforms and
 	-- particle bursts don't replicate, so each client plays it (Client/HubLife)
 	local sparkAt = Instance.new("Attachment"); sparkAt.Name = "SmithSparks"; sparkAt.Parent = workspace.Terrain
-	sparkAt.WorldPosition = anvil + Vector3.new(0, 4.3, 0)
+	sparkAt.WorldPosition = anvil + Vector3.new(0.2, 4.6, 0)
 	local sparks = Instance.new("ParticleEmitter")
 	sparks.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	sparks.Color = ColorSequence.new(Color3.fromRGB(255, 200, 90), Color3.fromRGB(255, 90, 20))
