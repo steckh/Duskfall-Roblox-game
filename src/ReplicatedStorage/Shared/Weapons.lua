@@ -224,7 +224,7 @@ local Weapons: { [string]: Weapon } = {
 	},
 	FrayedBow = {
 		Id = "FrayedBow", Name = "Frayed Bow", Type = "Ranged", Family = "Bow",
-		Damage = 6, Range = 60, Cooldown = 0.70, Knockback = 10, ProjectileSpeed = 120,
+		Damage = 6, Range = 60, Cooldown = 0.62, Knockback = 10, ProjectileSpeed = 120,
 		Rarity = "Common", Starter = true, Color = Color3.fromRGB(120, 95, 65),
 		Description = "A worn shortbow with a fraying string.",
 	},
@@ -254,7 +254,7 @@ local Weapons: { [string]: Weapon } = {
 	},
 	WornStaff = {
 		Id = "WornStaff", Name = "Worn Staff", Type = "AoE", Family = "Staff",
-		Damage = 8, Range = 14, Cooldown = 1.00, Knockback = 24,
+		Damage = 8, Range = 14, Cooldown = 0.90, Knockback = 24,
 		Rarity = "Common", Starter = true, Color = Color3.fromRGB(120, 200, 255),
 		Description = "A cracked staff that coughs out a weak burst.",
 	},

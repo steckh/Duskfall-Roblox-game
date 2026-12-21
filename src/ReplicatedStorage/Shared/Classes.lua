@@ -49,7 +49,7 @@ local Classes: { [string]: Class } = {
 		Id = "Ranger", Name = "Ranger",
 		Description = "Mobile archer. Fast, pierces enemies, kites well.",
 		BaseStats = {
-			MaxHealth = 110, Damage = 4, MoveSpeed = 24, AttackSpeed = 1.1,
+			MaxHealth = 110, Damage = 6, MoveSpeed = 24, AttackSpeed = 1.1,
 			CritChance = 0.12, CritMult = 1.5, Armor = 1,
 		},
 		StartingWeapon = "FrayedBow", Ability = "Dash",
@@ -69,7 +69,7 @@ local Classes: { [string]: Class } = {
 		Id = "Frostweaver", Name = "Frostweaver",
 		Description = "Crowd-control specialist. Frost bursts slow everything.",
 		BaseStats = {
-			MaxHealth = 120, Damage = 5, MoveSpeed = 21, AttackSpeed = 1.0,
+			MaxHealth = 120, Damage = 6, MoveSpeed = 21, AttackSpeed = 1.0,
 			CritChance = 0.06, CritMult = 1.5, Armor = 2,
 		},
 		StartingWeapon = "WornStaff", Ability = "FrostNova",
