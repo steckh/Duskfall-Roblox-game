@@ -396,6 +396,13 @@ function RunManager:AdvanceFloor(player: Player)
 	services.DropService:ClearForOwner(player.UserId)
 	local floorData = services.FloorGenerator:Build(floor, runState.Seed, runState.ArenaOrigin)
 	runState.Floor_ = floorData
+	-- every 10 floors the exit room holds a rest site
+	if RunManager.isRestFloor(floor) and not (floor == GameConfig.FinalFloor and not runState.Endless) then
+		local exitRoom = floorData.rooms and floorData.rooms[floorData.exitRoomId]
+		if exitRoom and exitRoom.center and floorData.model then
+			RunManager:_buildRestSite(floorData.model, exitRoom.center)
+		end
+	end
 	-- Last Stand comes back on every floor; a Soul Geode may have grown here
 	runState.LastStandUsed = false
 	if services.SoulService then services.SoulService:MaybeSpawnGeode(player, runState, floorData, floor) end
@@ -728,5 +735,237 @@ function RunManager:CleanupPlayer(player: Player)
 	if runs[player] then
 		RunManager:EndRun(player, "leave")
 	end
+end
+
+-- ===== rest sites and saved runs =====
+-- Every 10 floors (10, 20, 30...) the exit door is a rest site: keep going,
+-- or return to that depth's lobby with the run saved in the profile.
+-- RunManager:SuspendRun / ResumeRun / AbandonSavedRun. While a run is saved
+-- the castle's upgrades are locked (RunManager:UpgradesLocked).
+
+function RunManager.isRestFloor(floor: number): boolean
+	return floor > 0 and floor % 10 == 0
+end
+
+-- run-only values that are not saved (instances, timers, per-floor state)
+local NOT_SAVED = {
+	Player = true, ArenaOrigin = true, Floor_ = true, DerivedStats = true, SafeCFrame = true,
+	FloorToken = true, DownToken = true, Downed = true, Buying = true, AwaitingDawn = true,
+	AwaitingRest = true, Alive = true,
+}
+-- a copy that a DataStore can hold: numbers, strings, booleans and tables of them
+local function storable(v, depth: number): any
+	local t = typeof(v)
+	if t == "number" then
+		if v ~= v then return nil end
+		return math.clamp(v, -1e12, 1e12)
+	elseif t == "string" or t == "boolean" then
+		return v
+	elseif t == "table" and depth < 6 then
+		local out = {}
+		local n = #v
+		for k, x in v do
+			local kt = typeof(k)
+			-- a DataStore table is a list or a dictionary, never both
+			if (n == 0 and kt == "string") or (n > 0 and kt == "number" and k >= 1 and k <= n and k % 1 == 0) then
+				local c = storable(x, depth + 1)
+				if c ~= nil then out[k] = c end
+			end
+		end
+		return out
+	end
+	return nil
+end
+
+function RunManager:GetSavedRun(player: Player)
+	local profile = services.DataService:Get(player)
+	local saved = profile and profile.SavedRun
+	return type(saved) == "table" and saved or nil
+end
+
+-- the castle's upgrades wait until a saved run is finished
+function RunManager:UpgradesLocked(player: Player, quiet: boolean?): boolean
+	if not RunManager:GetSavedRun(player) then return false end
+	if not quiet then
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = "You have a saved run. Resume it or abandon it before upgrading or starting another.", rarity = "Common",
+		})
+	end
+	return true
+end
+
+-- a campfire with bedrolls in the exit room of a rest floor
+function RunManager:_buildRestSite(parent: Instance, center: Vector3)
+	local site = Instance.new("Model")
+	site.Name = "RestSite"
+	local function part(props)
+		local p = Instance.new("Part")
+		p.Anchored = true
+		p.TopSurface = Enum.SurfaceType.Smooth
+		p.BottomSurface = Enum.SurfaceType.Smooth
+		for k, v in props do (p :: any)[k] = v end
+		p.Parent = site
+		return p
+	end
+	-- find the floor under the room's centre
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { parent }
+	local hit = workspace:Raycast(center + Vector3.new(0, 30, 0), Vector3.new(0, -80, 0), params)
+	local base = hit and hit.Position or center
+	local o = CFrame.new(base)
+	part({ Name = "Stones", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 7, 7), CanCollide = false,
+		CFrame = o * CFrame.new(0, 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Cobblestone, Color = Color3.fromRGB(96, 90, 86) })
+	local fire = part({ Name = "Embers", Size = Vector3.new(2.4, 1, 2.4), CanCollide = false, CFrame = o * CFrame.new(0, 1.1, 0),
+		Material = Enum.Material.Neon, Color = Color3.fromRGB(255, 130, 40) })
+	local f = Instance.new("Fire"); f.Color = Color3.fromRGB(255, 150, 50); f.SecondaryColor = Color3.fromRGB(200, 60, 20); f.Size = 6; f.Parent = fire
+	local l = Instance.new("PointLight"); l.Color = Color3.fromRGB(255, 170, 90); l.Range = 30; l.Brightness = 2; l.Parent = fire
+	for i = 1, 3 do
+		local a = i * math.pi * 2 / 3
+		part({ Name = "Bedroll", Size = Vector3.new(3, 0.6, 6), CanCollide = false,
+			CFrame = o * CFrame.new(math.cos(a) * 7, 0.3, math.sin(a) * 7) * CFrame.Angles(0, -a, 0),
+			Material = Enum.Material.Fabric, Color = ({ Color3.fromRGB(130, 56, 44), Color3.fromRGB(64, 90, 66), Color3.fromRGB(110, 92, 58) })[i] })
+	end
+	site.Parent = parent
+end
+
+-- the hero reached the exit of floor 10, 20, 30...: ask what next
+function RunManager:OfferRest(player: Player)
+	local runState = runs[player]
+	if not runState or not runState.Alive or runState.AwaitingRest then return end
+	runState.AwaitingRest = true
+	-- the rest site lives up to its name, a little
+	if not runState.Rested or runState.Rested < runState.Floor then
+		runState.Rested = runState.Floor
+		local hum = Util.getHumanoid(player.Character)
+		if hum and hum.Health > 0 then hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * 0.25) end
+	end
+	local band = services.SanctuaryService.bandFor(runState.Floor)
+	Net:Get(Net.Names.RestOffer):FireClient(player, {
+		floor = runState.Floor, lobby = services.SanctuaryService.NAMES[band],
+	})
+end
+
+function RunManager:HandleRestChoice(player: Player, choice: string)
+	local runState = runs[player]
+	if not runState or not runState.Alive or not runState.AwaitingRest then return end
+	runState.AwaitingRest = false
+	if choice == "continue" then
+		services.RoomController:Stop(player)
+		RunManager:AdvanceFloor(player)
+	elseif choice == "lobby" then
+		RunManager:SuspendRun(player)
+	end
+	-- "stay": the panel closed; walking back to the door asks again
+end
+
+-- tear down what a run has in the world (floor, foes, drops, timers)
+local function clearRunWorld(player: Player, runState)
+	services.RoomController:Stop(player)
+	if runState.Floor_ and runState.Floor_.model then runState.Floor_.model:Destroy() end
+	for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
+		if enemy:GetAttribute("RunOwnerUserId") == player.UserId then enemy:Destroy() end
+	end
+	services.CombatService:ClearPlayer(player)
+	services.DropService:ClearForOwner(player.UserId)
+	services.AbilityService:Clear(player)
+	services.UpgradeService:Clear(player)
+	services.SpecialRooms:Clear(player)
+end
+
+function RunManager:SuspendRun(player: Player)
+	local runState = runs[player]
+	local profile = services.DataService:Get(player)
+	if not runState or not profile then return end
+	local saved = {}
+	for k, v in runState do
+		if typeof(k) == "string" and not NOT_SAVED[k] and k:sub(1, 1) ~= "_" then
+			local c = storable(v, 0)
+			if c ~= nil then saved[k] = c end
+		end
+	end
+	local hum = Util.getHumanoid(player.Character)
+	saved.HealthFrac = (hum and hum.MaxHealth > 0) and math.clamp(hum.Health / hum.MaxHealth, 0.05, 1) or 1
+	saved.SavedAt = os.time()
+	profile.SavedRun = saved
+	if runState._diedConn then runState._diedConn:Disconnect() end
+	runState.Alive = false
+	clearRunWorld(player, runState)
+	runs[player] = nil
+	lastPlayedClass[player] = runState.ClassId
+	services.DataService:Save(player)
+	services.PlayerManager:SyncProfile(player)
+	local root = Util.getRoot(player.Character)
+	if root then root.Anchored = false end
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("Run saved at floor %d. Resume it here whenever you're ready, even after leaving the game."):format(runState.Floor),
+		rarity = "Epic",
+	})
+	services.SanctuaryService:SendTo(player, services.SanctuaryService.bandFor(runState.Floor))
+end
+
+-- rebuild a live run from the saved one (shared by resume and abandon)
+local function restore(player: Player, saved)
+	local runState = table.clone(saved)
+	runState.Player = player
+	runState.Alive = true
+	runState.DerivedStats = {}
+	runState.Modifiers = runState.Modifiers or neutralModifiers()
+	runState.UpgradeStacks = runState.UpgradeStacks or {}
+	runState.Potions = runState.Potions or {}
+	runState.SetBonuses = runState.SetBonuses or {}
+	runState.Pacts = runState.Pacts or {}
+	runState.HealthFrac = nil
+	runState.SavedAt = nil
+	arenaIndexCounter += 1
+	runState.ArenaOrigin = Vector3.new(arenaIndexCounter * 1000, 200, 0)
+	return runState
+end
+
+function RunManager:ResumeRun(player: Player)
+	if runs[player] then return end
+	local profile = services.DataService:Get(player)
+	local saved = RunManager:GetSavedRun(player)
+	if not profile or not saved then return end
+	local character = player.Character
+	local hum = character and Util.getHumanoid(character)
+	if not character or not hum or hum.Health <= 0 then return end
+	local runState = restore(player, saved)
+	local frac = saved.HealthFrac or 1
+	profile.SavedRun = nil
+	runs[player] = runState
+	selectedClass[player] = runState.ClassId
+	local w = Weapons[runState.WeaponId]
+	character:SetAttribute("WeaponGlow", w and (w.Relic and "Relic" or w.Rarity) or nil)
+	character:SetAttribute("RollCooldownMult", runState.Modifiers.RollCooldownMult ~= 1 and runState.Modifiers.RollCooldownMult or nil)
+	character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
+	character:SetAttribute("HeroOutfit", runState.ClassId)
+	character:SetAttribute("GearLook", services.GearService:LookFor(profile, runState.ClassId))
+	services.CosmeticService:Apply(player)
+	RunManager:DeriveStats(runState)
+	hum.Health = math.max(1, hum.MaxHealth * frac)
+	local diedConn
+	diedConn = hum.Died:Connect(function()
+		if diedConn then diedConn:Disconnect() end
+		RunManager:EndRun(player, "death")
+	end)
+	runState._diedConn = diedConn
+	if services.LightingController then services.LightingController:ApplyCave(runState.Floor + 1) end
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("The descent resumes: floor %d."):format(runState.Floor + 1), rarity = "Rare",
+	})
+	RunManager:AdvanceFloor(player)
+	RunManager:_startHUDLoop(player)
+end
+
+-- give the saved run up: it ends as if it ended there, Echoes and all
+function RunManager:AbandonSavedRun(player: Player)
+	if runs[player] then return end
+	local profile = services.DataService:Get(player)
+	local saved = RunManager:GetSavedRun(player)
+	if not profile or not saved then return end
+	profile.SavedRun = nil
+	runs[player] = restore(player, saved)
+	RunManager:EndRun(player, "abandoned")
 end
 return RunManager

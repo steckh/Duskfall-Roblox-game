@@ -1,0 +1,279 @@
+--!strict
+-- SanctuaryService
+-- The lobbies for saved runs. Every 10 floors a run reaches a rest site; a
+-- hero who chooses to leave there is sent to the lobby for that depth, with
+-- the run saved (RunManager:SuspendRun). Each depth has its own lobby and its
+-- own look, so heroes only meet others about as deep as they are:
+--   band 1 (saved at floor 10)    Lantern Hollow    a lantern-lit cave camp
+--   band 2 (saved at floor 20)    Frostspire Refuge a frozen crystal shrine
+--   band 3 (floor 30 and deeper)  Ember Sanctum     an obsidian hall over lava
+-- In a lobby the hero can resume the descent or abandon the run. The castle's
+-- upgrades stay locked until the saved run is finished.
+
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local Net = require(ReplicatedStorage.Shared.Net)
+local Classes = require(ReplicatedStorage.Shared.Classes)
+
+local SanctuaryService = {}
+local services
+
+SanctuaryService.NAMES = { "Lantern Hollow", "Frostspire Refuge", "Ember Sanctum" }
+
+function SanctuaryService.bandFor(floor: number): number
+	return math.clamp(math.floor(floor / 10), 1, 3)
+end
+
+local built: { [number]: { model: Model, spawn: CFrame } } = {}
+
+local function P(parent: Instance, props): BasePart
+	local p = Instance.new(props.Shape and "Part" or "Part")
+	p.Anchored = true
+	p.TopSurface = Enum.SurfaceType.Smooth
+	p.BottomSurface = Enum.SurfaceType.Smooth
+	for k, v in props do
+		if k ~= "Light" and k ~= "Fire" then (p :: any)[k] = v end
+	end
+	if props.Light then
+		local l = Instance.new("PointLight")
+		l.Color = props.Light[1]; l.Range = props.Light[2]; l.Brightness = props.Light[3] or 1.5
+		l.Shadows = false
+		l.Parent = p
+	end
+	if props.Fire then
+		local f = Instance.new("Fire")
+		f.Color = props.Fire[1]; f.SecondaryColor = props.Fire[2]; f.Size = props.Fire[3] or 6; f.Heat = 8
+		f.Parent = p
+	end
+	p.Parent = parent
+	return p
+end
+
+local function prompt(part: BasePart, action: string, object: string, kind: string)
+	local pr = Instance.new("ProximityPrompt")
+	pr.ActionText = action
+	pr.ObjectText = object
+	pr.HoldDuration = kind == "abandon" and 1.5 or 0.4
+	pr.MaxActivationDistance = 12
+	pr.RequiresLineOfSight = false
+	pr.Parent = part
+	pr.Triggered:Connect(function(player)
+		SanctuaryService:HandleAction(player, kind)
+	end)
+end
+
+local function ring(n: number, radius: number, fn: (i: number, cf: CFrame) -> ())
+	for i = 1, n do
+		local a = (i / n) * math.pi * 2
+		fn(i, CFrame.new(math.cos(a) * radius, 0, math.sin(a) * radius) * CFrame.Angles(0, -a + math.pi / 2, 0))
+	end
+end
+
+-- ===== the three lobbies =====
+local DESIGNS = {}
+
+-- Lantern Hollow: a warm wooden camp in a round cave, tents around a fire
+DESIGNS[1] = function(m: Model, o: CFrame)
+	local stone, wood = Color3.fromRGB(78, 70, 64), Color3.fromRGB(110, 76, 46)
+	P(m, { Name = "Floor", Size = Vector3.new(110, 2, 110), CFrame = o * CFrame.new(0, -1, 0), Material = Enum.Material.Slate, Color = stone })
+	P(m, { Name = "Deck", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1, 44, 44),
+		CFrame = o * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.WoodPlanks, Color = wood })
+	-- cave wall: a ring of tall leaning boulders
+	ring(22, 52, function(i, cf)
+		local h = 26 + (i % 3) * 8
+		P(m, { Name = "Boulder", Size = Vector3.new(16, h, 10), CFrame = o * cf * CFrame.new(0, h / 2 - 2, 0) * CFrame.Angles(math.rad(-8), 0, 0),
+			Material = Enum.Material.Rock, Color = stone:Lerp(Color3.new(0, 0, 0), (i % 4) * 0.06) })
+	end)
+	P(m, { Name = "Ceiling", Size = Vector3.new(120, 4, 120), CFrame = o * CFrame.new(0, 40, 0), Material = Enum.Material.Rock, Color = Color3.fromRGB(46, 42, 40) })
+	-- the campfire
+	P(m, { Name = "FireRing", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.4, 9, 9),
+		CFrame = o * CFrame.new(0, 1.2, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Cobblestone, Color = Color3.fromRGB(96, 90, 86) })
+	P(m, { Name = "Embers", Size = Vector3.new(3, 1.2, 3), CFrame = o * CFrame.new(0, 2.2, 0), Material = Enum.Material.Neon,
+		Color = Color3.fromRGB(255, 130, 40), CanCollide = false,
+		Light = { Color3.fromRGB(255, 160, 80), 36, 2.4 }, Fire = { Color3.fromRGB(255, 150, 50), Color3.fromRGB(200, 60, 20), 7 } })
+	-- logs to sit on, tents behind them
+	ring(5, 11, function(_, cf)
+		P(m, { Name = "Log", Shape = Enum.PartType.Cylinder, Size = Vector3.new(7, 2, 2), CFrame = o * cf * CFrame.new(0, 1.6, 0),
+			Material = Enum.Material.Wood, Color = Color3.fromRGB(86, 60, 38) })
+	end)
+	ring(4, 30, function(i, cf)
+		local cloth = ({ Color3.fromRGB(140, 60, 44), Color3.fromRGB(70, 96, 70), Color3.fromRGB(120, 100, 60), Color3.fromRGB(70, 70, 110) })[i]
+		local w = Instance.new("WedgePart")
+		w.Anchored = true; w.Size = Vector3.new(9, 7, 6); w.Material = Enum.Material.Fabric; w.Color = cloth
+		w.CFrame = o * cf * CFrame.new(0, 3.5, -3); w.Parent = m
+		local w2 = w:Clone(); w2.CFrame = o * cf * CFrame.new(0, 3.5, 3) * CFrame.Angles(0, math.pi, 0); w2.Parent = m
+	end)
+	-- lantern posts
+	ring(8, 22, function(_, cf)
+		P(m, { Name = "Post", Size = Vector3.new(0.8, 9, 0.8), CFrame = o * cf * CFrame.new(0, 4.5, 0), Material = Enum.Material.Wood, Color = wood })
+		P(m, { Name = "Lantern", Size = Vector3.new(1.4, 1.8, 1.4), CFrame = o * cf * CFrame.new(0, 9.4, 0), Material = Enum.Material.Neon,
+			Color = Color3.fromRGB(255, 196, 110), CanCollide = false, Light = { Color3.fromRGB(255, 190, 110), 20, 1.4 } })
+	end)
+	return o * CFrame.new(0, 3, 16), o * CFrame.new(0, 0, -40), o * CFrame.new(34, 0, -18)
+end
+
+-- Frostspire Refuge: an ice shrine ringed by crystal spires, blue light
+DESIGNS[2] = function(m: Model, o: CFrame)
+	local ice = Color3.fromRGB(170, 210, 235)
+	P(m, { Name = "Floor", Size = Vector3.new(120, 2, 120), CFrame = o * CFrame.new(0, -1, 0), Material = Enum.Material.Glacier, Color = ice })
+	P(m, { Name = "Dais", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.6, 34, 34),
+		CFrame = o * CFrame.new(0, 0.4, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Marble, Color = Color3.fromRGB(226, 236, 244) })
+	P(m, { Name = "DaisInner", Shape = Enum.PartType.Cylinder, Size = Vector3.new(1.8, 18, 18),
+		CFrame = o * CFrame.new(0, 0.6, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Ice, Color = Color3.fromRGB(140, 200, 240) })
+	-- tall crystal spires in a ring, leaning outward
+	ring(14, 48, function(i, cf)
+		local h = 30 + (i % 4) * 10
+		P(m, { Name = "Spire", Size = Vector3.new(6, h, 6), CFrame = o * cf * CFrame.new(0, h / 2 - 2, 0) * CFrame.Angles(math.rad(10), math.rad(i * 25), 0),
+			Material = Enum.Material.Ice, Color = Color3.fromRGB(150, 210, 245), Transparency = 0.15 })
+		if i % 2 == 0 then
+			P(m, { Name = "Glow", Size = Vector3.new(2, 2, 2), CFrame = o * cf * CFrame.new(0, 6, 4), Material = Enum.Material.Neon,
+				Color = Color3.fromRGB(120, 220, 255), CanCollide = false, Light = { Color3.fromRGB(120, 210, 255), 26, 1.6 } })
+		end
+	end)
+	-- the frozen brazier
+	P(m, { Name = "Brazier", Shape = Enum.PartType.Cylinder, Size = Vector3.new(4, 6, 6),
+		CFrame = o * CFrame.new(0, 3, 0) * CFrame.Angles(0, 0, math.rad(90)), Material = Enum.Material.Metal, Color = Color3.fromRGB(120, 140, 160) })
+	P(m, { Name = "Coldfire", Size = Vector3.new(2.6, 1, 2.6), CFrame = o * CFrame.new(0, 5.4, 0), Material = Enum.Material.Neon,
+		Color = Color3.fromRGB(140, 230, 255), CanCollide = false,
+		Light = { Color3.fromRGB(150, 220, 255), 40, 2.2 }, Fire = { Color3.fromRGB(150, 230, 255), Color3.fromRGB(60, 120, 255), 6 } })
+	-- snowdrifts and ice benches
+	ring(6, 24, function(i, cf)
+		if i % 2 == 0 then
+			P(m, { Name = "Drift", Shape = Enum.PartType.Ball, Size = Vector3.new(12, 12, 12), CFrame = o * cf * CFrame.new(0, -3, 0),
+				Material = Enum.Material.Snow, Color = Color3.fromRGB(240, 246, 250) })
+		else
+			P(m, { Name = "Bench", Size = Vector3.new(8, 1.6, 2.6), CFrame = o * cf * CFrame.new(0, 1.8, 0),
+				Material = Enum.Material.Ice, Color = Color3.fromRGB(190, 225, 245) })
+		end
+	end)
+	return o * CFrame.new(0, 3, 14), o * CFrame.new(0, 0, -38), o * CFrame.new(-32, 0, -20)
+end
+
+-- Ember Sanctum: a dark obsidian hall with lava channels and red light
+DESIGNS[3] = function(m: Model, o: CFrame)
+	local obsidian = Color3.fromRGB(30, 26, 34)
+	P(m, { Name = "Floor", Size = Vector3.new(90, 2, 130), CFrame = o * CFrame.new(0, -1, 0), Material = Enum.Material.Basalt, Color = obsidian })
+	-- two lava channels along the hall, bridged in the middle
+	for _, x in { -16, 16 } do
+		P(m, { Name = "Lava", Size = Vector3.new(6, 1, 120), CFrame = o * CFrame.new(x, -0.3, 0), Material = Enum.Material.CrackedLava,
+			Color = Color3.fromRGB(255, 90, 30), CanCollide = false })
+		for z = -50, 50, 25 do
+			P(m, { Name = "LavaGlow", Size = Vector3.new(1, 1, 1), Transparency = 1, CanCollide = false, CFrame = o * CFrame.new(x, 1, z),
+				Light = { Color3.fromRGB(255, 90, 40), 24, 1.6 } })
+		end
+	end
+	-- pillars down both sides, a vaulted roof
+	for _, x in { -36, 36 } do
+		for z = -54, 54, 18 do
+			P(m, { Name = "Pillar", Size = Vector3.new(6, 36, 6), CFrame = o * CFrame.new(x, 17, z), Material = Enum.Material.Basalt, Color = obsidian })
+			P(m, { Name = "Rune", Size = Vector3.new(0.4, 3, 1.4), CFrame = o * CFrame.new(x - math.sign(x) * 3.1, 10, z), Material = Enum.Material.Neon,
+				Color = Color3.fromRGB(255, 120, 60), CanCollide = false })
+		end
+		P(m, { Name = "Wall", Size = Vector3.new(4, 40, 130), CFrame = o * CFrame.new(x + math.sign(x) * 6, 19, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(42, 36, 44) })
+	end
+	P(m, { Name = "Roof", Size = Vector3.new(90, 4, 130), CFrame = o * CFrame.new(0, 38, 0), Material = Enum.Material.Basalt, Color = Color3.fromRGB(24, 20, 26) })
+	for _, z in { -66, 66 } do
+		P(m, { Name = "EndWall", Size = Vector3.new(90, 40, 4), CFrame = o * CFrame.new(0, 19, z), Material = Enum.Material.Slate, Color = Color3.fromRGB(42, 36, 44) })
+	end
+	-- the ember altar in the middle
+	P(m, { Name = "Altar", Size = Vector3.new(10, 3, 10), CFrame = o * CFrame.new(0, 1.5, 0), Material = Enum.Material.Basalt, Color = Color3.fromRGB(50, 40, 46) })
+	P(m, { Name = "Ember", Shape = Enum.PartType.Ball, Size = Vector3.new(4, 4, 4), CFrame = o * CFrame.new(0, 5.5, 0), Material = Enum.Material.Neon,
+		Color = Color3.fromRGB(255, 110, 40), CanCollide = false,
+		Light = { Color3.fromRGB(255, 120, 60), 40, 2.4 }, Fire = { Color3.fromRGB(255, 120, 40), Color3.fromRGB(150, 20, 20), 5 } })
+	for _, z in { -24, 24 } do
+		P(m, { Name = "Bench", Size = Vector3.new(14, 1.6, 3), CFrame = o * CFrame.new(0, 1.8, z), Material = Enum.Material.Basalt, Color = Color3.fromRGB(60, 50, 56) })
+	end
+	return o * CFrame.new(0, 3, 14), o * CFrame.new(0, 0, -52), o * CFrame.new(0, 0, 52)
+end
+
+-- the portal and the shrine every lobby has, in its own colours
+local PORTAL_COLOR = { Color3.fromRGB(255, 180, 90), Color3.fromRGB(120, 210, 255), Color3.fromRGB(255, 100, 50) }
+
+local function build(band: number)
+	if built[band] then return built[band] end
+	local m = Instance.new("Model")
+	m.Name = "Sanctuary" .. band
+	local o = CFrame.new(-6000, 400, (band - 2) * 600)
+	local spawn, portalAt, shrineAt = DESIGNS[band](m, o)
+	local c = PORTAL_COLOR[band]
+	-- the descent portal
+	P(m, { Name = "PortalBase", Size = Vector3.new(12, 1, 6), CFrame = portalAt * CFrame.new(0, 0.5, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(50, 46, 52) })
+	for _, x in { -5, 5 } do
+		P(m, { Name = "PortalPillar", Size = Vector3.new(1.6, 14, 1.6), CFrame = portalAt * CFrame.new(x, 7, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(60, 56, 64) })
+	end
+	P(m, { Name = "PortalLintel", Size = Vector3.new(12, 1.6, 1.8), CFrame = portalAt * CFrame.new(0, 14.4, 0), Material = Enum.Material.Slate, Color = Color3.fromRGB(60, 56, 64) })
+	local veil = P(m, { Name = "Portal", Size = Vector3.new(8.4, 13, 0.4), CFrame = portalAt * CFrame.new(0, 7, 0), Material = Enum.Material.Neon,
+		Color = c, Transparency = 0.35, CanCollide = false, Light = { c, 22, 2 } })
+	prompt(veil, "Resume descent", "Your saved run", "resume")
+	-- the shrine where a run can be given up
+	local shrine = P(m, { Name = "Shrine", Size = Vector3.new(4, 5, 4), CFrame = shrineAt * CFrame.new(0, 2.5, 0), Material = Enum.Material.Marble, Color = Color3.fromRGB(120, 112, 120) })
+	P(m, { Name = "ShrineFlame", Size = Vector3.new(1.2, 1.2, 1.2), CFrame = shrineAt * CFrame.new(0, 5.8, 0), Material = Enum.Material.Neon,
+		Color = Color3.fromRGB(200, 200, 220), CanCollide = false, Light = { Color3.fromRGB(220, 220, 240), 12, 1 } })
+	prompt(shrine, "Abandon run", "Return to the castle (Echoes paid out)", "abandon")
+	-- a soft floor under everything, in case someone slips off an edge
+	P(m, { Name = "Net", Size = Vector3.new(400, 2, 400), CFrame = o * CFrame.new(0, -30, 0), Transparency = 1 })
+	local net = m:FindFirstChild("Net") :: BasePart
+	net.Touched:Connect(function(hit)
+		local pl = Players:GetPlayerFromCharacter(hit.Parent)
+		local root = pl and pl.Character and pl.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then root.CFrame = spawn end
+	end)
+	m.Parent = workspace
+	built[band] = { model = m, spawn = spawn }
+	return built[band]
+end
+
+-- put a hero with a saved run into their depth's lobby
+function SanctuaryService:SendTo(player: Player, band: number)
+	local s = build(math.clamp(band, 1, 3))
+	local character = player.Character
+	local hum = character and character:FindFirstChildOfClass("Humanoid")
+	local root = character and character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if hum then hum.MaxHealth = 100; hum.Health = 100; hum.WalkSpeed = 24 end
+	if root then
+		root.Anchored = false
+		root.CFrame = s.spawn * CFrame.new(math.random(-6, 6), 0, math.random(-3, 3))
+		root.AssemblyLinearVelocity = Vector3.zero
+	end
+	if services.LightingController then services.LightingController:ApplyCave(band * 10) end
+	services.PlayerManager:ApplyHeroLook(player)
+	SanctuaryService:PushInfo(player)
+	-- again shortly, for a client still loading in (a rejoin lands here)
+	for _, t in { 1, 3 } do
+		task.delay(t, function()
+			if player.Parent and not services.RunManager:GetRunState(player) then SanctuaryService:PushInfo(player) end
+		end)
+	end
+end
+
+-- tell the client what's saved, so it can show the lobby panel
+function SanctuaryService:PushInfo(player: Player)
+	local saved = services.RunManager:GetSavedRun(player)
+	if not saved then return end
+	local band = SanctuaryService.bandFor(saved.Floor or 10)
+	local class = Classes[saved.ClassId]
+	Net:Get(Net.Names.SanctuaryInfo):FireClient(player, {
+		band = band, name = SanctuaryService.NAMES[band],
+		floor = saved.Floor, level = saved.Level, gold = saved.Gold,
+		className = class and class.Name or saved.ClassId,
+	})
+end
+
+function SanctuaryService:HandleAction(player: Player, kind: string)
+	if services.RunManager:GetRunState(player) then return end
+	if not services.RunManager:GetSavedRun(player) then return end
+	if kind == "resume" then
+		services.RunManager:ResumeRun(player)
+	elseif kind == "abandon" then
+		services.RunManager:AbandonSavedRun(player)
+	end
+end
+
+function SanctuaryService:Init(s)
+	services = s
+	Net:Get(Net.Names.SanctuaryAction).OnServerEvent:Connect(function(player, kind)
+		if typeof(kind) == "string" then SanctuaryService:HandleAction(player, kind) end
+	end)
+end
+
+return SanctuaryService

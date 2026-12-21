@@ -278,6 +278,7 @@ function GearService:Init(s)
 	services = s
 	Net:Get(Net.Names.GearAction).OnServerEvent:Connect(function(player, action, a, b)
 		if typeof(action) ~= "string" then return end
+		if services.RunManager:UpgradesLocked(player) then return end
 		if action == "equip" and typeof(a) == "string" and typeof(b) == "string" then
 			GearService:Equip(player, a, b)
 		elseif action == "unequip" and typeof(a) == "string" and typeof(b) == "string" then

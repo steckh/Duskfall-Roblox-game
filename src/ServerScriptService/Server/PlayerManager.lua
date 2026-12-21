@@ -124,6 +124,12 @@ end
 function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
 	local character = player.Character
 	if not character then return end
+	-- a hero with a saved run belongs in that depth's lobby, not the castle
+	local saved = services.RunManager and services.RunManager:GetSavedRun(player)
+	if saved and services.SanctuaryService and not services.RunManager:GetRunState(player) then
+		services.SanctuaryService:SendTo(player, services.SanctuaryService.bandFor(saved.Floor or 10))
+		return
+	end
 	local hum = character:FindFirstChildOfClass("Humanoid")
 	local root = character:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if hum then

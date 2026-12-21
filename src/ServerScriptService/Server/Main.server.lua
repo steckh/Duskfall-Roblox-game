@@ -44,6 +44,7 @@ local services = {
 	GearService = require(server.GearService),
 	CosmeticService = require(server.CosmeticService),
 	Analytics = require(server.Analytics),
+	SanctuaryService = require(server.SanctuaryService),
 }
 
 local Hub = require(server.Hub)
@@ -76,6 +77,7 @@ local initOrder = {
 	"DailyService",
 	"GearService",
 	"CosmeticService",
+	"SanctuaryService",
 	"RunManager",
 	"PlayerManager",
 }
@@ -97,7 +99,13 @@ local function onServer(remoteName: string, handler: (Player, ...any) -> ())
 	end)
 end
 
+-- a saved run (rest sites, every 10 floors) locks the castle's upgrades
+local function locked(player: Player): boolean
+	return services.RunManager:UpgradesLocked(player)
+end
+
 onServer(Net.Names.StartRun, function(player, classId, seed, pacts, mode)
+	if locked(player) then return end
 	if typeof(classId) ~= "string" then return end
 	-- the Daily Descent: the server picks the seed and pact, not the client
 	if mode == "daily" then
@@ -153,16 +161,19 @@ end)
 
 onServer(Net.Names.EquipWeapon, function(player, classId, weaponId)
 	if typeof(classId) ~= "string" or typeof(weaponId) ~= "string" then return end
+	if locked(player) then return end
 	services.MetaService:EquipWeapon(player, classId, weaponId)
 end)
 
 onServer(Net.Names.BuyMetaUpgrade, function(player, upgradeId)
 	if typeof(upgradeId) ~= "string" then return end
+	if locked(player) then return end
 	services.MetaService:BuyMetaUpgrade(player, upgradeId)
 end)
 
 onServer(Net.Names.UnlockClass, function(player, classId)
 	if typeof(classId) ~= "string" then return end
+	if locked(player) then return end
 	services.MetaService:UnlockClass(player, classId)
 end)
 
@@ -171,6 +182,7 @@ onServer(Net.Names.StoreAction, function(player, action)
 end)
 
 onServer(Net.Names.SoulAction, function(player, action)
+	if typeof(action) == "table" and action.op ~= nil and action.op ~= "open" and locked(player) then return end
 	services.SoulService:HandleAction(player, action)
 end)
 
@@ -188,9 +200,13 @@ end)
 
 onServer(Net.Names.SelectHero, function(player, classId)
 	if typeof(classId) ~= "string" then return end
+	if locked(player) then return end
 	services.RunManager:SetSelectedClass(player, classId)
 end)
 
+onServer(Net.Names.RestChoice, function(player, choice)
+	services.RunManager:HandleRestChoice(player, tostring(choice))
+end)
 onServer(Net.Names.DawnChoice, function(player, choice)
 	services.RunManager:HandleDawnChoice(player, tostring(choice))
 end)

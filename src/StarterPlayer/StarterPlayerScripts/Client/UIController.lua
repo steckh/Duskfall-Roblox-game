@@ -702,8 +702,10 @@ local MAP_GAP = 5
 local ROOM_ICON = { shop = "$", treasure = "▣", altar = "♦", chance = "?", pact = "♥", cursed = "☠", trial = "⚔" }
 function UIController:UpdateMinimap(d)
 	if not refs.mapCanvas then return end
+	-- clear everything, the "you are here" marker included (it is a
+	-- TextLabel, and leaving it left a trail of dots across the map)
 	for _, c in refs.mapCanvas:GetChildren() do
-		if c:IsA("Frame") or c:IsA("ImageLabel") then c:Destroy() end
+		if c:IsA("GuiObject") then c:Destroy() end
 	end
 	refs.mapCursor = nil
 	refs.mapCurrentPos = nil

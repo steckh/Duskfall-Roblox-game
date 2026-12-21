@@ -26,6 +26,7 @@ local IntroCinematic = require(controllers.IntroCinematic)
 local Tutorial = require(controllers.Tutorial)
 local HubBanter = require(controllers.HubBanter)
 local PerfController = require(controllers.PerfController)
+local RestUI = require(controllers.RestUI)
 
 -- shared client context
 local ctx = {
@@ -51,6 +52,7 @@ InputController:Init(ctx)
 Tutorial:Init(ctx) -- after Input: wraps ctx.onAction
 HubBanter:Init(ctx)
 PerfController:Init()
+RestUI:Init()
 
 -- ===== wire server -> client remotes =====
 local function on(remoteName: string, handler: (...any) -> ())
@@ -91,6 +93,8 @@ on(Net.Names.FloorChanged, function(d)
 	end)
 end)
 on(Net.Names.RunEnded, function(d)
+	RestUI:CloseRest()
+	RestUI:CloseLobby()
 	AudioController:SetInRun(false)
 	UIController:ShowRunEnd(d)
 	OfferController:OnRunEnd(d)
@@ -141,5 +145,13 @@ on(Net.Names.OpenHub, function(d)
 end)
 on(Net.Names.ShowRespawnChoice, function(d) UIController:ShowRespawnChoice() end)
 on(Net.Names.ShowDawn, function(d) UIController:ShowDawnChoice(d) end)
+-- rest sites every 10 floors, and the lobbies for saved runs
+on(Net.Names.RestOffer, function(d) RestUI:ShowRest(d) end)
+on(Net.Names.SanctuaryInfo, function(d)
+	AudioController:SetInRun(false)
+	UIController:HideHub()
+	RestUI:ShowLobby(d)
+end)
+on(Net.Names.UpdateHUD, function() RestUI:CloseLobby() end)
 
 print("[RoguelikeRPG] Client booted.")

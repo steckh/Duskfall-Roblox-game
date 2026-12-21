@@ -20,6 +20,8 @@ Net.Names = {
 	ReviveOffer = "ReviveOffer", -- server -> client: you're down, revive?
 	ReviveChoice = "ReviveChoice", -- client -> server: "use" | "buying" | "giveup"
 	DawnChoice = "DawnChoice",
+	RestChoice = "RestChoice", -- client -> server: "continue" | "lobby" | "stay"
+	SanctuaryAction = "SanctuaryAction", -- client -> server: "resume" | "abandon"
 	UsePotion = "UsePotion",
 	SelectClass = "SelectClass",
 	RequestAttack = "RequestAttack",
@@ -47,6 +49,8 @@ Net.Names = {
 
 	-- server -> client
 	ShowDawn = "ShowDawn",
+	RestOffer = "RestOffer", -- server -> client: the rest site every 10 floors
+	SanctuaryInfo = "SanctuaryInfo", -- server -> client: you're in a lobby with a saved run
 	Projectile = "Projectile",
 	ProjectileEnd = "ProjectileEnd",
 	UpdateHUD = "UpdateHUD",

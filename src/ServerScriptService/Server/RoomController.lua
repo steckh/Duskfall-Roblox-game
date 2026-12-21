@@ -364,7 +364,13 @@ local function tick(player: Player)
 		local rs = services.RunManager:GetRunState(player)
 		local final = rs and rs.Floor == GameConfig.FinalFloor and not rs.Endless
 		if d <= 7 then
-			if final then
+			if not final and rs and services.RunManager.isRestFloor(rs.Floor) then
+				-- the rest site: keep going, or save the run and go to the lobby
+				if not st.restAsked then
+					st.restAsked = true
+					services.RunManager:OfferRest(player)
+				end
+			elseif final then
 				-- the last door: win, or keep going into the endless dark
 				if not st.dawnAsked then
 					st.dawnAsked = true
@@ -376,6 +382,10 @@ local function tick(player: Player)
 			end
 		elseif d > 14 then
 			st.dawnAsked = nil -- walked away without choosing: ask again next time
+			if st.restAsked then
+				st.restAsked = nil
+				if rs then rs.AwaitingRest = false end
+			end
 		end
 	end
 end
