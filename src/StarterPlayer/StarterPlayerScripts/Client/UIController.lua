@@ -2081,8 +2081,9 @@ local function codexCard(order: number, found: boolean, accent: Color3, title: s
 	local indent = 0
 	if icon then
 		local IconFactory = require(script.Parent.IconFactory)
-		IconFactory.make(found and icon[1] or "question", {
-			size = 36, color = found and icon[2] or Color3.fromRGB(90, 84, 96), rarity = found and icon[3] or "Common",
+		-- undiscovered entries show a dark silhouette of their icon, not a bare "?"
+		IconFactory.make(icon[1] or "question", {
+			size = 36, color = found and icon[2] or Color3.fromRGB(70, 64, 76), rarity = found and icon[3] or "Common",
 			parent = card, zIndex = 34, dim = not found,
 		})
 		indent = 44
@@ -2120,6 +2121,8 @@ for key, evo in Weapons.EVOLUTIONS do
 	RELIC_RECIPE[evo.Into] = { family = family, type = wtype, set = evo.Set }
 end
 local TYPE_WORD = { Melee = "Melee", Ranged = "Ranged", AoE = "Area" }
+-- codex icon for a foe, by its special move
+local FOE_GLYPH = { charge = "dash", leap = "wing", stomp = "hammer", fan = "arrows", blink = "ghost", summon = "skull", split = "drop" }
 local RARITY_ORDER = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
 
 function UIController:ShowCodex(tab: string?)
@@ -2145,10 +2148,12 @@ function UIController:ShowCodex(tab: string?)
 			total += 1
 			if seen then found += 1 end
 			local stars = Codex.stars(kills)
+			local glyph = isBoss and "crown" or FOE_GLYPH[e.Behavior or ""] or (e.Ranged and "orb") or "fang"
 			codexCard(i, seen, isBoss and COL.gold or Color3.fromRGB(200, 90, 80), e.Name,
 				(isBoss and "BOSS" or "FOE") .. (seen and ("  ·  " .. Util.abbreviate(kills) .. " slain") or ""),
 				seen and (Codex.FOE_LORE[id] or "") or "Not yet met in the deep.",
-				seen and (string.rep("★", stars) .. string.rep("☆", #Codex.MASTERY_KILLS - stars)) or nil)
+				seen and (string.rep("★", stars) .. string.rep("☆", #Codex.MASTERY_KILLS - stars)) or nil,
+				{ glyph, isBoss and COL.gold or e.Color, isBoss and "Legendary" or "Common" })
 		end
 	elseif codexTab == "Arsenal" then
 		local ids = {}
