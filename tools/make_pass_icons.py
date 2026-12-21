@@ -491,13 +491,229 @@ ICONS = {
     "TrailShadow": lambda: trail((130, 80, 210), "shadow", 44),
 }
 
+
+# ---------------- developer products ----------------
+
+def gem_mask(cx, cy, s, ang=0):
+    pts = [(0, -1.0), (0.62, -0.45), (0.62, 0.35), (0, 1.0), (-0.62, 0.35), (-0.62, -0.45)]
+    return mask_of(lambda d: d.polygon(xf([(x * 170, y * 170) for x, y in pts], math.radians(ang), s, cx, cy), fill=255))
+
+
+def draw_gem(im, cx, cy, s, ang=0, col=(120, 220, 255)):
+    m = gem_mask(cx, cy, s, ang)
+    emblem(im, m, lighten(col, 0.75), darken(col, 0.45), col, int(30 * s) + 10, 1.3)
+    # facets
+    facet = mask_of(lambda d: d.polygon(xf([(0, -170), (105, -76), (0, 60), (-105, -76)], math.radians(ang), s, cx, cy), fill=255))
+    im.paste(lighten(col, 0.55), mask=facet.point(lambda v: v * 140 // 255))
+    core = mask_of(lambda d: d.polygon(xf([(0, -110), (40, -60), (0, -10), (-40, -60)], math.radians(ang), s, cx, cy), fill=255)).filter(ImageFilter.GaussianBlur(6 * s))
+    im.paste((255, 255, 255), mask=core)
+    rim(im, m, (255, 255, 255))
+
+
+def chest(im, cx, cy, s, wood=(140, 80, 40), trim=(230, 180, 90), inner=None):
+    if inner:
+        glow = mask_of(lambda d: d.ellipse([cx - 230 * s, cy - 220 * s, cx + 230 * s, cy + 40 * s], fill=255)).filter(ImageFilter.GaussianBlur(50))
+        im.paste(inner, mask=glow)
+    lid = mask_of(lambda d: d.polygon([(cx - 250 * s, cy - 60 * s), (cx - 210 * s, cy - 230 * s), (cx + 210 * s, cy - 230 * s), (cx + 250 * s, cy - 60 * s)], fill=255))
+    body = mask_of(lambda d: d.rectangle([cx - 250 * s, cy - 40 * s, cx + 250 * s, cy + 220 * s], fill=255))
+    return lid, body
+
+
+def chest_full(im, cx, cy, s, wood, trim, filler):
+    # open chest: back lid tilted up, contents, front body
+    lid = mask_of(lambda d: d.polygon([(cx - 240 * s, cy - 40 * s), (cx - 200 * s, cy - 300 * s), (cx + 200 * s, cy - 300 * s), (cx + 240 * s, cy - 40 * s)], fill=255))
+    emblem(im, lid, darken(wood, 0.2), darken(wood, 0.6), trim, 20, 0.6)
+    d = ImageDraw.Draw(im)
+    d.polygon([(cx - 240 * s, cy - 40 * s), (cx - 200 * s, cy - 300 * s), (cx + 200 * s, cy - 300 * s), (cx + 240 * s, cy - 40 * s)], outline=trim, width=int(18 * s))
+    filler()
+    body = mask_of(lambda d: d.rectangle([cx - 260 * s, cy - 40 * s, cx + 260 * s, cy + 230 * s], fill=255))
+    emblem(im, body, lighten(wood, 0.15), darken(wood, 0.5), trim, 25, 0.8)
+    d.rectangle([cx - 260 * s, cy - 40 * s, cx + 260 * s, cy + 230 * s], outline=trim, width=int(18 * s))
+    for x in (-150, 150):
+        d.rectangle([cx + (x - 16) * s, cy - 40 * s, cx + (x + 16) * s, cy + 230 * s], fill=trim)
+    lock = mask_of(lambda d: d.rounded_rectangle([cx - 45 * s, cy - 20 * s, cx + 45 * s, cy + 80 * s], 14, fill=255))
+    emblem(im, lock, lighten(trim, 0.5), darken(trim, 0.4), trim, 10, 0.5)
+    d.ellipse([cx - 12 * s, cy + 15 * s, cx + 12 * s, cy + 39 * s], fill=(30, 20, 10))
+
+
+def coin(im, cx, cy, r, col=(190, 150, 255)):
+    m = mask_of(lambda d: d.ellipse([cx - r, cy - r, cx + r, cy + r], fill=255))
+    emblem(im, m, lighten(col, 0.6), darken(col, 0.45), col, int(r * 0.4), 1.0)
+    d = ImageDraw.Draw(im)
+    d.ellipse([cx - r * 0.72, cy - r * 0.72, cx + r * 0.72, cy + r * 0.72], outline=lighten(col, 0.7), width=max(3, int(r * 0.08)))
+    rr = r * 0.42
+    d.polygon([(cx, cy - rr), (cx + rr * 0.3, cy), (cx, cy + rr), (cx - rr * 0.3, cy)], fill=lighten(col, 0.85))
+    rim(im, m, (255, 255, 255))
+
+
+def sack(im, cx, cy, s, col=(120, 85, 60), tie=(200, 160, 90)):
+    pts = []
+    for i in range(61):
+        t = i / 60 * 2 * math.pi
+        x = math.sin(t) * 230
+        y = 60 - math.cos(t) * 200
+        pts.append((x, y))
+    body = mask_of(lambda d: (d.polygon(xf(pts, 0, s, cx, cy), fill=255),
+                              d.polygon(xf([(-90, -150), (90, -150), (60, -60), (-60, -60)], 0, s, cx, cy), fill=255),
+                              d.polygon(xf([(-130, -240), (130, -240), (90, -150), (-90, -150)], 0, s, cx, cy), fill=255)))
+    emblem(im, body, lighten(col, 0.2), darken(col, 0.55), col, 20, 0.5)
+    band = mask_of(lambda d: d.rectangle([cx - 85 * s, cy - 165 * s, cx + 85 * s, cy - 130 * s], fill=255))
+    emblem(im, band, lighten(tie, 0.4), darken(tie, 0.3), tie, 6, 0.3, outline=False)
+    rim(im, body, lighten(col, 0.5))
+
+
+def feather(im, cx, cy, s, ang, col=(255, 150, 70)):
+    pts = []
+    for i in range(41):
+        u = i / 40
+        pts.append((105 * math.sin(math.pi * u) ** 0.8 * (1 - 0.35 * u), -300 + 560 * u))
+    left = [(-x * 0.85, y) for x, y in pts[::-1]]
+    shape = [(x, y) for x, y in pts] + left
+    m = mask_of(lambda d: d.polygon(xf(shape, math.radians(ang), s, cx, cy), fill=255))
+    emblem(im, m, (255, 245, 190), darken(col, 0.35), col, int(40 * s), 1.5)
+    d = ImageDraw.Draw(im)
+    a = xf([(0, -300), (0, 330)], math.radians(ang), s, cx, cy)
+    d.line(a, fill=(255, 250, 230), width=int(12 * s))
+    for k in range(1, 9):
+        y = -260 + k * 55
+        for side in (-1, 1):
+            p = xf([(0, y), (side * 80, y - 50)], math.radians(ang), s, cx, cy)
+            d.line(p, fill=darken(col, 0.25), width=int(5 * s))
+    rim(im, m, (255, 250, 220))
+
+
+def key(im, cx, cy, s, ang, col=(120, 230, 160)):
+    shape = mask_of(lambda d: (
+        d.ellipse(xf_box(cx, cy, s, ang, 0, -210, 120), outline=255, width=int(42 * s)),
+        d.polygon(xf([(-26, -100), (26, -100), (26, 300), (-26, 300)], math.radians(ang), s, cx, cy), fill=255),
+        d.polygon(xf([(26, 180), (110, 180), (110, 225), (26, 225)], math.radians(ang), s, cx, cy), fill=255),
+        d.polygon(xf([(26, 255), (90, 255), (90, 300), (26, 300)], math.radians(ang), s, cx, cy), fill=255),
+    ))
+    emblem(im, shape, lighten(col, 0.7), darken(col, 0.5), col, int(30 * s) + 6, 1.3)
+    rim(im, shape, (255, 255, 255))
+    gx, gy = xf([(0, -210)], math.radians(ang), s, cx, cy)[0]
+    g = mask_of(lambda d: d.polygon([(gx, gy - 38 * s), (gx + 30 * s, gy), (gx, gy + 38 * s), (gx - 30 * s, gy)], fill=255))
+    emblem(im, g, (255, 255, 255), lighten(col, 0.3), col, 18, 1.5, outline=False)
+
+
+def xf_box(cx, cy, s, ang, x, y, r):
+    px, py = xf([(x, y)], math.radians(ang), s, cx, cy)[0]
+    return [px - r * s, py - r * s, px + r * s, py + r * s]
+
+
+SHARD = (120, 220, 255)
+ECHO = (190, 150, 255)
+
+
+def p_shards5():
+    im = background(SHARD)
+    draw_gem(im, C, C, 1.55)
+    sparkles(im, (180, 240, 255), 6, 51)
+    return frame(im, SHARD)
+
+
+def p_shards15():
+    im = background(SHARD)
+    draw_gem(im, C - 190, C + 90, 0.95, -18)
+    draw_gem(im, C + 190, C + 90, 0.95, 18)
+    draw_gem(im, C, C - 40, 1.25)
+    sparkles(im, (180, 240, 255), 8, 52)
+    return frame(im, SHARD)
+
+
+def p_shards40():
+    im = background(SHARD)
+    def fill():
+        for x, y, sc, a in [(-150, -120, 0.6, -20), (150, -120, 0.6, 20), (-60, -170, 0.7, -8), (70, -160, 0.65, 10), (0, -230, 0.8, 0)]:
+            draw_gem(im, C + x, C + 60 + y, sc, a)
+    chest_full(im, C, C + 60, 1.0, (120, 70, 40), (225, 180, 95), fill)
+    sparkles(im, (180, 240, 255), 9, 53, big=True)
+    return frame(im, SHARD)
+
+
+def p_echo1000():
+    im = background(ECHO)
+    for x, y, r in [(-150, 110, 140), (160, 90, 140), (0, -90, 175)]:
+        coin(im, C + x, C + y, r)
+    sparkles(im, (210, 180, 255), 6, 54)
+    return frame(im, ECHO)
+
+
+def p_echo3000():
+    im = background(ECHO)
+    glow = mask_of(lambda d: d.ellipse([C - 140, C - 260, C + 140, C - 120], fill=255)).filter(ImageFilter.GaussianBlur(40))
+    im.paste((200, 160, 255), mask=glow)
+    sack(im, C, C + 10, 1.15, col=(150, 100, 175), tie=(235, 190, 100))
+    for x, y, r in [(-210, 250, 85), (200, 260, 80), (-40, 290, 95)]:
+        coin(im, C + x, C + y, r)
+    sparkles(im, (210, 180, 255), 7, 55)
+    return frame(im, ECHO)
+
+
+def p_echo8000():
+    im = background(ECHO)
+    def fill():
+        for x, y, r in [(-150, -110, 70), (150, -110, 70), (-60, -160, 80), (80, -170, 75), (0, -240, 90)]:
+            coin(im, C + x, C + 60 + y, r)
+    chest_full(im, C, C + 60, 1.0, (90, 55, 110), (225, 180, 95), fill)
+    sparkles(im, (210, 180, 255), 9, 56, big=True)
+    return frame(im, ECHO)
+
+
+FEATHER = (255, 140, 60)
+
+
+def p_feather1():
+    im = background(FEATHER)
+    feather(im, C, C, 1.25, 30)
+    motes(im, (255, 170, 80), [(300, 740), (380, 800), (700, 300), (760, 380), (260, 640)], 6, 12, 57)
+    return frame(im, FEATHER)
+
+
+def p_feather5():
+    im = background(FEATHER)
+    for a, dx in [(-35, -70), (35, 70), (0, 0)]:
+        feather(im, C + dx, C + 40, 0.95, a)
+    band = mask_of(lambda d: d.rounded_rectangle([C - 90, C + 250, C + 90, C + 300], 14, fill=255))
+    emblem(im, band, (255, 225, 150), (160, 100, 40), (230, 180, 90), 10, 0.5)
+    motes(im, (255, 170, 80), [(250, 300), (780, 320), (240, 600), (790, 640)], 6, 12, 58)
+    return frame(im, FEATHER)
+
+
+KEY = (110, 225, 160)
+
+
+def p_key1():
+    im = background(KEY)
+    key(im, C, C, 1.25, 35)
+    sparkles(im, (170, 255, 210), 6, 59)
+    return frame(im, KEY)
+
+
+def p_key5():
+    im = background(KEY)
+    ring = mask_of(lambda d: d.ellipse([C - 130, C - 330, C + 130, C - 70], outline=255, width=26))
+    emblem(im, ring, (255, 235, 170), (150, 100, 40), (230, 180, 90), 14, 0.6)
+    for a, dx in [(-40, -130), (40, 130), (0, 0)]:
+        key(im, C + dx * 0.6, C + 120, 0.85, a)
+    sparkles(im, (170, 255, 210), 7, 60)
+    return frame(im, KEY)
+
+
+ICONS.update({
+    "Shards5": p_shards5, "Shards15": p_shards15, "Shards40": p_shards40,
+    "Echoes1000": p_echo1000, "Echoes3000": p_echo3000, "Echoes8000": p_echo8000,
+    "Feather1": p_feather1, "Feather5": p_feather5,
+    "DeepStart1": p_key1, "DeepStart5": p_key5,
+})
+
 only = sys.argv[2:] or list(ICONS)
 for k in only:
     finish(ICONS[k](), k)
     print("ok", k)
 
 # contact sheet
-files = [k for k in ICONS if os.path.exists(os.path.join(OUT, k + ".png"))]
+files = [k for k in only if os.path.exists(os.path.join(OUT, k + ".png"))]
 cols = 6
 rows = (len(files) + cols - 1) // cols
 sheet = Image.new("RGB", (cols * 256, rows * 256), (10, 10, 12))
