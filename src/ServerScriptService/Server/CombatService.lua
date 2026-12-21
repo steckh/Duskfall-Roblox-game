@@ -324,7 +324,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		if curseKills[player] then amount *= CURSE_MULT end
 		-- thorns reflect to attacker source (handled where enemies hit; reflect on the nearest enemy)
 		if runState.Modifiers.ThornsPct > 0 and fromPos then
-			local reflect = amount * runState.Modifiers.ThornsPct
+			local reflect = amount * math.min(0.75, runState.Modifiers.ThornsPct)
 			for _, enemy in services.EnemyService:GetEnemiesNear(fromPos, 4) do
 				CombatService:ApplyDamageToEnemy(enemy, reflect, { attacker = player })
 				break

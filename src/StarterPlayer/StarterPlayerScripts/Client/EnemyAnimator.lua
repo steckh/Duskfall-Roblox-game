@@ -178,6 +178,11 @@ local function pose(st: State, now: number, dt: number): CFrame
 		else
 			st.attackAt = nil
 		end
+		-- a tremble that builds through the wind-up: the tell to roll
+		if back > 0 then
+			local j = math.sin(now * 55 + st.seed) * back * back
+			cf = cf * CFrame.Angles(0, math.rad(j * (st.boss and 2.5 or 3.5)), math.rad(j * 2))
+		end
 		if st.ranged then
 			-- casters rear up and recoil instead of lunging
 			cf = cf * CFrame.new(0, back * 0.06 * h, back * 0.05 * st.reach - fwd * 0.05 * st.reach)
@@ -210,7 +215,8 @@ local function pose(st: State, now: number, dt: number): CFrame
 		if fly then
 			cf = CFrame.new(0, -k * h * 0.8, 0) * cf * CFrame.Angles(k * 2, 0, k * 3)
 		else
-			cf = CFrame.new(0, -k * 0.35 * h, 0) * cf * aboutFeet(h, CFrame.Angles(0, 0, math.rad(80 * easeOut(a))))
+			local side = st.seed > 50 and 1 or -1
+			cf = CFrame.new(0, -k * 0.35 * h, 0) * cf * aboutFeet(h, CFrame.Angles(math.rad(-15 * easeOut(a)), 0, math.rad(80 * side * easeOut(a))))
 		end
 		for _, p in st.parts do p.LocalTransparencyModifier = math.clamp((a - 0.35) / 0.65, 0, 1) end
 	end
