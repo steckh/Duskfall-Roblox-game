@@ -54,8 +54,7 @@ keep the subject centred.
 ## Before switching to Public (only you can do these)
 
 - [ ] Publish the latest build from Studio (File > Publish to Roblox)
-- [ ] Create the "Soul Rewind" developer product (49 Robux) and send the id
-      so it can be wired in (it shows "Coming soon" until then)
+- [x] Create the "Soul Rewind" developer product (done: 3749621401)
 - [ ] Fill in the Maturity & Compliance questionnaire
 - [ ] Upload the icon and thumbnails, paste the description, set the genre
 - [ ] Quick 2-player test: Studio > Test > Clients and Servers, 2 players

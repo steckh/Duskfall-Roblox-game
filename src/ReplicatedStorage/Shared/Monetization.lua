@@ -81,7 +81,7 @@ Monetization.Products = {
 		Color = Color3.fromRGB(120, 230, 160), Section = "Run aids", Price = 199, ProductId = 3749123985, Grant = { DeepStarts = 5 }, Badge = "Save 20%" },
 	-- sold only from the Soul Tree's reset button (its section isn't a store tab)
 	{ Id = "SoulReset", Name = "Soul Rewind", Blurb = "Reset your Soul Tree. Every shard spent comes back.", Icon = "scroll",
-		Color = Color3.fromRGB(140, 220, 255), Section = "Services", Price = 49, ProductId = 0, Grant = { SoulReset = true } },
+		Color = Color3.fromRGB(140, 220, 255), Section = "Services", Price = 49, ProductId = 3749621401, Grant = { SoulReset = true } },
 }
 function Monetization.product(id: string)
 	for _, p in Monetization.Products do if p.Id == id then return p end end
