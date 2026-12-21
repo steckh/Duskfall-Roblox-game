@@ -28,6 +28,8 @@ local HEALTH_ORB_PCT = 0.12          -- heals 12% of max health
 local BOSS_HEALTH_ORBS = 1           -- a boss leaves one heart
 local ORB_LIFETIME = 25              -- seconds before an uncollected orb despawns
 local PICKUP_RADIUS = 5
+local MAGNET_RADIUS = 12              -- gold this close flies to its owner
+local TweenService = game:GetService("TweenService")
 
 local activeOrbs: { [BasePart]: any } = {}
 
@@ -51,8 +53,11 @@ function DropService:Init(s)
 			local owner = Players:GetPlayerByUserId(data.ownerId)
 			if owner then
 				local root = Util.getRoot(owner.Character)
-				if root and (root.Position - orb.Position).Magnitude <= PICKUP_RADIUS then
+				local d = root and (root.Position - orb.Position).Magnitude
+				if d and d <= PICKUP_RADIUS then
 					DropService:_collect(orb, data, owner)
+				elseif d and data.kind == "gold" and d <= MAGNET_RADIUS and not data.flying then
+					DropService:_fly(orb, data, owner)
 				end
 			end
 		end
@@ -141,6 +146,30 @@ function DropService:_spawnOrb(kind: string, position: Vector3, ownerId: number,
 		basePos = pos, born = os.clock(),
 	}
 	Debris:AddItem(orb, ORB_LIFETIME)
+end
+
+-- gold drawn to its owner: a short flight, then it's collected
+function DropService:_fly(orb: BasePart, data, owner: Player)
+	data.flying = true
+	local root = Util.getRoot(owner.Character)
+	if not root then return end
+	orb.Anchored = true
+	CollectionService:RemoveTag(orb, "Bob") -- the client's bob would hold it in place
+	TweenService:Create(orb, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
+		{ Position = root.Position + Vector3.new(0, 1, 0) }):Play()
+	task.delay(0.22, function()
+		if activeOrbs[orb] == data then DropService:_collect(orb, data, owner) end
+	end)
+end
+
+-- a cleared room hands over its loose gold (heart crystals still wait to be
+-- picked up: healing is a choice)
+function DropService:CollectGold(owner: Player)
+	for orb, data in activeOrbs do
+		if data.kind == "gold" and data.ownerId == owner.UserId and not data.flying and orb.Parent then
+			DropService:_fly(orb, data, owner)
+		end
+	end
 end
 
 function DropService:_collect(orb: BasePart, data, owner: Player)

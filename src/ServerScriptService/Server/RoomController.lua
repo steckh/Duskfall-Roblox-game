@@ -153,6 +153,7 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 		room.cleared = true
 		unsealRoom(room)
 		showPreviews(player, st, room)
+		task.delay(0.6, function() services.DropService:CollectGold(player) end)
 		if services.Analytics then services.Analytics:RoomCleared(player) end
 		if room.trial then
 			room.trial = nil
