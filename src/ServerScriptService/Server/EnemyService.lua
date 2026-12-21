@@ -555,6 +555,8 @@ end
 -- AI: chase nearest alive player; attack when in range and off cooldown.
 function EnemyService:_runAI(model: Model, def, damage: number)
 	task.spawn(function()
+		-- a boss rises and roars before it fights (EnemyAnimator)
+		if def.IsBoss then task.wait(2) end
 		local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 		local root = model.PrimaryPart
 		local nextAttack = 0

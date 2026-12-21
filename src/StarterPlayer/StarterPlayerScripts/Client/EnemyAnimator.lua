@@ -158,10 +158,17 @@ local function pose(st: State, now: number, dt: number): CFrame
 
 	-- emerge: rise out of the ground (flyers drop in from above)
 	local age = now - st.born
-	if age < EMERGE then
-		local k = 1 - easeOut(age / EMERGE)
+	local emerge = st.boss and EMERGE * 2.6 or EMERGE
+	if age < emerge then
+		local k = 1 - easeOut(age / emerge)
 		local fly = st.gait == "flap" or st.gait == "float"
 		cf = CFrame.new(0, (fly and 1 or -0.7) * h * k, 0) * cf
+	elseif st.boss and age < emerge + 0.9 then
+		-- a boss rears up and roars once it has risen
+		local r = math.sin(math.pi * (age - emerge) / 0.9)
+		local j = math.sin(now * 48) * r
+		cf = cf * CFrame.new(0, r * 0.08 * h, 0)
+			* aboutFeet(h, CFrame.Angles(math.rad(16 * r), math.rad(j * 2), math.rad(j * 1.5)))
 	end
 
 	-- attack: lean back through the wind-up, snap forward, settle
