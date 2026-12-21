@@ -240,7 +240,13 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 	local gear = ReplicatedStorage:FindFirstChild("Assets") and ReplicatedStorage.Assets:FindFirstChild("Gear")
 	local template = gear and gear:FindFirstChild(Weapons.familyOf(weaponId))
 	local body: BasePart
-	if template then
+	if Weapons.familyOf(weaponId) == "Scythe" then
+		-- built from parts, like the one heroes carry
+		local built = require(ReplicatedStorage.Shared.ScytheModel).build(3.2)
+		body = built.PrimaryPart :: BasePart
+		for _, p in built:GetChildren() do p.Parent = model end
+		built:Destroy()
+	elseif template then
 		local clone = template:Clone()
 		local _, ext = clone:GetBoundingBox()
 		local longest = math.max(ext.X, ext.Y, ext.Z)

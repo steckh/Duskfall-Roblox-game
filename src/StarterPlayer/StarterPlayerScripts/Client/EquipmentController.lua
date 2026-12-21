@@ -32,6 +32,8 @@ local ctx
 
 local rad = math.rad
 
+local ScytheModel = require(ReplicatedStorage.Shared.ScytheModel)
+
 local function makePart(name, size, color, material): BasePart
 	local p = Instance.new("Part")
 	p.Name = name
@@ -134,7 +136,15 @@ local function buildWeapon(hand: BasePart, family: string, name: string?): Model
 	blade.Parent = model
 	weld(handle, blade, CFrame.new(0, 2.3, 0))
 
-	local mesh = gearMesh(family, g.len)
+	-- the scythe is built from parts (its generated mesh was a pickaxe)
+	local built: Model? = nil
+	local mesh
+	if family == "Scythe" then
+		built = ScytheModel.build(g.len)
+		mesh = (built :: Model).PrimaryPart
+	else
+		mesh = gearMesh(family, g.len)
+	end
 	if not mesh and family ~= "Sword" then
 		mesh = gearMesh("Sword", GRIPS.Sword.len)
 		g = GRIPS.Sword
@@ -157,6 +167,7 @@ local function buildWeapon(hand: BasePart, family: string, name: string?): Model
 			offset = CFrame.new(0, mesh.Size.Y * (0.5 - g.grip), 0)
 		end
 		weld(handle, mesh, offset)
+		if built then built.Parent = model end
 	end
 
 	model.Parent = hand.Parent
