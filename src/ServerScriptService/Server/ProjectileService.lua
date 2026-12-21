@@ -108,16 +108,23 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 	local len = math.min(s.speed * dt, s.left)
 	local from = s.pos
 	if s.hostile then
+		-- a foe's shot stops at the first wall in its way
+		local wall = services.EnemyService and workspace:Raycast(from, s.dir * len, services.EnemyService:LOSParams())
+		local reach = wall and wall.Distance or len
 		for _, player in Players:GetPlayers() do
 			local root = Util.getRoot(player.Character)
 			if root then
 				local flat, up, along = sweep(from, s.dir, len, root.Position)
-				if flat <= 2.2 and up <= 4 then
+				if flat <= 2.2 and up <= 4 and along <= reach then
 					services.CombatService:ApplyDamageToPlayer(player, s.damage, from + s.dir * along)
 					finish(s, from + s.dir * along, true)
 					return true
 				end
 			end
+		end
+		if wall then
+			finish(s, wall.Position, false)
+			return true
 		end
 	else
 		for _, enemy in CollectionService:GetTagged("Enemy") do

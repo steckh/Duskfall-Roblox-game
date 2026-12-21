@@ -17,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Players = game:GetService("Players")
 local CollectionService = game:GetService("CollectionService")
 local RunService = game:GetService("RunService")
+local PathfindingService = game:GetService("PathfindingService")
 
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
@@ -553,6 +554,36 @@ function EnemyService:_onEnemyDied(model: Model, def)
 end
 
 -- AI: chase nearest alive player; attack when in range and off cooldown.
+-- ===== line of sight =====
+-- Walls block what a foe can see, shoot and hit. The ray ignores heroes,
+-- foes, orbs and anything that doesn't collide (props, effects, loot).
+local losParams = RaycastParams.new()
+losParams.FilterType = Enum.RaycastFilterType.Exclude
+losParams.RespectCanCollide = true
+local losStamp = -1
+function EnemyService:LOSParams(): RaycastParams
+	if os.clock() - losStamp > 0.5 then
+		losStamp = os.clock()
+		local list = {}
+		for _, p in Players:GetPlayers() do
+			if p.Character then table.insert(list, p.Character) end
+		end
+		for _, e in CollectionService:GetTagged("Enemy") do table.insert(list, e) end
+		for _, n in { "Enemies", "Orbs" } do
+			local f = workspace:FindFirstChild(n)
+			if f then table.insert(list, f) end
+		end
+		losParams.FilterDescendantsInstances = list
+	end
+	return losParams
+end
+
+function EnemyService:HasLineOfSight(from: Vector3, to: Vector3): boolean
+	local d = to - from
+	if d.Magnitude < 1 then return true end
+	return workspace:Raycast(from, d, EnemyService:LOSParams()) == nil
+end
+
 function EnemyService:_runAI(model: Model, def, damage: number)
 	task.spawn(function()
 		-- a boss rises and roars before it fights (EnemyAnimator)
@@ -574,6 +605,46 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		end
 		local function cooldown(): number
 			return def.AttackCooldown * ((model:GetAttribute("CooldownMult") :: number?) or 1)
+		end
+		-- eyes a little above the middle of the body
+		local eyeUp = def.Size and math.min(def.Size.Y * 0.25, 3) or 1
+		local function sees(troot: BasePart): boolean
+			return EnemyService:HasLineOfSight(root.Position + Vector3.new(0, eyeUp, 0), troot.Position + Vector3.new(0, 1, 0))
+		end
+		-- out of sight: walk a path around the walls instead of into them
+		local size = def.Size or Vector3.new(4, 5, 4)
+		local pathObj = PathfindingService:CreatePath({
+			AgentRadius = math.clamp(math.max(size.X, size.Z) * 0.5, 1.5, 6),
+			AgentHeight = math.clamp(size.Y, 3, 20),
+			AgentCanJump = true,
+		})
+		local wps, wpi, repathAt = nil, 0, 0
+		local function chase(troot: BasePart, see: boolean)
+			if see then
+				wps = nil
+				hum:MoveTo(troot.Position)
+				return
+			end
+			if not wps or os.clock() >= repathAt then
+				repathAt = os.clock() + 1
+				local ok = pcall(function() pathObj:ComputeAsync(root.Position, troot.Position) end)
+				if ok and pathObj.Status == Enum.PathStatus.Success then
+					wps, wpi = pathObj:GetWaypoints(), 2
+				else
+					wps = nil
+				end
+			end
+			local wp = wps and wps[wpi]
+			if wp and Util.flatDistance(root.Position, wp.Position) < 3 and wps[wpi + 1] then
+				wpi += 1
+				wp = wps[wpi]
+			end
+			if wp then
+				if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
+				hum:MoveTo(wp.Position)
+			else
+				hum:MoveTo(troot.Position)
+			end
 		end
 		local function telegraph(): boolean
 			model:SetAttribute("AttackSeq", ((model:GetAttribute("AttackSeq") :: number?) or 0) + 1)
@@ -599,9 +670,10 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			local target, troot = EnemyService:_nearestPlayer(root.Position)
 			if target and troot then
 				local dist = Util.flatDistance(root.Position, troot.Position)
+				local see = sees(troot)
 
-				-- special move when it is ready and the situation fits
-				if behavior and behavior ~= "split" and os.clock() >= nextSpecial
+				-- special move when it is ready, the hero is in sight and the situation fits
+				if see and behavior and behavior ~= "split" and os.clock() >= nextSpecial
 					and EnemyMoves.try(behavior, model, def, root, hum, dmgNow(), troot, dist) then
 					nextSpecial = os.clock() + (EnemyMoves.COOLDOWN[behavior] or 6) * ((model:GetAttribute("CooldownMult") :: number?) or 1)
 					nextAttack = math.max(nextAttack, os.clock() + 0.5)
@@ -609,7 +681,10 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					continue
 				end
 
-				if ranged then
+				if ranged and not see then
+					-- no clear shot: come round the wall first
+					chase(troot, false)
+				elseif ranged then
 					-- keep some distance and shoot
 					if dist > attackRange then
 						hum:MoveTo(troot.Position)
@@ -622,7 +697,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					end
 					if dist <= attackRange and os.clock() >= nextAttack then
 						nextAttack = os.clock() + cooldown() + windup
-						if not telegraph() or not troot.Parent then continue end
+						if not telegraph() or not troot.Parent or not sees(troot) then continue end
 						local dir = (troot.Position - root.Position).Unit
 						services.ProjectileService:FireEnemyProjectile({
 							origin = root.Position + Vector3.new(0, 1, 0),
@@ -632,13 +707,13 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 						})
 					end
 				else
-					-- melee: walk in and hit on contact
-					hum:MoveTo(troot.Position)
-					if dist <= attackRange and os.clock() >= nextAttack then
+					-- melee: walk in (round walls when needed) and hit on contact
+					chase(troot, see)
+					if see and dist <= attackRange and os.clock() >= nextAttack then
 						nextAttack = os.clock() + cooldown() + windup
 						if not telegraph() or not troot.Parent then continue end
 						-- a little forgiving: stepping back out of reach dodges it
-						if Util.flatDistance(root.Position, troot.Position) <= attackRange * 1.25 then
+						if Util.flatDistance(root.Position, troot.Position) <= attackRange * 1.25 and sees(troot) then
 							services.CombatService:ApplyDamageToPlayer(target, dmgNow(), root.Position)
 							-- Vampiric elites drink from every blow that lands
 							if model:GetAttribute("Elite") == "Vampiric" and hum.Health > 0 then
@@ -722,6 +797,8 @@ function EnemyService:_runBoss(model: Model, def, damage: number)
 			if os.clock() < nextMove then continue end
 			local _, troot = EnemyService:_nearestPlayer(root.Position)
 			if not troot or Util.flatDistance(root.Position, troot.Position) > 90 then continue end
+			-- a ranged boss needs a clear shot; it tries again shortly
+			if def.Ranged and not EnemyService:HasLineOfSight(root.Position, troot.Position + Vector3.new(0, 1, 0)) then continue end
 			nextMove = os.clock() + (model:GetAttribute("Enraged") and 5 or 7.5)
 			-- every other special is the boss's own signature move
 			useSignature = not useSignature

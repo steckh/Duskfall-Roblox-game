@@ -62,6 +62,14 @@ VitalsFX:Init()
 HubLife:Init()
 AdminUI:Init()
 
+-- no auto-jump on phones (the server sets it too; the client owns movement)
+local function noAutoJump(char: Model)
+	local hum = char:WaitForChild("Humanoid", 10)
+	if hum and hum:IsA("Humanoid") then hum.AutoJumpEnabled = false end
+end
+if Players.LocalPlayer.Character then task.spawn(noAutoJump, Players.LocalPlayer.Character) end
+Players.LocalPlayer.CharacterAdded:Connect(noAutoJump)
+
 -- ===== wire server -> client remotes =====
 local function on(remoteName: string, handler: (...any) -> ())
 	Net:Get(remoteName).OnClientEvent:Connect(function(...)

@@ -352,6 +352,40 @@ local function buildTouchGui()
 	touchButton("Ability2", "Skill 2", 58, -330, -260, Color3.fromRGB(150, 120, 255)).Visible = false
 	touchButton("Ability3", "Skill 3", 58, -255, -290, Color3.fromRGB(150, 120, 255)).Visible = false
 	touchButton("Interact", "Use", 58, -200, -215, Color3.fromRGB(120, 220, 140))
+
+	-- shift lock for touch: the hero faces where the camera looks and the
+	-- camera sits over the right shoulder, like Shift Lock on a computer
+	local lockBtn = touchButton("ShiftLock", "Lock", 50, -95, -295, Color3.fromRGB(150, 200, 255))
+	local locked = false
+	local function paint()
+		lockBtn.Text = locked and "Locked" or "Lock"
+		lockBtn.TextSize = 13
+		lockBtn.BackgroundColor3 = locked and Color3.fromRGB(70, 90, 130) or PANEL
+	end
+	paint()
+	lockBtn.Activated:Connect(function()
+		locked = not locked
+		paint()
+		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+		if not locked and hum then
+			hum.AutoRotate = true
+			hum.CameraOffset = Vector3.zero
+		end
+	end)
+	RunService:BindToRenderStep("TouchShiftLock", Enum.RenderPriority.Camera.Value + 1, function()
+		if not locked then return end
+		local char = player.Character
+		local hum = char and char:FindFirstChildOfClass("Humanoid")
+		local root = char and Util.getRoot(char)
+		if not hum or not root or hum.Health <= 0 then return end
+		hum.AutoRotate = false
+		hum.CameraOffset = Vector3.new(1.75, 0, 0)
+		local look = workspace.CurrentCamera.CFrame.LookVector
+		look = Vector3.new(look.X, 0, look.Z)
+		if look.Magnitude > 0.01 then
+			root.CFrame = CFrame.lookAt(root.Position, root.Position + look.Unit)
+		end
+	end)
 end
 
 -- ===== the action map =====================================================

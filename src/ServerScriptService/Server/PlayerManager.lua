@@ -208,8 +208,23 @@ function PlayerManager:ApplyHeroLook(player: Player)
 	services.CosmeticService:Apply(player)
 end
 
+-- Heroes wear their class outfit, so the avatar's own clothes and
+-- accessories (jackets, wings, back items...) would poke through it. Hair
+-- stays; helms and hoods already hide it when they need to.
+local function stripAvatarWear(inst: Instance)
+	if inst:IsA("Shirt") or inst:IsA("Pants") or inst:IsA("ShirtGraphic") then
+		inst:Destroy()
+	elseif inst:IsA("Accessory") and inst.AccessoryType ~= Enum.AccessoryType.Hair then
+		inst:Destroy()
+	end
+end
+
 local function onCharacterAdded(player: Player, character: Model)
+	for _, c in character:GetChildren() do stripAvatarWear(c) end
+	character.ChildAdded:Connect(function(c) task.defer(stripAvatarWear, c) end)
 	local hum = character:WaitForChild("Humanoid", 5)
+	-- no auto-jump on phones: bumping into anything made the hero hop
+	if hum and hum:IsA("Humanoid") then hum.AutoJumpEnabled = false end
 	-- no passive health regen: drop Roblox's default "Health" script
 	task.spawn(function()
 		local regen = character:WaitForChild("Health", 5)
