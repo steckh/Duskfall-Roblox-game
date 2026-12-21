@@ -371,8 +371,20 @@ function RunManager:AdvanceFloor(player: Player)
 	runState.Floor += 1
 	if runState.Floor > 1 then runState.Rerolls = math.min(3, (runState.Rerolls or 0) + 1) end
 	local floor = runState.Floor
-	if runState.Floor_ and runState.Floor_.model then
-		runState.Floor_.model:Destroy()
+	-- freeze the hero BEFORE the old floor goes: building the next one takes a
+	-- moment, and a hero left standing on nothing fell into the void (and the
+	-- fall net then put them back on the floor that no longer existed)
+	runState.FloorToken = (runState.FloorToken or 0) + 1
+	local heldRoot = Util.getRoot(player.Character)
+	if heldRoot then
+		heldRoot.Anchored = true
+		heldRoot.AssemblyLinearVelocity = Vector3.zero
+	end
+	runState.SafeCFrame = nil
+	local oldFloor = runState.Floor_
+	runState.Floor_ = nil
+	if oldFloor and oldFloor.model then
+		oldFloor.model:Destroy()
 	end
 	services.RoomController:Stop(player)
 	for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
@@ -391,7 +403,6 @@ function RunManager:AdvanceFloor(player: Player)
 		-- hold the hero still until their device has the new floor: the client
 		-- simulates its own character, and a slow connection would drop it
 		-- straight through rooms that haven't arrived yet
-		runState.FloorToken = (runState.FloorToken or 0) + 1
 		local token = runState.FloorToken
 		root.Anchored = true
 		root.AssemblyLinearVelocity = Vector3.zero

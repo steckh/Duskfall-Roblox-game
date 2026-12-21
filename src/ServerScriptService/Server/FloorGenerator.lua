@@ -403,7 +403,7 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		-- glowing core inside the shell: the light seems to come from within
 		local core = part({
 			Name = "CrystalCore", Size = Vector3.new(width * 0.38, lowerH * 0.8, width * 0.32),
-			Color = CRYSTAL_CORE, Material = Enum.Material.Neon, Transparency = 0.35,
+			Color = CRYSTAL_CORE, Material = Enum.Material.Neon, Transparency = 0.65,
 			CanCollide = false, CastShadow = false,
 		})
 		core.CFrame = baseCF * CFrame.new(0, lowerH * 0.45, 0)
@@ -468,15 +468,15 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 				shell.Material = Enum.Material.Glass
 				shell.Color = col
 				shell.Transparency = 0.12
-				shell.Reflectance = 0.15
+				shell.Reflectance = 0.04
 				shell.Parent = model
 				local core = shell:Clone()
 				core.Name = "CrystalCore"
 				core.Size = shell.Size * Vector3.new(0.55, 0.8, 0.55)
 				core.CFrame = ground * CFrame.new(0, core.Size.Y / 2 + h * 0.04, 0)
 				core.Material = Enum.Material.Neon
-				core.Color = col:Lerp(CRYSTAL_CORE, 0.25)
-				core.Transparency = 0.55
+				core.Color = col:Lerp(CRYSTAL_CORE, 0.15)
+				core.Transparency = 0.75
 				core.Reflectance = 0
 				core.CastShadow = false
 				core.Parent = model
@@ -528,13 +528,13 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		local lp = part({ Name = "CrystalLight", Size = Vector3.new(1, 1, 1),
 			Position = clusterBase + Vector3.new(0, heroH * 0.6, 0), Transparency = 1, CanCollide = false })
 		local pl = Instance.new("PointLight")
-		pl.Color = CRYSTAL_LIGHT; pl.Brightness = 1.2; pl.Range = 24; pl.Parent = lp
+		pl.Color = CRYSTAL_LIGHT; pl.Brightness = 0.65; pl.Range = 20; pl.Parent = lp
 		lp.Parent = model
 	end
 	-- a readability beacon
 	local bp = part({ Name = "Beacon", Size = Vector3.new(1,1,1), Position = center + Vector3.new(0, 20, 0),
 		Transparency = 1, CanCollide = false })
-	local bpl = Instance.new("PointLight"); bpl.Color = CRYSTAL_LIGHT:Lerp(Color3.new(1, 1, 1), 0.65); bpl.Brightness = 1.1; bpl.Range = half + 30; bpl.Shadows = false; bpl.Parent = bp
+	local bpl = Instance.new("PointLight"); bpl.Color = CRYSTAL_LIGHT:Lerp(Color3.new(1, 1, 1), 0.65); bpl.Brightness = 0.8; bpl.Range = half + 30; bpl.Shadows = false; bpl.Parent = bp
 	bp.Parent = model
 
 
@@ -622,9 +622,10 @@ local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number
 			if vein then
 				vein.Name = "CrystalVein"
 				vein.TextureID = ""
-				vein.Material = Enum.Material.Neon
+				vein.Material = Enum.Material.Glass
 				vein.Color = col
-				vein.Transparency = 0.1
+				vein.Transparency = 0.2
+				vein.Reflectance = 0.05
 				vein.CastShadow = false
 				vein.Parent = model
 			end
@@ -642,14 +643,14 @@ local function decorateWall(model: Model, rng, wallPos: Vector3, wallLen: number
 					CFrame = CFrame.lookAt(onFace(uu, yy, -0.6), onFace(uu, yy, 1))
 						* CFrame.Angles(rng:Float(-0.3, 0.3), rng:Float(-0.3, 0.3), rng:Float(0, 6.28))
 						* CFrame.new(0, 0, -nl / 2),
-					Color = col, Material = Enum.Material.Neon, Transparency = 0,
+					Color = col, Material = Enum.Material.Glass, Transparency = 0.2,
 				}).Parent = model
 			end
 			-- a small light so the vein glows against the wall
 			local lp = part({ Name = "VeinLight", Size = Vector3.new(1, 1, 1),
 				Position = onFace(u, yc, 1.5), Transparency = 1, CanCollide = false })
 			local pl = Instance.new("PointLight")
-			pl.Color = CRYSTAL_LIGHT; pl.Brightness = 1.4; pl.Range = 14; pl.Parent = lp
+			pl.Color = CRYSTAL_LIGHT; pl.Brightness = 0.7; pl.Range = 12; pl.Parent = lp
 			lp.Parent = model
 		end
 	end
