@@ -15,9 +15,9 @@ local Monetization = {}
 
 -- classId -> Game Pass ID (replace each 0 with your real Game Pass ID)
 Monetization.ClassGamePass = {
-	Reaper = 0,      -- TODO: paste the Reaper Game Pass ID
-	Tempest = 0,     -- TODO: paste the Tempest Game Pass ID
-	Gunslinger = 0,  -- TODO: paste the Gunslinger Game Pass ID
+	Reaper = 2130263698,
+	Tempest = 2130437464,
+	Gunslinger = 2130809343,
 }
 
 -- ===== cosmetics (looks only, never stats) ===================================
@@ -26,20 +26,20 @@ Monetization.ClassGamePass = {
 -- Suggested prices: single cosmetics 49-99 Robux, Supporter 199 Robux.
 -- Until an ID is set the item shows "Coming soon" in the Wardrobe.
 Monetization.CosmeticPass = {
-	SlashGilded = 0,  -- TODO: Game Pass "Gilded Slash"
-	SlashPrism = 0,   -- TODO: Game Pass "Prism Slash"
-	AuraShadow = 0,   -- TODO: Game Pass "Shadow Wisps Aura"
-	TrailStar = 0,    -- TODO: Game Pass "Starlight Trail"
-	TrailRainbow = 0, -- TODO: Game Pass "Prism Wake Trail"
-	SlashSoulfire = 0, -- TODO: Game Pass "Soulfire Slash"
-	SlashAbyss = 0,   -- TODO: Game Pass "Abyssal Slash"
-	AuraCrown = 0,    -- TODO: Game Pass "Ember Crown Aura"
-	AuraSouls = 0,    -- TODO: Game Pass "Soul Motes Aura"
-	TrailComet = 0,   -- TODO: Game Pass "Comet Trail"
-	TrailShadow = 0,  -- TODO: Game Pass "Shadowstep Trail"
+	SlashGilded = 2132615538,
+	SlashPrism = 2128673379,
+	AuraShadow = 2128757410,
+	TrailStar = 2129993677,
+	TrailRainbow = 2130473694,
+	SlashSoulfire = 2128793545,
+	SlashAbyss = 2132825230,
+	AuraCrown = 2132669425,
+	AuraSouls = 2132135560,
+	TrailComet = 2130083547,
+	TrailShadow = 2129517346,
 }
 -- the Supporter pass: the Duskfire slash and the Lanternlight aura
-Monetization.SupporterPass = 0 -- TODO: Game Pass "Supporter"
+Monetization.SupporterPass = 2132825229 -- Game Pass "Supporter"
 
 -- ===== the Store ============================================================
 -- Developer Products are bought again and again (shards, Echoes, consumables);
@@ -58,37 +58,37 @@ Monetization.Products = {
 	-- Soul Shards: the Soul Tree's currency. Bosses and geodes still give them
 	-- free; these are for players who'd rather not wait.
 	{ Id = "Shards5", Name = "Pouch of Shards", Blurb = "5 Soul Shards for the Soul Tree.", Icon = "gem",
-		Color = Color3.fromRGB(140, 220, 255), Section = "Shards", Price = 149, ProductId = 0, Grant = { Shards = 5 } },
+		Color = Color3.fromRGB(140, 220, 255), Section = "Shards", Price = 149, ProductId = 3749122485, Grant = { Shards = 5 } },
 	{ Id = "Shards15", Name = "Satchel of Shards", Blurb = "15 Soul Shards. Enough for an ability's Awakening.", Icon = "gem",
-		Color = Color3.fromRGB(140, 220, 255), Section = "Shards", Price = 399, ProductId = 0, Grant = { Shards = 15 }, Badge = "Popular" },
+		Color = Color3.fromRGB(140, 220, 255), Section = "Shards", Price = 399, ProductId = 3749122752, Grant = { Shards = 15 }, Badge = "Popular" },
 	{ Id = "Shards40", Name = "Chest of Shards", Blurb = "40 Soul Shards: a whole branch of the tree.", Icon = "chest",
-		Color = Color3.fromRGB(140, 220, 255), Section = "Shards", Price = 899, ProductId = 0, Grant = { Shards = 40 }, Badge = "Best value" },
+		Color = Color3.fromRGB(140, 220, 255), Section = "Shards", Price = 1499, ProductId = 3749123360, Grant = { Shards = 40 } },
 	-- Echoes: the castle currency (Echo Forge, heroes, Smith, Wardrobe)
 	{ Id = "Echoes1000", Name = "Handful of Echoes", Blurb = "1,000 Echoes for the Forge, the Smith and the Wardrobe.", Icon = "coin",
-		Color = Color3.fromRGB(190, 150, 255), Section = "Echoes", Price = 49, ProductId = 0, Grant = { Echoes = 1000 } },
+		Color = Color3.fromRGB(190, 150, 255), Section = "Echoes", Price = 49, ProductId = 3749123542, Grant = { Echoes = 1000 } },
 	{ Id = "Echoes3000", Name = "Purse of Echoes", Blurb = "3,000 Echoes.", Icon = "coin",
-		Color = Color3.fromRGB(190, 150, 255), Section = "Echoes", Price = 129, ProductId = 0, Grant = { Echoes = 3000 }, Badge = "Popular" },
+		Color = Color3.fromRGB(190, 150, 255), Section = "Echoes", Price = 129, ProductId = 3749123602, Grant = { Echoes = 3000 }, Badge = "Popular" },
 	{ Id = "Echoes8000", Name = "Coffer of Echoes", Blurb = "8,000 Echoes.", Icon = "chest",
-		Color = Color3.fromRGB(190, 150, 255), Section = "Echoes", Price = 299, ProductId = 0, Grant = { Echoes = 8000 }, Badge = "Best value" },
+		Color = Color3.fromRGB(190, 150, 255), Section = "Echoes", Price = 299, ProductId = 3749123174, Grant = { Echoes = 8000 }, Badge = "Best value" },
 	-- consumables
 	{ Id = "Feather1", Name = "Phoenix Feather", Blurb = "When you'd die, a feather burns and you rise at half health. One per run.", Icon = "wing",
-		Color = Color3.fromRGB(255, 150, 70), Section = "Run aids", Price = 25, ProductId = 0, Grant = { Feathers = 1 } },
+		Color = Color3.fromRGB(255, 150, 70), Section = "Run aids", Price = 25, ProductId = 3749123664, Grant = { Feathers = 1 } },
 	{ Id = "Feather5", Name = "Bundle of Feathers", Blurb = "5 Phoenix Feathers.", Icon = "wing",
-		Color = Color3.fromRGB(255, 150, 70), Section = "Run aids", Price = 99, ProductId = 0, Grant = { Feathers = 5 }, Badge = "Save 20%" },
+		Color = Color3.fromRGB(255, 150, 70), Section = "Run aids", Price = 99, ProductId = 3749123857, Grant = { Feathers = 5 }, Badge = "Save 20%" },
 	{ Id = "DeepStart1", Name = "Descent Key", Blurb = "Start a run past a boss you've already beaten, with levels to match.", Icon = "scroll",
-		Color = Color3.fromRGB(120, 230, 160), Section = "Run aids", Price = 49, ProductId = 0, Grant = { DeepStarts = 1 } },
+		Color = Color3.fromRGB(120, 230, 160), Section = "Run aids", Price = 49, ProductId = 3749123924, Grant = { DeepStarts = 1 } },
 	{ Id = "DeepStart5", Name = "Ring of Descent Keys", Blurb = "5 Descent Keys.", Icon = "scroll",
-		Color = Color3.fromRGB(120, 230, 160), Section = "Run aids", Price = 199, ProductId = 0, Grant = { DeepStarts = 5 }, Badge = "Save 20%" },
+		Color = Color3.fromRGB(120, 230, 160), Section = "Run aids", Price = 199, ProductId = 3749123985, Grant = { DeepStarts = 5 }, Badge = "Save 20%" },
 }
 Monetization.SECTIONS = { "Shards", "Echoes", "Run aids", "Passes" }
 
 export type Pass = { Id: string, Name: string, Blurb: string, Icon: string, Color: Color3, Price: number, PassId: number }
 Monetization.Passes = {
-	{ Id = "Grimoire", Name = "Grimoire of Echoes", Icon = "book", Color = Color3.fromRGB(200, 140, 255), Price = 399, PassId = 0,
+	{ Id = "Grimoire", Name = "Grimoire of Echoes", Icon = "book", Color = Color3.fromRGB(200, 140, 255), Price = 399, PassId = 2128845246,
 		Blurb = "Give any hero any signature ability: a Warrior who calls Meteor, a Mage with Shadowstep." },
-	{ Id = "Armory", Name = "Exalted Armory", Icon = "sword", Color = Color3.fromRGB(255, 205, 110), Price = 499, PassId = 0,
+	{ Id = "Armory", Name = "Exalted Armory", Icon = "sword", Color = Color3.fromRGB(255, 205, 110), Price = 499, PassId = 2130245631,
 		Blurb = "Seven Exalted weapons for every hero's armory, each with its own look. Epic-tier: dungeon finds still go further." },
-	{ Id = "EchoBoost", Name = "Echo Lantern", Icon = "star", Color = Color3.fromRGB(190, 150, 255), Price = 299, PassId = 0,
+	{ Id = "EchoBoost", Name = "Echo Lantern", Icon = "star", Color = Color3.fromRGB(190, 150, 255), Price = 299, PassId = 2130143682,
 		Blurb = "+50% Echoes from every run, forever." },
 }
 
