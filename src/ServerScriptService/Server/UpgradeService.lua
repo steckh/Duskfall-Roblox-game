@@ -174,7 +174,7 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 		local tier = ""
 		Net:Get(Net.Names.Notify):FireClient(player, {
 			text = ("Set complete: <b>%s%s</b> — %s"):format(unlocked.Name, tier, unlocked.Description), rarity = "Legendary",
-			icon = ({ Might = "sword", Guard = "shield", Swift = "wing", Precision = "target", Blood = "drop", Arcane = "star", Fortune = "coin", Volley = "arrows", Thorns = "thorns" })[tag],
+			icon = ({ Might = "sword", Guard = "shield", Swift = "wing", Precision = "target", Blood = "drop", Arcane = "star", Fortune = "coin", Volley = "arrows", Thorns = "thorns", Elements = "flask" })[tag],
 			tag = tag,
 		})
 		Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = unlocked.Color })
