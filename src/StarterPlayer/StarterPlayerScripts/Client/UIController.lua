@@ -1519,10 +1519,11 @@ function UIController:ShowWardrobe(kind: string?)
 			}, { corner(10), pad(9), create("UIStroke", {
 				Color = worn and COL.gold or it.Colors[1], Thickness = worn and 2 or 1, Transparency = worn and 0 or 0.6,
 		}) }) :: Frame
-		-- a swatch of the look's colours
+		-- a swatch of the look's colours, outlined so dark looks still read
 		create("Frame", {
 			BackgroundColor3 = Color3.new(1, 1, 1), BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 14), ZIndex = 34,
-			}, { corner(7), create("UIGradient", { Color = Cosmetics.sequence(it) }) }).Parent = card
+			}, { corner(7), create("UIGradient", { Color = Cosmetics.sequence(it) }),
+				create("UIStroke", { Color = Color3.fromRGB(235, 225, 210), Transparency = 0.7, Thickness = 1 }) }).Parent = card
 		create("TextLabel", {
 			Text = it.Name, Font = FONT_H, TextSize = 16, TextColor3 = COL.text, BackgroundTransparency = 1,
 			TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 20), Position = UDim2.new(0, 0, 0, 20), ZIndex = 34,

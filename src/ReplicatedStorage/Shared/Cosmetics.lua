@@ -98,7 +98,7 @@ local list: { Item } = {
 	{ Id = "TrailComet", Kind = "Trail", Name = "Comet", Blurb = "White-hot at your heels, burning out behind.",
 		Colors = { Color3.fromRGB(255, 255, 255), Color3.fromRGB(255, 200, 90), Color3.fromRGB(255, 70, 30) }, Pass = true },
 	{ Id = "TrailShadow", Kind = "Trail", Name = "Shadowstep", Blurb = "A smear of darkness wherever you've been.",
-		Colors = { Color3.fromRGB(90, 60, 140), Color3.fromRGB(15, 10, 25) }, Pass = true },
+		Colors = { Color3.fromRGB(170, 110, 255), Color3.fromRGB(80, 40, 140), Color3.fromRGB(20, 12, 32) }, Pass = true },
 }
 
 Cosmetics.ITEMS = {} :: { [string]: Item }
