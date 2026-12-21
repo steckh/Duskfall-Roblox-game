@@ -1085,6 +1085,8 @@ local function buildPactsOverlay()
 	refs.pactsOverlay = overlay
 end
 
+local HEAT_COL = Color3.fromRGB(255, 120, 90)
+local PACT_GLYPH = { Hardened = "shield", Sharpened = "claw", Restless = "dash", Lean = "coin", Teeming = "skull", Wrath = "crown" }
 function UIController:ShowPacts()
 	if not refs.pactsOverlay then return end
 	local best = (lastProfile and lastProfile.bestFloor) or 0
@@ -1102,25 +1104,38 @@ function UIController:ShowPacts()
 	for i, p in Pacts.List do
 		local on = selectedPacts[p.Id] == true
 		local row = create("Frame", {
-			BackgroundColor3 = COL.panel2, Size = UDim2.new(1, -8, 0, 62), BorderSizePixel = 0,
+			BackgroundColor3 = on and COL.panel2:Lerp(Color3.fromRGB(120, 40, 30), 0.35) or COL.panel2,
+			Size = UDim2.new(1, -8, 0, 62), BorderSizePixel = 0,
 			LayoutOrder = i, ZIndex = 33,
 			}, { corner(10), pad(10), create("UIStroke", {
 				Color = Color3.fromRGB(255, 120, 90), Thickness = on and 2 or 1, Transparency = on and 0 or 0.75,
 		}) }) :: Frame
+		-- drawn icon instead of a mix of text symbols and emoji
+		require(script.Parent.IconFactory).make(PACT_GLYPH[p.Id] or "skull", {
+			size = 40, color = unlocked and HEAT_COL or Color3.fromRGB(90, 80, 84), rarity = on and "Legendary" or "Common",
+			dim = not unlocked, position = UDim2.new(0, 0, 0.5, 0), anchor = Vector2.new(0, 0.5), parent = row, zIndex = 34,
+		})
 		create("TextLabel", {
-			Text = ("%s  %s   <font color=\"#%s\">+%d Heat</font>"):format(p.Icon, p.Name, Color3.fromRGB(255, 120, 90):ToHex(), p.Heat),
+			Text = ("%s   <font color=\"#%s\">%s</font>"):format(p.Name, (unlocked and HEAT_COL or COL.dim):ToHex(),
+				string.rep("🔥", p.Heat) .. " +" .. p.Heat .. " Heat"),
 			Font = FONT, TextSize = 17, TextColor3 = unlocked and COL.text or COL.dim, RichText = true,
 			BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
-			Size = UDim2.new(1, -120, 0, 22), ZIndex = 34,
+			Size = UDim2.new(1, -170, 0, 22), Position = UDim2.new(0, 52, 0, 0), ZIndex = 34,
 		}).Parent = row
 		create("TextLabel", {
 			Text = p.Desc, Font = FONT_R, TextSize = 13, TextColor3 = COL.dim, BackgroundTransparency = 1,
-			TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -120, 0, 18),
-			Position = UDim2.new(0, 0, 0, 24), ZIndex = 34,
+			TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, -170, 0, 18),
+			Position = UDim2.new(0, 52, 0, 24), ZIndex = 34,
 		}).Parent = row
-		local btn = makeButton(on and "Bound" or "Bind", on and Color3.fromRGB(255, 120, 90) or COL.panel,
+		local btn = makeButton(not unlocked and "🔒 Sealed" or (on and "✓ Bound" or "Bind"),
+			on and HEAT_COL or (unlocked and COL.panel or COL.bg),
 			UDim2.new(0, 104, 0, 34), UDim2.new(1, -104, 0.5, -17))
 		btn.TextColor3 = on and COL.bg or (unlocked and COL.text or COL.dim)
+		if not unlocked then
+			btn.AutoButtonColor = false
+			btn.TextSize = 14
+			btn:SetAttribute("DuskLift", true) -- no hover lift on a dead button
+		end
 		btn.ZIndex = 34
 		btn.Parent = row
 		btn.Activated:Connect(function()
@@ -1424,7 +1439,63 @@ local function buildWardrobeOverlay()
 		overlay.Visible = false
 		UIController:ShowHub()
 	end)
+	-- the clear right half: your hero, turning slowly, in what you have on
+	local stage = create("Frame", {
+		Name = "HeroPreview", BackgroundColor3 = COL.bg, BackgroundTransparency = 0.25, BorderSizePixel = 0,
+		Position = UDim2.new(0, 690, 0, 0), Size = UDim2.new(1, -690, 1, 0), ZIndex = 31,
+	}, { create("UIGradient", { Transparency = NumberSequence.new({
+		NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.25, 0.2), NumberSequenceKeypoint.new(1, 0.1) }) }) }) :: Frame
+	stage.Parent = overlay
+	create("Frame", {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0.5, 205), Size = UDim2.new(0, 260, 0, 40),
+		BackgroundColor3 = COL.gold, BackgroundTransparency = 0.6, BorderSizePixel = 0, ZIndex = 31,
+	}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }),
+		create("UIGradient", { Transparency = NumberSequence.new({
+			NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.1), NumberSequenceKeypoint.new(1, 1) }) }) }).Parent = stage
+	local vp = create("ViewportFrame", {
+		BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+		Size = UDim2.new(0, 460, 0, 620), ZIndex = 32,
+		Ambient = Color3.fromRGB(170, 160, 168), LightColor = Color3.fromRGB(255, 238, 215),
+		LightDirection = Vector3.new(-0.6, -1, -0.8),
+	}) :: ViewportFrame
+	vp.Parent = stage
+	local cam = Instance.new("Camera")
+	cam.FieldOfView = 30
+	-- the hero faces -Z: stand the camera in front, a little to one side
+	cam.CFrame = CFrame.lookAt(Vector3.new(-2.6, 0.8, -21), Vector3.new(0.4, -0.5, 0))
+	cam.Parent = vp
+	vp.CurrentCamera = cam
+	refs.wardrobeVP = vp
+	game:GetService("RunService").RenderStepped:Connect(function()
+		local m = refs.wardrobeModel
+		if m and m.Parent and overlay.Visible then
+			m:PivotTo(CFrame.Angles(0, math.sin(os.clock() * 0.6) * 0.7, 0))
+		end
+	end)
 	refs.wardrobeOverlay = overlay
+end
+
+-- copy the live hero (armour, weapon, aura shell) into the Wardrobe preview
+local function refreshWardrobePreview()
+	local vp = refs.wardrobeVP
+	local char = player.Character
+	if not vp or not char then return end
+	if refs.wardrobeModel then refs.wardrobeModel:Destroy() end
+	char.Archivable = true
+	local ok, m = pcall(function() return char:Clone() end)
+	if not ok or not m then return end
+	for _, d in m:GetDescendants() do
+		if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") or d:IsA("BillboardGui") then d:Destroy() end
+	end
+	for _, p in m:GetDescendants() do
+		if p:IsA("BasePart") then p.Anchored = true; p.CanCollide = false end
+	end
+	local hum = m:FindFirstChildOfClass("Humanoid")
+	if hum then hum.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None end
+	if m.PrimaryPart == nil then m.PrimaryPart = m:FindFirstChild("HumanoidRootPart") :: BasePart? end
+	m:PivotTo(CFrame.new())
+	m.Parent = vp
+	refs.wardrobeModel = m
 end
 
 function UIController:ShowWardrobe(kind: string?)
@@ -1491,6 +1562,9 @@ function UIController:ShowWardrobe(kind: string?)
 		card.Parent = refs.wardrobeList
 	end
 	refs.wardrobeOverlay.Visible = true
+	-- now, and again once a newly equipped look has been put on the hero
+	refreshWardrobePreview()
+	task.delay(0.8, refreshWardrobePreview)
 end
 
 local function buildGearOverlay()

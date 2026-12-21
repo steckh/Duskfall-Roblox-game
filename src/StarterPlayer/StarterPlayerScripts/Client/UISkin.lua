@@ -80,7 +80,7 @@ end
 
 local function skinPanel(f: GuiObject)
 	if f.BackgroundTransparency > 0.4 then return end
-	if f.Name:match("Overlay$") or f.Name == "HeroPick" or f.Name == "RunEnd" or f.Name == "HubScreen" then return end
+	if f.Name:match("Overlay$") or f.Name == "HeroPick" or f.Name == "RunEnd" or f.Name == "HubScreen" or f.Name == "HeroPreview" then return end
 	if not bigEnough(f, 90, 50) then return end
 	if f:GetAttribute(DONE) then return end
 	f:SetAttribute(DONE, true)
@@ -292,7 +292,15 @@ function UISkin.Init()
 						end
 					end)
 				end
-				TweenService:Create(blur, TweenInfo.new(0.25), { Size = open and 14 or 0 }):Play()
+			end
+			-- the Wardrobe shows your hero in its clear right half: no blur there
+			local rogue = pg:FindFirstChild("RogueUI")
+			local ward = rogue and rogue:FindFirstChild("WardrobeOverlay") :: GuiObject?
+			local wardOpen = ward ~= nil and ward.Visible
+			local want = (open and not wardOpen) and 14 or 0
+			if blur:GetAttribute("Want") ~= want then
+				blur:SetAttribute("Want", want)
+				TweenService:Create(blur, TweenInfo.new(0.25), { Size = want }):Play()
 			end
 		end
 	end)
