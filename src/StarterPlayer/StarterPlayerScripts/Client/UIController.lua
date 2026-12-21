@@ -514,16 +514,51 @@ local function bar(parent, name, color, posY)
 		BorderSizePixel = 0,
 		}, { corner(6) }) :: Frame
 	holder.Parent = parent
+	create("UIStroke", { Color = Color3.new(0, 0, 0), Thickness = 1, Transparency = 0.4 }).Parent = holder
 	local fill = create("Frame", {
 		Name = "Fill", BackgroundColor3 = color, Size = UDim2.new(1, 0, 1, 0), BorderSizePixel = 0,
-		}, { corner(6) }) :: Frame
+		}, { corner(6),
+			-- a glossy fill: bright along the top, deeper at the foot
+			create("UIGradient", { Rotation = 90, Color = ColorSequence.new({
+				ColorSequenceKeypoint.new(0, Color3.fromRGB(255, 255, 255)),
+				ColorSequenceKeypoint.new(0.45, Color3.fromRGB(225, 225, 225)),
+				ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 150, 150)),
+			}) }) }) :: Frame
 	fill.Parent = holder
+	-- a thin shine along the top of the bar
+	create("Frame", {
+		Name = "Shine", BackgroundColor3 = Color3.new(1, 1, 1), BackgroundTransparency = 0.78, BorderSizePixel = 0,
+		Size = UDim2.new(1, -6, 0, 3), Position = UDim2.new(0, 3, 0, 2), ZIndex = 1,
+		}, { corner(2) }).Parent = fill
 	local label = create("TextLabel", {
 		Name = "Label", Text = "", Font = FONT, TextSize = 13, TextColor3 = COL.text,
+		TextStrokeColor3 = Color3.new(0, 0, 0), TextStrokeTransparency = 0.5,
 		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, 0), ZIndex = 2,
 	}) :: TextLabel
 	label.Parent = holder
 	return fill, label
+end
+-- each skill's symbol on the action bar
+local ABILITY_GLYPH = {
+	Whirlwind = "burst", Meteor = "star", Dash = "dash", Shadowstep = "ghost", ["Frost Nova"] = "orb",
+	["Skullsplitter Leap"] = "axe", ["Thousand Cuts"] = "dagger", ["Fan the Hammer"] = "cannon",
+	["Soul Harvest"] = "claw", Thunderstorm = "bolt",
+}
+-- (re)draw the icon in an action-bar slot when its skill changes
+local function setSlotIcon(slot: GuiObject, abilityName: string?, color: Color3)
+	local key = abilityName or ""
+	if slot:GetAttribute("IconFor") == key then return end
+	slot:SetAttribute("IconFor", key)
+	local old = slot:FindFirstChild("SlotIcon")
+	if old then old:Destroy() end
+	if key == "" then return end
+	local IconFactory = require(script.Parent.IconFactory)
+	local size = math.floor(slot.Size.X.Offset - 10)
+	local ic = IconFactory.make(ABILITY_GLYPH[key] or "rune", {
+		size = size, color = color, rarity = "Epic", anchor = Vector2.new(0.5, 0.5),
+		position = UDim2.fromScale(0.5, 0.5), parent = slot, zIndex = 1,
+	})
+	ic.Name = "SlotIcon"
 end
 local function buildHUD()
 	local hud = create("Frame", {
@@ -572,7 +607,7 @@ local function buildHUD()
 		BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 16),
 	}) :: TextLabel
 	refs.seedLabel.Parent = stats
-	local slotSize = 64
+	local slotSize = 70
 	local abilityHolder = create("Frame", {
 		BackgroundColor3 = COL.panel, BackgroundTransparency = 0.1,
 		Size = UDim2.new(0, slotSize, 0, slotSize),
@@ -591,11 +626,13 @@ local function buildHUD()
 			}, { corner(8), create("UIStroke", { Color = COL.echo, Thickness = 2, Transparency = 0.2 }) }) :: Frame
 		local name = create("TextLabel", {
 			Text = "", Font = FONT, TextSize = 11, TextColor3 = COL.text, BackgroundTransparency = 1,
-			TextWrapped = true, TextScaled = true, Size = UDim2.new(1, -6, 0, 26), Position = UDim2.new(0, 3, 0.5, -10), ZIndex = 3,
+			TextStrokeColor3 = Color3.new(0, 0, 0), TextStrokeTransparency = 0.4,
+			TextScaled = true, Size = UDim2.new(0, 96, 0, 14), Position = UDim2.new(0.5, -48, 0, -17), ZIndex = 3,
 			}, { create("UITextSizeConstraint", { MaxTextSize = 11, MinTextSize = 7 }) }) :: TextLabel
 		name.Parent = f
 		create("TextLabel", {
-			Text = key, Font = FONT_R, TextSize = 11, TextColor3 = COL.dim, BackgroundTransparency = 1,
+			Text = key, Font = FONT, TextSize = 12, TextColor3 = COL.text, BackgroundTransparency = 1,
+			TextStrokeColor3 = Color3.new(0, 0, 0), TextStrokeTransparency = 0.3,
 			TextXAlignment = Enum.TextXAlignment.Right, TextYAlignment = Enum.TextYAlignment.Bottom,
 			Size = UDim2.new(1, -4, 1, -2), ZIndex = 3,
 		}).Parent = f
@@ -615,14 +652,21 @@ local function buildHUD()
 		}, { corner(22), create("UIStroke", { Color = COL.echo, Thickness = 2, Transparency = 0.15 }) }) :: Frame
 	rollPip.Parent = hud
 	refs.rollPip = rollPip
+	do
+		local IconFactory = require(script.Parent.IconFactory)
+		local ic = IconFactory.make("wing", { size = 30, color = COL.echo, rarity = "Rare", anchor = Vector2.new(0.5, 0.5),
+			position = UDim2.new(0.5, 0, 0.5, -3), parent = rollPip, zIndex = 1 })
+		create("UICorner", { CornerRadius = UDim.new(1, 0) }).Parent = ic
+	end
 	refs.rollLabel = create("TextLabel", {
-		Text = "Roll", Font = FONT, TextSize = 12, TextColor3 = COL.text,
+		Text = "Roll", Font = FONT, TextSize = 12, TextColor3 = COL.text, Visible = false,
 		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0.5, -12), ZIndex = 3,
 	}) :: TextLabel
 	refs.rollLabel.Parent = rollPip
 	refs.rollKey = create("TextLabel", {
-		Text = "Shift", Font = FONT_R, TextSize = 10, TextColor3 = COL.dim,
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 0.5, 4), ZIndex = 3,
+		Text = "Shift", Font = FONT, TextSize = 10, TextColor3 = COL.text,
+		TextStrokeColor3 = Color3.new(0, 0, 0), TextStrokeTransparency = 0.3,
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 12), Position = UDim2.new(0, 0, 1, -13), ZIndex = 3,
 	}) :: TextLabel
 	refs.rollKey.Parent = rollPip
 	refs.rollCD = create("Frame", {
@@ -633,12 +677,15 @@ local function buildHUD()
 	-- long names ("Thunderstorm", "Skullsplitter Leap") shrink to fit the slot
 	refs.abilityName = create("TextLabel", {
 		Text = "Ability", Font = FONT, TextSize = 12, TextColor3 = COL.text,
-		BackgroundTransparency = 1, TextWrapped = true, TextScaled = true,
-		Size = UDim2.new(1, -6, 0, 30), Position = UDim2.new(0, 3, 0.5, -10), ZIndex = 3,
-		}, { create("UITextSizeConstraint", { MaxTextSize = 12, MinTextSize = 8 }) }) :: TextLabel
+		TextStrokeColor3 = Color3.new(0, 0, 0), TextStrokeTransparency = 0.4,
+		BackgroundTransparency = 1, TextWrapped = false, TextScaled = true,
+		-- the name sits above the slot; the icon fills it
+		Size = UDim2.new(0, 130, 0, 16), Position = UDim2.new(0.5, -65, 0, -20), ZIndex = 3,
+		}, { create("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8 }) }) :: TextLabel
 	refs.abilityName.Parent = abilityHolder
 	refs.abilityKey = create("TextLabel", {
-		Text = "Q", Font = FONT_R, TextSize = 11, TextColor3 = COL.dim,
+		Text = "Q", Font = FONT, TextSize = 13, TextColor3 = COL.text,
+		TextStrokeColor3 = Color3.new(0, 0, 0), TextStrokeTransparency = 0.3,
 		BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right,
 		TextYAlignment = Enum.TextYAlignment.Bottom,
 		Size = UDim2.new(1, -4, 1, -2), Position = UDim2.new(0, 0, 0, 0), ZIndex = 3,
@@ -884,6 +931,7 @@ function UIController:UpdateHUD(d)
 		refs.buildLabel.Text = table.concat(parts, "  ·  ")
 	end
 	refs.abilityName.Text = d.abilityName or "Ability"
+	setSlotIcon(refs.abilityHolder, d.abilityName, COL.accent)
 	refs.abilityCooldownTotal = d.abilityCooldown or 6
 	ctx.extraKnown = {}
 	for slot, s in refs.extraSlots or {} do
@@ -895,6 +943,7 @@ function UIController:UpdateHUD(d)
 		local touchNow = ctx.preferredInput and ctx.preferredInput() == Enum.PreferredInput.Touch
 		s.frame.Visible = known ~= nil and not touchNow
 		s.name.Text = known and known.name or ""
+		setSlotIcon(s.frame, known and known.name, COL.echo)
 		ctx.extraKnown[slot] = known ~= nil
 	end
 	if not refs.potionBar then
@@ -948,26 +997,39 @@ function UIController:UpdateQuests(list)
 	for _, child in refs.questList:GetChildren() do
 		if child:IsA("Frame") then child:Destroy() end
 	end
-	local order = 0
+	-- only the three closest to done, each with a progress bar: the full
+	-- list lives in the castle and crowded the screen mid-fight
+	local open = {}
 	for _, q in list do
-		if q.active and not q.completed then
-			order += 1
-			local row = create("Frame", {
-				BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), LayoutOrder = order,
-			}) :: Frame
-			create("TextLabel", {
-				Text = q.name, Font = FONT_R, TextSize = 13, TextColor3 = COL.text,
-				BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
-				Size = UDim2.new(1, 0, 0, 16),
-			}).Parent = row
-			create("TextLabel", {
-				Text = string.format("%s  (%d/%d)", q.description, q.progress, q.target),
-				Font = FONT_R, TextSize = 11, TextColor3 = COL.dim, BackgroundTransparency = 1,
-				TextXAlignment = Enum.TextXAlignment.Left, Size = UDim2.new(1, 0, 0, 14),
-				Position = UDim2.new(0, 0, 0, 16),
-			}).Parent = row
-			row.Parent = refs.questList
-		end
+		if q.active and not q.completed then table.insert(open, q) end
+	end
+	table.sort(open, function(a, b)
+		return (a.progress / math.max(a.target, 1)) > (b.progress / math.max(b.target, 1))
+	end)
+	for order = 1, math.min(3, #open) do
+		local q = open[order]
+		local frac = math.clamp(q.progress / math.max(q.target, 1), 0, 1)
+		local row = create("Frame", {
+			BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 30), LayoutOrder = order,
+		}) :: Frame
+		create("TextLabel", {
+			Text = q.name, Font = FONT, TextSize = 13, TextColor3 = COL.text, TextTruncate = Enum.TextTruncate.AtEnd,
+			BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Left,
+			Size = UDim2.new(1, -64, 0, 16),
+		}).Parent = row
+		create("TextLabel", {
+			Text = string.format("%d/%d", q.progress, q.target), Font = FONT, TextSize = 11, TextColor3 = COL.gold,
+			BackgroundTransparency = 1, TextXAlignment = Enum.TextXAlignment.Right,
+			Size = UDim2.new(0, 64, 0, 16), Position = UDim2.new(1, -64, 0, 0),
+		}).Parent = row
+		local track = create("Frame", {
+			BackgroundColor3 = COL.bg, BorderSizePixel = 0, Size = UDim2.new(1, 0, 0, 5), Position = UDim2.new(0, 0, 0, 20),
+			}, { corner(3) })
+		track.Parent = row
+		create("Frame", {
+			BackgroundColor3 = COL.gold, BorderSizePixel = 0, Size = UDim2.new(frac, 0, 1, 0),
+			}, { corner(3) }).Parent = track
+		row.Parent = refs.questList
 	end
 end
 function UIController:OnFloorChanged(d)
