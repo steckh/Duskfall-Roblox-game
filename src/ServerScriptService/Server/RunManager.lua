@@ -168,6 +168,15 @@ local function clearRunWorld(player: Player, runState)
 		local i = table.find(g.Members, player)
 		if i then table.remove(g.Members, i) end
 		if #g.Members == 0 then
+			-- the ground is about to go: hold a living hero still, or they fall out
+			-- of the world behind the end screen (SendToHub lets them go again)
+			local hero = player.Character
+			local alive = hero and Util.getHumanoid(hero)
+			local heroRoot = Util.getRoot(hero)
+			if heroRoot and alive and alive.Health > 0 then
+				heroRoot.Anchored = true
+				heroRoot.AssemblyLinearVelocity = Vector3.zero
+			end
 			if runState.Floor_ and runState.Floor_.model then runState.Floor_.model:Destroy() end
 			for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
 				if enemy:GetAttribute("RunOwnerUserId") == g.Id then enemy:Destroy() end
@@ -453,7 +462,12 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 		character = player.CharacterAdded:Wait()
 	end
 	local hum = character:WaitForChild("Humanoid", 5) :: Humanoid?
-	if not hum or not character:WaitForChild("HumanoidRootPart", 5) then return end
+	if not hum or not character:WaitForChild("HumanoidRootPart", 5) then
+		-- that body was lost while we waited: take the one that replaced it
+		character = player.Character
+		hum = character and Util.getHumanoid(character)
+		if not hum or hum.Health <= 0 or not Util.getRoot(character) then return end
+	end
 	if runs[player] or not player.Parent then return end
 	-- the armory's pick for this class, if the profile still owns it
 	local startWeapon = class.StartingWeapon

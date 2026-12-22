@@ -184,6 +184,7 @@ function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
 		hum.WalkSpeed = 24
 	end
 	if root then
+		root.Anchored = false
 		root.CFrame = Hub.spawnCFrame()
 		-- kill any residual velocity from knockback during the run
 		root.AssemblyLinearVelocity = Vector3.zero
