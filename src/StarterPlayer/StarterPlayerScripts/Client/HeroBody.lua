@@ -15,6 +15,8 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local HeroLooks = require(ReplicatedStorage.Shared.HeroLooks)
+
 local HeroBody = {}
 
 local NAME = "HeroBody"
@@ -92,20 +94,51 @@ local function stand(char: Model, body: Model)
 	w.C0 = CFrame.new(0, ground - ((body:GetAttribute("Feet") :: number?) or -3.4), 0)
 end
 
+-- the model for a hero: "Mage" is the male body, "Mage_F" the female one. One
+-- that is not there yet borrows the nearest there is rather than showing the avatar
+local function modelFor(classId: string, body: string): Model?
+	local folder = assets("Heroes")
+	if not folder then return nil end
+	local tail = body == "F" and "_F" or ""
+	return (folder:FindFirstChild(classId .. tail) or folder:FindFirstChild(classId)
+		or folder:FindFirstChild("Warrior" .. tail) or folder:FindFirstChild("Warrior")) :: Model?
+end
+
+-- Colour the outfit. The cloth in a model's textures is marked by a tint mask
+-- (tools/dye_hero.lua), so skin, leather and metal keep their own colours.
+local function colour(body: Model, template: Model, dye: string)
+	if body:GetAttribute("Dye") == dye then return end
+	body:SetAttribute("Dye", dye)
+	local def = HeroLooks.dye(dye)
+	for _, p in body:GetChildren() do
+		local cloth = p:FindFirstChildOfClass("SurfaceAppearance")
+		if not cloth or cloth.AlphaMode ~= Enum.AlphaMode.TintMask then continue end
+		local own = template:FindFirstChild(p.Name)
+		local made = own and own:FindFirstChildOfClass("SurfaceAppearance")
+		cloth.Color = (def and def.Color) or (made and made.Color) or cloth.Color
+	end
+	-- the folds inside the arm joints are the cloth's colour, in shadow
+	for _, p in body:GetChildren() do
+		if p.Name ~= "Fold" or not p:IsA("BasePart") then continue end
+		local own = template:FindFirstChild("Fold") :: BasePart?
+		p.Color = def and def.Color and def.Color:Lerp(Color3.new(), 0.5) or (own and own.Color) or p.Color
+	end
+end
+
 -- Give the character the body of `classId`. Safe to call again: the same body
 -- stays, and joints are looked up afresh (the avatar may have reloaded).
 function HeroBody.wear(char: Model, classId: string?): Model?
-	local folder = assets("Heroes")
-	-- a hero without a model yet borrows another's rather than showing the avatar
-	local template = folder and classId and (folder:FindFirstChild(classId) or folder:FindFirstChild("Warrior"))
+	local look = HeroLooks.decode(char:GetAttribute("HeroLook"))
+	local template = classId and modelFor(classId, look.Body)
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local body = HeroBody.of(char)
 	if not template or not root then return body end
-	if not body or body:GetAttribute("Hero") ~= classId then
+	if not body or body:GetAttribute("Hero") ~= classId or body:GetAttribute("Model") ~= template.Name then
 		if body then body:Destroy() end
 		local fresh = template:Clone() :: Model
 		fresh.Name = NAME
 		fresh:SetAttribute("Hero", classId)
+		fresh:SetAttribute("Model", template.Name)
 		local mine = fresh.PrimaryPart :: BasePart
 		mine.CFrame = root.CFrame
 		local w = Instance.new("Weld")
@@ -115,6 +148,7 @@ function HeroBody.wear(char: Model, classId: string?): Model?
 		fresh.Parent = char
 		body = fresh
 	end
+	colour(body :: Model, template, look.Dye)
 	stand(char, body :: Model)
 	link(char, body :: Model)
 	if not char:GetAttribute("AvatarHidden") then

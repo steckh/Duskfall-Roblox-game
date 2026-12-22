@@ -65,7 +65,7 @@ end
 --   blade   - out of the thumb side of the fist (swords, axes, maces, daggers, wands)
 --   upright - stood straight up through the fist: polearms, staves, bows
 --   gun     - barrel pointing out of the fist, top side up
---   book    - lying on the palm
+--   belt    - not held at all: hung at the hip (tomes; the hand casts bare)
 -- `len` is the longest side in studs, `grip` how far along it the hand sits,
 -- `dual` whether the off hand carries a second one, `anim` the attack animation.
 type Grip = { len: number, grip: number, hold: string, dual: boolean?, anim: string }
@@ -81,7 +81,7 @@ local GRIPS: { [string]: Grip } = {
 	Bow = { len = 4.6, grip = 0.4, hold = "upright", anim = "draw" },
 	Crossbow = { len = 3, grip = 0.3, hold = "gun", anim = "aim" },
 	Gun = { len = 2.2, grip = 0.22, hold = "gun", anim = "cast" },
-	Tome = { len = 1.5, grip = 0.5, hold = "book", anim = "cast" },
+	Tome = { len = 1.35, grip = 0.5, hold = "belt", anim = "raise" },
 }
 
 -- a run's weapon wins; in the Hub the selected hero's weapon is shown
@@ -110,6 +110,29 @@ local function buildWeapon(char: Model, hand: BasePart, family: string, weaponId
 	local model = Instance.new("Model")
 	model.Name = name or "EquippedWeapon"
 	local g = GRIPS[family] or GRIPS.Sword
+	if g.hold == "belt" then
+		-- a book in a leather sling at the left hip, spine forward, cover out
+		local hips = (HeroBody.part(char, "LowerTorso") or hand) :: BasePart
+		local built = WeaponModels.build(weaponId, g.len, family)
+		local body = built.PrimaryPart :: BasePart
+		local s = body.Size
+		local at = CFrame.new(-(hips.Size.X / 2 + 0.12), hips.Size.Y / 2 - s.Y * 0.5 - 0.1, -0.12)
+			* CFrame.Angles(rad(6), 0, rad(-7)) * CFrame.Angles(0, rad(-90), 0)
+		weld(hips, body, at)
+		built.Parent = model
+		local hide = Color3.fromRGB(82, 54, 36)
+		for _, x in { -0.22, 0.22 } do
+			local strap = makePart("Strap", Vector3.new(0.13, s.Y * 1.04 + 0.1, 0.3), hide, Enum.Material.Leather)
+			strap.Parent = model
+			weld(body, strap, CFrame.new(x * s.X / 0.72, 0.03, 0))
+			-- the loop up to the belt
+			local loop = makePart("Loop", Vector3.new(0.13, 0.4, 0.09), hide, Enum.Material.Leather)
+			loop.Parent = model
+			weld(body, loop, CFrame.new(x * s.X / 0.72, s.Y / 2 + 0.2, 0.1))
+		end
+		model.Parent = char
+		return model
+	end
 
 	local handle = makePart("Handle", Vector3.new(0.3, 1, 0.3), Color3.fromRGB(80, 55, 35), Enum.Material.Wood)
 	handle.Transparency = 1
@@ -126,8 +149,6 @@ local function buildWeapon(char: Model, hand: BasePart, family: string, weaponId
 		-- body +Y (top) up and body -Z (barrel) forward, along the handle's -Y
 		local l = body.Size.Z
 		offset = CFrame.new(0, -l * (0.5 - g.grip), -0.9) * CFrame.Angles(rad(-90), 0, 0)
-	elseif g.hold == "book" then
-		offset = CFrame.new(0, 0.2, -body.Size.Y * 0.35) * CFrame.Angles(rad(-90), 0, 0)
 	else
 		-- blade: the grip point of the body sits in the fist
 		offset = CFrame.new(0, body.Size.Y * (0.5 - g.grip), 0)
@@ -174,6 +195,11 @@ local STANCE_DUAL: Pose = {
 -- ranged/magic stance: weapon hand lower, off hand relaxed
 local STANCE_RANGED: Pose = {
 	rs = { 12, -6, 0 }, re = { 40, 0, 0 },
+}
+
+-- a caster with their book at the belt: both hands free and loose
+local STANCE_BARE: Pose = {
+	rs = { 14, -8, 0 }, re = { 34, 0, 0 }, ls = { 8, 10, 0 }, le = { 22, 0, 0 },
 }
 
 -- Swing keyframes: { t, pose }, t from 0 to 1 across the attack; the first and
@@ -247,6 +273,13 @@ local SWINGS: { [string]: { Key } } = {
 			waist = { -6, -8, 0 }, neck = { -4, 8, 0 } } },
 		{ t = 0.6, p = { rs = { 90, -12, 0 }, re = { 20, 0, 0 }, ls = { 82, 36, 0 }, le = { 64, 0, 0 },
 			waist = { 0, -8, 0 }, neck = { 2, 8, 0 } } },
+		{ t = 1.0, p = {} },
+	},
+	-- raise: the open hand lifted toward the target, held a moment, lowered
+	raise = {
+		{ t = 0.0, p = {} },
+		{ t = 0.26, p = { rs = { 138, -8, 0 }, re = { 24, 0, 0 }, rw = { 34, 0, 0 }, waist = { -4, 8, 0 }, neck = { -3, -4, 0 } } },
+		{ t = 0.62, p = { rs = { 132, -6, 0 }, re = { 16, 0, 0 }, rw = { 42, 0, 0 }, waist = { 0, 10, 0 }, neck = { 0, -4, 0 } } },
 		{ t = 1.0, p = {} },
 	},
 	-- cast / shoot: the weapon thrust out toward the target, then drawn back
@@ -413,6 +446,7 @@ local COMBOS: { [string]: { string } } = {
 	slash = { "slashR", "slashL", "chop" },
 	heavy = { "chop", "slashR" },
 	cast = { "cast" },
+	raise = { "raise" },
 	staff = { "staff" },
 	draw = { "draw" },
 	aim = { "aim" },
@@ -746,6 +780,31 @@ local function queueEquip(rig: Rig)
 	end)
 end
 
+-- a spark of the spell in the raised palm
+local function palmGlow(char: Model, time: number)
+	local hand = HeroBody.part(char, "RightHand")
+	if not hand then return end
+	local id = weaponOf(char, "Tome")
+	local aura = id and Weapons.auraOf(id) or nil
+	local color = aura and aura.Color or Color3.fromRGB(190, 150, 255)
+	local orb = makePart("PalmGlow", Vector3.new(0.3, 0.3, 0.3), color:Lerp(Color3.new(1, 1, 1), 0.4), Enum.Material.Neon)
+	orb.Shape = Enum.PartType.Ball
+	orb.CastShadow = false
+	orb.Transparency = 0.15
+	weld(hand, orb, HeroBody.grip(hand) * CFrame.new(0, -0.55, 0))
+	if not PerfController.low() then
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness, light.Parent = color, 9, 2, orb
+	end
+	orb.Parent = char
+	local TweenService = game:GetService("TweenService")
+	TweenService:Create(orb, TweenInfo.new(time * 0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = Vector3.new(0.95, 0.95, 0.95) }):Play()
+	task.delay(time * 0.55, function()
+		if orb.Parent then TweenService:Create(orb, TweenInfo.new(0.16), { Size = Vector3.new(0.1, 0.1, 0.1), Transparency = 1 }):Play() end
+	end)
+	game:GetService("Debris"):AddItem(orb, time * 0.55 + 0.2)
+end
+
 local function playSwing(rig: Rig)
 	local now = os.clock()
 	local g = GRIPS[rig.family] or GRIPS.Sword
@@ -759,6 +818,7 @@ local function playSwing(rig: Rig)
 	rig.swingAt = now
 	rig.swingTime = math.clamp(interval * 0.9, 0.24, 0.6)
 	rig.arcDone = false
+	if g.anim == "raise" then palmGlow(rig.char, rig.swingTime) end
 end
 
 -- ===== dodge roll: a forward somersault around the hips =====
@@ -802,14 +862,14 @@ end
 local function stepRig(rig: Rig, dt: number)
 	local char = rig.char
 	local g = GRIPS[rig.family] or GRIPS.Sword
-	local melee = g.anim ~= "cast" and g.anim ~= "staff" and g.anim ~= "draw" and g.anim ~= "aim"
+	local melee = g.anim ~= "cast" and g.anim ~= "raise" and g.anim ~= "staff" and g.anim ~= "draw" and g.anim ~= "aim"
 	local now = os.clock()
 
 	-- armed stance fades in while in a run (Hub heroes walk relaxed)
 	local armed = char:GetAttribute("WeaponFamily") ~= nil
 	rig.stance += ((armed and 1 or 0) - rig.stance) * math.min(1, dt * 6)
 	-- base pose: the stance for this kind of weapon
-	local stance = g.dual and STANCE_DUAL or (melee and STANCE or STANCE_RANGED)
+	local stance = g.dual and STANCE_DUAL or (melee and STANCE or (g.hold == "belt" and STANCE_BARE or STANCE_RANGED))
 	local base: Pose = {}
 	for key in JOINTS do
 		base[key] = stance[key] or ZERO
@@ -960,10 +1020,13 @@ local function setup(char: Model)
 		char.Destroying:Connect(function() conn:Disconnect() end)
 	end
 	char:GetAttributeChangedSignal("GearLook"):Connect(function() pcall(dress, char) end)
-	char:GetAttributeChangedSignal("HeroOutfit"):Connect(function()
-		pcall(dress, char)
-		queueEquip(rig) -- a new body has new hands
-	end)
+	for _, name in { "HeroOutfit", "HeroLook" } do
+		char:GetAttributeChangedSignal(name):Connect(function()
+			local before = HeroBody.of(char)
+			pcall(dress, char)
+			if HeroBody.of(char) ~= before then queueEquip(rig) end -- a new body has new hands
+		end)
+	end
 	pcall(buildAura, char)
 	pcall(buildTrail, char)
 	char:GetAttributeChangedSignal("CosmeticAura"):Connect(function() pcall(buildAura, char) end)

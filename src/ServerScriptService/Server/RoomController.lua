@@ -107,7 +107,9 @@ end
 -- spawn the enemies for a room, tagging them with this room id + run owner
 local function spawnRoomEnemies(player: Player, st, room)
 	local floor = st.floor
-	local rng = RNG.new(st.floorData.origin.X + room.id * 911 + floor * 17)
+	-- from the run's seed, so a daily's foes are the same for everyone
+	local run = services.RunManager:GetRunState(player)
+	local rng = RNG.new((run and run.Seed or st.floorData.origin.X) + room.id * 911 + floor * 17)
 	local total = 0
 
 	local isBossFloor = GameConfig.IsBossFloor(floor)

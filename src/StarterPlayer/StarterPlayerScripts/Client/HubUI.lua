@@ -16,6 +16,7 @@ local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local Pacts = require(ReplicatedStorage.Shared.Pacts)
 local Gear = require(ReplicatedStorage.Shared.Gear)
+local HeroLooks = require(ReplicatedStorage.Shared.HeroLooks)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local IconFactory = require(script.Parent.IconFactory)
@@ -83,8 +84,9 @@ local function stage(parent: Instance, props: { [string]: any }, back: number): 
 	return vp, world
 end
 
-local function dress(base: Model, world: WorldModel, classId: string, family: string): Model
+local function dress(base: Model, world: WorldModel, classId: string, family: string, look: any): Model
 	local m = base:Clone()
+	m:SetAttribute("HeroLook", HeroLooks.encode(look))
 	m:SetAttribute("HeroOutfit", classId)
 	m:SetAttribute("HeroFamily", family)
 	m:SetAttribute("WeaponFamily", family) -- the armed stance
@@ -189,14 +191,37 @@ local function drawAction()
 end
 
 local function drawPreview(c: any)
-	local key = c.id .. "/" .. tostring(c.equipped)
+	local look = HeroLooks.encode(c.look)
+	local key = c.id .. "/" .. tostring(c.equipped) .. "/" .. look
 	if shownKey == key and refs.model then return end
 	local base = dummyBase()
 	if not base then return end
 	shownKey = key
 	if refs.model then refs.model:Destroy() end
-	refs.model = dress(base, refs.world, c.id, familyOf(c))
+	refs.model = dress(base, refs.world, c.id, familyOf(c), c.look)
 	base:Destroy()
+end
+
+-- a body or a colour picked: shown at once, saved by the server
+local function setLook(c: any, body: string, dye: string)
+	c.look = HeroLooks.clean({ Body = body, Dye = dye })
+	Net:Get(Net.Names.SetLook):FireServer(c.id, c.look.Body, c.look.Dye)
+end
+
+-- the row under the hero: male or female, and the outfit's colours
+local function drawLooks(c: any)
+	local look = HeroLooks.clean(c.look)
+	for _, b in HeroLooks.BODIES do
+		UIKit.mark(refs.looks["Body_" .. b[1]], look.Body == b[1] and COL.gold or nil)
+	end
+	for _, d in HeroLooks.DYES do
+		local dot = refs.dyes["Dye_" .. d.Id]
+		local ring = dot.Dot.Ring :: UIStroke
+		ring.Color = look.Dye == d.Id and COL.gold or COL.stroke
+		ring.Thickness = look.Dye == d.Id and 3 or 1
+		if d.Id == "Own" then dot.Dot.BackgroundColor3 = colorOf(c.id) end
+	end
+	refs.dyeName.Text = HeroLooks.dye(look.Dye).Name
 end
 
 local function drawHero()
@@ -217,6 +242,7 @@ local function drawHero()
 		if b:IsA("GuiButton") then UIKit.mark(b, b.Name == "Hero_" .. c.id and colorOf(c.id) or nil) end
 	end
 	drawAction()
+	drawLooks(c)
 	drawPreview(c)
 end
 
@@ -355,11 +381,46 @@ local function build()
 	refs.middle = create("Frame", { Name = "Middle", BackgroundTransparency = 1, Parent = screen })
 	-- a pool of light under the hero's feet
 	refs.glow = create("Frame", {
-		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -84), Size = UDim2.new(0, 220, 0, 32), BackgroundColor3 = COL.accent,
+		AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -140), Size = UDim2.new(0, 220, 0, 32), BackgroundColor3 = COL.accent,
 		BackgroundTransparency = 0.65, BorderSizePixel = 0, Parent = refs.middle,
 	}, { create("UICorner", { CornerRadius = UDim.new(1, 0) }), create("UIGradient", { Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.5, 0.2), NumberSequenceKeypoint.new(1, 1) }) }) })
-	refs.vp, refs.world = stage(refs.middle, { Name = "Preview", Size = UDim2.new(1, 0, 1, -76) }, 11.5)
+	refs.vp, refs.world = stage(refs.middle, { Name = "Preview", Size = UDim2.new(1, 0, 1, -132) }, 11.5)
+	refs.looks = create("Frame", {
+		Name = "Looks", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 0, 1, -76), Size = UDim2.new(1, 0, 0, UIKit.TOUCH),
+		Parent = refs.middle,
+	})
+	for i, b in HeroLooks.BODIES do
+		local btn = UIKit.card(refs.looks, {
+			Name = "Body_" .. b[1], Position = UDim2.fromOffset(2 + (i - 1) * 80, 2), Size = UDim2.fromOffset(74, UIKit.TOUCH - 4), BackgroundTransparency = 0.2,
+		}, true)
+		UIKit.text(btn, b[2], "small", { TextColor3 = COL.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
+		btn.Activated:Connect(function()
+			local c = S.class(viewing)
+			if c then setLook(c, b[1], HeroLooks.clean(c.look).Dye); drawHero() end
+		end)
+	end
+	refs.dyeName = UIKit.text(refs.middle, "", "small", {
+		Name = "DyeName", TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0, 1), Position = UDim2.new(0, 168, 1, -76 - UIKit.TOUCH),
+		Size = UDim2.new(1, -168, 0, 18),
+	})
+	refs.dyes = create("ScrollingFrame", {
+		Name = "Dyes", BackgroundTransparency = 1, BorderSizePixel = 0, Selectable = false, Position = UDim2.fromOffset(168, 0), Size = UDim2.new(1, -168, 1, 0),
+		ScrollBarThickness = 0, ScrollingDirection = Enum.ScrollingDirection.X, CanvasSize = UDim2.new(), AutomaticCanvasSize = Enum.AutomaticSize.X, Parent = refs.looks,
+	}, { UIKit.list(0, true) })
+	for i, d in HeroLooks.DYES do
+		-- a finger-sized button around a smaller dot
+		local b = create("TextButton", {
+			Name = "Dye_" .. d.Id, Text = "", BackgroundTransparency = 1, LayoutOrder = i, Size = UDim2.fromOffset(38, UIKit.TOUCH), Parent = refs.dyes,
+		}, { create("Frame", {
+			Name = "Dot", BackgroundColor3 = d.Color or COL.accent, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5),
+			Size = UDim2.fromOffset(26, 26),
+		}, { corner(13), create("UIStroke", { Name = "Ring", Color = COL.stroke, Thickness = 1 }) }) })
+		b.Activated:Connect(function()
+			local c = S.class(viewing)
+			if c then setLook(c, HeroLooks.clean(c.look).Body, d.Id); drawHero() end
+		end)
+	end
 	refs.strip = create("ScrollingFrame", {
 		Name = "Heroes", BackgroundTransparency = 1, BorderSizePixel = 0, Selectable = false, AnchorPoint = Vector2.new(0, 1),
 		Position = UDim2.fromScale(0, 1), Size = UDim2.new(1, 0, 0, 70), ScrollBarThickness = 3, ScrollBarImageColor3 = COL.stroke,
@@ -412,6 +473,7 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 		Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 40, Parent = S.gui,
 	})
 	local pickedId: string? = nil
+	local pickedBody = "M"
 	local cards: { [string]: any } = {}
 	local models: { Model } = {}
 	local pick = { overlay = overlay, body = overlay, closeButton = nil, stay = true }
@@ -425,7 +487,7 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 	for _, h in profile.classes or {} do
 		if h.unlocked and Classes[h.id] then table.insert(heroes, h) end
 	end
-	local gap, footer, top = 12, 124, small and 58 or 128
+	local gap, footer, top = 12, 124, small and 58 or 146
 	local cardH = math.min(460, c.Y - top - footer - 16)
 	local cardW = math.clamp((c.X - 48 - gap * (#heroes - 1)) / math.max(#heroes, 1), 150, 220)
 	local rowW = #heroes * (cardW + gap) - gap
@@ -444,6 +506,9 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 		if not pickedId then return end
 		S.hero = pickedId
 		viewing = pickedId
+		-- the body goes for every hero; each can be changed later
+		for _, h in heroes do h.look = HeroLooks.clean({ Body = pickedBody, Dye = HeroLooks.clean(h.look).Dye }) end
+		Net:Get(Net.Names.SetLook):FireServer("*", pickedBody)
 		Net:Get(Net.Names.SelectHero):FireServer(pickedId)
 		HubUI.ClosePick()
 		if onDone then onDone() end
@@ -457,13 +522,24 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 		go.Text = "Play as " .. h.name
 	end
 	local base = dummyBase()
+	local worlds: { [string]: WorldModel } = {}
+	local bodies: { [string]: any } = {}
+	local function showBody(body: string)
+		pickedBody = body
+		for id, b in bodies do UIKit.mark(b, id == body and COL.gold or nil) end
+		if not base then return end
+		for i, h in heroes do
+			if models[i] then models[i]:Destroy() end
+			models[i] = dress(base, worlds[h.id], h.id, familyOf(h), { Body = body })
+		end
+	end
 	for i, h in heroes do
 		local color = colorOf(h.id)
 		local card = UIKit.card(row, { Name = "Hero_" .. h.id, Size = UDim2.fromOffset(cardW, cardH), LayoutOrder = i }, true)
 		if base then
 			local vp, world = stage(card, { Size = UDim2.new(1, 0, 1, -64), BackgroundTransparency = 1 }, 11.5)
 			vp.Name = "Portrait"
-			table.insert(models, dress(base, world, h.id, familyOf(h)))
+			worlds[h.id] = world
 		end
 		local star = PrestigeUI.star(h.id)
 		UIKit.text(card, h.name .. (star ~= "" and "  " .. star or ""), "title", {
@@ -478,7 +554,17 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 		card.SelectionGained:Connect(function() choose(h) end)
 		cards[h.id] = card
 	end
-	if base then base:Destroy() end
+	for i, b in HeroLooks.BODIES do
+		local btn = UIKit.card(overlay, {
+			Name = "Body_" .. b[1], AnchorPoint = Vector2.new(small and 1 or 0.5, 0), Size = UDim2.fromOffset(small and 76 or 120, UIKit.TOUCH - 4),
+			Position = small and UDim2.new(1, -12 - (2 - i) * 82, 0, 8) or UDim2.new(0.5, i == 1 and -64 or 64, 0, 92),
+		}, true)
+		UIKit.text(btn, b[2], "body", { TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
+		btn.Activated:Connect(function() showBody(b[1]) end)
+		bodies[b[1]] = btn
+	end
+	showBody("M")
+	overlay.Destroying:Connect(function() if base then base:Destroy() end end)
 	if heroes[1] then choose(heroes[1]) end
 	pick.first = function() return heroes[1] and cards[heroes[1].id] or go end
 	UIKit.push(pick)

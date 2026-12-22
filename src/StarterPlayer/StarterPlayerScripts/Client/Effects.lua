@@ -937,6 +937,8 @@ local STATUS_LOOK = {
 	burn = { tex = TEX_FIRE, c0 = Color3.fromRGB(255, 220, 120), c1 = Color3.fromRGB(255, 90, 30), rate = 30, accel = Vector3.new(0, 8, 0), size = 1.6, speed = 2, light = true },
 	chill = { tex = TEX_SPARK, c0 = Color3.fromRGB(230, 250, 255), c1 = Color3.fromRGB(120, 200, 255), rate = 16, accel = Vector3.new(0, -4, 0), size = 0.5, speed = 1.5 },
 	hobble = { tex = TEX_SPARK, c0 = Color3.fromRGB(190, 255, 200), c1 = Color3.fromRGB(80, 180, 100), rate = 8, accel = Vector3.new(0, -6, 0), size = 0.4, speed = 1 },
+	poison = { tex = TEX_SMOKE, c0 = Color3.fromRGB(190, 235, 90), c1 = Color3.fromRGB(70, 130, 30), rate = 10, accel = Vector3.new(0, 4, 0), size = 0.9, speed = 1.5 },
+	mark = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 120, 230), c1 = Color3.fromRGB(150, 30, 160), rate = 12, accel = Vector3.new(0, 7, 0), size = 0.55, speed = 1.5 },
 	stun = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 240, 150), c1 = Color3.fromRGB(255, 200, 60), rate = 0, size = 0.6, speed = 0 },
 }
 local function status(d)
@@ -1224,7 +1226,17 @@ local function pulse(d)
 	light.Color = col; light.Range = r; light.Brightness = 3; light.Parent = orb
 end
 
+-- what the heroes' paths do, in one module of their own
+local pathFx = require(script.Parent.PathEffects)({
+	quickPart = quickPart, expandFade = expandFade, flatRing = flatRing, burst = burst, sparks = sparks,
+	smokePuff = smokePuff, bolt = bolt, flash = flash, shake = shake, groundBelow = groundBelow, traps = {},
+	playAbility = function(char: Model, name: string)
+		if ctx and ctx.playAbilityFor then ctx.playAbilityFor(char, name) end
+	end,
+})
+
 local handlers: { [string]: (any) -> () } = {
+	Path = pathFx,
 	Pulse = pulse,
 	LineWarn = lineWarn,
 	Blink = blink,

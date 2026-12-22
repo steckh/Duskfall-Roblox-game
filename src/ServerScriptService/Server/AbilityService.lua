@@ -28,6 +28,99 @@ function AbilityService:Init(s)
 	services = s
 end
 
+-- where each hero aims while an ability is still going (the client sends it
+-- for a moment after a cast), so later shots and lunges follow the aim
+local lastAim: { [Player]: { dir: Vector3, at: number } } = {}
+function AbilityService:HandleAim(player: Player, dir: any)
+	if typeof(dir) ~= "Vector3" then return end
+	local flat = Vector3.new(dir.X, 0, dir.Z)
+	if flat ~= flat or flat.Magnitude < 0.01 then return end
+	lastAim[player] = { dir = flat.Unit, at = os.clock() }
+end
+
+-- What an ability can do besides hitting things (see Shared/PathAbilities).
+-- `free` gives the cast back: its mana and its cooldown.
+local function pathTools(ctx: any, player: Player, runState: any, ability: any, free: (string?) -> (), ready: () -> ())
+	local paths, combat = services.PathService, services.CombatService
+	local color = ability.Color or (Classes[runState.ClassId] or {}).Color
+	ctx.color = color
+	ctx.summonPower = runState.Modifiers.SummonPower or 1
+	ctx.me = { player = player, root = ctx.root }
+
+	local function live(): boolean
+		return ctx.root.Parent ~= nil and runState.Alive == true and not runState.Downed
+			and services.RunManager:GetRunState(player) == runState
+	end
+	local floor = runState.Floor
+	-- later, if the hero is still up and on the same floor
+	ctx.after = function(t: number, fn: () -> ())
+		task.delay(t, function()
+			if live() and runState.Floor == floor then fn() end
+		end)
+	end
+	-- again and again for `dur` seconds; `fn` returning true stops it early
+	ctx.every = function(dur: number, tick: number, fn: (number) -> any)
+		task.spawn(function()
+			for i = 1, math.max(1, math.floor(dur / tick + 0.5)) do
+				if not live() or runState.Floor ~= floor then return end
+				if fn(i) then return end
+				task.wait(tick)
+			end
+		end)
+	end
+	ctx.fx = function(kind: string, at: Vector3, opts: any?)
+		local d = table.clone(opts or {})
+		d.name, d.kind, d.cframe, d.color = "Path", kind, CFrame.new(at), color
+		Net:Get(Net.Names.PlayEffect):FireAllClients(d)
+	end
+	ctx.pose = function(name: string)
+		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Path", kind = "pose", pose = name, cframe = ctx.root.CFrame, userId = player.UserId })
+	end
+	ctx.moveTo = function(spot: Vector3, dir: Vector3) ctx.root.CFrame = CFrame.lookAt(spot, spot + dir) end
+	ctx.canSee = function(enemy: Model): boolean
+		local r = enemy.PrimaryPart
+		return r ~= nil and services.EnemyService:HasLineOfSight(ctx.root.Position + Vector3.new(0, 1.5, 0), r.Position)
+	end
+
+	-- the hero and the friends in the same run near `at` (the hero's own spot)
+	ctx.allies = function(radius: number, at: Vector3?): { any }
+		local out = {}
+		local from = at or ctx.root.Position
+		for _, p in services.RunManager:Members(player) do
+			local rs = services.RunManager:GetRunState(p)
+			local root = Util.getRoot(p.Character)
+			if rs and rs.Alive and not rs.Downed and root and (root.Position - from).Magnitude <= radius then
+				table.insert(out, { player = p, root = root })
+			end
+		end
+		return out
+	end
+	ctx.healHero = function(h: any, frac: number) paths:Heal(h.player, frac, runState) end
+	ctx.wardHero = function(h: any, frac: number, dur: number) paths:Ward(h.player, frac, dur, runState) end
+	ctx.buffHero = function(h: any, id: string, changes: any, dur: number) paths:Buff(h.player, id, changes, dur) end
+	ctx.summon = function(kind: string, at: Vector3, opts: any)
+		opts.color = opts.color or color
+		return paths:Summon(player, runState, kind, at, opts)
+	end
+
+	ctx.mark = function(enemy: Model, bonus: number, dur: number) combat.Mark(enemy, bonus, dur) end
+	ctx.dot = function(enemy: Model, total: number, dur: number, kind: string)
+		combat.Dot(enemy, player, total * (runState.Modifiers.AbilityDamageMult or 1), dur, kind)
+	end
+	ctx.evade = function(dur: number) combat.Evade(player, dur) end
+	-- the next hit within `dur` does nothing and calls `answer(from)`
+	ctx.counter = function(dur: number, answer: (Vector3?) -> ())
+		runState.Counter = { untilT = os.clock() + dur, answer = function(from) if live() then answer(from) end end }
+	end
+	-- a price in health; it never kills
+	ctx.payHealth = function(frac: number)
+		local hum = Util.getHumanoid(player.Character)
+		if hum and hum.Health > 0 then hum.Health = math.max(1, hum.Health - hum.MaxHealth * frac) end
+	end
+	ctx.refund = free
+	ctx.ready = ready
+end
+
 function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: number?)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState or not runState.Alive or runState.Downed then return end
@@ -56,8 +149,14 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 
 	local cooldown = ability.Cooldown * ((runState.Modifiers and runState.Modifiers.AbilityCooldownMult) or 1) * efficiency(runState)
 	nextCast[player][slot] = now + cooldown
+	local function tellCooldown(left: number)
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = nil, cooldown = left, abilityName = ability.Name, kind = "ability", slot = slot,
+		})
+	end
 
-	local ctx = {
+	local ctx: any
+	ctx = {
 		player = player,
 		character = player.Character,
 		root = root,
@@ -94,9 +193,16 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 		end,
 		-- where the hero is aiming (the client's last aim, else facing)
 		aim = function(): Vector3
+			local live = lastAim[player]
+			if live and live.at > now + 0.05 then return live.dir end
 			if aimDir then return aimDir end
 			local d = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 			return d.Magnitude > 0.01 and d.Unit or Vector3.zAxis
+		end,
+		-- the point `dist` along `dir`, or just short of the first wall
+		reach = function(from: Vector3, dir: Vector3, dist: number): Vector3
+			local hit = workspace:Raycast(from, dir * (dist + 2), services.EnemyService:LOSParams())
+			return from + dir * math.max(0, hit and math.min(dist, hit.Distance - 2) or dist)
 		end,
 		enemiesNear = function(pos, radius)
 			return services.EnemyService:GetEnemiesNear(pos, radius)
@@ -110,13 +216,25 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 		end,
 	}
 
+	-- back to ready at once (a kill with Execution, or a cast that found nobody)
+	local readied = false
+	local function ready()
+		readied = true
+		nextCast[player][slot] = 0
+		tellCooldown(0)
+	end
+	local function refund(why: string?)
+		runState.Mana = math.min(runState.DerivedStats.MaxMana or 100, (runState.Mana or 0) + cost)
+		ready()
+		if why then Net:Get(Net.Names.Notify):FireClient(player, { text = why, rarity = "Common" }) end
+	end
+	pathTools(ctx, player, runState, ability, refund, ready)
+
 	ability.Execute(ctx)
 	ServerEvents.AbilityUsed:Fire(player, ability.Id)
 
 	-- tell client the cooldown so the UI can show it
-	Net:Get(Net.Names.Notify):FireClient(player, {
-		text = nil, cooldown = cooldown, abilityName = ability.Name, kind = "ability", slot = slot,
-	})
+	if not readied then tellCooldown(cooldown) end
 end
 
 function AbilityService:GetCooldown(player: Player): number
@@ -128,6 +246,7 @@ end
 
 function AbilityService:Clear(player: Player)
 	nextCast[player] = nil
+	lastAim[player] = nil
 end
 
 return AbilityService

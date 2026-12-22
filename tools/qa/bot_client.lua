@@ -69,7 +69,9 @@ while task.wait(0.08) do
 	end
 	if dist < reach + 5 and os.clock() - lastSkill > 1.5 then
 		lastSkill = os.clock()
-		Remotes.RequestAbility:FireServer(aim, 1)
+		-- its own ability and its path's two, in turn
+		local slot = workspace:GetAttribute("BotPath") and math.floor(os.clock() / 1.5) % 3 + 1 or 1
+		Remotes.RequestAbility:FireServer(aim, slot)
 	end
 	if hum.Health < hum.MaxHealth * 0.4 and os.clock() % 2 < 0.1 then
 		for i = 1, 3 do Remotes.UsePotion:FireServer(i) end

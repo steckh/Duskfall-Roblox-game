@@ -246,7 +246,19 @@ local function tryAbility(slot: number?)
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + line)
 	end
 	Net:Get(Net.Names.RequestAbility):FireServer(dir, slot)
-	if slot == 1 and ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
+	if slot == 1 then
+		if ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
+	else
+		-- a path's ability can go on for a moment: keep telling it where to aim
+		task.spawn(function()
+			for _ = 1, 9 do
+				task.wait(0.15)
+				local d = aimDirection()
+				if not canAct() then return end
+				if d then Net:Get(Net.Names.AbilityAim):FireServer(d) end
+			end
+		end)
+	end
 	if ctx.onAction then ctx.onAction("Ability") end
 end
 

@@ -3,7 +3,7 @@
 -- for Client/HeroBody. The generated rigs rest with their arms held out; the
 -- joints are rebuilt here so that at rest the arms hang down, like a Roblox
 -- character's, and the game's animations fit.
---   require(thisModule)(model, "Warrior", 5.7)   -- feet to crown, in studs
+--   require(thisModule).bake(model, "Warrior", 5.7)   -- feet to crown, in studs
 local JOINTS = {
 	{ "LowerTorso", "HumanoidRootPart", "Root" }, { "UpperTorso", "LowerTorso", "Waist" }, { "Head", "UpperTorso", "Neck" },
 	{ "RightUpperArm", "UpperTorso", "RightShoulder" }, { "RightLowerArm", "RightUpperArm", "RightElbow" }, { "RightHand", "RightLowerArm", "RightWrist" },
@@ -24,7 +24,40 @@ local function feet(m: any): number
 	return math.min(m.LeftFoot.Position.Y - m.LeftFoot.Size.Y / 2, m.RightFoot.Position.Y - m.RightFoot.Size.Y / 2)
 end
 
-return function(from: Model, id: string, height: number): string
+-- Turning the arms down opens the seams at the shoulders and elbows, for the
+-- parts are separate meshes. Each arm is set to turn about the top of its seam,
+-- and a dark ball the size of the limb sits inside every joint, so an open seam
+-- reads as a fold. Safe to run again on a finished body.
+local function close(body: any)
+	for _, p in body:GetChildren() do if p.Name == "Fold" then p:Destroy() end end
+	local cloth = body.UpperTorso:FindFirstChildOfClass("SurfaceAppearance")
+	local shade = cloth and cloth.AlphaMode == Enum.AlphaMode.TintMask and cloth.Color or Color3.fromRGB(70, 62, 58)
+	local function fold(to: any, at: Vector3, across: number)
+		local b = Instance.new("Part")
+		b.Name, b.Shape, b.Size = "Fold", Enum.PartType.Ball, Vector3.one * across
+		b.Material, b.Color = Enum.Material.Fabric, shade:Lerp(Color3.new(), 0.5)
+		b.CanCollide, b.CanQuery, b.CanTouch, b.Massless, b.CastShadow = false, false, false, true, false
+		b.CFrame = to.CFrame * CFrame.new(at)
+		local w = Instance.new("Weld")
+		w.Part0, w.Part1, w.C0, w.Parent = to, b, CFrame.new(at), b
+		b.Parent = body
+	end
+	for _, s in { "Left", "Right" } do
+		local arm, fore = body[s .. "UpperArm"], body[s .. "LowerArm"]
+		local joint = arm[s .. "Shoulder"]
+		local made = joint:GetAttribute("Made") or joint.C0
+		joint:SetAttribute("Made", made)
+		local down = arm.Upright.CFrame:Inverse()
+		local from, to = arm[s .. "ShoulderRigAttachment"].Position, arm[s .. "ElbowRigAttachment"].Position
+		local d = (to - from).Unit
+		local top = (Vector3.yAxis - d * d.Y).Unit * math.min(arm.Size.Y, arm.Size.Z) * 0.55
+		joint.C0 = CFrame.new(top - down * top) * CFrame.new((s == "Left" and 1 or -1) * 0.04, 0, 0) * made
+		fold(arm, from - d * 0.04 - top * 0.12, arm.Size.Z * 0.56)
+		fold(fore, fore[s .. "ElbowRigAttachment"].Position, fore.Size.Z * 0.42)
+	end
+end
+
+return { close = close, bake = function(from: Model, id: string, height: number): string
 	local tmp: any = from:Clone()
 	for _, d in tmp:GetDescendants() do if d:IsA("BasePart") then d.Anchored = true end end
 	rest(tmp)
@@ -74,6 +107,7 @@ return function(from: Model, id: string, height: number): string
 		local a = Instance.new("Attachment")
 		a.Name, a.CFrame, a.Parent = "Upright", k:Inverse(), out[n]
 	end
+	close(out)
 	for _, d in out:GetDescendants() do if d:IsA("BasePart") then d.Anchored = false end end
 	tmp:Destroy()
 
@@ -84,4 +118,4 @@ return function(from: Model, id: string, height: number): string
 	if old then old:Destroy() end
 	out.Parent = heroes
 	return ("%s: feet at %.2f"):format(id, out:GetAttribute("Feet"))
-end
+end }

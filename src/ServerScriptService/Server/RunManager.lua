@@ -4,6 +4,7 @@ local RunService = game:GetService("RunService")
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local HeroLooks = require(ReplicatedStorage.Shared.HeroLooks)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
@@ -357,6 +358,8 @@ local function neutralModifiers()
 		BurnChance = 0, ChillChance = 0, ChainChance = 0, BurnVuln = 0,
 		-- the Soul Tree's passives
 		RollCooldownMult = 1, ManaRegenMult = 1, LastStand = false, GeodeChanceMult = 1,
+		-- the heroes' paths (Shared/Paths)
+		HealPower = 1, SummonPower = 1, RaiseChance = 0, BleedChance = 0, PoisonChance = 0, Regen = 0,
 	}
 end
 local function applyMetaUpgrades(profile, modifiers): number
@@ -523,6 +526,7 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	-- the client paces its roll by this (Tumbler shortens it)
 	character:SetAttribute("RollCooldownMult", modifiers.RollCooldownMult ~= 1 and modifiers.RollCooldownMult or nil)
 	character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
+	character:SetAttribute("HeroLook", HeroLooks.encode(HeroLooks.of(profile, classId)))
 	character:SetAttribute("HeroOutfit", classId)
 	character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId))
 	services.CosmeticService:Apply(player)
@@ -1045,7 +1049,7 @@ function RunManager:PushHUD(player: Player)
 			local out = {}
 			for i, id in runState.ExtraAbilities or {} do
 				local a = Abilities[id]
-				table.insert(out, { slot = i + 1, id = id, name = a and a.Name or id })
+				table.insert(out, { slot = i + 1, id = id, name = a and a.Name or id, glyph = a and (a :: any).Glyph })
 			end
 			return out
 		end)(),
@@ -1129,7 +1133,7 @@ local NOT_SAVED = {
 	Player = true, ArenaOrigin = true, Floor_ = true, DerivedStats = true, SafeCFrame = true,
 	FloorToken = true, DownToken = true, Downed = true, Buying = true, AwaitingDawn = true,
 	AwaitingRest = true, Alive = true, Group = true, WipeTold = true, PanelOffer = true,
-	Travelling = true,
+	Travelling = true, Ward = true, Counter = true,
 }
 -- a copy that a DataStore can hold: numbers, strings, booleans and tables of them
 local function storable(v, depth: number): any
@@ -1244,6 +1248,7 @@ end
 
 local function snapshot(runState, player: Player)
 	local saved = {}
+	services.PathService:EndFor(player) -- a buff still running must not be saved for good
 	runState.Played, runState._since = playedFor(runState), os.clock()
 	for k, v in runState do
 		if typeof(k) == "string" and not NOT_SAVED[k] and k:sub(1, 1) ~= "_" then
@@ -1320,6 +1325,7 @@ local function resumeOne(player: Player, saved, g): any
 	character:SetAttribute("WeaponGlow", w and (w.Relic and "Relic" or w.Rarity) or nil)
 	character:SetAttribute("RollCooldownMult", runState.Modifiers.RollCooldownMult ~= 1 and runState.Modifiers.RollCooldownMult or nil)
 	character:SetAttribute("WeaponFamily", Weapons.familyOf(runState.WeaponId))
+	character:SetAttribute("HeroLook", HeroLooks.encode(HeroLooks.of(profile, runState.ClassId)))
 	character:SetAttribute("HeroOutfit", runState.ClassId)
 	character:SetAttribute("GearLook", services.GearService:LookFor(profile, runState.ClassId))
 	services.CosmeticService:Apply(player)

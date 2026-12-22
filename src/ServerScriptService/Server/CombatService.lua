@@ -217,6 +217,19 @@ CombatService.Slow = function(enemy: Model, frac: number, dur: number) slow(enem
 CombatService.Stun = stun
 CombatService.Dot = function(enemy: Model, player: Player, total: number, dur: number, kind: string) dot(enemy, player, total, dur, kind) end
 CombatService.Chain = chain
+CombatService.Mark = function(enemy: Model, bonus: number, dur: number)
+	local now = os.clock()
+	local live = now < ((enemy:GetAttribute("MarkUntil") :: number?) or 0)
+	-- the stronger mark stays
+	if live and ((enemy:GetAttribute("MarkBonus") :: number?) or 0) > bonus then return end
+	enemy:SetAttribute("MarkBonus", bonus)
+	enemy:SetAttribute("MarkUntil", now + dur)
+	statusFx(enemy, "mark", dur)
+end
+-- nothing can touch the hero for a moment (abilities)
+CombatService.Evade = function(player: Player, dur: number)
+	iframesUntil[player] = math.max(iframesUntil[player] or 0, os.clock() + dur)
+end
 
 -- ===== healing from fighting =====
 -- Lifesteal, heal on kill and weapon siphons all draw on one pool that refills
@@ -250,6 +263,10 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	if not hum or hum.Health <= 0 or not root then return end
 	-- Shielded elites shrug off part of every hit
 	amount *= (enemy:GetAttribute("DamageTakenMult") :: number?) or 1
+	-- marked by a path's skill: everyone hits it harder
+	if os.clock() < ((enemy:GetAttribute("MarkUntil") :: number?) or 0) then
+		amount *= 1 + ((enemy:GetAttribute("MarkBonus") :: number?) or 0)
+	end
 
 	-- record last attacker for kill credit
 	if opts.attacker then
@@ -294,7 +311,10 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	end
 	local hitBefore = amount
 	hum:TakeDamage(amount)
-	if opts.attacker and hum.Health <= 0 then services.WeaponAuras:OnKill(opts.attacker) end
+	if opts.attacker and hum.Health <= 0 then
+		services.WeaponAuras:OnKill(opts.attacker)
+		services.PathService:OnKill(opts.attacker, enemy)
+	end
 	if sig then CombatService:_signature(enemy, opts.attacker, sig, sigProc, hitBefore, hum.Health <= 0) end
 	if not opts.dot then services.EnemyService:FlashHit(enemy) end
 	if opts.weaponId and opts.attacker and hum.Health > 0 then
@@ -310,6 +330,12 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 			end
 			if (m.ChillChance or 0) > 0 and math.random() < m.ChillChance then
 				slow(enemy, 0.3, 2, "chill")
+			end
+			if (m.BleedChance or 0) > 0 and math.random() < m.BleedChance then
+				dot(enemy, opts.attacker, amount * 0.5, 3, "bleed")
+			end
+			if (m.PoisonChance or 0) > 0 and math.random() < m.PoisonChance then
+				dot(enemy, opts.attacker, amount * 0.6, 4, "poison")
 			end
 			if (m.ChainChance or 0) > 0 and math.random() < m.ChainChance then
 				chain(enemy, opts.attacker, amount, 2)
@@ -354,6 +380,16 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	end
 
 	local runState = services.RunManager:GetRunState(player)
+	-- a raised guard (the Fencer's Riposte): the hit does nothing and is answered
+	local guard = runState and runState.Counter
+	if guard and os.clock() < guard.untilT then
+		runState.Counter = nil
+		iframesUntil[player] = os.clock() + 0.5
+		local r = Util.getRoot(player.Character)
+		Net:Get(Net.Names.CombatFeedback):FireClient(player, { kind = "ward", text = "PARRY", position = r and r.Position })
+		task.spawn(guard.answer, fromPos)
+		return
+	end
 	-- picking a boon while friends fight on: nothing can touch you
 	if runState and services.UpgradeService:IsChoosing(player) and services.RunManager:IsCoop(player) then return end
 
@@ -382,6 +418,19 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 				CombatService:ApplyDamageToEnemy(enemy, reflect, { attacker = player })
 				break
 			end
+		end
+	end
+
+	-- a ward (PathService) soaks what it can before health does
+	local ward = runState and runState.Ward
+	if ward and os.clock() < ward.untilT and ward.amount > 0 then
+		local soaked = math.min(ward.amount, amount)
+		ward.amount -= soaked
+		amount -= soaked
+		if amount < 1 then
+			local r = Util.getRoot(player.Character)
+			Net:Get(Net.Names.CombatFeedback):FireClient(player, { kind = "ward", text = "WARDED", position = r and r.Position })
+			return
 		end
 	end
 
@@ -840,7 +889,7 @@ function CombatService:Dodge(player: Player, dir: Vector3?)
 	local rollCd = DODGE_COOLDOWN * (runState.Modifiers.RollCooldownMult or 1)
 	if now - (lastDodge[player] or -math.huge) < rollCd * 0.85 then return end
 	lastDodge[player] = now
-	iframesUntil[player] = now + DODGE_IFRAMES
+	iframesUntil[player] = math.max(iframesUntil[player] or 0, now + DODGE_IFRAMES)
 	local root = Util.getRoot(player.Character)
 	if root then
 		Net:Get(Net.Names.PlayEffect):FireAllClients({

@@ -301,6 +301,8 @@ local function buildRig(def, scaledHealth: number): Model
 	return model
 end
 
+EnemyService.BuildRig = buildRig -- allies wear the same rigs (PathService)
+
 -- ===== elites =================================================================
 -- From floor 3 a few enemies spawn as elites: tougher, worth triple XP and
 -- gold, likelier to drop a weapon, and carrying one affix that changes how

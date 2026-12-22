@@ -4,7 +4,9 @@
 -- payload (see Server/SoulService) as a tree growing from a soul core:
 --   left branch    Body: the ranked stat nodes
 --   middle branch  Passives, behind two gates (shards spent in the tree)
---   right branch   this hero's ability ranks, then its extra abilities
+--   right branch   this hero's ability ranks, then the path they walk
+-- A second page, Paths, holds this hero's specialisations (Shared/Paths): one
+-- stem for each path, growing calling -> skill -> mastery.
 -- Picking a node shows it in the panel on the right, where it's bought. On a
 -- phone the tree is taller than its window and scrolls, from the core up.
 -- SoulAction is sent to spend; the reset is the Soul Rewind product.
@@ -28,6 +30,8 @@ local spend: TextButton -- the picked node's price, or why it can't be bought
 local onSpend: (() -> ())? = nil
 local last
 local selected: { kind: string, id: any } = { kind = "root", id = 0 }
+local page = "tree" -- or "paths"
+local setTab: (any) -> ()
 
 local COL = Theme.UI
 local SOUL = Color3.fromRGB(140, 220, 255)
@@ -51,7 +55,9 @@ local PASSIVE_POS = {
 }
 local GATE1, GATE2 = Vector2.new(350, 350), Vector2.new(350, 212)
 local RANK_POS = { Vector2.new(452, 405), Vector2.new(552, 362), Vector2.new(488, 290) }
-local SLOT_POS = { Vector2.new(600, 240), Vector2.new(530, 168) }
+local PATH_POS = Vector2.new(585, 205) -- the way to the Paths page
+-- the Paths page: how high each step stands above the hero
+local STEP_Y = { 335, 225, 105 }
 
 local make, corner = UIKit.create, UIKit.corner
 local function round() return make("UICorner", { CornerRadius = UDim.new(0.5, 0) }) end
@@ -235,20 +241,45 @@ local function showDetail(d)
 		else
 			detailButton(("◆ %d, after %s"):format(r.cost, d.abilityRanks[i - 1].name), false)
 		end
-	elseif selected.kind == "slot" then
-		local i = selected.id :: number
-		local sl = (d.slots or {})[i]
-		if not sl then selected = { kind = "root", id = 0 }; return showDetail(d) end
-		detailHead("star", hc, sl.name, ("New ability  ·  key %s"):format(sl.key))
-		detailBody(sl.desc)
-		detailBody("Learned for this hero only.", COL.dim, "small")
-		if sl.learned then
-			detailButton("Learned", false)
-		elseif sl.nextUp then
-			local text, ok = UIKit.price("Learn", sl.cost, d.shards, "◆")
-			detailButton(text, ok, function() send({ op = "slot" }) end)
+	elseif selected.kind == "step" then
+		local id = selected.id :: string -- the path's id and the step: "Paladin2"
+		local path, i = nil, tonumber(id:sub(-1)) :: number
+		for _, x in d.paths do if x.id == id:sub(1, -2) then path = x end end
+		if not path then selected = { kind = "root", id = 0 }; return showDetail(d) end
+		local s = path.list[i]
+		detailHead(s.icon, path.color, s.name, ("%s  ·  %s"):format(path.name, i == 1 and "always on" or ("%s, key %s"):format(s.kind:lower(), s.key)))
+		detailBody(s.text)
+		if s.cooldown then detailBody(("Every <b>%ds</b>  ·  <b>%d</b> mana"):format(s.cooldown, s.mana), COL.dim, "small") end
+		if path.steps >= i then
+			if path.active then
+				detailBody(("%s walks this path."):format(d.className), COL.dim, "small")
+				detailButton(i == 1 and "Walking this path" or "Learned", false)
+			else
+				detailBody("This path is yours. Changing between your paths costs nothing.", COL.dim, "small")
+				detailButton("Walk this path", true, function() send({ op = "path", id = path.id, walk = true }) end)
+			end
+		elseif path.steps + 1 == i then
+			if i == 1 then
+				detailBody(("A hero walks one path at a time. This one is for %s only."):format(d.className), COL.dim, "small")
+			end
+			local text, ok = UIKit.price(i == 1 and "Open path" or "Learn", s.cost, d.shards, "◆")
+			detailButton(text, ok, function() send({ op = "path", id = path.id }) end)
 		else
-			detailButton(("◆ %d, after the one before"):format(sl.cost), false)
+			detailButton(("◆ %d, after %s"):format(s.cost, path.list[i - 1].name), false)
+		end
+	elseif selected.kind == "paths" then
+		local walking
+		for _, x in d.paths do if x.active and x.steps > 0 then walking = x end end
+		if walking then
+			detailHead(walking.icon, walking.color, walking.name, walking.role)
+			detailBody(walking.list[1].text)
+		else
+			detailHead("star", hc, "Paths", ("What %s becomes"):format(d.className))
+		end
+		detailBody("Each path is its own way to play this hero: a calling that is always on, then two abilities no one else has.")
+		detailBody(("%d paths for %s. Paths you open are kept, and you can change between them in the castle."):format(#d.paths, d.className), COL.dim, "small")
+		if page == "tree" then
+			detailButton("See the paths", true, function() SoulTreeUI:_page("paths") end)
 		end
 	else
 		detailHead("gem", SOUL, "Soul Core", ("%d shard%s to spend"):format(d.shards, d.shards == 1 and "" or "s"))
@@ -260,11 +291,60 @@ local function showDetail(d)
 	end
 end
 
+-- ===== the Paths page =====
+-- the hero at the foot, a stem for each path fanning up from them
+local function renderPaths(d)
+	local hc = heroColor(d)
+	local n = #d.paths
+	local gap = n > 3 and 168 or 215
+	for k, path in d.paths do
+		local x = CANVAS_W / 2 + (k - (n + 1) / 2) * gap
+		local walking = path.active and path.steps > 0
+		-- a soft column of the path's colour behind the one being walked
+		if walking then
+			make("Frame", {
+				AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.fromOffset(x, 4), Size = UDim2.fromOffset(gap - 16, 396), BackgroundColor3 = path.color,
+				BackgroundTransparency = 0.88, BorderSizePixel = 0, ZIndex = 1, Parent = canvas,
+			}, { corner(14), stroke(path.color, 0.55, 1) })
+		end
+		label(path.name, 18, path.color, Vector2.new(x, 24), gap - 14, 6)
+		label(path.role, 14, COL.dim, Vector2.new(x, 45), gap - 14, 6)
+		local prev = ROOT
+		for i, y in STEP_Y do
+			local p = Vector2.new(x, y)
+			local got = path.steps >= i
+			line(prev, p, path.color, got)
+			prev = p
+		end
+		for i, y in STEP_Y do
+			local s = path.list[i]
+			local st: NodeState = path.steps >= i and (walking and "maxed" or "owned")
+				or ((path.steps + 1 == i and d.shards >= s.cost) and "ready" or "locked")
+			node(Vector2.new(x, y), i == 3 and 66 or 56, s.icon, path.color, st, i > 1 and s.key or nil, { kind = "step", id = path.id .. i })
+			label(s.name, 14, path.steps >= i and COL.text or COL.dim, Vector2.new(x, y + (i == 1 and 40 or 54)), gap - 10, 6)
+		end
+	end
+	node(ROOT + Vector2.new(0, 18), 76, "helm", hc, "owned", nil, { kind = "paths", id = 0 })
+	label(d.className, 18, hc, ROOT + Vector2.new(0, -38), 200, 6)
+end
+
+function SoulTreeUI:_page(id: string)
+	page = id
+	selected = id == "paths" and { kind = "paths", id = 0 } or { kind = "root", id = 0 }
+	setTab(id)
+	if last then win:redraw(function() SoulTreeUI:_render(last) end) end
+end
+
 -- ===== the tree =====
 function SoulTreeUI:_render(d)
 	last = d
 	win:money("Shards", "◆ " .. d.shards, SOUL)
 	UIKit.clear(canvas)
+	if page == "paths" then
+		renderPaths(d)
+		showDetail(d)
+		return
+	end
 	local byId = {}
 	for _, n in d.nodes do byId[n.id] = n end
 	local hc = heroColor(d)
@@ -306,12 +386,9 @@ function SoulTreeUI:_render(d)
 		line(prev, p, hc, d.abilityRank >= i)
 		prev = p
 	end
-	for i, p in SLOT_POS do
-		local sl = (d.slots or {})[i]
-		if sl then
-			line(i == 1 and RANK_POS[2] or SLOT_POS[i - 1], p, hc, sl.learned)
-		end
-	end
+	local walking
+	for _, x in d.paths do if x.active and x.steps > 0 then walking = x end end
+	line(RANK_POS[2], PATH_POS, walking and walking.color or hc, walking ~= nil)
 
 	-- gates over the lines
 	gate(GATE1, 6, spent)
@@ -334,13 +411,8 @@ function SoulTreeUI:_render(d)
 			node(p, i == 3 and 64 or 56, ({ "burst", "rune", "crown" })[i], hc, st, nil, { kind = "rank", id = i })
 		end
 	end
-	for i, p in SLOT_POS do
-		local sl = (d.slots or {})[i]
-		if sl then
-			local st: NodeState = sl.learned and "maxed" or ((sl.nextUp and d.shards >= sl.cost) and "ready" or "locked")
-			node(p, 56, "star", hc, st, sl.key, { kind = "slot", id = i })
-		end
-	end
+	node(PATH_POS, 72, walking and walking.icon or "star", walking and walking.color or hc, walking and "owned" or "ready", nil, { kind = "paths", id = 0 })
+	label(walking and walking.name or "Choose a path", 16, walking and walking.color or SOUL, PATH_POS + Vector2.new(0, 48), 200, 6)
 	-- the core
 	node(ROOT, 84, "gem", SOUL, "maxed", nil, { kind = "root", id = 0 })
 
@@ -364,6 +436,8 @@ local function build()
 	})
 	local zoom = make("UIScale", {})
 	canvas = make("Frame", { Name = "Tree", BackgroundTransparency = 1, Size = UDim2.fromOffset(CANVAS_W, CANVAS_H), AnchorPoint = Vector2.new(0.5, 0), Parent = view }, { zoom })
+	setTab = UIKit.tabs(win.body, UDim2.new(), UDim2.new(0, 300, 0, UIKit.TOUCH), { { "tree", "Soul Tree" }, { "paths", "Paths" } }, function(id) SoulTreeUI:_page(id) end)
+	setTab(page)
 	local side = UIKit.card(win.body, { Name = "Detail" })
 	UIKit.pad(14, 12).Parent = side
 	detail = UIKit.scroll(side, UDim2.new(), UDim2.new(1, 0, 1, -62), UIKit.list(10))
@@ -378,7 +452,10 @@ local function build()
 		local sideW = small and 296 or 316
 		side.Position, side.Size = UDim2.new(1, -sideW, 0, 0), UDim2.new(0, sideW, 1, 0)
 		local room = w - sideW - 14
-		view.Size = UDim2.new(1, -sideW - 14, 1, 0)
+		-- under the page tabs
+		local top = UIKit.TOUCH
+		view.Position, view.Size = UDim2.fromOffset(0, top), UDim2.new(1, -sideW - 14, 1, -top)
+		h -= top
 		local z = math.min(1, (room - 8) / CANVAS_W)
 		zoom.Scale = z
 		view.CanvasSize = UDim2.fromOffset(0, CANVAS_H * z)
@@ -392,7 +469,10 @@ end
 function SoulTreeUI:Show(d)
 	if not gui then build() end
 	if not d or not d.open then return end
-	if not win.isOpen then selected = { kind = "root", id = 0 } end
+	if not win.isOpen then
+		page, selected = "tree", { kind = "root", id = 0 }
+		setTab(page)
+	end
 	win:open()
 	win:redraw(function() SoulTreeUI:_render(d) end)
 end

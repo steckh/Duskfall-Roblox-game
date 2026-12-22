@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
+local HeroLooks = require(ReplicatedStorage.Shared.HeroLooks)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Hub = require(script.Parent.Hub)
@@ -53,6 +54,7 @@ local function buildProfilePayload(player: Player)
 			robuxId = Monetization.gamePassId(c.Id) or 0,
 			weapons = owned,
 			equipped = equipped,
+			look = HeroLooks.of(profile, c.Id),
 		})
 	end
 
@@ -190,6 +192,25 @@ function PlayerManager:SendToHub(player: Player, _fromRun: boolean?)
 	PlayerManager:ApplyHeroLook(player)
 end
 
+-- the player picked a body and colour for a hero, or a body for all of them ("*")
+function PlayerManager:SetLook(player: Player, classId: string, body: any, dye: any)
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	if type(profile.HeroLook) ~= "table" then profile.HeroLook = {} end
+	if classId == "*" then
+		for _, c in Classes.getOrdered() do
+			local l = HeroLooks.of(profile, c.Id)
+			profile.HeroLook[c.Id] = HeroLooks.clean({ Body = body, Dye = l.Dye })
+		end
+	elseif Classes[classId] and Classes[classId].Id == classId then
+		profile.HeroLook[classId] = HeroLooks.clean({ Body = body, Dye = dye })
+	else
+		return
+	end
+	PlayerManager:ApplyHeroLook(player)
+	PlayerManager:SyncProfile(player)
+end
+
 -- in the Hub the hero carries the selected class's weapon (the run sets its
 -- own WeaponFamily; without either the gear falls back to sword and shield)
 function PlayerManager:ApplyHeroLook(player: Player)
@@ -206,6 +227,7 @@ function PlayerManager:ApplyHeroLook(player: Player)
 	character:SetAttribute("WeaponGlow", nil)
 	character:SetAttribute("WeaponId", weaponId)
 	character:SetAttribute("HeroFamily", Weapons.familyOf(weaponId))
+	character:SetAttribute("HeroLook", HeroLooks.encode(HeroLooks.of(profile, classId)))
 	character:SetAttribute("HeroOutfit", classId)
 	if profile then character:SetAttribute("GearLook", services.GearService:LookFor(profile, classId)) end
 	services.CosmeticService:Apply(player)

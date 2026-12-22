@@ -152,6 +152,15 @@ hood, horns for Bone, wings and a plume for Gilded, a shard crown for Crystal)
 and the Chest slot as shoulder guards. Gloves, boots and charms don't show.
 Legendary and set pieces shimmer.
 
+Every hero comes as a man or a woman, and their outfit takes any of 13 colours.
+Both are free, picked under the hero on the Hub's Hero page, and saved for each
+hero (`Shared/HeroLooks`, `profile.HeroLook`). Roblox doesn't tell a game a
+player's gender, so the player chooses. A body without a female model yet wears
+its male one. The bodies are made in Studio and prepared with two tools:
+`tools/bake_hero.lua` fits a generated avatar to the hero skeleton, and
+`tools/dye_hero.lua` marks which pixels are cloth, so one texture takes every
+colour and skin, hair, leather and metal keep theirs.
+
 **Level-up boons.** Every 2nd level offers three boons (more with the Midas set
 or Avarice), and every 4th offer guarantees one Rare or better. **Every boon
 is unique**: once taken it leaves the pool. Boons come in **9 sets of four**,
@@ -326,6 +335,8 @@ bar (the touch buttons show the skill, roll and their cooldowns).
 type, boss and descent, and reports errors and instance leaks. Run it before
 publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 `bot_client.lua` are a bot that really fights, to see how hard floors are.
+`paths.lua` casts every path ability and reports what it did; `saves.lua`
+checks looks, shards, paths, saved runs, prestige and lairs.
 Playtests in Studio write to the live DataStores: first set the workspace
 attribute `QAStore` to a name of your own to use separate test saves, and clear
 it before saving the place.
@@ -401,7 +412,54 @@ every hero.
   | Soul Harvest | double healing, plus mana |
   | Thunderstorm | 10 strikes |
 
-Respec is free and returns every shard. Code: `Shared/SoulTree.lua`
+**Paths.** The tree's second page holds each hero's specialisations: three
+each, four for the Mage. A path is walked in three steps for 2, 4 and 6 shards:
+its **calling** (always on), its **skill** (key R) and its **mastery** (key T).
+A hero can open several paths and change between them for free in the castle;
+one is walked at a time.
+
+| Hero | Path | Calling | R | T |
+|---|---|---|---|---|
+| Warrior | **Paladin** | Healing and wards are 25% stronger, and you slowly mend wounds in a run. | Holy Light | Consecration |
+| Warrior | **Knight** | +8 armor and 6% less damage taken. | Shield Charge | Bulwark Banner |
+| Warrior | **Warlord** | +10% damage and +6% attack speed. | War Cry | Rain of Swords |
+| Mage | **Arcanist** | +30 mana, and mana returns 25% faster. | Arcane Barrage | Singularity |
+| Mage | **Necromancer** | Each foe you kill has a 12% chance to rise as a skeleton that fights for you. | Raise Dead | Bone Colossus |
+| Mage | **Warlock** | 10% chance to burn foes on hit, and burning foes take 12% more damage. | Hex of Ruin | Hellgate |
+| Mage | **Lifeweaver** | Healing is 30% stronger, and you slowly mend wounds in a run. | Mending Wave | Sanctuary |
+| Ranger | **Beastmaster** | Your allies hit 25% harder, and you move 5% faster. | Call of the Wild | The Wild Hunt |
+| Ranger | **Sharpshooter** | +6% critical chance and +20% critical damage. | Heartpiercer | Arrow Storm |
+| Ranger | **Trapper** | 12% chance to make foes bleed on hit. | Snare Trap | Minefield |
+| Assassin | **Shadowdancer** | +6% dodge chance, and your roll returns 10% sooner. | Smoke Veil | Shadow Clones |
+| Assassin | **Venomblade** | 15% chance to poison foes on hit. | Poison Flask | Toxic Bloom |
+| Assassin | **Nightblade** | +20% damage to foes below 35% health. | Death Mark | Execution |
+| Frostweaver | **Cryomancer** | +10% ability damage and a 10% chance to chill foes on hit. | Ice Lance | Blizzard |
+| Frostweaver | **Glacier Warden** | +10% health and +5 armor. | Ice Armor | Avalanche |
+| Frostweaver | **Wintercaller** | Your allies hit 25% harder. | Frost Wisps | Heart of Winter |
+| Berserker | **Ravager** | +3% lifesteal and a 10% chance to make foes bleed on hit. | Blood Rage | Carnage |
+| Berserker | **Jarl** | +8% health, and your allies hit 15% harder. | Horn of the North | Hall of Ancestors |
+| Berserker | **Earthshaker** | +12% ability damage. | Fissure | Worldbreaker |
+| Duelist | **Fencer** | +5% critical chance and +4% dodge chance. | Riposte | Perfect Lunge |
+| Duelist | **Bladedancer** | +6% attack speed and +5% move speed. | Blade Dance | Halo of Spears |
+| Duelist | **Spellblade** | 8% chance for hits to arc to nearby foes. | Arcane Edge | Phantom Blades |
+| Gunslinger | **Outlaw** | +8% attack speed and +3% critical chance. | Dead Man's Hand | High Noon |
+| Gunslinger | **Engineer** | Your turrets hit 25% harder. | Sentry Turret | Tesla Tower |
+| Gunslinger | **Demolitionist** | 8% chance for foes you kill to explode. | Dynamite | Carpet Bomb |
+| Reaper | **Soulbinder** | Your allies hit 20% harder, and healing is 10% stronger. | Soul Drain | Spectral Legion |
+| Reaper | **Executioner** | +25% damage to foes below 35% health. | Grim Cleave | Doom |
+| Reaper | **Phantom** | +6% dodge chance and +4% move speed. | Wraith Form | Nightfall |
+| Tempest | **Stormcaller** | 10% chance for hits to arc to nearby foes. | Ball Lightning | Eye of the Storm |
+| Tempest | **Windwalker** | +7% move speed, and your roll returns 10% sooner. | Gale Burst | Cyclone |
+| Tempest | **Thunderlord** | +8% health and +8% ability damage. | Static Field | Thunderfall |
+
+Allies raised by a path fight on their own, step back beside their hero when
+they are stuck, and never block anyone. Wards soak damage before health does.
+Code: `Shared/Paths` (the paths), `Shared/PathAbilities` (what R and T do),
+`Server/PathService` (allies, buffs, healing, wards), `Client/PathEffects`.
+Players who had bought the two borrowed abilities from before paths get those
+shards back.
+
+A Soul Rewind (see the store) returns every shard, paths included. Code: `Shared/SoulTree.lua`
 (definitions and costs), `Server/SoulService.lua` (shards, geodes, applying
 ranks at run start) and `Client/SoulTreeUI.lua`.
 
@@ -443,7 +501,8 @@ src/
   ReplicatedStorage/Shared/      -- shared data + helpers (ModuleScripts)
     GameConfig, RNG, Signal, Net, Util,
     Weapons, Classes, Abilities, Enemies,
-    Upgrades, Quests, MetaShop
+    Upgrades, Quests, MetaShop,
+    SoulTree, Paths, PathAbilities, HeroLooks
 
   ServerScriptService/Server/    -- authoritative game logic
     Main (Script)                -- boot + service wiring
@@ -455,6 +514,7 @@ src/
     DungeonGenerator             -- legacy single-arena builder (superseded)
     EnemyService, CombatService, ProjectileService, DropService
     AbilityService, UpgradeService, QuestService, MetaService
+    SoulService, PathService     -- the Soul Tree, and what paths add to a fight
     Hub, LightingController
 
   StarterPlayer/StarterPlayerScripts/Client/

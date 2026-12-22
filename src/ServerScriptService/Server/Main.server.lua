@@ -25,6 +25,7 @@ local services = {
 	CombatService = require(server.CombatService),
 	WeaponAuras = require(server.WeaponAuras),
 	WeaponBag = require(server.WeaponBag),
+	PathService = require(server.PathService),
 	EnemyService = require(server.EnemyService),
 	DungeonGenerator = require(server.DungeonGenerator),
 	UpgradeService = require(server.UpgradeService),
@@ -69,6 +70,7 @@ local initOrder = {
 	"CombatService",
 	"WeaponAuras",
 	"WeaponBag",
+	"PathService",
 	"UpgradeService",
 	"QuestService",
 	"AbilityService",
@@ -93,6 +95,9 @@ local initOrder = {
 	"RunManager",
 	"PlayerManager",
 }
+for name, svc in services do
+	if svc.Init and not table.find(initOrder, name) then warn("[Main] never started: " .. name) end
+end
 for _, name in initOrder do
 	local svc = services[name]
 	if svc and svc.Init then
@@ -158,6 +163,10 @@ onServer(Net.Names.RequestAbility, function(player, aim, slot)
 	services.AbilityService:HandleRequest(player, clean, typeof(slot) == "number" and slot or 1)
 end)
 
+onServer(Net.Names.AbilityAim, function(player, aim)
+	services.AbilityService:HandleAim(player, aim)
+end)
+
 onServer(Net.Names.SelectUpgrade, function(player, upgradeId)
 	if typeof(upgradeId) ~= "string" then return end
 	services.UpgradeService:HandleSelect(player, upgradeId)
@@ -214,6 +223,11 @@ onServer(Net.Names.SelectHero, function(player, classId)
 	if typeof(classId) ~= "string" then return end
 	if locked(player) then return end
 	services.RunManager:SetSelectedClass(player, classId)
+end)
+
+onServer(Net.Names.SetLook, function(player, classId, body, dye)
+	if typeof(classId) ~= "string" then return end
+	services.PlayerManager:SetLook(player, classId, body, dye)
 end)
 
 onServer(Net.Names.RestChoice, function(player, choice)

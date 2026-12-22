@@ -10,7 +10,10 @@
 --   Passives  one-rank perks, unlocked once enough shards are spent in the tree
 --   Ability   three ranks per hero's own ability: Empowered, Attuned, Awakened
 --
--- Respec is free in the castle. SoulService applies the tree to each run.
+-- The heroes' paths are bought with the same shards (Shared/Paths). A Soul
+-- Rewind gives every shard back. SoulService applies the tree to each run.
+
+local Paths = require(script.Parent.Paths)
 
 local SoulTree = {}
 
@@ -101,34 +104,11 @@ SoulTree.ABILITY_RANKS = {
 SoulTree.ABILITY_DAMAGE = 1.25   -- rank 1+
 SoulTree.ABILITY_EFFICIENCY = 0.8 -- rank 2+: cooldown and mana cost
 
--- ===== more abilities =====
--- Every hero starts with its own ability (slot 1, key Q). Two more can be
--- learned here, one after the other, for that hero only: slot 2 (key R) and
--- slot 3 (key T).
-SoulTree.CLASS_ABILITIES = {
-	Warrior = { "Leap", "Dash" },
-	Mage = { "FrostNova", "Thunderstorm" },
-	Ranger = { "Shadowstep", "FanTheHammer" },
-	Assassin = { "ThousandCuts", "Dash" },
-	Frostweaver = { "Meteor", "Thunderstorm" },
-	Berserker = { "Whirlwind", "SoulHarvest" },
-	Duelist = { "Dash", "Whirlwind" },
-	Gunslinger = { "Dash", "Shadowstep" },
-	Reaper = { "Shadowstep", "Whirlwind" },
-	Tempest = { "FrostNova", "Meteor" },
-}
-SoulTree.SLOT_COSTS = { 4, 8 } -- shards for the 2nd and 3rd ability
-SoulTree.SLOT_KEYS = { "Q", "R", "T" }
-
--- the extra abilities a hero has learned (in slot order)
-function SoulTree.learned(soul, classId: string): { string }
-	local out = {}
-	local n = (soul.Slots or {})[classId] or 0
-	for i, id in SoulTree.CLASS_ABILITIES[classId] or {} do
-		if i <= n then table.insert(out, id) end
-	end
-	return out
-end
+-- ===== paths =====
+-- The two abilities on R and T come from the hero's path (see Shared/Paths).
+-- Before paths there were two borrowed abilities to learn, for 4 and 8 shards:
+-- profiles that bought them get the shards back (SoulService).
+SoulTree.OLD_SLOT_COSTS = { 4, 8 }
 
 -- what Awakened does for each ability (Abilities.lua reads ctx.rank >= 3)
 SoulTree.AWAKENED = {
@@ -160,7 +140,7 @@ function SoulTree.describe(node: Node, ranks: number): string
 	return node.Text:format(fmt(node, math.max(ranks, 1)))
 end
 
--- shards spent on nodes and ability ranks
+-- shards spent on nodes, ability ranks and paths
 function SoulTree.spent(soul): number
 	local total = 0
 	for id, r in soul.Nodes or {} do
@@ -170,10 +150,7 @@ function SoulTree.spent(soul): number
 	for _, r in soul.Ability or {} do
 		for i = 1, math.min(r, #SoulTree.ABILITY_RANKS) do total += SoulTree.ABILITY_RANKS[i].Cost end
 	end
-	for _, n in soul.Slots or {} do
-		for i = 1, math.min(n, #SoulTree.SLOT_COSTS) do total += SoulTree.SLOT_COSTS[i] end
-	end
-	return total
+	return total + Paths.spent(soul)
 end
 
 -- why a node can't take another rank right now, or nil if it can
@@ -196,7 +173,7 @@ end
 
 -- a fresh profile entry
 function SoulTree.newSoul()
-	return { Shards = 0, Earned = 0, Nodes = {}, Ability = {}, Slots = {}, Bosses = {}, Geodes = 0 }
+	return { Shards = 0, Earned = 0, Nodes = {}, Ability = {}, Paths = {}, Bosses = {}, Geodes = 0 }
 end
 
 return SoulTree

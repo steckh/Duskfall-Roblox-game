@@ -14,6 +14,7 @@ local SoulTree = require(ReplicatedStorage.Shared.SoulTree)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
+local Paths = require(ReplicatedStorage.Shared.Paths)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local SoulService = {}
@@ -24,7 +25,12 @@ local function soulOf(profile)
 	local s = profile.Soul
 	s.Nodes = s.Nodes or {}
 	s.Ability = s.Ability or {}
-	s.Slots = s.Slots or {}
+	s.Paths = s.Paths or {}
+	-- the borrowed abilities from before paths: their shards come back
+	for _, n in s.Slots or {} do
+		for i = 1, math.min(n, #SoulTree.OLD_SLOT_COSTS) do s.Shards = (s.Shards or 0) + SoulTree.OLD_SLOT_COSTS[i] end
+	end
+	s.Slots = nil
 	s.Bosses = s.Bosses or {}
 	s.Shards = s.Shards or 0
 	s.Earned = s.Earned or 0
@@ -86,15 +92,23 @@ local function payload(player: Player)
 			text = i == 3 and (SoulTree.AWAKENED[abilityId] or "") or r.Text,
 		})
 	end
-	-- the hero's extra abilities: learned, next to learn, still locked
-	local slots = {}
-	local learnedN = soul.Slots[classId] or 0
-	for i, id in SoulTree.CLASS_ABILITIES[classId] or {} do
-		local a = Abilities[id]
-		table.insert(slots, {
-			id = id, name = a and a.Name or id, desc = a and a.Description or "",
-			key = SoulTree.SLOT_KEYS[i + 1], cost = SoulTree.SLOT_COSTS[i] or 0,
-			learned = i <= learnedN, nextUp = i == learnedN + 1,
+	-- the hero's paths, and how far each one is walked
+	local paths = {}
+	local mine = soul.Paths[classId] or {}
+	for _, p in Paths.ByClass[classId] or {} do
+		local function step(kind: string, name: string, text: string, icon: string, i: number, a: any?)
+			return { kind = kind, name = name, text = text, icon = icon, cost = Paths.COSTS[i], key = Paths.KEYS[i],
+				cooldown = a and a.Cooldown or nil, mana = a and a.ManaCost or nil }
+		end
+		local skill, mastery = Abilities[p.Skill] :: any, Abilities[p.Mastery] :: any
+		table.insert(paths, {
+			id = p.Id, name = p.Name, role = p.Role, color = p.Color, icon = p.Icon,
+			steps = (mine.Steps or {})[p.Id] or 0, active = mine.Active == p.Id,
+			list = {
+				step("Calling", p.Calling, p.Text, p.Icon, 1),
+				step("Skill", skill.Name, skill.Description, skill.Glyph, 2, skill),
+				step("Mastery", mastery.Name, mastery.Description, mastery.Glyph, 3, mastery),
+			},
 		})
 	end
 	local bossTotal, bossDone = 0, 0
@@ -116,7 +130,7 @@ local function payload(player: Player)
 		abilityName = ability and ability.Name or "Ability",
 		abilityDesc = ability and ability.Description or "",
 		abilityRank = rank, abilityRanks = ranks,
-		slots = slots,
+		paths = paths,
 		spent = SoulTree.spent(soul),
 	}
 end
@@ -159,19 +173,33 @@ function SoulService:HandleAction(player: Player, action)
 			soul.Shards -= nextRank.Cost
 			soul.Ability[classId] = rank + 1
 		end
-	elseif op == "slot" then
+	elseif op == "path" and typeof(action.id) == "string" then
+		-- the next step of a path, or (walk) change to one already opened
+		local path = Paths.ById[action.id]
 		local classId = services.RunManager:GetSelectedClass(player)
-		local n = soul.Slots[classId] or 0
-		local cost = SoulTree.SLOT_COSTS[n + 1]
-		if not cost or not (SoulTree.CLASS_ABILITIES[classId] or {})[n + 1] then
-			notify(player, "This hero knows every ability already.", "Common")
-		elseif soul.Shards < cost then
-			notify(player, "Not enough shards.", "Common")
+		if not path or path.Class ~= classId then return end
+		local mine = soul.Paths[classId] or { Steps = {} }
+		soul.Paths[classId] = mine
+		mine.Steps = mine.Steps or {}
+		local at = mine.Steps[path.Id] or 0
+		if action.walk then
+			if at < 1 then return end
+			mine.Active = path.Id
+			notify(player, ("You walk the path of the <b>%s</b>."):format(path.Name), "Epic")
 		else
-			soul.Shards -= cost
-			soul.Slots[classId] = n + 1
-			local a = Abilities[SoulTree.CLASS_ABILITIES[classId][n + 1]]
-			notify(player, ("Learned <b>%s</b> (key %s)."):format(a and a.Name or "an ability", SoulTree.SLOT_KEYS[n + 2]), "Epic")
+			local cost = Paths.COSTS[at + 1]
+			if not cost then
+				notify(player, "You have mastered this path.", "Common")
+			elseif soul.Shards < cost then
+				notify(player, "Not enough shards.", "Common")
+			else
+				soul.Shards -= cost
+				mine.Steps[path.Id] = at + 1
+				mine.Active = path.Id
+				local learned = Abilities[at == 1 and path.Skill or path.Mastery]
+				notify(player, at == 0 and ("You walk the path of the <b>%s</b>."):format(path.Name)
+					or ("Learned <b>%s</b> (key %s)."):format(learned.Name, Paths.KEYS[at + 1]), "Epic")
+			end
 		end
 	elseif op == "reset" then
 		-- a respec is a Robux purchase now (Soul Rewind); the product's
@@ -189,7 +217,7 @@ function SoulService:ResetTree(player: Player)
 	soul.Shards += SoulTree.spent(soul)
 	soul.Nodes = {}
 	soul.Ability = {}
-	soul.Slots = {}
+	soul.Paths = {}
 	notify(player, "<b>Soul Rewind.</b> Every shard is back in your hands.", "Legendary")
 	SoulService:OpenFor(player)
 end
@@ -203,12 +231,15 @@ function SoulService:ApplyToRun(profile, classId: string, modifiers)
 	end
 	local rank = soul.Ability[classId] or 0
 	if rank >= 1 then modifiers.AbilityDamageMult *= SoulTree.ABILITY_DAMAGE end
+	-- the calling of the path this hero walks
+	local path, steps = Paths.of(soul, classId)
+	if path and steps >= 1 then path.Apply(modifiers) end
 	return rank
 end
 
 -- the abilities a run carries beyond the hero's own
 function SoulService:ExtraAbilities(profile, classId: string): { string }
-	return SoulTree.learned(soulOf(profile), classId)
+	return Paths.learned(soulOf(profile), classId)
 end
 
 -- the first time a player defeats each boss, the tree grows

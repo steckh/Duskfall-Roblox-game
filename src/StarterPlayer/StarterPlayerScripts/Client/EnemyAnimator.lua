@@ -372,6 +372,12 @@ function EnemyAnimator:Init()
 		task.defer(register, m :: Model)
 		task.delay(0.5, register, m :: Model)
 	end)
+	-- the heroes' allies move like the foes whose rigs they wear
+	for _, m in CollectionService:GetTagged("Ally") do register(m :: Model) end
+	CollectionService:GetInstanceAddedSignal("Ally"):Connect(function(m)
+		task.defer(register, m :: Model)
+		task.delay(0.5, register, m :: Model)
+	end)
 	RunService.PreSimulation:Connect(step)
 end
 

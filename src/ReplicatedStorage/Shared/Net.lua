@@ -14,6 +14,7 @@ Net.Names = {
 	-- client -> server
 	StartRun = "StartRun",
 	SelectHero = "SelectHero",
+	SetLook = "SetLook", -- client -> server: a hero's body and outfit colour
 	OpenHub = "OpenHub",
 	ShowRespawnChoice = "ShowRespawnChoice",
 	RespawnChoice = "RespawnChoice",
@@ -26,6 +27,7 @@ Net.Names = {
 	SelectClass = "SelectClass",
 	RequestAttack = "RequestAttack",
 	RequestAbility = "RequestAbility",
+	AbilityAim = "AbilityAim", -- client -> server: the aim while a path's ability goes on
 	SelectUpgrade = "SelectUpgrade",
 	BuyMetaUpgrade = "BuyMetaUpgrade",
 	UnlockClass = "UnlockClass",

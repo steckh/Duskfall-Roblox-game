@@ -184,7 +184,7 @@ function MonetizationService:HandleAction(player: Player, action)
 		end
 		local classId = services.RunManager:GetSelectedClass(player)
 		local id = action.id
-		if id == nil or (typeof(id) == "string" and Abilities[id]) then
+		if id == nil or (typeof(id) == "string" and Abilities[id] and not (Abilities[id] :: any).Path) then
 			-- choosing the hero's own ability clears the override
 			local class = Classes[classId]
 			if class and id == class.Ability then id = nil end

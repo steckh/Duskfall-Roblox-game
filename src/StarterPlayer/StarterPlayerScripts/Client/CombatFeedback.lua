@@ -73,7 +73,8 @@ end
 function CombatFeedback:Handle(d)
 	if d.kind == "damage" and d.dot then
 		-- weapon-effect ticks: small, in the effect's colour, no hitstop
-		local DOT = { bleed = Color3.fromRGB(235, 70, 80), burn = Color3.fromRGB(255, 150, 60), chain = Color3.fromRGB(150, 210, 255) }
+		local DOT = { bleed = Color3.fromRGB(235, 70, 80), burn = Color3.fromRGB(255, 150, 60), chain = Color3.fromRGB(150, 210, 255),
+			poison = Color3.fromRGB(160, 225, 80) }
 		if d.position then
 			floatingNumber(d.position + Vector3.new(math.random() * 2 - 1, -0.6, 0), Util.abbreviate(d.amount), DOT[d.dot] or Color3.fromRGB(200, 200, 200), false)
 		end
@@ -93,6 +94,10 @@ function CombatFeedback:Handle(d)
 	elseif d.kind == "dodge" then
 		if d.position then
 			floatingNumber(d.position, "DODGE", Color3.fromRGB(150, 220, 255), false)
+		end
+	elseif d.kind == "ward" then
+		if d.position then
+			floatingNumber(d.position, d.text or "WARDED", Color3.fromRGB(190, 220, 255), false)
 		end
 	elseif d.kind == "critflash" then
 		flashScreen(Color3.fromRGB(255, 220, 90), 0.75)

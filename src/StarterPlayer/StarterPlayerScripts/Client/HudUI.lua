@@ -601,7 +601,7 @@ function HudUI.Update(d: any)
 		e.known = known ~= nil
 		-- on touch the Skill 2 / Skill 3 buttons show these instead
 		e.slot.frame.Visible = e.known and not touch
-		if known then setGlyph(e.slot, ABILITY_GLYPH[known.name] or "rune") end
+		if known then setGlyph(e.slot, known.glyph or ABILITY_GLYPH[known.name] or "rune") end
 		ctx.extraKnown[slot] = e.known
 	end
 	ctx.potions = d.potions or {}

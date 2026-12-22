@@ -24,6 +24,18 @@ local p = game.Players:GetPlayers()[1]
 local prof = DS:Get(p)
 for _, id in CLASSES do prof.UnlockedClasses[id] = true end
 prof.TutorialDone = true; prof.HeroPicked = true; prof.SeenIntro = true
+-- BotPath 1, 2, 3 (4): every hero walks that path of theirs to mastery
+local Paths = require(game.ReplicatedStorage.Shared.Paths)
+local pathNo = workspace:GetAttribute("BotPath")
+if pathNo then
+	prof.Soul = prof.Soul or { Shards = 0, Nodes = {}, Ability = {}, Paths = {}, Bosses = {} }
+	prof.Soul.Paths = prof.Soul.Paths or {}
+	for _, id in CLASSES do
+		local list = Paths.ByClass[id]
+		local path = list[(pathNo - 1) % #list + 1]
+		prof.Soul.Paths[id] = { Active = path.Id, Steps = { [path.Id] = 3 } }
+	end
+end
 
 local function foes()
 	local n = 0

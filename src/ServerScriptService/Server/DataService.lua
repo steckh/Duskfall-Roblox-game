@@ -76,6 +76,7 @@ local function defaultProfile()
 		SkillPoints = skillPoints,
 		Inventory = {},          -- [classId] = { weaponId, weaponId, ... }
 		EquippedWeapon = {},     -- [classId] = weaponId (overrides StartingWeapon)
+		HeroLook = {},           -- [classId] = { Body, Dye } (see Shared/HeroLooks)
 		BestFloor = 0,
 		Cleared = 0,             -- deepest floor cleared: picks the home lobby
 		BestHeat = 0,

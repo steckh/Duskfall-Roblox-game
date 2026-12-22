@@ -19,6 +19,7 @@ export type AbilityContext = {
 	heal: (frac: number) -> (),
 	shoot: (dir: Vector3, damage: number, opts: any?) -> (),
 	aim: () -> Vector3,
+	reach: (from: Vector3, dir: Vector3, dist: number) -> Vector3, -- as far as the first wall
 	rank: number,           -- Soul Tree rank: 3 = Awakened (see SoulTree.AWAKENED)
 }
 
@@ -72,7 +73,7 @@ local function landingSpot(ctx, dir: Vector3, minRange: number, maxRange: number
 		end
 	end
 	local dist = best and math.clamp(best, minRange, maxRange) or fallback
-	return from + dir * dist
+	return ctx.reach(from, dir, dist)
 end
 
 local function face(ctx, dir: Vector3)
@@ -139,13 +140,14 @@ local Abilities: { [string]: Ability } = {
 		Execute = function(ctx)
 			local dir = ctx.aim()
 			local from = ctx.root.Position
-			local target = from + dir * 28
+			local target = ctx.reach(from, dir, 28)
+			local len = (target - from).Magnitude
 			ctx.playEffect("Dash", ctx.root.CFrame, { from = from, to = target })
 			ctx.root.CFrame = CFrame.new(target, target + dir)
 			local base = power(ctx) * 1.4
 			local hit = {}
 			for i = 0, 4 do
-				local p = from + dir * (28 * i / 4)
+				local p = from + dir * (len * i / 4)
 				for _, enemy in ctx.enemiesNear(p, 7) do
 					if not hit[enemy] then
 						hit[enemy] = true
@@ -181,7 +183,7 @@ local Abilities: { [string]: Ability } = {
 				target = Vector3.new(ep.X, from.Y, ep.Z) + away * 3.5
 				look = -away
 			else
-				target = from + dir * 16
+				target = ctx.reach(from, dir, 16)
 				look = dir
 			end
 			ctx.playEffect("Shadowstep", ctx.root.CFrame, { from = from, to = target })
@@ -390,5 +392,10 @@ local Abilities: { [string]: Ability } = {
 		end,
 	},
 }
+
+-- the skills and masteries of the heroes' paths
+for id, ability in require(script.Parent.PathAbilities)({ power = power, landingSpot = landingSpot, inCone = inCone, face = face }) do
+	Abilities[id] = ability
+end
 
 return Abilities
