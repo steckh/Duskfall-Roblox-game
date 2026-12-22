@@ -69,6 +69,40 @@ local function shards()
 	check("Soul Rewind returns everything", prof.Soul.Shards == 26 and next(prof.Soul.Paths) == nil, prof.Soul.Shards)
 end
 
+-- a profile that played the old Duelist, moved to the Warrior on a table of its own
+local function retired()
+	local Retired = require(SSS.RetiredHeroes)
+	local old: any = {
+		SelectedClass = "Duelist",
+		UnlockedClasses = { Warrior = true, Duelist = true },
+		HeroLook = { Duelist = "F:Teal", Mage = "M:Own" },
+		EquippedWeapon = { Duelist = "BentSpear", Warrior = "RustySword" },
+		Gear = { Equip = { Duelist = { Helm = 1 }, Warrior = { Helm = 2 } } },
+		Inventory = { Duelist = { "BentSpear", "RustySword" }, Warrior = { "RustySword" } },
+		SkillLevels = { Duelist = { Might = 60, Vigor = 55 }, Warrior = { Might = 100 } },
+		SkillPoints = { Duelist = 5, Warrior = 3 },
+		Prestige = { Duelist = { Rank = 2, Marks = { "Might", "Might" } }, Warrior = { Rank = 1, Marks = { "Might" } } },
+		WinsByClass = { Duelist = 4, Warrior = 1 },
+		Soul = { Shards = 1, Ability = { Duelist = 2, Mage = 1 },
+			Paths = { Duelist = { Active = "Fencer", Steps = { Fencer = 3, Spellblade = 1 } }, Mage = { Active = "Warlock", Steps = { Warlock = 1 } } } },
+		SavedRun = { ClassId = "Duelist", Floor = 7 },
+	}
+	Retired.migrate(old)
+	local left = old.SelectedClass == "Duelist" or old.SavedRun.ClassId == "Duelist"
+	for _, t in { old.UnlockedClasses, old.HeroLook, old.EquippedWeapon, old.Gear.Equip, old.Inventory, old.SkillLevels, old.SkillPoints, old.Prestige, old.WinsByClass, old.Soul.Ability, old.Soul.Paths } do
+		if t.Duelist ~= nil then left = true end
+	end
+	check("nothing of the Duelist is left", not left)
+	check("weapons move over, none twice", #old.Inventory.Warrior == 2, table.concat(old.Inventory.Warrior, ","))
+	check("earned skill points move over (3+5+15)", old.SkillPoints.Warrior == 23, old.SkillPoints.Warrior)
+	check("the higher prestige is kept", old.Prestige.Warrior.Rank == 2, old.Prestige.Warrior.Rank)
+	check("wins add up", old.WinsByClass.Warrior == 5, old.WinsByClass.Warrior)
+	check("shards come back (1 + 5 + 14)", old.Soul.Shards == 20, old.Soul.Shards)
+	check("other heroes are untouched", old.Soul.Ability.Mage == 1 and old.Soul.Paths.Mage.Active == "Warlock" and old.HeroLook.Mage == "M:Own" and old.EquippedWeapon.Warrior == "RustySword")
+	Retired.migrate(old)
+	check("moving again changes nothing", old.Soul.Shards == 20 and old.SkillPoints.Warrior == 23 and old.WinsByClass.Warrior == 5)
+end
+
 local function saved()
 	prof.UnlockedClasses.Assassin = true
 	prof.Soul.Paths = { Assassin = { Active = "Shadowdancer", Steps = { Shadowdancer = 3 } } }
@@ -136,7 +170,7 @@ local function lairs()
 	check(("one hoard a day (%d)"):format(got), (prof.Echoes or 0) - e == got, (prof.Echoes or 0) - e)
 end
 
-for _, t in { { "looks", looks }, { "shards", shards }, { "saved", saved }, { "lairs", lairs } } do
+for _, t in { { "looks", looks }, { "shards", shards }, { "retired", retired }, { "saved", saved }, { "lairs", lairs } } do
 	local name, fn = t[1] :: string, t[2] :: any
 	local ok, err = pcall(fn)
 	if not ok then bad += 1 log("TEST ERROR " .. name .. ": " .. tostring(err)) end

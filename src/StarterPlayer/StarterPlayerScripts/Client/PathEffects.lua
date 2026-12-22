@@ -502,25 +502,6 @@ return function(kit: any): (any) -> ()
 		for _, b in blades do Debris:AddItem(b, time + 0.5) end
 	end
 
-	-- spears of light circling the hero
-	function K.orbit(d, at, c)
-		local time, reach, n = d.time or 6, d.radius or 9, d.count or 6
-		local spears = {}
-		for i = 1, n do
-			spears[i] = quickPart({ Size = Vector3.new(0.28, 0.28, 5), Color = c:Lerp(WHITE, 0.4), Transparency = 0.1, CastShadow = false, Position = at })
-		end
-		animate(time, function(_, t)
-			local r = rootOf(d.userId)
-			local mid = r and r.Position or at
-			local out = reach * math.min(1, t / 0.4)
-			for i, s in spears do
-				s.CFrame = CFrame.new(mid + Vector3.new(0, 0.6 + math.sin(t * 3 + i) * 0.3, 0)) * CFrame.Angles(0, -t * 4 + i * math.pi * 2 / n, 0) * CFrame.new(out, 0, 0)
-			end
-			return nil
-		end, function() for _, s in spears do s:Destroy() end end)
-		for _, s in spears do Debris:AddItem(s, time + 0.3) end
-	end
-
 	function K.slash(d, at, c)
 		local w = d.wide and 15 or 9
 		for i = -1, 1, 2 do
