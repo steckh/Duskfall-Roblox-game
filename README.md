@@ -162,6 +162,13 @@ colour and skin, hair, leather and metal keep theirs. A third,
 `tools/fist_hands.lua`, bends a copy of each hand round a handle, because the
 generated hands are flat: `HeroBody` shows the fist when something is in it.
 
+`tools/shrink_hero.lua` brings a body's shine and metal maps down to 512 or
+256 px (the generator makes them up to 4096) and takes off metal maps that are
+black all over. Run its `mend` afterwards: Roblox refuses texture packs that
+are sent too fast, and a part without one can show no texture in the game. The
+maps from before are listed in `ServerStorage.HeroMapsBackup`; `undo` puts them
+back.
+
 **Holding and swinging.** `Client/HeroMoves` has one style for each kind of
 weapon: how it is carried in the castle, held ready in a run, and used. Swords
 cut from both sides and overhead, daggers strike with each hand in turn, axes and

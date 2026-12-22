@@ -319,9 +319,7 @@ local function spend(pedestal, room)
 end
 
 local function burst(player, pos: Vector3, color: Color3)
-	Net:Get(Net.Names.PlayEffect):FireAllClients({
-		name = "Summon", cframe = CFrame.new(pos), color = color,
-	})
+	services.CombatService.PlayNear(pos, { name = "Summon", cframe = CFrame.new(pos), color = color })
 end
 
 -- Shrine of Chance (Risk of Rain 2): pay gold; it may answer with a boon.

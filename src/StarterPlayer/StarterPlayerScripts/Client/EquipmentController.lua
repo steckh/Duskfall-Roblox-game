@@ -172,8 +172,11 @@ end
 -- ===== slash arc ===========================================================
 -- A thin glowing blade sweeps the swing's arc in front of the hero, and two
 -- Trails between its pivot and tip paint a crescent that fades out.
-local function spawnArc(root: BasePart, arc, duration: number, color: ColorSequence?, coreTint: Color3?)
-	local REACH = 6.5
+-- A blade that has faded is kept for the next swing.
+local REACH = 6.5
+local ARC_SPARE = 6
+local spareBlades: { any } = {}
+local function makeBlade(): any
 	local blade = Instance.new("Part")
 	blade.Name = "SwingBlade"
 	blade.Anchored = true; blade.CanCollide = false; blade.CanQuery = false; blade.CanTouch = false
@@ -192,7 +195,6 @@ local function spawnArc(root: BasePart, arc, duration: number, color: ColorSeque
 	glow.Attachment0 = a0; glow.Attachment1 = a1
 	glow.Lifetime = 0.28; glow.MinLength = 0
 	glow.LightEmission = 1; glow.LightInfluence = 0; glow.FaceCamera = false
-	glow.Color = color or ColorSequence.new(Color3.fromRGB(240, 150, 70))
 	glow.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.5), NumberSequenceKeypoint.new(1, 1) })
 	glow.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.05) })
 	glow.Parent = blade
@@ -200,12 +202,29 @@ local function spawnArc(root: BasePart, arc, duration: number, color: ColorSeque
 	core.Attachment0 = a0; core.Attachment1 = a1
 	core.Lifetime = 0.18; core.MinLength = 0
 	core.LightEmission = 1; core.LightInfluence = 0; core.FaceCamera = false
-	core.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), coreTint or Color3.fromRGB(255, 206, 140))
 	core.Transparency = NumberSequence.new({
 		NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(0.7, 0.45), NumberSequenceKeypoint.new(1, 1),
 	})
 	core.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.7), NumberSequenceKeypoint.new(1, 0.05) })
 	core.Parent = blade
+	return { part = blade, glow = glow, core = core }
+end
+local function putAway(kit: any)
+	if #spareBlades < ARC_SPARE and kit.part.Parent then
+		kit.glow:Clear()
+		kit.core:Clear()
+		kit.part.Parent = nil
+		table.insert(spareBlades, kit)
+	else
+		kit.part:Destroy()
+	end
+end
+
+local function spawnArc(root: BasePart, arc, duration: number, color: ColorSequence?, coreTint: Color3?)
+	local kit = table.remove(spareBlades) or makeBlade()
+	local blade, glow, core = kit.part, kit.glow, kit.core
+	glow.Color = color or ColorSequence.new(Color3.fromRGB(240, 150, 70))
+	core.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), coreTint or Color3.fromRGB(255, 206, 140))
 
 	local PIVOT = CFrame.new(0, 1.1, -0.6)
 	local TILT = CFrame.Angles(0, 0, rad(arc.tilt))
@@ -215,13 +234,17 @@ local function spawnArc(root: BasePart, arc, duration: number, color: ColorSeque
 	end
 	blade.CFrame = root.CFrame * at(0)
 	blade.Parent = workspace
+	glow.Enabled = true
+	core.Enabled = true
 
 	local t0 = os.clock()
 	local conn
 	conn = RunService.RenderStepped:Connect(function()
 		if not root.Parent then
 			conn:Disconnect()
-			blade:Destroy()
+			glow.Enabled = false
+			core.Enabled = false
+			putAway(kit)
 			return
 		end
 		local raw = (os.clock() - t0) / duration
@@ -230,7 +253,7 @@ local function spawnArc(root: BasePart, arc, duration: number, color: ColorSeque
 			conn:Disconnect()
 			glow.Enabled = false
 			core.Enabled = false
-			task.delay(0.35, function() blade:Destroy() end)
+			task.delay(0.35, putAway, kit)
 			return
 		end
 		blade.CFrame = root.CFrame * at(1 - (1 - raw) * (1 - raw))
