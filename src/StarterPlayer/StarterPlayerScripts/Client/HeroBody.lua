@@ -205,19 +205,33 @@ end
 local HELMS: { [string]: { w: number, up: number, back: number } } = {
 	Iron = { w = 1.32, up = 0.1, back = 0.02 },
 	Leather = { w = 1.34, up = 0.14, back = 0.02 },
-	Cloth = { w = 1.9, up = 0.02, back = 0.06 },
 	Bone = { w = 1.95, up = 0.17, back = 0.02 },
 	Gilded = { w = 1.75, up = 0.22, back = 0.02 },
 	Crystal = { w = 1.4, up = 0.42, back = 0 },
 }
+-- The cloth hood drapes over the shoulders, so it is fitted to the body and not
+-- to the head: width in studs and offset up in head heights. Measured so that
+-- no robe or collar comes through it.
+local HOOD: { [string]: { w: number, up: number } } = {
+	Warrior = { w = 1.8, up = 0.02 },
+	Berserker = { w = 1.6, up = 0.18 },
+	Frostweaver = { w = 1.95, up = 0.1 },
+	Gunslinger = { w = 1.6, up = 0.18 },
+	Tempest = { w = 1.7, up = 0.18 },
+}
+local HOOD_ANY = { w = 1.7, up = 0.02 }
+local HOOD_DEPTH = 0.9 -- of its width
+-- these outfits have a hood already: a second one over it would only clash
+local HOODED = { Ranger = true, Assassin = true, Reaper = true }
 local SHOULDER_WIDTH = 0.98
 
-local function attach(model: Model, name: string, to: BasePart, width: number, offset: CFrame): BasePart?
+local function attach(model: Model, name: string, to: BasePart, width: number, offset: CFrame, depth: number?): BasePart?
 	local folder = assets("Armor")
 	local template = folder and folder:FindFirstChild(name)
 	if not template or not template:IsA("BasePart") then return nil end
 	local p = template:Clone() :: BasePart
 	p.Size = template.Size * (width / template.Size.X)
+	if depth then p.Size = Vector3.new(p.Size.X, p.Size.Y, depth) end
 	p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Massless = false, false, false, false, true
 	p.CFrame = to.CFrame * offset
 	local w = Instance.new("Weld")
@@ -241,7 +255,19 @@ function HeroBody.gear(char: Model, worn: Worn, trim: (any) -> Color3)
 	-- a hero's own outfit (rarity "Class") is part of the body already
 	local helm = worn.Helm
 	local head = body:FindFirstChild("Head") :: BasePart?
-	if helm and head and helm.rarity ~= "Class" then
+	local hero = body:GetAttribute("Model") :: string? or ""
+	if helm and head and helm.look == "Cloth" and helm.rarity ~= "Class" then
+		if not HOODED[(hero:gsub("_F$", ""))] then
+			local fit = HOOD[hero] or HOOD_ANY
+			local hood = attach(model, "Cloth_Helm", head, fit.w,
+				CFrame.new(0, head.Size.Y * fit.up, head.Size.Y * 0.06), fit.w * HOOD_DEPTH)
+			-- cut from the same cloth as the outfit
+			local cloth = hood and hood:FindFirstChildOfClass("SurfaceAppearance")
+			local torso = body:FindFirstChild("UpperTorso")
+			local outfit = torso and torso:FindFirstChildOfClass("SurfaceAppearance")
+			if cloth and outfit then cloth.Color = outfit.Color end
+		end
+	elseif helm and head and helm.rarity ~= "Class" then
 		local fit = HELMS[helm.look] or HELMS.Leather
 		local centre = (head:GetAttribute("Centre") :: Vector3?) or Vector3.zero
 		attach(model, helm.look .. "_Helm", head, 0.82 * fit.w,

@@ -46,9 +46,15 @@ function UISkin.Init()
 	blur.Parent = Lighting
 	local want = 0
 	local listShown = true
+	-- Roblox's own health bar comes up over the floor plate when a hero is hurt.
+	-- The HUD has one already. The call can fail while Roblox's screens load.
+	local healthOff = false
 	task.spawn(function()
 		while true do
 			task.wait(0.2)
+			if not healthOff then
+				healthOff = pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.Health, false) end)
+			end
 			local open = menuOpen(pg) or UIKit.anyOpen()
 			local rogue = pg:FindFirstChild("RogueUI")
 			local hud = rogue and rogue:FindFirstChild("HUD") :: GuiObject?
