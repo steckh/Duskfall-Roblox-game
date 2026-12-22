@@ -249,11 +249,16 @@ local HELMS: { [string]: { w: number, up: number, back: number } } = {
 }
 -- The cloth hood drapes over the shoulders, so it is fitted to the body and not
 -- to the head: its width in studs, wide enough that no robe or collar comes
--- through. The height stays, or the cowl would climb over the mouth.
-local HOOD_WIDTH: { [string]: number } = { Warrior = 1.8, Warrior_F = 2, Berserker = 1.95, Frostweaver = 1.95, Tempest = 1.95 }
+-- through. The height stays, or the cowl would climb over the mouth. Its crown
+-- is shaped to the head by tools/shape_hood.lua.
+local HOOD_WIDTH: { [string]: number } = {
+	Warrior = 1.95, Warrior_F = 2, Berserker = 1.95, Frostweaver = 2.15,
+	Tempest = 2.1, Tempest_F = 1.95, Reaper_F = 1.85,
+}
 local HOOD_ANY = 1.7
-local HOOD_HEIGHT = 1.59
+local HOOD_HEIGHT = 1.57
 local HOOD_DEPTH = 0.9 -- of its width
+local HOOD_AT = CFrame.new(0, -0.14, 0.12) -- its middle, from the head's
 -- these outfits have a hood or a hat already: a second one would only clash
 local HOODED = { Ranger = true, Assassin = true, Reaper = true, Gunslinger = true, Gunslinger_F = true }
 local SHOULDER_WIDTH = 0.98
@@ -292,7 +297,7 @@ function HeroBody.gear(char: Model, worn: Worn, trim: (any) -> Color3)
 		if not HOODED[hero] then
 			local wide = HOOD_WIDTH[hero] or HOOD_ANY
 			local hood = attach(model, "Cloth_Helm", head, wide,
-				CFrame.new(0, -0.13, 0.12), Vector3.new(wide, HOOD_HEIGHT, wide * HOOD_DEPTH))
+				HOOD_AT, Vector3.new(wide, HOOD_HEIGHT, wide * HOOD_DEPTH))
 			-- cut from the same cloth as the outfit
 			local cloth = hood and hood:FindFirstChildOfClass("SurfaceAppearance")
 			local torso = body:FindFirstChild("UpperTorso")

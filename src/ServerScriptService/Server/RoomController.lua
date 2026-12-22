@@ -5,7 +5,7 @@
 --   * on first entry: seals the room's doorways with barriers and spawns its
 --     enemies (skips the spawn room, which is safe)
 --   * tracks per-room kills; when a room is cleared, lifts its barriers
---   * the exit room, once cleared, lets the exit door be used to descend
+--   * once every room on the floor is clear, the exit door opens to descend
 --
 -- One floor is active per run, shared by everyone in it (a party walks the same
 -- rooms). RunManager owns the floorData and calls StartFloor / Stop / Leave;
@@ -24,8 +24,9 @@ local RNG = require(ReplicatedStorage.Shared.RNG)
 local RoomController = {}
 local services
 
--- active[player] = { floorData, floor, loopConn, current, asked, runId }
--- Heroes in one party point at the same table; `current` and `asked` are per hero.
+-- active[player] = { floorData, floor, loopConn, current, asked, told, open, runId }
+-- Heroes in one party point at the same table; `current`, `asked` and `told` are
+-- per hero.
 local active: { [Player]: any } = {}
 
 -- the heroes on this floor right now
@@ -52,6 +53,29 @@ local function tellAll(st, payload)
 end
 local function pushAll(st)
 	for _, p in folks(st) do RoomController:_pushMinimap(p) end
+end
+
+-- rooms still to clear on this floor (a merchant or a shrine counts once visited)
+local function roomsLeft(st): number
+	local n = 0
+	for _, room in st.floorData.rooms do
+		if not room.cleared then n += 1 end
+	end
+	return n
+end
+local function roomsText(n: number): string
+	return n == 1 and "1 room" or n .. " rooms"
+end
+
+-- After a room was cleared: open the way down once none are left, and say so
+-- (once a floor). Returns whether this was the last one.
+local function openWayDown(st): boolean
+	if st.open or roomsLeft(st) > 0 then return false end
+	st.open = true
+	local exitRoom = st.floorData.rooms[st.floorData.exitRoomId]
+	if exitRoom and exitRoom.exitDoor then lightExit(exitRoom.exitDoor, true) end
+	tellAll(st, { text = "Every room is clear. The way down is open.", rarity = "Rare" })
+	return true
 end
 
 local BARRIER_HEIGHT = 38
@@ -194,14 +218,16 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 			if services.Analytics then services.Analytics:RoomCleared(p) end
 			if trial then services.SpecialRooms:TrialReward(p, room) end
 		end
-		if trial then
-			-- the prize says it all
+		if room.isExit then
+			-- the rooms still to do show on the map, so nobody hunts for them
+			for _, other in st.floorData.rooms do other.known = true end
+		end
+		if openWayDown(st) or trial then
+			-- that, or the trial's prize, says it all
 		elseif room.isExit then
-			-- light the exit door fully + tell client it's usable
-			if room.exitDoor then lightExit(room.exitDoor, true) end
-			tellAll(st, { text = "The exit is open. Step through the door.", rarity = "Rare" })
+			tellAll(st, { text = ("The way down stays sealed. %s left to clear."):format(roomsText(roomsLeft(st))), rarity = "Rare" })
 		else
-			tellAll(st, { text = "Room cleared!", rarity = "Uncommon" })
+			tellAll(st, { text = ("Room cleared! %s to go."):format(roomsText(roomsLeft(st))), rarity = "Uncommon" })
 		end
 		pushAll(st)
 	end
@@ -335,6 +361,7 @@ function RoomController:StartTrial(player: Player, room)
 		room.cleared = true
 		room.trial = nil
 		unsealRoom(room)
+		openWayDown(st)
 	else
 		services.ArgusTargeting:Begin(player, st.runId, floor, room.id)
 	end
@@ -388,6 +415,7 @@ local function enterRoom(player: Player, st, room)
 		tellAll(st, {
 			text = ROOM_TEXT[room.roomType] or "Approach and press E.", rarity = "Rare",
 		})
+		openWayDown(st)
 		return
 	end
 	-- combat room: seal + spawn enemies
@@ -402,6 +430,9 @@ local function enterRoom(player: Player, st, room)
 		-- empty room safety: immediately clear
 		room.cleared = true
 		unsealRoom(room)
+		showPreviews(player, st, room)
+		openWayDown(st)
+		pushAll(st)
 	else
 		services.ArgusTargeting:Begin(player, st.runId, st.floor, room.id)
 	end
@@ -413,7 +444,7 @@ local function descend(player: Player)
 	services.RunManager:AdvanceFloor(player)
 end
 
--- a hero at the way out of a cleared floor
+-- a hero at the way out, with every room cleared
 local function atExit(player: Player, st)
 	local rs = services.RunManager:GetRunState(player)
 	if not rs then return end
@@ -432,9 +463,11 @@ end
 -- main tick: room entry and the exit door, for each hero on the floor
 local function tick(st)
 	local exitRoom = st.floorData.rooms[st.floorData.exitRoomId]
-	local fight = false
+	local fight, left = false, 0
 	for _, room in st.floorData.rooms do
-		if room.entered and not room.cleared then fight = true break end
+		if room.cleared then continue end
+		left += 1
+		if room.entered then fight = true end
 	end
 	for _, player in folks(st) do
 		services.RunManager:SetTravelling(player, not fight)
@@ -455,15 +488,27 @@ local function tick(st)
 			end
 		end
 
-		-- exit door: standing by it in a cleared exit room
+		-- exit door: it lets them through once every room is clear
 		if exitRoom and exitRoom.cleared and exitRoom.exitDoor then
 			local d = (pos - exitRoom.exitDoor.Position).Magnitude
 			if d <= 7 then
-				if not st.asked[player] then atExit(player, st) end
-			elseif d > 14 and st.asked[player] then
-				st.asked[player] = nil -- walked away without choosing: ask again next time
-				local rs = services.RunManager:GetRunState(player)
-				if rs then rs.AwaitingRest = false end
+				if left > 0 then
+					if not st.told[player] and not fight then
+						st.told[player] = true
+						Net:Get(Net.Names.Notify):FireClient(player, {
+							text = ("The way down is sealed. %s left to clear."):format(roomsText(left)), rarity = "Uncommon",
+						})
+					end
+				elseif not st.asked[player] then
+					atExit(player, st)
+				end
+			elseif d > 14 then
+				st.told[player] = nil
+				if st.asked[player] then
+					st.asked[player] = nil -- walked away without choosing: ask again next time
+					local rs = services.RunManager:GetRunState(player)
+					if rs then rs.AwaitingRest = false end
+				end
 			end
 		end
 	end
@@ -484,7 +529,8 @@ function RoomController:StartFloor(players: { Player }, floorData, floor: number
 
 	local st = {
 		floorData = floorData, floor = floor, runId = services.RunManager:RunId(players[1]),
-		current = {} :: { [Player]: number }, asked = {} :: { [Player]: boolean }, loopConn = nil :: RBXScriptConnection?,
+		current = {} :: { [Player]: number }, asked = {} :: { [Player]: boolean }, told = {} :: { [Player]: boolean },
+		open = false, loopConn = nil :: RBXScriptConnection?,
 	}
 	for _, p in players do
 		active[p] = st
@@ -526,6 +572,7 @@ function RoomController:Leave(player: Player)
 	active[player] = nil
 	st.current[player] = nil
 	st.asked[player] = nil
+	st.told[player] = nil
 	if #folks(st) == 0 then
 		if st.loopConn then st.loopConn:Disconnect() end
 		services.ArgusTargeting:Finish(st.runId)
@@ -632,6 +679,7 @@ function RoomController:_pushMinimap(player: Player)
 	Net:Get(Net.Names.Minimap):FireClient(player, {
 		cells = cells,
 		floor = st.floor,
+		left = roomsLeft(st),
 	})
 end
 

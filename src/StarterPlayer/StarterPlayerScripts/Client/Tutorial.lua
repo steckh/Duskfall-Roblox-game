@@ -79,7 +79,7 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
-		text = function() return "Find the <b>exit</b> (gold on the map) and descend. Every floor goes deeper." end,
+		text = function() return "Clear every room to open the <b>way down</b> (gold on the map), then descend." end,
 		done = function() return (ctx.floor or 1) > startFloor end,
 	},
 }

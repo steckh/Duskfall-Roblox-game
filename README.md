@@ -21,9 +21,10 @@ manual install.
 **The loop.** From the Hub you pick a hero, optionally type a **seed**, and
 descend. Each floor is a connected graph of **3–11 cave rooms**. Walking into a
 combat room drops **stone gates** across its doorways, sealing you in until you
-clear every enemy; then the gates lower. You can skip rooms you never enter, so
-routing is a real choice. Somewhere on the floor is the **exit room** — clear it
-and step through the glowing door to descend. Every **5th floor** is a boss,
+clear every enemy; then the gates lower. Somewhere on the floor is the **exit
+room**. Its glowing door stays sealed until **every room on the floor is clear**
+(a merchant, chest or shrine room counts as soon as you walk in); the map says
+how many are left. The order is up to you. Every **5th floor** is a boss,
 waiting in the exit room.
 
 **Special rooms.** Some rooms are non-combat and hold a glowing interactable
@@ -161,6 +162,10 @@ its male one. The bodies are made in Studio and prepared with two tools:
 colour and skin, hair, leather and metal keep theirs. A third,
 `tools/fist_hands.lua`, bends a copy of each hand round a handle, because the
 generated hands are flat: `HeroBody` shows the fist when something is in it.
+
+`tools/shape_hood.lua` made the cloth hood worn in the Helm slot: it lays the
+crown and back of the original mesh against the skull, so it doesn't stand out
+behind the head.
 
 `tools/shrink_hero.lua` brings a body's shine and metal maps down to 512 or
 256 px (the generator makes them up to 4096) and takes off metal maps that are

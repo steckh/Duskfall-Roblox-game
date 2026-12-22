@@ -34,6 +34,7 @@ local SIDE = 16 -- distance from the screen's edges
 local LEFT_W = 240 -- vitals, party rows and quest line share this width
 local VITALS_H = 46
 local MAP_W, MAP_H = 150, 124
+local MAP_FOOT = 18 -- the line under the rooms: how many are left
 local partyRowsH = 0
 
 local isTouch = UIKit.touch
@@ -141,6 +142,9 @@ local function drawMap()
 	refs.mapCursor = nil
 	refs.mapTurn = nil
 	local cells = lastMap and lastMap.cells or {}
+	local left = lastMap and lastMap.left or 0
+	refs.mapLeft.Text = #cells == 0 and "" or left == 0 and "Way down open" or left == 1 and "1 room left" or left .. " rooms left"
+	refs.mapLeft.TextColor3 = left == 0 and COL.gold or COL.dim
 	for i = #cells + 1, #squares do squares[i].frame.Visible = false end
 	if #cells == 0 then return end
 	local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
@@ -148,8 +152,8 @@ local function drawMap()
 		minX = math.min(minX, c.gx); maxX = math.max(maxX, c.gx)
 		minY = math.min(minY, c.gy); maxY = math.max(maxY, c.gy)
 	end
-	local w, h = MAP_W - 12, MAP_H - 12
-	if mapBig then w, h = 420 - 32, 300 - 68 end
+	local w, h = MAP_W - 12, MAP_H - 12 - MAP_FOOT
+	if mapBig then w, h = 420 - 32, 300 - 68 - MAP_FOOT end
 	-- cells shrink so a wide floor still fits
 	local step = math.min(mapBig and 56 or 26, w / (maxX - minX + 1), h / (maxY - minY + 1))
 	local size = math.max(4, math.floor(step * 0.86))
@@ -183,7 +187,7 @@ local function setMapBig(on: boolean)
 	m.ZIndex = on and 8 or 1
 	refs.mapTitle.Visible = on
 	refs.mapCanvas.Position = on and UDim2.fromOffset(16, 48) or UDim2.fromOffset(6, 6)
-	refs.mapCanvas.Size = on and UDim2.new(1, -32, 1, -68) or UDim2.new(1, -12, 1, -12)
+	refs.mapCanvas.Size = on and UDim2.new(1, -32, 1, -68 - MAP_FOOT) or UDim2.new(1, -12, 1, -12 - MAP_FOOT)
 	HudUI.Place()
 	drawMap()
 end
@@ -193,6 +197,10 @@ local function buildMap()
 	refs.map = m
 	refs.mapTitle = UIKit.text(m, "", "strong", { Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -32, 0, 28), RichText = true, Visible = false })
 	refs.mapCanvas = create("Frame", { Name = "Canvas", BackgroundTransparency = 1, Parent = m })
+	refs.mapLeft = UIKit.text(m, "", "tag", {
+		Name = "RoomsLeft", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6), Size = UDim2.new(1, -12, 0, MAP_FOOT),
+		TextXAlignment = Enum.TextXAlignment.Center,
+	})
 	m.Activated:Connect(function() setMapBig(not mapBig) end)
 end
 
