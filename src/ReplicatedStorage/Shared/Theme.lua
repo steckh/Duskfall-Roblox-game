@@ -182,28 +182,47 @@ end
 
 -- UI palette: ink panels, warm parchment text, ember/gold accents
 Theme.UI = {
-	bg = Color3.fromRGB(14, 12, 18),
-	panel = Color3.fromRGB(24, 21, 30),
-	panel2 = Color3.fromRGB(36, 31, 44),
-	stroke = Color3.fromRGB(92, 74, 58),
+	bg = Color3.fromRGB(15, 12, 11),
+	panel = Color3.fromRGB(30, 26, 24),
+	panel2 = Color3.fromRGB(46, 40, 36),
+	stroke = Color3.fromRGB(112, 92, 72),
 	accent = Color3.fromRGB(240, 168, 82),   -- ember
 	gold = Color3.fromRGB(242, 200, 104),
 	echo = Color3.fromRGB(176, 140, 240),
 	hp = Color3.fromRGB(206, 62, 62),
 	mp = Color3.fromRGB(86, 120, 220),
 	xp = Color3.fromRGB(232, 176, 84),
-	text = Color3.fromRGB(240, 230, 214),
-	dim = Color3.fromRGB(160, 148, 136),
+	text = Color3.fromRGB(245, 235, 217),
+	dim = Color3.fromRGB(184, 170, 152),
 	good = Color3.fromRGB(128, 200, 120),
 	bad = Color3.fromRGB(222, 86, 76),
-	locked = Color3.fromRGB(84, 78, 88),
+	locked = Color3.fromRGB(96, 88, 82),
 }
 
 Theme.Fonts = {
-	Title = Enum.Font.GrenzeGotisch,   -- the DUSKFALL wordmark only
-	Header = Enum.Font.Merriweather,   -- panel titles
-	Bold = Enum.Font.BuilderSansBold,  -- numbers, buttons
+	Title = Enum.Font.GrenzeGotisch,   -- the DUSKFALL wordmark, titles cut into iron
+	Header = Enum.Font.Merriweather,   -- names and buttons
+	Bold = Enum.Font.BuilderSansBold,  -- numbers
 	Regular = Enum.Font.BuilderSans,   -- body text
+}
+
+-- The menus' stone, iron and parchment, drawn by tools/ui_art/draw.js.
+-- { image, slice centre, slice scale }: corners keep their size, the middle
+-- repeats; those without one stretch whole. Grey ones (niche, plate, socket,
+-- medal) are tinted where used.
+Theme.Art = {
+	stone = { "rbxassetid://137988656307455" },
+	glow = { "rbxassetid://120212772193593" },
+	medal = { "rbxassetid://106260935538489" },
+	frame = { "rbxassetid://108265557113233", Rect.new(110, 110, 210, 210), 0.55 },
+	plaque = { "rbxassetid://130463733899121", Rect.new(70, 50, 314, 60), 0.5 },
+	niche = { "rbxassetid://87794337818182", Rect.new(40, 40, 152, 152), 0.5 },
+	nichelit = { "rbxassetid://106472115534915", Rect.new(40, 40, 152, 152), 0.5 },
+	slab = { "rbxassetid://84058453420903", Rect.new(44, 44, 148, 148), 0.5 },
+	plate = { "rbxassetid://92845484047862", Rect.new(44, 40, 212, 80), 0.5 },
+	socket = { "rbxassetid://128575010391009", Rect.new(50, 50, 110, 110), 0.5 },
+	parchment = { "rbxassetid://81516003959710" },
+	trough = { "rbxassetid://85990223759643", Rect.new(30, 28, 162, 36), 0.5 },
 }
 
 return Theme

@@ -408,6 +408,11 @@ local function build(band: number)
 	prompt(shrine, "Abandon run", "Return to the castle (Echoes paid out)", "abandon")
 	-- lights and particles only near the camera, no touch checks: a lair is as
 	-- big as a dungeon floor and phones feel it
+	-- a camp has far more lamps to the yard than a dungeon room: at full strength
+	-- they add up and burn pale stone out to yellow
+	for _, d in m:GetDescendants() do
+		if d:IsA("PointLight") then d.Brightness *= 0.5 end
+	end
 	SceneOptimizer.optimize(m)
 	m:SetAttribute("Center", o.Position)
 	-- a soft floor under everything, in case someone slips off an edge

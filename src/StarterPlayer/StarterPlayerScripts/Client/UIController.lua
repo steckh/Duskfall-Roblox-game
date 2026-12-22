@@ -22,6 +22,8 @@ local HubUI = require(script.Parent.HubUI)
 local HudUI = require(script.Parent.HudUI)
 local PrestigeUI = require(script.Parent.PrestigeUI)
 local RunUI = require(script.Parent.RunUI)
+local SoulTreeUI = require(script.Parent.SoulTreeUI)
+local StoreUI = require(script.Parent.StoreUI)
 local UIKit = require(script.Parent.UIKit)
 
 local UIController = {}
@@ -126,6 +128,9 @@ function UIController:UpdateHUD(d: any)
 		CastleUI.CloseAll()
 		GearUI.CloseAll()
 		CollectionUI.CloseAll()
+		-- a party's leader may start while these are open
+		SoulTreeUI:Close()
+		StoreUI:Close()
 		HudUI.Show(true)
 		-- the run has begun: whatever is left of the intro is in the way
 		if ctx.intro and ctx.intro:IsPlaying() then ctx.intro:Stop() end

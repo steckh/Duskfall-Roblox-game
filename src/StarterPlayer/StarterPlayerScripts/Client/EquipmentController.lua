@@ -68,7 +68,7 @@ end
 -- HeroMoves.STYLES), and whether the other hand carries a second one.
 type Grip = { len: number, style: string, dual: boolean? }
 local GRIPS: { [string]: Grip } = {
-	Sword = { len = 4.2, style = "blade" },
+	Sword = { len = 3.3, style = "blade" },
 	Mace = { len = 3.2, style = "club" },
 	Axe = { len = 3.6, style = "axe" },
 	Dagger = { len = 2.0, style = "twin", dual = true },
@@ -750,6 +750,17 @@ local function stepRig(rig: Rig, dt: number, now: number)
 		end
 	end
 
+	-- a hero on show in a menu has no animation writing its joints: start from
+	-- rest, or what is added below piles up and the body sinks out of sight
+	if not char:IsDescendantOf(workspace) then
+		for _, keys in { HeroMoves.TORSO, HeroMoves.LEGS, { "root" } } do
+			for _, key in keys do
+				local j = joint(char, key)
+				if j then j.Transform = CFrame.new() end
+			end
+		end
+	end
+
 	local bodyW = math.max(rig.stance, full)
 	local holds = style.hand == "Left" and "l" or "r"
 	for _, key in HeroMoves.ARMS do
@@ -863,11 +874,28 @@ function EquipmentController:Init(c)
 		local assets = ReplicatedStorage:FindFirstChild("Assets")
 		if not assets then return end
 		local list = {}
-		for _, name in { "Heroes", "Armor", "Gear", "Pickups" } do
+		local function fetch(what: { Instance })
+			pcall(function() game:GetService("ContentProvider"):PreloadAsync(what) end)
+		end
+		-- the hero this player wears comes first, then the small things, then the
+		-- other heroes one by one: all at once, every one of them is late
+		local heroes = assets:FindFirstChild("Heroes")
+		local me = Players.LocalPlayer
+		local t0 = os.clock()
+		while os.clock() - t0 < 10 and not (me.Character and me.Character:GetAttribute("HeroOutfit")) do task.wait(0.1) end
+		local mine = me.Character and me.Character:GetAttribute("HeroOutfit") :: string?
+		if heroes and mine then
+			local look = me.Character:GetAttribute("HeroLook")
+			local female = type(look) == "string" and look:sub(1, 1) == "F"
+			local body = heroes:FindFirstChild(mine .. (female and "_F" or "")) or heroes:FindFirstChild(mine)
+			if body then fetch({ body }) end
+		end
+		for _, name in { "Gear", "Armor", "Pickups" } do
 			local folder = assets:FindFirstChild(name)
 			if folder then table.insert(list, folder) end
 		end
-		pcall(function() game:GetService("ContentProvider"):PreloadAsync(list) end)
+		fetch(list)
+		for _, body in heroes and heroes:GetChildren() or {} do fetch({ body }) end
 	end)
 
 	for _, plr in Players:GetPlayers() do watchPlayer(plr) end

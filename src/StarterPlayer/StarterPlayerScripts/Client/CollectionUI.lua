@@ -332,8 +332,7 @@ local function buildCodex()
 	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Boons", "Boons" }, { "Gear", "Gear" } },
 		function(id) CollectionUI.ShowCodex(id) end)
 	refs.entries = UIKit.grid(codex.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, -334, 1, -UIKit.TOUCH - 4), 250, 56, 8)
-	local page = UIKit.card(codex.body, { Name = "Page", Position = UDim2.new(1, -320, 0, UIKit.TOUCH + 4), Size = UDim2.new(0, 320, 1, -UIKit.TOUCH - 4) })
-	UIKit.pad(16, 14).Parent = page
+	local page = UIKit.page(codex.body, { Position = UDim2.new(1, -320, 0, UIKit.TOUCH + 4), Size = UDim2.new(0, 320, 1, -UIKit.TOUCH - 4) })
 	refs.page = UIKit.scroll(page, UDim2.new(), UDim2.fromScale(1, 1), UIKit.list(12))
 end
 

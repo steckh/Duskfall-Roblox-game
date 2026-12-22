@@ -294,24 +294,34 @@ local function touchButton(name: string, label: string, size: number, x: number,
 	local b = Instance.new("TextButton")
 	b.Name = name
 	b.Text = label
-	b.Font = Enum.Font.GothamBold
-	b.TextSize = math.max(15, math.floor(size * 0.24))
+	b.Font = Enum.Font.Merriweather
+	b.TextSize = math.max(15, math.floor(size * 0.23))
 	b.TextColor3 = INK
+	b.TextTransparency = 1
 	b.AutoButtonColor = true
 	b.BackgroundColor3 = PANEL
-	b.BackgroundTransparency = 0.25
+	b.BackgroundTransparency = 0.35
 	b.AnchorPoint = Vector2.new(0.5, 0.5)
 	b.Size = UDim2.fromOffset(size, size)
 	b.Position = UDim2.new(1, x, 1, y)
 	local c = Instance.new("UICorner")
 	c.CornerRadius = UDim.new(1, 0)
 	c.Parent = b
-	local s = Instance.new("UIStroke")
-	s.Color = rim or RIM
-	s.Thickness = 2.5
-	s.Transparency = 0.1
-	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	s.Parent = b
+	-- a riveted iron ring, its metal tinted by what the button does; the words
+	-- are a copy on top, since a layer hides its parent's own text
+	UIKit.layer(b, "medal", { ImageColor3 = (rim or RIM):Lerp(UIKit.IRON, 0.35), ZIndex = 1, Position = UDim2.fromOffset(-4, -4), Size = UDim2.new(1, 8, 1, 8) })
+	local words = Instance.new("TextLabel")
+	words.Name = "Words"
+	words.BackgroundTransparency = 1
+	words.TextStrokeTransparency = 0.5
+	words.Size = UDim2.fromScale(1, 1)
+	words.ZIndex = 3
+	words.Parent = b
+	for _, k in { "Text", "Font", "TextSize", "TextColor3" } do
+		local function copy() (words :: any)[k] = (b :: any)[k] end
+		b:GetPropertyChangedSignal(k):Connect(copy)
+		copy()
+	end
 	-- cooldown shade that drains from the top
 	local holder = Instance.new("Frame")
 	holder.Name = "Cooldown"
@@ -364,11 +374,12 @@ local function buildTouchGui()
 
 	-- shift lock for touch: the hero faces where the camera looks and the
 	-- camera sits over the right shoulder, like Shift Lock on a computer
-	local lockBtn = touchButton("ShiftLock", "Lock", 50, -95, -295, Color3.fromRGB(150, 200, 255))
+	local lockBtn = touchButton("ShiftLock", "Lock", 50, -95, -272, Color3.fromRGB(150, 200, 255))
 	local locked = false
 	local function paint()
 		lockBtn.Text = locked and "Locked" or "Lock"
 		lockBtn.TextSize = 13
+		lockBtn.TextColor3 = locked and Color3.fromRGB(150, 200, 255) or INK
 		lockBtn.BackgroundColor3 = locked and Color3.fromRGB(70, 90, 130) or PANEL
 	end
 	paint()

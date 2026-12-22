@@ -75,7 +75,7 @@ local function stage(parent: Instance, props: { [string]: any }, back: number): 
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = 30
 	-- the character faces -Z: stand in front, a little high and to the left
-	cam.CFrame = CFrame.lookAt(Vector3.new(-2.2, 1.4, -back), Vector3.new(0, 0.1, 0))
+	cam.CFrame = CFrame.lookAt(Vector3.new(-2.2, 1, -back), Vector3.new(0, -0.45, 0))
 	cam.Parent = vp
 	vp.CurrentCamera = cam
 	local world = Instance.new("WorldModel")
@@ -261,7 +261,7 @@ local function drawStrip()
 	UIKit.clear(refs.strip)
 	for i, c in S.profile.classes do
 		local color = c.unlocked and colorOf(c.id) or COL.locked
-		local b = UIKit.card(refs.strip, { Name = "Hero_" .. c.id, Size = UDim2.fromOffset(94, 60), LayoutOrder = i, BackgroundTransparency = 0.2 }, true)
+		local b = UIKit.card(refs.strip, { Name = "Hero_" .. c.id, Size = UDim2.fromOffset(94, 62), LayoutOrder = i }, true)
 		UIKit.glyph(b, IconFactory.WEAPON_FAMILY[familyOf(c)] or "sword", color, 22, UDim2.new(0.5, 0, 0, 8), Vector2.new(0.5, 0))
 		UIKit.text(b, c.name, "small", {
 			TextXAlignment = Enum.TextXAlignment.Center, TextColor3 = c.unlocked and COL.text or COL.dim,
@@ -325,7 +325,7 @@ local function layout()
 	local c = UIKit.canvas()
 	local m = small and 16 or 40
 	refs.title.Position = UDim2.fromOffset(math.max(m, left + 12), 4)
-	refs.title.TextSize = small and 32 or 44
+	refs.title.TextSize = small and 38 or 56
 	refs.title.Size = UDim2.fromOffset(300, small and 48 or 60)
 	local rx = math.max(small and 8 or 24, c.X - right + 8)
 	refs.close.Position = UDim2.new(1, -rx - UIKit.TOUCH, 0, small and 2 or 10)
@@ -348,14 +348,15 @@ local function build()
 		Name = "HubScreen", Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = COL.bg, BackgroundTransparency = 0.2,
 		Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, Visible = false, ZIndex = 5,
 	})
+	-- a castle wall, torchlit where the hero stands
+	local wall = UIKit.layer(screen, "stone", { ScaleType = Enum.ScaleType.Tile, TileSize = UDim2.fromOffset(380, 380), ImageTransparency = 0.12 })
+	UIKit.layer(wall, "glow", { ImageColor3 = Theme.Ember.Flame, ImageTransparency = 0.62, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.46, 0.42), Size = UDim2.fromOffset(900, 820) })
+	UIKit.layer(wall, "glow", { ImageColor3 = Color3.new(0, 0, 0), ImageTransparency = 0.35, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 1.05), Size = UDim2.new(1.4, 0, 0, 420) })
 	refs.title = UIKit.text(screen, "Duskfall", "title", { Font = Theme.Fonts.Title, TextColor3 = COL.accent })
 	refs.echoes = UIKit.text(screen, "", "head", {
 		TextColor3 = COL.echo, TextXAlignment = Enum.TextXAlignment.Right, Size = UDim2.fromOffset(200, UIKit.TOUCH),
 	})
-	refs.close = create("TextButton", {
-		Name = "Close", Text = "×", Font = Theme.Fonts.Bold, TextSize = 30, TextColor3 = COL.text, BackgroundTransparency = 1,
-		Size = UDim2.fromOffset(UIKit.TOUCH, UIKit.TOUCH), Modal = true, Parent = screen,
-	})
+	refs.close = UIKit.closeButton(screen)
 	refs.close.Activated:Connect(function() HubUI.Hide() end)
 
 	refs.navGrid = create("UIGridLayout", { CellPadding = UDim2.fromOffset(8, 6), SortOrder = Enum.SortOrder.LayoutOrder })
@@ -365,9 +366,9 @@ local function build()
 	refs.nav.UIPadding.PaddingRight = UDim.new(0, 0)
 	refs.nav.UIPadding.PaddingLeft = UDim.new(0, 0)
 	for i, n in NAV do
-		local b = UIKit.card(refs.nav, { Name = "Nav_" .. n[1], LayoutOrder = i, BackgroundColor3 = COL.panel, BackgroundTransparency = 0.25 }, true)
+		local b = UIKit.card(refs.nav, { Name = "Nav_" .. n[1], LayoutOrder = i }, true)
 		UIKit.glyph(b, n[2], COL.gold, 20, UDim2.new(0, 14, 0.5, 0), Vector2.new(0, 0.5))
-		UIKit.text(b, n[1], "body", { Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -50, 1, 0) })
+		UIKit.text(b, n[1], "head", { Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -50, 1, 0) })
 		b.Activated:Connect(n[3])
 		if n[1] == "Daily" then
 			-- today's ranked attempt is still open
@@ -392,7 +393,7 @@ local function build()
 	})
 	for i, b in HeroLooks.BODIES do
 		local btn = UIKit.card(refs.looks, {
-			Name = "Body_" .. b[1], Position = UDim2.fromOffset(2 + (i - 1) * 80, 2), Size = UDim2.fromOffset(74, UIKit.TOUCH - 4), BackgroundTransparency = 0.2,
+			Name = "Body_" .. b[1], Position = UDim2.fromOffset(2 + (i - 1) * 80, 2), Size = UDim2.fromOffset(74, UIKit.TOUCH - 4),
 		}, true)
 		UIKit.text(btn, b[2], "small", { TextColor3 = COL.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
 		btn.Activated:Connect(function()
@@ -428,8 +429,9 @@ local function build()
 	}, { UIKit.list(6, true), create("UIPadding", { PaddingLeft = UDim.new(0, 2), PaddingRight = UDim.new(0, 2), PaddingTop = UDim.new(0, 2) }) })
 
 	refs.info = create("Frame", { Name = "Info", BackgroundTransparency = 1, Parent = screen })
-	refs.name = UIKit.text(refs.info, "", "title", { RichText = true, TextSize = 30, Size = UDim2.new(1, 0, 0, 38) })
-	local words = UIKit.scroll(refs.info, UDim2.fromOffset(0, 40), UDim2.new(1, 0, 1, -40 - 132), UIKit.list(10))
+	local page = UIKit.page(refs.info, { Size = UDim2.new(1, 0, 1, -130) })
+	refs.name = UIKit.text(page, "", "title", { RichText = true, TextSize = 34, TextColor3 = COL.gold, Size = UDim2.new(1, 0, 0, 38) })
+	local words = UIKit.scroll(page, UDim2.fromOffset(0, 42), UDim2.new(1, 0, 1, -42), UIKit.list(10))
 	refs.blurb = UIKit.para(words, "", "body", 1)
 	refs.marks = UIKit.para(words, "", "small", 2, COL.gold)
 	refs.weapon = UIKit.para(words, "", "small", 3)
@@ -472,6 +474,8 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 		Name = "HeroPick", Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = COL.bg, BackgroundTransparency = 0.12,
 		Size = UDim2.fromScale(1, 1), BorderSizePixel = 0, ZIndex = 40, Parent = S.gui,
 	})
+	local wall = UIKit.layer(overlay, "stone", { ScaleType = Enum.ScaleType.Tile, TileSize = UDim2.fromOffset(380, 380) })
+	UIKit.layer(wall, "glow", { ImageColor3 = Theme.Ember.Flame, ImageTransparency = 0.6, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.4), Size = UDim2.new(1.1, 0, 1.3, 0) })
 	local pickedId: string? = nil
 	local pickedBody = "M"
 	local cards: { [string]: any } = {}
@@ -480,7 +484,7 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 	refs.pick = pick
 
 	UIKit.text(overlay, "Choose your hero", "title", {
-		Font = Theme.Fonts.Title, TextSize = small and 32 or 44, TextColor3 = COL.gold, TextXAlignment = Enum.TextXAlignment.Center,
+		Font = Theme.Fonts.Title, TextSize = small and 38 or 56, TextColor3 = COL.gold, TextXAlignment = Enum.TextXAlignment.Center,
 		Position = UDim2.fromOffset(0, small and 6 or 48), Size = UDim2.new(1, 0, 0, 48),
 	})
 	local heroes = {}
@@ -543,7 +547,7 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 		end
 		local star = PrestigeUI.star(h.id)
 		UIKit.text(card, h.name .. (star ~= "" and "  " .. star or ""), "title", {
-			TextSize = 22, TextColor3 = color:Lerp(COL.text, 0.4), TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 28, TextColor3 = color:Lerp(COL.text, 0.4), TextXAlignment = Enum.TextXAlignment.Center,
 			Position = UDim2.new(0, 0, 1, -60), Size = UDim2.new(1, 0, 0, 30),
 		})
 		local w = weaponOf(h)

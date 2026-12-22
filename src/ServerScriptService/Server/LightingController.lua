@@ -53,9 +53,13 @@ function LightingController:Init(s)
 	local bloom = single("BloomEffect") :: BloomEffect
 
 	-- soft glow on neon cores and flames without blowing out the screen
-	bloom.Intensity = 0.55
+	bloom.Intensity = 0.35
 	bloom.Size = 28
-	bloom.Threshold = 1.4
+	bloom.Threshold = 2
+	-- effects lying loose in the Workspace are drawn too, over these
+	for _, child in workspace:GetChildren() do
+		if child:IsA("PostEffect") then child.Enabled = false end
+	end
 
 	LightScenes.hub()
 end

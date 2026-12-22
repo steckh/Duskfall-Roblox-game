@@ -31,6 +31,9 @@ local onSpend: (() -> ())? = nil
 local last
 local selected: { kind: string, id: any } = { kind = "root", id = 0 }
 local page = "tree" -- or "paths"
+-- the tree opens at its roots, the Paths page at the names on top
+local function noScroll() end
+local scrollHome: () -> () = noScroll
 local setTab: (any) -> ()
 
 local COL = Theme.UI
@@ -64,7 +67,9 @@ local function round() return make("UICorner", { CornerRadius = UDim.new(0.5, 0)
 local function stroke(c: Color3, t: number?, th: number?) return make("UIStroke", { Color = c, Transparency = t or 0.3, Thickness = th or 1 }) end
 -- text on the canvas, centred on a point
 local function label(text: string, size: number, color: Color3, pos: Vector2, w: number, z: number): TextLabel
-	return UIKit.text(canvas, text, "tag", {
+	-- outlined: the lines between nodes run behind these
+	return UIKit.text(canvas, text, size >= 16 and "head" or "tag", {
+		TextStrokeColor3 = Color3.fromRGB(18, 14, 12), TextStrokeTransparency = 0.15,
 		TextSize = size, TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0.5, 0.5),
 		Position = UDim2.fromOffset(pos.X, pos.Y), Size = UDim2.fromOffset(w, size + 6), ZIndex = z,
 	})
@@ -103,13 +108,18 @@ local function node(pos: Vector2, size: number, icon: string, color: Color3, sta
 		Size = UDim2.fromOffset(size, size), BackgroundColor3 = lit and color:Lerp(Color3.new(0, 0, 0), 0.55) or Color3.fromRGB(22, 20, 28),
 		BorderSizePixel = 0, ZIndex = 4,
 	}, { round() })
-	local ring = stroke(ringCol, state == "locked" and 0.5 or 0, isSel and 4 or (state == "maxed" and 3 or 2))
-	ring.Parent = btn
+	-- a round iron medallion, its metal the colour of the node's state
+	UIKit.layer(btn, "medal", {
+		Name = "Ring", ImageColor3 = isSel and Color3.new(1, 1, 1) or ringCol, ImageTransparency = state == "locked" and 0.25 or 0, ZIndex = 6,
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromScale(isSel and 1.34 or 1.22, isSel and 1.34 or 1.22),
+	})
 	local ic = IconFactory.make(icon, { size = math.floor(size * 0.72), color = state == "locked" and Color3.fromRGB(110, 104, 116) or color,
 		rarity = state == "maxed" and "Legendary" or "Rare", dim = state == "locked",
 		anchor = Vector2.new(0.5, 0.5), position = UDim2.fromScale(0.5, 0.5), parent = btn, zIndex = 5 })
 	local c = ic:FindFirstChildOfClass("UICorner")
 	if c then c.CornerRadius = UDim.new(0.5, 0) end
+	local square = ic:FindFirstChild("Rim")
+	if square then square:Destroy() end
 	for _, d in ic:GetDescendants() do
 		if d:IsA("GuiObject") then d.Active = false end
 	end
@@ -119,20 +129,27 @@ local function node(pos: Vector2, size: number, icon: string, color: Color3, sta
 		tag.TextStrokeColor3 = COL.bg
 		tag.TextStrokeTransparency = 0.2
 	end
-	btn.Activated:Connect(function()
+	local function pick()
 		selected = sel
 		if last then win:redraw(function() SoulTreeUI:_render(last) end) end
-	end)
+	end
+	btn.Activated:Connect(pick)
+	-- the tree shrinks on a phone: let a finger land a little beside the node
+	if size < 72 then
+		make("TextButton", {
+			Name = "Hit", Text = "", BackgroundTransparency = 1, Selectable = false, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(72, 72), ZIndex = 7, Parent = btn,
+		}).Activated:Connect(pick)
+	end
 	btn.Parent = canvas
 	return btn
 end
 
 local function gate(at: Vector2, need: number, spent: number)
 	local open = spent >= need
-	make("Frame", {
-		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(at.X, at.Y), Size = UDim2.fromOffset(104, 26),
-		BackgroundColor3 = COL.panel2, BorderSizePixel = 0, ZIndex = 4, Parent = canvas,
-	}, { corner(11), stroke(open and GOLD or BRANCH_DIM, 0.2, 1) })
+	UIKit.layer(canvas, "plaque", {
+		Name = "Gate", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromOffset(at.X, at.Y), Size = UDim2.fromOffset(132, 34), SliceScale = 0.3, ZIndex = 4,
+	})
 	label((open and "◆ %d spent" or "Spend ◆ %d"):format(need), 16, open and GOLD or COL.dim, at, 100, 5)
 end
 
@@ -141,8 +158,8 @@ local detailOrder = 0
 local function detailHead(icon: string, color: Color3, title: string, sub: string)
 	local head = make("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 52), Parent = detail })
 	IconFactory.make(icon, { size = 48, color = color, rarity = "Epic", position = UDim2.fromOffset(0, 2), parent = head, zIndex = 1 })
-	UIKit.text(head, title, "title", { TextSize = 20, TextColor3 = color, Position = UDim2.fromOffset(60, 2), Size = UDim2.new(1, -60, 0, 26) })
-	UIKit.text(head, sub, "small", { Position = UDim2.fromOffset(60, 29), Size = UDim2.new(1, -60, 0, 20) })
+	UIKit.text(head, title, "title", { TextSize = 28, TextColor3 = color, Position = UDim2.fromOffset(60, 0), Size = UDim2.new(1, -60, 0, 30) })
+	UIKit.text(head, sub, "small", { Position = UDim2.fromOffset(60, 30), Size = UDim2.new(1, -60, 0, 20) })
 	detailOrder = 0
 end
 
@@ -313,7 +330,7 @@ local function renderPaths(d)
 		for i, y in STEP_Y do
 			local p = Vector2.new(x, y)
 			local got = path.steps >= i
-			line(prev, p, path.color, got)
+			line(prev, p + Vector2.new(0, i == 1 and 50 or 64), path.color, got) -- up to the foot of its name
 			prev = p
 		end
 		for i, y in STEP_Y do
@@ -333,6 +350,7 @@ function SoulTreeUI:_page(id: string)
 	selected = id == "paths" and { kind = "paths", id = 0 } or { kind = "root", id = 0 }
 	setTab(id)
 	if last then win:redraw(function() SoulTreeUI:_render(last) end) end
+	scrollHome()
 end
 
 -- ===== the tree =====
@@ -353,9 +371,6 @@ function SoulTreeUI:_render(d)
 		if n.have > 0 then return n.blocker == nil and "ready" or "owned" end
 		return n.blocker == nil and "ready" or "locked"
 	end
-
-	-- the trunk, under the core
-	line(ROOT, Vector2.new(ROOT.X, CANVAS_H + 10), Color3.fromRGB(120, 180, 220), true, 10)
 
 	-- Body branch
 	local prev = ROOT
@@ -438,14 +453,14 @@ local function build()
 	canvas = make("Frame", { Name = "Tree", BackgroundTransparency = 1, Size = UDim2.fromOffset(CANVAS_W, CANVAS_H), AnchorPoint = Vector2.new(0.5, 0), Parent = view }, { zoom })
 	setTab = UIKit.tabs(win.body, UDim2.new(), UDim2.new(0, 300, 0, UIKit.TOUCH), { { "tree", "Soul Tree" }, { "paths", "Paths" } }, function(id) SoulTreeUI:_page(id) end)
 	setTab(page)
-	local side = UIKit.card(win.body, { Name = "Detail" })
-	UIKit.pad(14, 12).Parent = side
-	detail = UIKit.scroll(side, UDim2.new(), UDim2.new(1, 0, 1, -62), UIKit.list(10))
-	spend = UIKit.button(side, "", "primary", UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 1, -52), function()
+	local inside, side = UIKit.page(win.body)
+	detail = UIKit.scroll(inside, UDim2.new(), UDim2.new(1, 0, 1, -62), UIKit.list(10))
+	spend = UIKit.button(inside, "", "primary", UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 1, -52), function()
 		if onSpend then onSpend() end
 	end)
 	spend.Name = "Spend"
 	spend.TextSize = 16 -- "Spend 15 shards in the tree first" has to fit
+	scrollHome = function() view.CanvasPosition = Vector2.new(0, page == "paths" and 0 or 9999) end
 	win.first = function() return canvas:FindFirstChild("Node_root_0") end
 	-- the tree is as wide as its side of the window allows, never larger than drawn
 	win.onLayout = function(small: boolean, w: number, h: number)
@@ -460,7 +475,7 @@ local function build()
 		zoom.Scale = z
 		view.CanvasSize = UDim2.fromOffset(0, CANVAS_H * z)
 		canvas.Position = UDim2.new(0.5, 0, 0, math.max(0, h - CANVAS_H * z) / 2)
-		view.CanvasPosition = Vector2.new(0, 9999)
+		scrollHome()
 	end
 	win.layout()
 	gui.Parent = Players.LocalPlayer:WaitForChild("PlayerGui")
@@ -479,6 +494,10 @@ end
 
 function SoulTreeUI:IsOpen(): boolean
 	return win ~= nil and win.isOpen
+end
+
+function SoulTreeUI:Close()
+	if win then win:close(true) end
 end
 
 function SoulTreeUI:Init(_c)

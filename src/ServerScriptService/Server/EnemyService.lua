@@ -408,7 +408,7 @@ local nextUID = 0
 
 -- Spawn one enemy at a position, scaled to the floor. opts.noElite keeps it
 -- plain (minions, scripted spawns).
-function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean?, forceElite: boolean? }?): Model?
+function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean?, forceElite: boolean?, rng: any? }?): Model?
 	local def = Enemies[enemyId]
 	if not def then return nil end
 
@@ -452,10 +452,15 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	if ownerUserId then
 		model:SetAttribute("RunOwnerUserId", ownerUserId)
 	end
+	-- a room's own dice (opts.rng) make a daily's elites the same for everyone;
+	-- they are always thrown, so one foe never shifts the next one's
+	local dice = opts and opts.rng
+	local roll = dice and dice:Float(0, 1) or math.random()
+	local which = dice and dice:Int(0, 9999) or math.random(0, 9999)
 	if ownerUserId and not def.IsBoss and not def.Minion and not (opts and opts.noElite)
-		and ((opts and opts.forceElite) or math.random() < eliteChance(floor) * (pacts.Teeming and 3 or 1)) then
+		and ((opts and opts.forceElite) or roll < eliteChance(floor) * (pacts.Teeming and 3 or 1)) then
 		local pool = floor >= 8 and DEEP_AFFIX_IDS or AFFIX_IDS
-		makeElite(model, def, pool[math.random(1, #pool)])
+		makeElite(model, def, pool[which % #pool + 1])
 	end
 	if pacts.Restless then
 		model:SetAttribute("SpeedMult", ((model:GetAttribute("SpeedMult") :: number?) or 1) * 1.2)

@@ -184,7 +184,8 @@ local function drawList(classId: string)
 		UIKit.row(refs.list, {
 			name = "Item_" .. it.id, order = i, h = 56, icon = IconFactory.SLOT[base.Slot] or "gem", iconColor = color, rarity = rarity, dim = it.sold,
 			title = Gear.nameOf(it), titleColor = it.sold and COL.dim or color:Lerp(COL.text, 0.35), sub = first and Gear.describe(first.s, first.v) or "",
-			right = right, rightColor = rightColor, rightWidth = right and 86 or 0, mark = selected == it.id and COL.gold or nil,
+			right = not wares and right or nil, rightColor = rightColor, rightWidth = wares and 58 or right and 86 or 0,
+			rightSub = wares and right or nil, rightSubColor = rightColor, mark = selected == it.id and COL.gold or nil,
 			onClick = function()
 				selected = it.id
 				confirmSalvage = nil
@@ -301,7 +302,7 @@ local function buildGear()
 	local body = gear.body
 	refs.slots = UIKit.scroll(body, UDim2.new(), UDim2.new(), UIKit.list(6))
 	local mid = create("Frame", { Name = "Mid", BackgroundTransparency = 1, Parent = body })
-	refs.setMode = UIKit.tabs(mid, UDim2.new(), UDim2.new(1, -130, 0, UIKit.TOUCH), { { "stash", "Stash" }, { "wares", "Smith's wares" } }, function(id)
+	refs.setMode = UIKit.tabs(mid, UDim2.new(), UDim2.new(1, -130, 0, UIKit.TOUCH), { { "stash", "Stash" }, { "wares", UIKit.compact() and "Smith" or "Smith's wares" } }, function(id)
 		mode, selected, confirmSalvage, confirmSpares = id, nil, nil, false
 		drawGear()
 	end)
@@ -325,8 +326,7 @@ local function buildGear()
 	end)
 	refs.spares.Name = "Spares"
 	for _, b in { refs.best, refs.spares } do b.TextSize = 14 end
-	local right = UIKit.card(body, { Name = "Piece" })
-	UIKit.pad(14, 12).Parent = right
+	local right, sheet = UIKit.page(body)
 	refs.detail = UIKit.scroll(right, UDim2.new(), UDim2.fromScale(1, 1), UIKit.list(8))
 	local function item(): any
 		return find(data().stash, selected)
@@ -369,7 +369,7 @@ local function buildGear()
 		local l, r, top = small and 236 or 276, small and 300 or 330, UIKit.TOUCH + 6
 		refs.slots.Position, refs.slots.Size = UDim2.fromOffset(0, top), UDim2.new(0, l, 1, -top)
 		mid.Position, mid.Size = UDim2.fromOffset(l + 10, top), UDim2.new(1, -l - r - 22, 1, -top)
-		right.Position, right.Size = UDim2.new(1, -r, 0, top), UDim2.new(0, r, 1, -top)
+		sheet.Position, sheet.Size = UDim2.new(1, -r, 0, top), UDim2.new(0, r, 1, -top)
 	end
 	gear.layout()
 end
@@ -444,8 +444,7 @@ local function buildArmory()
 	armory = UIKit.window({ parent = S.gui, name = "ArmoryOverlay", title = "Armory", w = 900, h = 600 })
 	UIKit.text(armory.body, "Weapons found in runs are kept here. Pick the one this hero starts with.", "small", { Size = UDim2.new(1, 0, 0, 20) })
 	refs.weapons = UIKit.scroll(armory.body, UDim2.fromOffset(0, 28), UDim2.new(0.56, -8, 1, -28))
-	local right = UIKit.card(armory.body, { Name = "Weapon", Position = UDim2.new(0.56, 8, 0, 28), Size = UDim2.new(0.44, -8, 1, -28) })
-	UIKit.pad(14, 12).Parent = right
+	local right = UIKit.page(armory.body, { Position = UDim2.new(0.56, 8, 0, 28), Size = UDim2.new(0.44, -8, 1, -28) })
 	refs.weapon = UIKit.scroll(right, UDim2.new(), UDim2.new(1, 0, 1, -60), UIKit.list(10))
 	refs.equip = UIKit.button(right, "Equip", "primary", UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 1, -52), function()
 		if armoryClass and pickedWeapon then Net:Get(Net.Names.EquipWeapon):FireServer(armoryClass, pickedWeapon) end

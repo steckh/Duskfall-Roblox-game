@@ -157,11 +157,11 @@ local function fill()
 		local row = UIKit.card(list, { Name = "Weapon_" .. e.id, Size = UDim2.new(1, 0, 0, ROW_H), LayoutOrder = i }, true)
 		preview(row, e.id, UDim2.fromOffset(6, 6), UDim2.fromOffset(ROW_H - 12, ROW_H - 12))
 		local aura = Weapons.auraOf(e.id)
-		local x, wide = UDim2.fromOffset(ROW_H + 4, 8), UDim2.new(1, -ROW_H - 118, 0, 22)
+		local x, wide = UDim2.fromOffset(ROW_H + 4, 6), UDim2.new(1, -ROW_H - 118, 0, 22)
 		UIKit.text(row, w.Name, "head", { TextSize = 16, TextColor3 = color:Lerp(COL.text, 0.35), Position = x, Size = wide })
-		UIKit.text(row, Weapons.statLine(e.id), "small", { Position = x + UDim2.fromOffset(0, 21), Size = wide })
+		UIKit.text(row, Weapons.statLine(e.id), "small", { Position = x + UDim2.fromOffset(0, 19), Size = wide })
 		UIKit.text(row, (w.Relic and "Relic" or w.Rarity) .. (aura and (" · " .. aura.Name) or ""), "small", {
-			TextColor3 = aura and aura.Color or COL.dim, Position = x + UDim2.fromOffset(0, 40), Size = wide,
+			TextColor3 = aura and aura.Color or COL.dim, Position = x + UDim2.fromOffset(0, 36), Size = wide,
 		})
 		local text, vs = versus(e.id)
 		UIKit.text(row, text, "strong", { TextColor3 = vs, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -112, 0, 9), Size = UDim2.fromOffset(100, 20) })
@@ -235,8 +235,7 @@ local function build()
 	win = UIKit.window({ parent = gui, name = "BagOverlay", title = "Weapons", w = 920, h = 600 })
 	UIKit.text(win.body, "Swap what you hold for the rest of this run.", "small", { Size = UDim2.new(1, 0, 0, 20) })
 	list = UIKit.scroll(win.body, UDim2.fromOffset(0, 28), UDim2.new(0.58, -8, 1, -28))
-	local detail = UIKit.card(win.body, { Name = "Detail", Position = UDim2.new(0.58, 8, 0, 28), Size = UDim2.new(0.42, -8, 1, -28) })
-	UIKit.pad(14, 12).Parent = detail
+	local detail = UIKit.page(win.body, { Position = UDim2.new(0.58, 8, 0, 28), Size = UDim2.new(0.42, -8, 1, -28) })
 	info = UIKit.scroll(detail, UDim2.new(), UDim2.new(1, 0, 1, -62), UIKit.list(8))
 	equipBtn = UIKit.button(detail, "Equip", "primary", UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 1, -52), function()
 		if not canSwap() then return end

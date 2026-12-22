@@ -230,6 +230,12 @@ in the item's colour, with a frame that grows with rarity (corner gems from
 Rare, an inner ring from Epic, a moving shine on Legendary). Boons, sets,
 gear, shop items, the Codex, toasts and the run summary all use it.
 
+**Dungeon look.** Menus are made of stone walls, iron frames, riveted buttons and
+parchment. `Shared/Theme.lua` holds the colours, fonts and the image ids
+(`Theme.Art`), `Client/UIKit.lua` builds windows, buttons, cards and rows from
+them. The 12 images are drawn by `node tools/ui_art/draw.js <folder>`; after
+redrawing one, upload it again and change its id.
+
 **Settings.** The Hub's Settings button and the cog under the in-run map set
 music and effect volume, screen shake and combat text; they're saved to the
 profile.
@@ -345,7 +351,10 @@ type, boss and descent, and reports errors and instance leaks. Run it before
 publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 `bot_client.lua` are a bot that really fights, to see how hard floors are.
 `paths.lua` casts every path ability and reports what it did; `saves.lua`
-checks looks, shards, paths, saved runs, prestige and lairs.
+checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
+`QAStore` name each time). `elites.lua` checks that one seed gives everyone the
+same foes and elites. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
+every menu and lists text that is cut or buttons that are too small.
 Playtests in Studio write to the live DataStores: first set the workspace
 attribute `QAStore` to a name of your own to use separate test saves, and clear
 it before saving the place.

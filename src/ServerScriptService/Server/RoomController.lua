@@ -121,7 +121,7 @@ local function spawnRoomEnemies(player: Player, st, room)
 		if boss then boss:SetAttribute("RoomId", room.id); total += 1 end
 		for _ = 1, 2 + math.floor(floor / 5) do
 			local sp = rng:Pick(room.spawnPoints)
-			local e = services.EnemyService:Spawn(rng:Pick(Enemies.poolForFloor(floor)), sp, floor, st.runId)
+			local e = services.EnemyService:Spawn(rng:Pick(Enemies.poolForFloor(floor)), sp, floor, st.runId, { rng = rng })
 			if e then e:SetAttribute("RoomId", room.id); total += 1 end
 		end
 		tellAll(st, {
@@ -135,7 +135,7 @@ local function spawnRoomEnemies(player: Player, st, room)
 		local pool = Enemies.poolForFloor(floor)
 		for _ = 1, count do
 			local sp = rng:Pick(room.spawnPoints) + Vector3.new(rng:Int(-5,5), 0, rng:Int(-5,5))
-			local e = services.EnemyService:Spawn(rng:Pick(pool), sp, floor, st.runId)
+			local e = services.EnemyService:Spawn(rng:Pick(pool), sp, floor, st.runId, { rng = rng })
 			if e then e:SetAttribute("RoomId", room.id); total += 1 end
 		end
 	end

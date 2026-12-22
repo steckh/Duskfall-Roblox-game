@@ -1,17 +1,19 @@
 --!strict
 -- IconFactory
 -- Draws the game's icons from plain UI shapes, so every boon, set, gear piece
--- and potion has a crisp, consistent picture without uploaded images.
+-- and potion has a crisp, consistent picture. Only the iron rim is an image.
 --
 --   IconFactory.make(glyph, { size, color, rarity, parent, zIndex }) -> Frame
 --     a square badge: dark gradient in the item's colour, the glyph outlined
---     in black, and one line around it in the rarity's colour
+--     in black, in an iron rim the colour of its rarity
 --   IconFactory.glyph(glyph, parent, color, zIndex)   just the drawing
 --   IconFactory.pips(level, max, color, size)         level diamonds
 --
 -- Glyphs are lists of shapes in a 0..1 square: rect / circle / diamond /
 -- ring, each with a centre, size, rotation, roundness and a tone ("main",
 -- "light", "dark", "accent"). A glyph can be turned as a whole with `rot`.
+
+local Theme = require(game:GetService("ReplicatedStorage").Shared.Theme)
 
 local IconFactory = {}
 
@@ -386,28 +388,33 @@ function IconFactory.make(name: string, o: MakeOpts?): Frame
 	bg.Color = ColorSequence.new(color:Lerp(DARK, 0.45), color:Lerp(DARK, 0.88))
 	bg.Parent = frame
 
-	-- the rarity is one line around it, a little heavier the rarer it is
-	local st = Instance.new("UIStroke")
-	st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	st.Color = rc
-	st.Thickness = math.max(1, size * (0.015 + rank * 0.005))
-	st.Transparency = rank <= 1 and 0.5 or 0
-	st.Parent = frame
+	-- an iron rim holds it, its metal the colour of the rarity
+	local rim = Instance.new("ImageLabel")
+	rim.Name = "Rim"
+	rim.BackgroundTransparency = 1
+	rim.Image = Theme.Art.socket[1]
+	rim.ImageColor3 = rank <= 1 and Color3.fromRGB(128, 120, 114) or rc
+	rim.AnchorPoint = Vector2.new(0.5, 0.5)
+	rim.Position = UDim2.fromScale(0.5, 0.5)
+	rim.Size = UDim2.fromScale(1.08, 1.08)
+	rim.ZIndex = z
+	rim.Parent = frame
 
 	-- the drawing
 	local art = Instance.new("Frame")
 	art.Name = "Art"
 	art.AnchorPoint = Vector2.new(.5, .5)
 	art.Position = UDim2.fromScale(.5, .5)
-	art.Size = UDim2.fromScale(.76, .76)
+	art.Size = UDim2.fromScale(.68, .68)
 	art.BackgroundTransparency = 1
 	art.ZIndex = z + 1
 	art.Parent = frame
-	IconFactory.glyph(name, art, color, z + 1, math.max(1, math.floor(size * 0.035)), size * 0.76)
+	IconFactory.glyph(name, art, color, z + 1, math.max(1, math.floor(size * 0.035)), size * 0.68)
 
 	if opts.dim then
 		for _, d in frame:GetDescendants() do
 			if d:IsA("Frame") then d.BackgroundTransparency = 1 - (1 - d.BackgroundTransparency) * 0.35 end
+			if d:IsA("ImageLabel") then d.ImageTransparency = 0.45 end
 		end
 	end
 	if opts.parent then frame.Parent = opts.parent end

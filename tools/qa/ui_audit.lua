@@ -29,6 +29,10 @@ return function(gui: any): string
 		return table.concat(names, ".")
 	end
 	local texts = {}
+	local function rootOf(o: any): any
+		while o.Parent ~= gui do o = o.Parent end
+		return o
+	end
 	-- `clip` is what can be seen of the parent, `scrolls` whether the rest can be
 	-- scrolled to
 	local function walk(o: Instance, clip: Box, scrolls: boolean)
@@ -56,7 +60,7 @@ return function(gui: any): string
 				local x = t.TextXAlignment == Enum.TextXAlignment.Left and 0 or (t.TextXAlignment == Enum.TextXAlignment.Right and w - tb.X or (w - tb.X) / 2)
 				local y = t.TextYAlignment == Enum.TextYAlignment.Top and 0 or (t.TextYAlignment == Enum.TextYAlignment.Bottom and h - tb.Y or (h - tb.Y) / 2)
 				local ink = cut({ x0 = b.x0 + x, y0 = b.y0 + y, x1 = b.x0 + x + tb.X, y1 = b.y0 + y + tb.Y }, clip)
-				if area(ink) > 0 then table.insert(texts, { o = c, b = ink, text = t.ContentText }) end
+				if area(ink) > 0 then table.insert(texts, { o = c, b = ink, text = t.ContentText, root = rootOf(c), full = area(boxOf(rootOf(c))) > 0.9 * area(screen) }) end
 			elseif c:IsA("GuiButton") and not scrolls and area(b) > 0 and area(cut(b, screen)) < area(b) * 0.98 then
 				table.insert(out, ("OUTSIDE button %s"):format(path(c)))
 			end
@@ -71,6 +75,8 @@ return function(gui: any): string
 	for i, a in texts do
 		for j = i + 1, #texts do
 			local b = texts[j]
+			-- a window that fills the screen hides what is under it
+			if a.root ~= b.root and (a.full or b.full) then continue end
 			local over = area(cut(a.b, b.b))
 			if over > 0.12 * math.min(area(a.b), area(b.b)) then
 				table.insert(out, ("OVERLAP \"%s\" and \"%s\" (%s, %s)"):format(a.text:sub(1, 30), b.text:sub(1, 30), path(a.o), path(b.o)))

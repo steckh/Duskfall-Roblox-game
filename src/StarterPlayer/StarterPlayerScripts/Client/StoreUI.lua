@@ -123,8 +123,7 @@ local function runAids(d)
 		end)
 		b.Name = "Floor_" .. fl
 		b.LayoutOrder = i
-		UIKit.setButton(b, { on = d.deepStarts > 0, color = armed and KEY or COL.text })
-		UIKit.mark(b, armed and KEY or nil)
+		UIKit.setButton(b, { on = d.deepStarts > 0, kind = armed and "primary" or "quiet" })
 	end
 	productCards("Run aids", 2)
 end
@@ -227,6 +226,10 @@ end
 
 function StoreUI:IsOpen(): boolean
 	return win ~= nil and win.isOpen
+end
+
+function StoreUI:Close()
+	if win then win:close(true) end
 end
 
 function StoreUI:Init(_ctx)

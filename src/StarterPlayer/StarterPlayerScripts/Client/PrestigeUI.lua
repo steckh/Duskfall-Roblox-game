@@ -58,7 +58,7 @@ end
 
 local function draw()
 	local mark = picked and Prestige.ById[picked]
-	win.title.Text = ('Prestige %d  <font size="15" color="#%s">%s</font>'):format(info.next, COL.dim:ToHex(), info.className or "")
+	win.title.Text = ('Prestige %d  <font size="16" face="BuilderSans" color="#%s">%s</font>'):format(info.next, COL.dim:ToHex(), info.className or "")
 	refs.pick.Visible = not confirming
 	refs.confirm.Visible = confirming
 	if confirming and mark then

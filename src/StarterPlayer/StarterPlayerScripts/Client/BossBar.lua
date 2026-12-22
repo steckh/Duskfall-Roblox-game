@@ -52,14 +52,15 @@ local function build()
 		Size = UDim2.fromOffset(520, 60), Position = UDim2.new(0.5, 0, 0, 12), Visible = false,
 	}, gui)
 	nameLabel = make("TextLabel", {
-		Text = "", Font = Theme.Fonts.Title, TextSize = 26, TextColor3 = COL.text,
+		Text = "", Font = Theme.Fonts.Title, TextSize = 30, TextColor3 = COL.text,
 		TextStrokeTransparency = 0.6, BackgroundTransparency = 1,
-		Size = UDim2.new(1, 0, 0, 28),
+		Size = UDim2.new(1, 0, 0, 26),
 	}, frame)
 	local track = make("Frame", {
 		BackgroundColor3 = COL.bg, BackgroundTransparency = 0.15, BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, 10), Position = UDim2.new(0, 0, 0, 30),
+		Size = UDim2.new(1, 0, 0, 14), Position = UDim2.new(0, 0, 0, 30),
 	}, frame)
+	UIKit.layer(track, "trough", { ZIndex = 3, Position = UDim2.fromOffset(-5, -5), Size = UDim2.new(1, 10, 1, 10) })
 	make("UICorner", { CornerRadius = UDim.new(0, 4) }, track)
 	chip = make("Frame", {
 		BackgroundColor3 = Color3.fromRGB(240, 220, 190), BorderSizePixel = 0,
@@ -72,7 +73,7 @@ local function build()
 	make("UICorner", { CornerRadius = UDim.new(0, 4) }, fill)
 	tagLabel = make("TextLabel", {
 		Text = "", Font = Theme.Fonts.Bold, TextSize = 14, TextColor3 = COL.accent,
-		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 42),
+		BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 0, 50),
 	}, frame)
 
 	card = make("Frame", {

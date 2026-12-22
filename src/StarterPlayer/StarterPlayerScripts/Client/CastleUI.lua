@@ -83,7 +83,7 @@ local function drawQuests()
 		if q.line ~= line then
 			line = q.line
 			order += 1
-			UIKit.text(refs.questList, q.line, "tag", { TextColor3 = COL.gold, LayoutOrder = order, Size = UDim2.new(1, 0, 0, 26), TextYAlignment = Enum.TextYAlignment.Bottom })
+			UIKit.text(refs.questList, q.line, "head", { TextColor3 = COL.gold, LayoutOrder = order, Size = UDim2.new(1, 0, 0, 26), TextYAlignment = Enum.TextYAlignment.Bottom })
 		end
 		order += 1
 		local card = UIKit.card(refs.questList, { Size = UDim2.new(1, 0, 0, 78), LayoutOrder = order, BackgroundTransparency = q.completed and 0.6 or 0 })
@@ -100,9 +100,9 @@ local function drawQuests()
 			Position = UDim2.new(1, -194, 0, 8), Size = UDim2.fromOffset(180, 22),
 		})
 		if not q.completed then
-			UIKit.bar(card, UDim2.fromOffset(14, 60), UDim2.new(1, -130, 0, 6), COL.gold, q.progress / math.max(q.target, 1))
+			UIKit.bar(card, UDim2.fromOffset(14, 54), UDim2.new(1, -130, 0, 8), COL.gold, q.progress / math.max(q.target, 1))
 			UIKit.text(card, ("%d / %d"):format(q.progress, q.target), "small", {
-				TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -110, 0, 53), Size = UDim2.fromOffset(96, 20),
+				TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -110, 0, 48), Size = UDim2.fromOffset(96, 20),
 			})
 		end
 	end
@@ -196,7 +196,7 @@ function CastleUI.ShowDaily()
 	local info = (S.profile and S.profile.daily) or {}
 	local day = info.day or Daily.day()
 	local left = info.secondsLeft or Daily.secondsLeft()
-	daily.title.Text = ('Daily Descent  <font size="15" color="#%s">%s</font>'):format(COL.dim:ToHex(), Daily.label(day))
+	daily.title.Text = ('Daily Descent  <font size="16" face="BuilderSans" color="#%s">%s</font>'):format(COL.dim:ToHex(), Daily.label(day))
 	refs.dailySub.Text = ("The same dungeon for everyone. A new one opens in %dh %02dm."):format(math.floor(left / 3600), math.floor(left % 3600 / 60))
 	local pact = Pacts.ById[info.pact or Daily.pactFor(day)]
 	refs.dailyTwist.Text = pact and ("Today's twist: <b>%s</b>\n%s"):format(pact.Name, pact.Desc) or ""
@@ -257,8 +257,7 @@ local function drawSettings()
 				end)
 				b.Name = ("Set_%d_%d"):format(order, i)
 				b.TextSize = 15
-				UIKit.setButton(b, { color = on and COL.gold or COL.dim })
-				UIKit.mark(b, on and COL.gold or nil)
+				UIKit.setButton(b, { kind = on and "primary" or "quiet" })
 			end
 		end
 		row("Music", VOLUME, s.music, function(v) player:SetAttribute("OptMusic", v) end)
@@ -278,7 +277,8 @@ local function drawSettings()
 		local n = ctx.controlNames and ctx.controlNames() or {}
 		local keys = ("Attack %s  ·  Roll %s  ·  Skill %s  ·  Use %s"):format(n.Attack or "LMB", n.Dodge or "Shift", n.Ability or "Q", n.Interact or "E")
 		if keyboard then keys ..= "\nBuild B  ·  Weapons V  ·  Party P" end
-		UIKit.text(refs.settingRows, keys, "small", { TextWrapped = true, LayoutOrder = 90, Size = UDim2.new(1, 0, 0, 44) })
+		-- on a touch screen every button already carries its name
+		if not UIKit.touch() then UIKit.text(refs.settingRows, keys, "small", { TextWrapped = true, LayoutOrder = 90, Size = UDim2.new(1, 0, 0, 44) }) end
 		if ctx.intro and not ctx.state.inRun then
 			local b = UIKit.button(refs.settingRows, "Watch the intro again", "quiet", UDim2.new(1, 0, 0, UIKit.TOUCH), nil, function()
 				if ctx.intro:IsPlaying() then return end
@@ -305,8 +305,10 @@ function CastleUI.Refresh()
 	if options.isOpen then drawOptions() end
 end
 
-function CastleUI.CloseAll()
+-- Settings stays: it may be open over a run that is just starting
+function CastleUI.CloseAll(andSettings: boolean?)
 	for _, w in { forge, quests, options, daily } do w:close(true) end
+	if andSettings then settings:close(true) end
 end
 
 local function window(name: string, title: string, w: number, h: number, z: number?): any
@@ -328,9 +330,10 @@ function CastleUI.Init(shared: any)
 	UIKit.text(options.body, "Seed", "strong", { Size = UDim2.fromOffset(60, UIKit.TOUCH) })
 	refs.seedBox = create("TextBox", {
 		Name = "Seed", PlaceholderText = "random", PlaceholderColor3 = COL.dim, Text = "", Font = Theme.Fonts.Regular, TextSize = 16, TextColor3 = COL.text,
-		TextXAlignment = Enum.TextXAlignment.Left, BackgroundColor3 = COL.panel2, BorderSizePixel = 0, ClearTextOnFocus = false,
+		TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, ClearTextOnFocus = false, ZIndex = 2,
 		Position = UDim2.fromOffset(60, 0), Size = UDim2.fromOffset(180, UIKit.TOUCH), Parent = options.body,
-	}, { UIKit.corner(8), UIKit.pad(12, 0) })
+	}, { UIKit.pad(16, 0) })
+	UIKit.layer(options.body, "niche", { ImageColor3 = Color3.fromRGB(70, 64, 60), ZIndex = 1, Position = refs.seedBox.Position, Size = refs.seedBox.Size })
 	refs.seedBox:GetPropertyChangedSignal("Text"):Connect(function()
 		S.seedText = refs.seedBox.Text
 		S.optionsChanged()
@@ -341,7 +344,7 @@ function CastleUI.Init(shared: any)
 
 	daily = window("DailyOverlay", "Daily Descent", 760, 560)
 	local side = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.5, -10, 1, 0), Parent = daily.body })
-	local words = UIKit.scroll(side, UDim2.new(), UDim2.new(1, 0, 1, -68), UIKit.list(14))
+	local words = UIKit.scroll((UIKit.page(side, { Size = UDim2.new(1, 0, 1, -70) })), UDim2.new(), FULL, UIKit.list(14))
 	refs.dailySub = UIKit.para(words, "", "small", 1, COL.dim)
 	refs.dailyTwist = UIKit.para(words, "", "body", 2)
 	refs.dailyStatus = UIKit.para(words, "", "body", 3, COL.gold)
@@ -352,8 +355,9 @@ function CastleUI.Init(shared: any)
 		Net:Get(Net.Names.StartRun):FireServer(classId, nil, nil, "daily")
 	end)
 	daily.first = function() return refs.dailyGo end
-	UIKit.text(daily.body, "Today's deepest", "strong", { TextColor3 = COL.gold, Position = UDim2.new(0.5, 14, 0, 0), Size = UDim2.new(0.5, -14, 0, 24) })
-	refs.board = UIKit.scroll(daily.body, UDim2.new(0.5, 14, 0, 30), UDim2.new(0.5, -14, 1, -30), UIKit.list(2))
+	UIKit.text(daily.body, "Today's deepest", "head", { TextColor3 = COL.gold, Position = UDim2.new(0.5, 14, 0, 0), Size = UDim2.new(0.5, -14, 0, 24) })
+	local slate = UIKit.card(daily.body, { Position = UDim2.new(0.5, 14, 0, 30), Size = UDim2.new(0.5, -14, 1, -30) })
+	refs.board = UIKit.scroll(slate, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 1, -24), UIKit.list(2))
 	Net:Get(Net.Names.DailyBoard).OnClientEvent:Connect(CastleUI.FillDailyBoard)
 
 	settings = window("SettingsOverlay", "Settings", 600, 580, 42)

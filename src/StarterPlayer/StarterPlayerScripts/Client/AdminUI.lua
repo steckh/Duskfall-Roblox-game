@@ -9,6 +9,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
+local UIKit = require(script.Parent.UIKit)
+local UISkin = require(script.Parent.UISkin)
 
 local AdminUI = {}
 
@@ -102,6 +104,13 @@ local function build()
 	toggle.Font = Enum.Font.GothamBold
 	toggle.Parent = gui
 	corner(toggle, 17)
+	-- out of the way while a menu is up, unless the panel itself is open
+	task.spawn(function()
+		while true do
+			task.wait(0.2)
+			toggle.Visible = (panel ~= nil and panel.Visible) or not (UISkin.MenuOpen() or UIKit.anyOpen())
+		end
+	end)
 
 	local p = Instance.new("Frame")
 	p.Name = "AdminPanel"

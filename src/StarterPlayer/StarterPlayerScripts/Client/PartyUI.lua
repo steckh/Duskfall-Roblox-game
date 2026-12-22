@@ -108,7 +108,7 @@ end
 local render: () -> ()
 
 local function heading(order: number, text: string)
-	UIKit.text(list, text, "tag", { TextColor3 = COL.gold, TextYAlignment = Enum.TextYAlignment.Bottom, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = order })
+	UIKit.text(list, text, "head", { TextColor3 = COL.gold, TextYAlignment = Enum.TextYAlignment.Bottom, Size = UDim2.new(1, 0, 0, 24), LayoutOrder = order })
 end
 
 local function note(order: number, text: string)

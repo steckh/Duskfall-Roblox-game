@@ -122,8 +122,8 @@ local function render()
 end
 
 local function flash()
-	panel.BackgroundColor3 = COL.panel:Lerp(COL.gold, 0.3)
-	TweenService:Create(panel, TweenInfo.new(0.5), { BackgroundColor3 = COL.panel }):Play()
+	panel.ImageColor3 = COL.gold
+	TweenService:Create(panel, TweenInfo.new(0.5), { ImageColor3 = Color3.new(1, 1, 1) }):Play()
 end
 
 local function begin()

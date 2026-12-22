@@ -80,19 +80,18 @@ local function boonCard(i: number, c: any, small: boolean): any
 	local color = set and set.Color or COL.gold
 	local rarity = Util.rarityColor(c.rarity)
 	local card = UIKit.card(refs.boonRow, { Name = "Boon_" .. i, LayoutOrder = i, Size = UDim2.new(1 / #choices, -12, 1, 0) }, true)
-	-- the rarity is the line along the top; its name says it again below
-	create("Frame", { BackgroundColor3 = rarity, BorderSizePixel = 0, Position = UDim2.fromOffset(12, 0), Size = UDim2.new(1, -24, 0, 3), Parent = card })
-	local size = small and 52 or 72
+	local size = small and 52 or 92
 	IconFactory.make(boonIcon(c.id, c.tag), {
 		size = size, color = color, rarity = c.rarity, parent = card, zIndex = 1, position = UDim2.new(0.5, 0, 0, 18), anchor = Vector2.new(0.5, 0),
 	})
 	local y = 18 + size + 8
 	UIKit.text(card, c.name, "title", {
-		TextSize = #choices > 4 and 18 or 21, TextXAlignment = CENTER, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center,
+		TextSize = (small or #choices > 4) and 26 or 36, TextXAlignment = CENTER, TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Center,
 		Position = UDim2.fromOffset(8, y), Size = UDim2.new(1, -16, 0, 44),
 	})
 	UIKit.text(card, c.rarity, "tag", { TextColor3 = rarity, TextXAlignment = CENTER, Position = UDim2.fromOffset(8, y + 44), Size = UDim2.new(1, -16, 0, 18) })
 	UIKit.text(card, c.description or "", "body", {
+		TextSize = small and 16 or 20,
 		TextXAlignment = CENTER, TextWrapped = true, Position = UDim2.fromOffset(12, y + 70), Size = UDim2.new(1, -24, 1, -(y + 70) - (set and 74 or 12)),
 	})
 	if set and c.tag then
@@ -104,7 +103,9 @@ local function boonCard(i: number, c: any, small: boolean): any
 			TextColor3 = color, TextXAlignment = CENTER, TextWrapped = true, Position = UDim2.new(0, 8, 1, -46), Size = UDim2.new(1, -16, 0, 40),
 		})
 	end
-	local function lift(on: boolean) UIKit.mark(card, on and COL.gold or nil) end
+	-- the lip is the rarity's colour, and lights up under the cursor
+	local function lift(on: boolean) UIKit.mark(card, on and COL.gold or rarity:Lerp(UIKit.STONE, 0.45)) end
+	lift(false)
 	card.MouseEnter:Connect(function() lift(true) end)
 	card.MouseLeave:Connect(function() lift(false) end)
 	card.SelectionGained:Connect(function() lift(true) end)
@@ -136,7 +137,7 @@ function RunUI.ShowBoons(d: any)
 	if fillers then rerolls = 0 end
 	refs.reroll.Visible = not fillers
 	UIKit.setButton(refs.reroll, { text = rerolls > 0 and ("Reroll  ·  %d left"):format(rerolls) or "No rerolls left", on = rerolls > 0 })
-	boons.title.Text = d.level and ('Level %d  <font size="15" color="#%s">Pick a boon</font>'):format(d.level, COL.dim:ToHex()) or "Pick a boon"
+	boons.title.Text = d.level and ('Level %d  <font size="16" face="BuilderSans" color="#%s">Pick a boon</font>'):format(d.level, COL.dim:ToHex()) or "Pick a boon"
 	refs.boonHint.Text = (not UIKit.touch() and not UIKit.gamepad()) and ("Keys 1 to %d pick, R rerolls"):format(#choices) or ""
 	-- the other screens of a run give way to this one
 	shop:close()
@@ -383,7 +384,12 @@ function RunUI.ShowEnding(d: any)
 		local cell = create("Frame", { BackgroundTransparency = 1, LayoutOrder = i, Parent = refs.endBoons })
 		IconFactory.make(def.Icon or "question", { size = 40, color = set and set.Color or COL.gold, rarity = def.Rarity, parent = cell, zIndex = 1 })
 	end
-	if #ids == 0 then UIKit.empty(refs.endBoons, "No boons taken this run.") end
+	-- beside the grid, not in it: a grid would squeeze the line into one cell
+	if refs.endNone then refs.endNone:Destroy() refs.endNone = nil end
+	if #ids == 0 then
+		refs.endNone = UIKit.empty(refs.endBoons.Parent, "No boons taken this run.")
+		refs.endNone.Position, refs.endNone.Size = refs.endBoons.Position, refs.endBoons.Size
+	end
 	ending:open()
 end
 
@@ -429,7 +435,7 @@ end
 function RunUI.ShowRespawn()
 	if respawn then respawn:destroy() end
 	respawn = ask("RespawnOverlay", "You fell", "Back to the castle to regroup.", 440, 210)
-	UIKit.button(respawn.body, "To the castle", "primary", UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 1, -52), function()
+	UIKit.button(respawn.body, "To the castle", "primary", UDim2.new(0.6, 0, 0, 52), UDim2.new(0.2, 0, 1, -52), function()
 		Net:Get(Net.Names.RespawnChoice):FireServer("castle")
 		respawn:destroy()
 		respawn = nil
@@ -477,19 +483,19 @@ function RunUI.Init(shared: any)
 	refs.sheetList = UIKit.grid(sheet.body, UDim2.fromOffset(0, 44), UDim2.new(1, 0, 1, -44), 270, 132)
 
 	ending = UIKit.window({ parent = S.gui, name = "RunEnd", title = "", w = 640, h = 540, z = 35, stay = true })
-	refs.endSub = UIKit.text(ending.body, "", "body", { Size = UDim2.new(1, 0, 0, 22) })
-	refs.endRecord = UIKit.text(ending.body, "", "strong", { TextColor3 = COL.gold, Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 20) })
+	refs.endSub = UIKit.text(ending.body, "", "body", { TextXAlignment = CENTER, Size = UDim2.new(1, 0, 0, 22) })
+	refs.endRecord = UIKit.text(ending.body, "", "strong", { TextXAlignment = CENTER, TextColor3 = COL.gold, Position = UDim2.fromOffset(0, 24), Size = UDim2.new(1, 0, 0, 20) })
 	for i, t in TILES do
 		local tile = UIKit.card(ending.body, { Position = UDim2.new((i - 1) / 4, i == 1 and 0 or 4, 0, 52), Size = UDim2.new(1 / 4, i == 1 and -4 or -8, 0, 72) })
-		refs["tile_" .. t[1]] = UIKit.text(tile, "0", "title", { TextColor3 = t[3], TextXAlignment = CENTER, Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 30) })
+		refs["tile_" .. t[1]] = UIKit.text(tile, "0", "title", { TextSize = 34, TextColor3 = t[3], TextXAlignment = CENTER, Position = UDim2.fromOffset(0, 10), Size = UDim2.new(1, 0, 0, 30) })
 		UIKit.text(tile, t[2], "small", { TextXAlignment = CENTER, Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 20) })
 	end
-	refs.endNote = UIKit.text(ending.body, "", "small", { TextWrapped = true, Position = UDim2.fromOffset(0, 134), Size = UDim2.new(1, 0, 0, 38) })
+	refs.endNote = UIKit.text(ending.body, "", "small", { TextXAlignment = CENTER, TextWrapped = true, Position = UDim2.fromOffset(0, 134), Size = UDim2.new(1, 0, 0, 38) })
 	refs.endBoons = UIKit.scroll(ending.body, UDim2.fromOffset(0, 178), UDim2.new(1, 0, 1, -178 - 64), create("UIGridLayout", {
 		CellSize = UDim2.fromOffset(40, 40), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder,
 	}))
 	-- after a run the way out is the castle only (no straight-back-in restart)
-	local out = UIKit.button(ending.body, "To the castle", "primary", UDim2.new(1, 0, 0, 52), UDim2.new(0, 0, 1, -52), function()
+	local out = UIKit.button(ending.body, "To the castle", "primary", UDim2.new(0.6, 0, 0, 52), UDim2.new(0.2, 0, 1, -52), function()
 		ending:close()
 		Net:Get(Net.Names.RespawnChoice):FireServer("castle")
 	end)

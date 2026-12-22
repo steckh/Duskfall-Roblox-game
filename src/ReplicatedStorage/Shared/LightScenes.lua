@@ -22,7 +22,7 @@ local HUB = {
 	-- golden hour over the cathedral: a low warm sun rakes the west front and
 	-- the west windows; inside, ambient stays low so the stained glass,
 	-- chandeliers and braziers do the colouring
-	Ambient = Color3.fromRGB(74, 64, 76),
+	Ambient = Color3.fromRGB(80, 70, 84),
 	OutdoorAmbient = Color3.fromRGB(150, 118, 112),
 	Brightness = 2.6,
 	ClockTime = 17.35,
@@ -64,7 +64,8 @@ function LightScenes.hub()
 	Lighting.EnvironmentSpecularScale = HUB.EnvSpecular
 	Lighting.FogStart = 0
 	Lighting.FogEnd = 100000
-	Lighting.ExposureCompensation = 0
+	-- many lanterns overlap in here: any brighter and pale stone burns out to yellow
+	Lighting.ExposureCompensation = -0.4
 	local a = atmosphere()
 	if a then
 		a.Parent = Lighting
@@ -75,7 +76,7 @@ function LightScenes.hub()
 		a.Glare = 0.45
 		a.Haze = 1.6
 	end
-	setGrade(Color3.fromRGB(255, 242, 228), 0.02, 0.12, 0.04)
+	setGrade(Color3.fromRGB(255, 242, 228), 0, 0.08, -0.12)
 	setSky(true)
 	Lighting:SetAttribute("CarryLight", 0)
 end
@@ -96,9 +97,9 @@ function LightScenes.cave(floor: number?)
 	-- it turns the space a few studs away into a dark wall), so park it
 	local a = atmosphere()
 	if a then a.Parent = nil end
-	-- enough that unlit walls still read as stone instead of void
-	Lighting.ExposureCompensation = 0.15
-	setGrade(b.Tint, 0.03, 0.16, -0.08)
+	-- unlit walls still read as stone, and what stands by a lamp keeps its colour
+	Lighting.ExposureCompensation = -0.2
+	setGrade(b.Tint, 0.02, 0.1, -0.14)
 	setSky(false)
 	-- in caves nobody has lit, the player carries a soft light (see
 	-- EquipmentController, which watches this attribute)

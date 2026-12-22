@@ -32,7 +32,7 @@ local refs: { [string]: any } = {}
 
 local SIDE = 16 -- distance from the screen's edges
 local LEFT_W = 240 -- vitals, party rows and quest line share this width
-local VITALS_H = 40
+local VITALS_H = 46
 local MAP_W, MAP_H = 150, 124
 local partyRowsH = 0
 
@@ -50,23 +50,23 @@ end
 local function buildVitals()
 	local v = create("Frame", { Name = "Vitals", BackgroundTransparency = 1, Size = UDim2.fromOffset(LEFT_W, VITALS_H), Parent = hud })
 	refs.vitals = v
-	local lvl = create("Frame", { BackgroundColor3 = COL.panel, BackgroundTransparency = 0.25, BorderSizePixel = 0, Size = UDim2.fromOffset(40, 40), Parent = v }, { corner(8) })
-	refs.level = UIKit.text(lvl, "1", "head", { TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
-	refs.hp = UIKit.bar(v, UDim2.fromOffset(48, 0), UDim2.new(1, -48, 0, 20), COL.hp, 1)
+	local lvl = create("Frame", { BackgroundColor3 = COL.panel, BorderSizePixel = 0, Position = UDim2.fromOffset(0, -4), Size = UDim2.fromOffset(52, 52), ZIndex = 3, Parent = v }, { corner(26) })
+	UIKit.layer(lvl, "medal", { ImageColor3 = Color3.fromRGB(170, 158, 146), Position = UDim2.fromOffset(-3, -3), Size = UDim2.new(1, 6, 1, 6) })
+	refs.level = UIKit.text(lvl, "1", "title", { TextSize = 26, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1) })
+	refs.hp = UIKit.bar(v, UDim2.fromOffset(50, 0), UDim2.new(1, -50, 0, 20), COL.hp, 1)
 	refs.hpText = outlined(UIKit.text(refs.hp.Parent, "", "tag", {
-		TextColor3 = COL.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 2,
+		TextColor3 = COL.text, TextXAlignment = Enum.TextXAlignment.Center, Size = UDim2.fromScale(1, 1), ZIndex = 3,
 	}))
-	refs.mp = UIKit.bar(v, UDim2.fromOffset(48, 24), UDim2.new(1, -48, 0, 8), COL.mp, 1)
-	refs.xp = UIKit.bar(v, UDim2.fromOffset(48, 36), UDim2.new(1, -48, 0, 4), COL.xp, 0)
+	refs.mp = UIKit.bar(v, UDim2.fromOffset(50, 26), UDim2.new(1, -54, 0, 8), COL.mp, 1)
+	refs.xp = UIKit.bar(v, UDim2.fromOffset(50, 40), UDim2.new(1, -62, 0, 4), COL.xp, 0)
 end
 
 -- ===== the strip on the right: floor, gold, foes left =====
 
 local function buildStrip()
-	local strip = create("Frame", {
-		Name = "Strip", BackgroundColor3 = COL.panel, BackgroundTransparency = 0.4, BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(0, 28), AutomaticSize = Enum.AutomaticSize.X, Parent = hud,
-	}, { corner(8), UIKit.pad(10, 0), create("UIListLayout", {
+	local strip = UIKit.slab({
+		Name = "Strip", AnchorPoint = Vector2.new(1, 0), Size = UDim2.fromOffset(0, 32), AutomaticSize = Enum.AutomaticSize.X, SliceScale = 0.35, Parent = hud,
+	}, { UIKit.pad(14, 0), create("UIListLayout", {
 		FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), VerticalAlignment = Enum.VerticalAlignment.Center,
 		SortOrder = Enum.SortOrder.LayoutOrder,
 	}) })
@@ -152,7 +152,7 @@ local function setMapBig(on: boolean)
 	-- enlarged it moves to the middle, clear of the touch buttons
 	m.AnchorPoint = on and Vector2.new(0.5, 0) or Vector2.new(1, 0)
 	m.Size = on and UDim2.fromOffset(420, 300) or UDim2.fromOffset(MAP_W, MAP_H)
-	m.BackgroundTransparency = on and 0.08 or 0.45
+	m.ImageTransparency = on and 0 or 0.12
 	m.ZIndex = on and 8 or 1
 	refs.mapTitle.Visible = on
 	refs.mapCanvas.Position = on and UDim2.fromOffset(16, 48) or UDim2.fromOffset(6, 6)
@@ -162,9 +162,7 @@ local function setMapBig(on: boolean)
 end
 
 local function buildMap()
-	local m = create("TextButton", {
-		Name = "Minimap", Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = COL.panel, BorderSizePixel = 0, Parent = hud,
-	}, { corner(10) })
+	local m = UIKit.slab({ Name = "Minimap", AutoButtonColor = false, Selectable = false, Parent = hud }, nil, true)
 	refs.map = m
 	refs.mapTitle = UIKit.text(m, "", "strong", { Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -32, 0, 28), RichText = true, Visible = false })
 	refs.mapCanvas = create("Frame", { Name = "Canvas", BackgroundTransparency = 1, Parent = m })
@@ -186,11 +184,8 @@ end
 -- everything reached from the menu button: other screens add their own row
 function HudUI.AddRunMenu(order: number, name: string, glyph: string, text: string, key: string?, onClick: () -> ()): TextButton
 	menuRows += 1
-	refs.menu.Size = UDim2.fromOffset(196, menuRows * UIKit.TOUCH + 12)
-	local b = create("TextButton", {
-		Name = name, Text = "", AutoButtonColor = true, BackgroundColor3 = COL.panel, BorderSizePixel = 0,
-		Size = UDim2.new(1, 0, 0, UIKit.TOUCH), LayoutOrder = order,
-	}, { corner(8) })
+	refs.menu.Size = UDim2.fromOffset(196, menuRows * UIKit.TOUCH + 20)
+	local b = UIKit.card(nil, { Name = name, Size = UDim2.new(1, 0, 0, UIKit.TOUCH), LayoutOrder = order }, true)
 	UIKit.glyph(b, glyph, COL.dim, 20, UDim2.new(0, 12, 0.5, 0), Vector2.new(0, 0.5))
 	UIKit.text(b, text, "body", { Name = "Label", Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -80, 1, 0) })
 	if key then
@@ -210,10 +205,7 @@ function HudUI.SetRunBadge(on: boolean)
 end
 
 local function buildMenu()
-	refs.menuBtn = create("TextButton", {
-		Name = "RunMenu", Text = "", AutoButtonColor = true,
-		BackgroundColor3 = COL.panel, BackgroundTransparency = 0.3, BorderSizePixel = 0, Size = UDim2.fromOffset(UIKit.TOUCH, UIKit.TOUCH), Parent = hud,
-	}, { corner(10) })
+	refs.menuBtn = UIKit.slab({ Name = "RunMenu", Size = UDim2.fromOffset(UIKit.TOUCH, UIKit.TOUCH), Parent = hud }, nil, true)
 	-- three bars: the ☰ character comes out as another symbol in Roblox's fonts
 	for i = -1, 1 do
 		create("Frame", {
@@ -225,10 +217,9 @@ local function buildMenu()
 		Name = "Dot", BackgroundColor3 = COL.bad, BorderSizePixel = 0, Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -10, 0, -2),
 		Visible = false, ZIndex = 2, Parent = refs.menuBtn,
 	}, { corner(6) })
-	refs.menu = create("Frame", {
-		Name = "RunMenuList", BackgroundColor3 = COL.panel, BackgroundTransparency = 0.05, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0),
-		Active = true, Visible = false, ZIndex = 9, Parent = hud,
-	}, { corner(10), UIKit.pad(6), UIKit.list(0), create("UIStroke", { Color = COL.stroke, Thickness = 1, Transparency = 0.4 }) })
+	refs.menu = UIKit.slab({
+		Name = "RunMenuList", AnchorPoint = Vector2.new(1, 0), Active = true, Visible = false, ZIndex = 9, Parent = hud,
+	}, { UIKit.pad(10), UIKit.list(0) })
 	refs.menuBtn.Activated:Connect(function()
 		refs.menu.Visible = not refs.menu.Visible
 		for _, b in refs.menu:GetChildren() do
@@ -288,10 +279,10 @@ type Slot = { frame: any, icon: string?, cd: Frame, secs: TextLabel, key: TextLa
 local slots: { [string]: Slot } = {}
 
 local function buildSlot(name: string, size: number, x: number, color: Color3, key: string): Slot
-	local f = create("TextButton", {
-		Name = name, Text = "", AutoButtonColor = false, Selectable = false, BackgroundColor3 = COL.panel, BackgroundTransparency = 0.3, BorderSizePixel = 0,
-		AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(size, size), Position = UDim2.new(0.5, x, 1, -SIDE), Parent = hud,
-	}, { corner(10) })
+	local f = UIKit.slab({
+		Name = name, AutoButtonColor = false, Selectable = false, AnchorPoint = Vector2.new(0.5, 1), Size = UDim2.fromOffset(size, size),
+		Position = UDim2.new(0.5, x, 1, -SIDE), Parent = hud,
+	}, nil, true)
 	local cd = create("Frame", {
 		Name = "Cooldown", BackgroundColor3 = Color3.new(0, 0, 0), BackgroundTransparency = 0.4, BorderSizePixel = 0, Size = UDim2.fromScale(1, 0), ZIndex = 3, Parent = f,
 	}, { corner(10) })
@@ -375,12 +366,10 @@ local function drawBuild(build: { [string]: number })
 		local set = Upgrades.Sets[e.tag]
 		local color = set and set.Color or COL.dim
 		local nextAt = Upgrades.nextThreshold(e.n)
-		local chip = create("Frame", {
-			BackgroundColor3 = COL.panel, BackgroundTransparency = 0.45, BorderSizePixel = 0, Size = UDim2.fromOffset(58, 26), LayoutOrder = i, Parent = refs.build,
-		}, { corner(8) })
-		UIKit.glyph(chip, IconFactory.TAG[e.tag] or "question", color, 16, UDim2.new(0, 6, 0.5, 0), Vector2.new(0, 0.5))
+		local chip = UIKit.slab({ Name = "Chip", Size = UDim2.fromOffset(62, 32), LayoutOrder = i, SliceScale = 0.3, Parent = refs.build })
+		UIKit.glyph(chip, IconFactory.TAG[e.tag] or "question", color, 16, UDim2.new(0, 9, 0.5, 0), Vector2.new(0, 0.5))
 		UIKit.text(chip, nextAt and ("%d/%d"):format(e.n, nextAt) or "✓", "tag", {
-			TextColor3 = nextAt and COL.text or color, Position = UDim2.fromOffset(27, 0), Size = UDim2.new(1, -27, 1, 0),
+			TextColor3 = nextAt and COL.text or color, Position = UDim2.fromOffset(30, 0), Size = UDim2.new(1, -27, 1, 0),
 		})
 	end
 	if #list > CHIPS then
@@ -392,21 +381,22 @@ end
 
 local MAX_TOASTS = 3
 local TOAST_W = 280
-local toastTop = 12 -- where they start when they sit at the top centre
+local toastTop = 12 -- where they start over a menu
 type ToastEntry = { frame: any, text: string, n: number }
 local toasts: { ToastEntry } = {}
 local toastOrder = 0
 
 -- beside the fight, never in it: right under the map; on touch, where the
--- right side is buttons, left under the vitals. Over a menu, top centre.
+-- right side is buttons, left under the vitals. Over a menu, top left,
+-- clear of the title and the close button.
 local function placeToasts()
 	local h = refs.toasts
 	if not h then return end
 	local align = Enum.HorizontalAlignment.Right
 	if UISkin.MenuOpen() then
-		h.AnchorPoint = Vector2.new(0.5, 0)
-		h.Position = UDim2.new(0.5, 0, 0, toastTop)
-		align = Enum.HorizontalAlignment.Center
+		h.AnchorPoint = Vector2.zero
+		h.Position = UDim2.fromOffset(SIDE, toastTop)
+		align = Enum.HorizontalAlignment.Left
 	elseif ctx.state.inRun and isTouch() then
 		h.AnchorPoint = Vector2.zero
 		h.Position = UDim2.fromOffset(SIDE, (refs.leftEnd or 120) + 4)
@@ -448,11 +438,10 @@ function HudUI.Toast(text: string, rarity: string?, icon: string?, iconColor: Co
 	placeToasts()
 	toastOrder += 1
 	local color = rarity and Util.rarityColor(rarity) or COL.accent
-	local t = create("Frame", {
-		BackgroundColor3 = COL.panel, BackgroundTransparency = 1, BorderSizePixel = 0, Size = UDim2.fromOffset(TOAST_W, 0),
-		AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = toastOrder,
-	}, { corner(8), create("UIPadding", { PaddingLeft = UDim.new(0, 12), PaddingRight = UDim.new(0, 10), PaddingTop = UDim.new(0, 7), PaddingBottom = UDim.new(0, 7) }) })
-	create("Frame", { Name = "Line", BackgroundColor3 = color, BorderSizePixel = 0, Position = UDim2.fromOffset(-12, 0), Size = UDim2.new(0, 3, 1, 0), Parent = t })
+	local t = UIKit.slab({
+		ImageTransparency = 1, Size = UDim2.fromOffset(TOAST_W, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = toastOrder,
+	}, { create("UIPadding", { PaddingLeft = UDim.new(0, 18), PaddingRight = UDim.new(0, 14), PaddingTop = UDim.new(0, 11), PaddingBottom = UDim.new(0, 11) }) })
+	create("Frame", { Name = "Line", BackgroundColor3 = color, BorderSizePixel = 0, Position = UDim2.fromOffset(-9, 0), Size = UDim2.new(0, 3, 1, 0), Parent = t })
 	local x = 0
 	if icon then
 		UIKit.glyph(t, icon, iconColor or color, 20)
@@ -465,12 +454,12 @@ function HudUI.Toast(text: string, rarity: string?, icon: string?, iconColor: Co
 	t.Parent = refs.toasts
 	local entry: ToastEntry = { frame = t, text = text, n = n }
 	table.insert(toasts, entry)
-	TweenService:Create(t, TweenInfo.new(0.12), { BackgroundTransparency = 0.15 }):Play()
+	TweenService:Create(t, TweenInfo.new(0.12), { ImageTransparency = 0 }):Play()
 	TweenService:Create(label, TweenInfo.new(0.12), { TextTransparency = 0 }):Play()
 	task.delay(#text > 60 and 4 or 2.5, function()
 		if not t.Parent then return end
 		local info = TweenInfo.new(0.2)
-		TweenService:Create(t, info, { BackgroundTransparency = 1 }):Play()
+		TweenService:Create(t, info, { ImageTransparency = 1 }):Play()
 		TweenService:Create(label, info, { TextTransparency = 1 }):Play()
 		for _, d in t:GetDescendants() do
 			if d:IsA("Frame") then TweenService:Create(d, info, { BackgroundTransparency = 1 }):Play() end
@@ -512,7 +501,7 @@ function HudUI.Place()
 	refs.weapon.Visible = not touch
 	drawQuests()
 
-	refs.strip.Position = UDim2.new(1, -SIDE, 0, 12)
+	refs.strip.Position = UDim2.new(1, -SIDE, 0, 10)
 	refs.mapY = 46
 	refs.map.Position = mapBig and UDim2.new(0.5, 0, 0, 80) or UDim2.new(1, -SIDE, 0, refs.mapY)
 	-- the menu and the weapon bag stand left of the map, above the touch buttons
