@@ -97,7 +97,7 @@ function LightScenes.cave(floor: number?)
 	local a = atmosphere()
 	if a then a.Parent = nil end
 	-- enough that unlit walls still read as stone instead of void
-	Lighting.ExposureCompensation = 0.4
+	Lighting.ExposureCompensation = 0.15
 	setGrade(b.Tint, 0.03, 0.16, -0.08)
 	setSky(false)
 	-- in caves nobody has lit, the player carries a soft light (see

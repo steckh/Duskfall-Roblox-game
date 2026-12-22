@@ -6,7 +6,8 @@
 --
 -- Use: paste into a Script in ServerScriptService, press Play, and read the
 -- workspace attribute "SoakLog" (it ends with ERRORS). Delete the Script
--- before saving or publishing. The hero gets an invisible ForceField, and
+-- before saving or publishing. Set the workspace attribute QAStore first, so the
+-- run is saved under a test name and never on a real profile. The hero gets an invisible ForceField, and
 -- the test unlocks the free classes on the temporary Studio profile only.
 
 -- QA soak: drives real runs through rooms, specials, bosses and descents.
@@ -19,7 +20,12 @@ local CS = game:GetService("CollectionService")
 local LogService = game:GetService("LogService")
 
 local CLASSES = { "Warrior", "Mage", "Ranger", "Assassin", "Frostweaver", "Berserker", "Duelist", "Reaper", "Tempest" }
-local FLOORS = 3 -- try 16 with { "Warrior" } to pass three bosses
+local FLOORS = 3
+-- workspace attributes can narrow it: SoakClasses "Warrior,Mage", SoakFloors 21
+-- (21 floors with one hero pass four bosses and two rest sites)
+local want = workspace:GetAttribute("SoakClasses")
+if want then CLASSES = want:split(",") end
+FLOORS = workspace:GetAttribute("SoakFloors") or FLOORS
 
 local errors, seen = {}, {}
 LogService.MessageOut:Connect(function(msg, kind)
@@ -67,7 +73,7 @@ end
 local function myEnemies()
 	local t = {}
 	for _, e in CS:GetTagged("Enemy") do
-		if e:GetAttribute("RunOwnerUserId") == p.UserId and e.Parent then table.insert(t, e) end
+		if e:GetAttribute("RunOwnerUserId") == RM:RunId(p) and e.Parent then table.insert(t, e) end
 	end
 	return t
 end
@@ -157,7 +163,11 @@ for _, classId in CLASSES do
 		tp(exitRoom.exitDoor.Position + Vector3.new(0, 1, 0))
 		local w = 0
 		local tDoor = os.clock()
-		while RM:GetRunState(p) and RM:GetRunState(p).Floor == floorNow and w < 40 do task.wait(0.25); w += 1 end
+		while RM:GetRunState(p) and RM:GetRunState(p).Floor == floorNow and w < 40 do
+			task.wait(0.25); w += 1
+			-- a rest site asks first: go on down
+			if RM:GetRunState(p) and RM:GetRunState(p).AwaitingRest then RM:HandleRestChoice(p, "continue") end
+		end
 		local st2 = RM:GetRunState(p)
 		log(("%s f%d -> %s build=%.2fs rooms=%d specials=[%s] enemiesLeft=%d desc=%d"):format(classId, floorNow,
 			tostring(st2 and st2.Floor), os.clock() - tDoor, #fd.rooms, table.concat(specials, ","), #myEnemies(), counts()))

@@ -1,0 +1,112 @@
+-- Duskfall balance bot, server half (Studio only; not part of the game).
+-- Walks a hero through real runs with no protection: bot_client.lua does the
+-- fighting with the same messages a player's device sends. Reports how long
+-- each floor took, the health lost and where the hero fell.
+--
+-- Use: set the workspace attribute QAStore (test saves), paste this into a
+-- Script in ServerScriptService and bot_client.lua into a LocalScript in
+-- PlayerGui while playing. Read the workspace attribute "BotLog".
+-- BotClasses "Warrior,Mage" and BotFloors 6 narrow it.
+local SSS = game.ServerScriptService.Server
+local RM = require(SSS.RunManager)
+local DS = require(SSS.DataService)
+local CombatService = require(SSS.CombatService)
+local CS = game:GetService("CollectionService")
+
+local CLASSES = (workspace:GetAttribute("BotClasses") or "Warrior,Mage,Ranger"):split(",")
+local FLOORS = workspace:GetAttribute("BotFloors") or 6
+
+local lines = {}
+local function log(s) table.insert(lines, s); workspace:SetAttribute("BotLog", table.concat(lines, "\n")) end
+workspace:SetAttribute("BotDone", nil)
+
+local p = game.Players:GetPlayers()[1]
+local prof = DS:Get(p)
+for _, id in CLASSES do prof.UnlockedClasses[id] = true end
+prof.TutorialDone = true; prof.HeroPicked = true; prof.SeenIntro = true
+
+local function foes()
+	local n = 0
+	for _, e in CS:GetTagged("Enemy") do
+		if e:GetAttribute("RunOwnerUserId") == RM:RunId(p) and e.Parent then n += 1 end
+	end
+	return n
+end
+local function hum() return p.Character and p.Character:FindFirstChildOfClass("Humanoid") end
+local function tp(pos)
+	local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+	if r then r.CFrame = CFrame.new(pos) end
+end
+
+local lost, last = 0, nil
+task.spawn(function()
+	while task.wait(0.05) do
+		local h = hum()
+		if h then
+			if last and h.Health < last then lost += last - h.Health end
+			last = h.Health
+		end
+	end
+end)
+
+for _, classId in CLASSES do
+	workspace:SetAttribute("BotClass", classId)
+	RM:StartRun(p, classId)
+	task.wait(2)
+	local over = nil
+	for _ = 1, FLOORS do
+		local st = RM:GetRunState(p)
+		if not st then over = "no run" break end
+		local floor, fd, t0 = st.Floor, st.Floor_, os.clock()
+		lost = 0
+		local slowest = 0
+		while not over do
+			local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+			if not r then task.wait(0.2) continue end
+			local best, bd, others = nil, nil, false
+			for _, room in fd.rooms do if not room.entered and room.id ~= fd.exitRoomId then others = true end end
+			for _, room in fd.rooms do
+				if not room.entered and not (others and room.id == fd.exitRoomId) then
+					local d = (room.center - r.Position).Magnitude
+					if not bd or d < bd then best, bd = room, d end
+				end
+			end
+			if not best then break end
+			tp(best.center + Vector3.new(0, 4, 0))
+			task.wait(1)
+			local rt = os.clock()
+			while foes() > 0 do
+				task.wait(0.1)
+				local s = RM:GetRunState(p)
+				if not s or s.Downed or not s.Alive then over = "fell" break end
+				if os.clock() - rt > 150 then over = "stuck in " .. tostring(best.roomType) .. " with " .. foes() .. " foes" break end
+			end
+			slowest = math.max(slowest, os.clock() - rt)
+			task.wait(0.6)
+			local s = RM:GetRunState(p)
+			if not s or s.Downed or not s.Alive then over = "fell" end
+		end
+		local s = RM:GetRunState(p)
+		local h = hum()
+		local boons = 0
+		for _, n in (s and s.UpgradeStacks or {}) do boons += n end
+		log(("%s f%d %s: %.0fs, slowest room %.0fs, lost %.0f of %.0f, left %.0f, level %d, boons %d, gold %d"):format(classId, floor,
+			over or "cleared", os.clock() - t0, slowest, lost, h and h.MaxHealth or 0, h and h.Health or 0,
+			s and s.Level or 0, boons, s and s.Gold or 0))
+		if over then break end
+		local door = fd.rooms[fd.exitRoomId].exitDoor
+		for _ = 1, 60 do
+			local n = RM:GetRunState(p)
+			if not n or n.Floor ~= floor then break end
+			if n.AwaitingRest then RM:HandleRestChoice(p, "continue") else tp(door.Position + Vector3.new(0, 1, 0)) end
+			task.wait(0.25)
+		end
+		task.wait(1.5)
+	end
+	local s = RM:GetRunState(p)
+	if s and s.Downed then CombatService:HandleReviveChoice(p, "giveup") end
+	task.wait(2)
+	if RM:GetRunState(p) then RM:EndRun(p, "Quit") end
+	task.wait(4)
+end
+workspace:SetAttribute("BotDone", true)

@@ -191,6 +191,7 @@ function RunManager:GetFloorModel(player: Player): Model?
 end
 local selectedClass: { [Player]: string } = {}
 local lastPlayedClass: { [Player]: string } = {}
+local playedFor: (any) -> number
 local respawnToken: { [Player]: number } = {}
 function RunManager:SetSelectedClass(player: Player, classId: string)
 	local profile = services.DataService:Get(player)
@@ -496,6 +497,7 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 		SetBonuses = {},
 		Pacts = {},
 		Heat = 0,
+		_since = os.clock(), -- see playedFor
 	}
 	runState.Daily = daily
 	runState.DailyRanked = dailyRanked
@@ -794,6 +796,11 @@ end
 
 -- Every hero in the run is paid for every foe: XP, gear and weapons are
 -- rolled per hero, and the gold that drops is worth its full value to each.
+-- seconds spent in this run, over every sitting
+function playedFor(runState): number
+	return math.floor((runState.Played or 0) + os.clock() - (runState._since or os.clock()))
+end
+
 function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 	local runId = enemy:GetAttribute("RunOwnerUserId")
 	local members = RunManager:MembersOf(runId)
@@ -809,6 +816,7 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 		services.CombatService:OnKill(p)
 		services.DataService:Discover(p, "Foes", enemy:GetAttribute("EnemyId"))
 		services.GearService:OnKill(p, runState.Floor, info)
+		if p == killer then runState.Kills = (runState.Kills or 0) + 1 end
 		-- Sanguine set bonus: kills heal
 		if (runState.Modifiers.KillHealPct or 0) > 0 and not runState.Downed then
 			local hum = Util.getHumanoid(p.Character)
@@ -914,6 +922,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		boons = runState.UpgradeStacks, classId = runState.ClassId,
 		killedBy = reason ~= "victory" and runState.LastHitBy or nil,
 		won = runState.Won == true,
+		kills = runState.Kills or 0, seconds = playedFor(runState),
 		newBest = runState.Floor > (runState.StartBest or 0) and (runState.StartBest or 0) > 0,
 		prevBest = runState.StartBest or 0,
 		prestige = reason == "prestige" and runState.NewPrestige or nil,
@@ -1235,6 +1244,7 @@ end
 
 local function snapshot(runState, player: Player)
 	local saved = {}
+	runState.Played, runState._since = playedFor(runState), os.clock()
 	for k, v in runState do
 		if typeof(k) == "string" and not NOT_SAVED[k] and k:sub(1, 1) ~= "_" then
 			local c = storable(v, 0)
@@ -1289,6 +1299,7 @@ local function restore(player: Player, saved, g)
 	runState.Disconnected = nil
 	runState.OwedBoons = nil
 	runState.ArenaOrigin = g.Origin
+	runState._since = os.clock()
 	return runState
 end
 

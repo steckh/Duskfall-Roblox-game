@@ -354,6 +354,9 @@ function RunUI.ShowEnding(d: any)
 	refs.tile_echoes.Text = Util.abbreviate(d.echoes or 0)
 
 	local notes = {}
+	local secs = d.seconds or 0
+	table.insert(notes, ("%d slain in %s."):format(d.kills or 0,
+		secs >= 3600 and ("%dh %02dm"):format(secs // 3600, secs % 3600 // 60) or ("%dm %02ds"):format(secs // 60, secs % 60)))
 	if rank then
 		local marks = PrestigeUI.marksLine(d.classId)
 		if marks ~= "" then table.insert(notes, marks .. ".") end

@@ -261,6 +261,12 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 	cam.FieldOfView = 70
 	local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 	if hum then cam.CameraSubject = hum end
+	-- start behind the hero, facing where they face, not where the last shot looked
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if root then
+		local flat = root.CFrame.LookVector
+		cam.CFrame = CFrame.lookAt(root.Position - flat * 12 + Vector3.new(0, 6, 0), root.Position + Vector3.new(0, 2, 0))
+	end
 	fade.BackgroundTransparency = 0
 	title.TextTransparency = 1
 	skip.Visible = false

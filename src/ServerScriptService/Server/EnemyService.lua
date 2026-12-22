@@ -85,6 +85,12 @@ end
 function EnemyService:Init(s)
 	services = s
 	EnemyMoves:Init(s, EnemyService)
+	-- foes pass over flagstones and rubble instead of catching on the edges
+	local PhysicsService = game:GetService("PhysicsService")
+	for _, g in { "Foes", "LowDecor" } do
+		if not PhysicsService:IsCollisionGroupRegistered(g) then PhysicsService:RegisterCollisionGroup(g) end
+	end
+	PhysicsService:CollisionGroupSetCollidable("Foes", "LowDecor", false)
 	local folder = workspace:FindFirstChild("Enemies")
 	if not folder then
 		folder = Instance.new("Folder")
@@ -241,6 +247,7 @@ local function buildRig(def, scaledHealth: number): Model
 	body.Material = Enum.Material.SmoothPlastic
 	body.Anchored = false
 	body.CanCollide = true
+	body.CollisionGroup = "Foes"
 	body.Parent = model
 
 	local hum = Instance.new("Humanoid")
@@ -668,6 +675,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		if def.IsBoss then task.wait(2) end
 		local hum = model:FindFirstChildOfClass("Humanoid") :: Humanoid
 		local root = model.PrimaryPart
+		if not root then return end -- it died before it got to think
 		local nextAttack = 0
 		local ranged = def.Ranged == true
 		local attackRange = def.AttackRange
@@ -796,6 +804,20 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			holdSince = now - (pressed and 0.8 or 2.4) -- boxed in: look again in 0.8s
 			return false
 		end
+		-- caught on something: hop, and take the path around for a while
+		local movedFrom, movedAt = root.Position, os.clock()
+		local detourUntil = 0
+		local function unstick(wantsToMove: boolean)
+			local now = os.clock()
+			if not wantsToMove or hum.WalkSpeed <= 0 or Util.flatDistance(root.Position, movedFrom) > 1.5 then
+				movedFrom, movedAt = root.Position, now
+			elseif now - movedAt > 1.2 then
+				movedAt = now
+				detourUntil = now + 2
+				wps = nil
+				if not def.IsBoss then hum.Jump = true end
+			end
+		end
 		-- a foe shot from far off goes for whoever did it, and hurries
 		local lastHealth = hum.Health
 		local sniper: Player? = nil
@@ -866,6 +888,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 				local pressed = dist <= GameConfig.CampReach and isCamping(target, troot.Position)
 				setPace(farRoot and GameConfig.SnipeSpeedMult or (pressed and GameConfig.CampSpeedMult or 1))
 				local see = sees(troot)
+				unstick(dist > attackRange + 1)
 
 				-- special move when it is ready, the hero is in sight and the situation fits
 				if see and behavior and behavior ~= "split"
@@ -909,7 +932,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					end
 				else
 					-- melee: walk in (round walls when needed) and hit on contact
-					if see then approach(troot, dist) else chase(troot, false) end
+					if see and os.clock() >= detourUntil then approach(troot, dist) else chase(troot, false) end
 					if see and dist <= attackRange and os.clock() >= nextAttack then
 						nextAttack = os.clock() + cooldown() + windup
 						if not telegraph() or not troot.Parent then continue end

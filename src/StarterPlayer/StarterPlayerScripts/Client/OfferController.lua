@@ -171,7 +171,9 @@ local function offerLoop()
 			Net:Get(Net.Names.StoreAction):FireServer({ op = "sync" })
 		end
 		local inRun = ctx and ctx.state and ctx.state.inRun
-		if inRun then
+		-- nobody is sold anything before they have played a run
+		local new = not (ctx and ctx.profile) or (ctx.profile.totalRuns or 0) < 1
+		if inRun or new then
 			inCastleFor = 0
 			nextAt = FIRST_OFFER_DELAY
 		else

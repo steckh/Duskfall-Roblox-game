@@ -198,6 +198,63 @@ function GearService:Salvage(player: Player, id: string)
 	sync(player)
 end
 
+-- put the strongest piece of the stash in every slot
+function GearService:WearBest(player: Player, classId: string)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile or not Classes[classId] or not profile.UnlockedClasses[classId] then return end
+	local g = gearOf(profile)
+	local loadout = g.Equip[classId] or {}
+	g.Equip[classId] = loadout
+	local best, changed = {}, 0
+	for _, item in g.Stash do
+		local base = Gear.BASES[item.base]
+		if base then
+			local b = best[base.Slot]
+			local score = Gear.score(item)
+			-- a tie keeps what is worn
+			if not b or score > b.score or (score == b.score and loadout[base.Slot] == item.id) then
+				best[base.Slot] = { id = item.id, score = score }
+			end
+		end
+	end
+	for slot, b in best do
+		if loadout[slot] ~= b.id then
+			loadout[slot] = b.id
+			changed += 1
+		end
+	end
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = changed > 0 and ("%d %s changed for something better"):format(changed, changed == 1 and "piece" or "pieces") or "Already wearing the best you have", rarity = "Common",
+	})
+	publishLook(player)
+	sync(player)
+end
+
+-- melt down every plain piece nobody wears (Gear.isSpare)
+function GearService:SalvageSpares(player: Player)
+	if services.RunManager:GetRunState(player) then return end
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	local g = gearOf(profile)
+	local worn = {}
+	for _, loadout in g.Equip do for _, id in loadout do worn[id] = true end end
+	local count, value = 0, 0
+	for i = #g.Stash, 1, -1 do
+		local item = g.Stash[i]
+		if Gear.isSpare(item, worn) then
+			count += 1
+			value += Gear.salvageValue(item)
+			table.remove(g.Stash, i)
+		end
+	end
+	if count == 0 then return end
+	profile.Echoes += value
+	if services.Analytics then services.Analytics:Echoes(player, value, "Salvage", "Salvage") end
+	Net:Get(Net.Names.Notify):FireClient(player, { text = ("Salvaged %d pieces for %d Echoes"):format(count, value), rarity = "Common" })
+	sync(player)
+end
+
 -- reroll a piece's bonus stats for Echoes
 function GearService:Reforge(player: Player, id: string)
 	if services.RunManager:GetRunState(player) then return end
@@ -276,6 +333,10 @@ function GearService:Init(s)
 			GearService:Upgrade(player, a)
 		elseif action == "salvage" and typeof(a) == "string" then
 			GearService:Salvage(player, a)
+		elseif action == "best" and typeof(a) == "string" then
+			GearService:WearBest(player, a)
+		elseif action == "spares" then
+			GearService:SalvageSpares(player)
 		elseif action == "reforge" and typeof(a) == "string" then
 			GearService:Reforge(player, a)
 		elseif action == "buy" and typeof(a) == "string" then

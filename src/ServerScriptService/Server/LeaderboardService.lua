@@ -9,6 +9,7 @@
 
 local Players = game:GetService("Players")
 local DataStoreService = game:GetService("DataStoreService")
+local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 
 local LeaderboardService = {}
 local services
@@ -166,7 +167,7 @@ end
 
 function LeaderboardService:Init(s)
 	services = s
-	local ok, st = pcall(function() return DataStoreService:GetOrderedDataStore(STORE_NAME) end)
+	local ok, st = pcall(function() return DataStoreService:GetOrderedDataStore(GameConfig.StorePrefix .. STORE_NAME) end)
 	store = ok and st or nil
 	pcall(build, CFrame.lookAt(BOARD_POS, BOARD_POS + Vector3.new(-1, 0, 0)), workspace)
 	Players.PlayerRemoving:Connect(function(p) sent[p.UserId] = nil end)

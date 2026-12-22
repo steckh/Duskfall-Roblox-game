@@ -129,6 +129,7 @@ on(Net.Names.RunEnded, function(d)
 end)
 local introChecked = false
 on(Net.Names.ProfileSync, function(profile)
+	ctx.profile = profile
 	UIController:RefreshHub(profile)
 	Tutorial:SetProfile(profile)
 	HubBanter:SetProfile(profile)

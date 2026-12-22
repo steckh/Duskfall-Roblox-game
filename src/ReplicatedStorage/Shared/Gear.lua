@@ -435,6 +435,23 @@ Gear.OUTFITS = {
 	Tempest = { Chest = "Cloth", Boots = "Cloth" },
 }
 
+-- how good a piece is, for "Wear the best": every stat against a typical roll
+-- of that stat, so a big number of a cheap stat doesn't win
+function Gear.score(item): number
+	local n = 0
+	for _, st in Gear.statsOf(item) do
+		local def = Gear.STATS[st.s]
+		if def then n += st.v / ((def.lo + def.hi) / 2) end
+	end
+	return n
+end
+
+-- safe to melt down in bulk: plain, never upgraded, and not one of `worn` ids
+function Gear.isSpare(item, worn: { [string]: any }): boolean
+	return (item.rarity == "Common" or item.rarity == "Uncommon") and (item.plus or 0) == 0
+		and not item.unique and not item.set and not worn[item.id]
+end
+
 -- the GearLook string for a hero in just their own outfit
 function Gear.outfitLook(classId: string): string
 	local parts = {}

@@ -51,7 +51,7 @@ local function dummyBase(): Model?
 			d:Destroy()
 		end
 	end
-	for _, n in { "EquippedArmor", "EquippedWeapon", "EquippedOffhand", "EquippedShield", "CosmeticAuraShell" } do
+	for _, n in { "HeroBody", "EquippedArmor", "EquippedWeapon", "EquippedOffhand", "EquippedShield", "CosmeticAuraShell" } do
 		local o = base:FindFirstChild(n)
 		if o then o:Destroy() end
 	end
@@ -426,7 +426,7 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 		if h.unlocked and Classes[h.id] then table.insert(heroes, h) end
 	end
 	local gap, footer, top = 12, 124, small and 58 or 128
-	local cardH = math.min(400, c.Y - top - footer - 16)
+	local cardH = math.min(460, c.Y - top - footer - 16)
 	local cardW = math.clamp((c.X - 48 - gap * (#heroes - 1)) / math.max(#heroes, 1), 150, 220)
 	local rowW = #heroes * (cardW + gap) - gap
 	local viewW = math.min(rowW + 8, c.X - 32)
@@ -435,9 +435,9 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 		Size = UDim2.fromOffset(viewW, cardH + 8), CanvasSize = UDim2.fromOffset(rowW + 8, 0), ScrollingDirection = Enum.ScrollingDirection.X,
 		ScrollBarThickness = rowW + 8 > viewW and 4 or 0, ScrollBarImageColor3 = COL.stroke, Parent = overlay,
 	}, { UIKit.list(gap, true), UIKit.pad(4) })
-	local about = UIKit.text(overlay, "", "small", {
+	local about = UIKit.text(overlay, "", small and "small" or "body", {
 		TextColor3 = COL.text, TextWrapped = true, RichText = true, TextXAlignment = Enum.TextXAlignment.Center, AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -76), Size = UDim2.fromOffset(math.min(640, c.X - 48), 42),
+		Position = UDim2.new(0.5, 0, 1, -76), Size = UDim2.fromOffset(math.min(860, c.X - 48), 44),
 	})
 	local go
 	go = UIKit.button(overlay, "", "primary", UDim2.fromOffset(320, 56), UDim2.new(0.5, -160, 1, -68), function()

@@ -1583,6 +1583,25 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	door.Parent = model
 	exitRoom.exitDoor = door
 
+	-- foes walk on square bodies that catch on any raised edge, and stood stuck
+	-- on flagstones and rubble. Whatever lies low on the floor lets them through;
+	-- heroes still step on it (see EnemyService:Init).
+	local ground = origin.Y + 1.5
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") and d.CanCollide then
+			local top = d.Position.Y + d.Size.Y / 2 - ground
+			if top > 0.02 and top < 3.2 then d.CollisionGroup = "LowDecor" end
+		end
+	end
+	-- one level for every lamp: softer and a little wider, so whatever stands
+	-- under one keeps its own colours (the stone itself is lighter, see Theme)
+	for _, d in model:GetDescendants() do
+		if d:IsA("PointLight") then
+			d.Brightness *= 0.6
+			d.Range = math.min(d.Range * 1.15, 60)
+			d.Color = d.Color:Lerp(Color3.fromRGB(255, 226, 200), 0.3)
+		end
+	end
 	SceneOptimizer.optimize(model)
 	model.Parent = workspace
 

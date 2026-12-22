@@ -24,7 +24,6 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
-local Classes = require(ReplicatedStorage.Shared.Classes)
 
 local player = Players.LocalPlayer
 local EquipmentController = {}
@@ -36,6 +35,7 @@ local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local WeaponAuraFX = require(ReplicatedStorage.Shared.WeaponAuraFX)
 local PerfController = require(script.Parent.PerfController)
+local HeroBody = require(script.Parent.HeroBody)
 
 local function makePart(name, size, color, material): BasePart
 	local p = Instance.new("Part")
@@ -106,7 +106,7 @@ end
 local BLADE_GRIP = CFrame.new(0, -0.3, -0.05) * CFrame.Angles(rad(-105), 0, 0)
 local HAND_GRIP = CFrame.new(0, -1, 0) * CFrame.Angles(rad(90), 0, 0)
 
-local function buildWeapon(hand: BasePart, family: string, weaponId: string?, name: string?): Model
+local function buildWeapon(char: Model, hand: BasePart, family: string, weaponId: string?, name: string?): Model
 	local model = Instance.new("Model")
 	model.Name = name or "EquippedWeapon"
 	local g = GRIPS[family] or GRIPS.Sword
@@ -114,7 +114,7 @@ local function buildWeapon(hand: BasePart, family: string, weaponId: string?, na
 	local handle = makePart("Handle", Vector3.new(0.3, 1, 0.3), Color3.fromRGB(80, 55, 35), Enum.Material.Wood)
 	handle.Transparency = 1
 	handle.Parent = model
-	weld(hand, handle, g.hold == "blade" and BLADE_GRIP or HAND_GRIP)
+	weld(hand, handle, HeroBody.grip(hand) * (g.hold == "blade" and BLADE_GRIP or HAND_GRIP))
 
 	local built = WeaponModels.build(weaponId, g.len, family)
 	local body = built.PrimaryPart :: BasePart
@@ -135,7 +135,7 @@ local function buildWeapon(hand: BasePart, family: string, weaponId: string?, na
 	weld(handle, body, offset)
 	built.Parent = model
 
-	model.Parent = hand.Parent
+	model.Parent = char
 	return model
 end
 
@@ -558,18 +558,8 @@ end
 
 -- ===== armor ===============================================================
 -- The character's GearLook attribute ("Helm=Iron:Rare:SetId;Chest=...") is
--- set by the server from the hero's worn gear. Each piece is a few simple
--- parts welded over the body: the base's look picks colour and material, and
--- the rarity (or set) colours the trim.
-local LOOKS = {
-	Leather = { color = Color3.fromRGB(112, 76, 48), mat = Enum.Material.Leather },
-	Iron = { color = Color3.fromRGB(112, 118, 130), mat = Enum.Material.Metal },
-	Cloth = { color = Color3.fromRGB(64, 56, 82), mat = Enum.Material.Fabric },
-	Gem = { color = Color3.fromRGB(200, 200, 210), mat = Enum.Material.Neon },
-	Bone = { color = Color3.fromRGB(222, 212, 186), mat = Enum.Material.Limestone },
-	Gilded = { color = Color3.fromRGB(190, 146, 58), mat = Enum.Material.Metal },
-	Crystal = { color = Color3.fromRGB(170, 120, 240), mat = Enum.Material.Glass },
-}
+-- set by the server from the hero's worn gear. The rarity (or set) colours the
+-- shimmer of a Legendary or set piece.
 local RARITY_TRIM = {
 	Common = Color3.fromRGB(150, 140, 125), Uncommon = Color3.fromRGB(110, 200, 110),
 	Rare = Color3.fromRGB(90, 160, 255), Epic = Color3.fromRGB(180, 100, 255), Legendary = Color3.fromRGB(255, 196, 70),
@@ -592,436 +582,12 @@ local function parseLook(text: any): { [string]: { look: string, rarity: string,
 	return out
 end
 
-local function piece(model: Model, attach: BasePart, name: string, size: Vector3, color: Color3, mat: Enum.Material, offset: CFrame, shape: Enum.PartType?)
-	local p = makePart(name, size, color, mat)
-	if shape then (p :: Part).Shape = shape end
-	p.CastShadow = false
-	p.Parent = model
-	weld(attach, p, offset)
-	return p
-end
-
-local function buildArmor(char: Model)
-	local old = char:FindFirstChild("EquippedArmor")
-	if old then old:Destroy() end
-	local worn = parseLook(char:GetAttribute("GearLook"))
-	local model = Instance.new("Model")
-	model.Name = "EquippedArmor"
-	local function part(n: string): BasePart?
-		return char:FindFirstChild(n) :: BasePart?
-	end
-	local heroClass = Classes[char:GetAttribute("HeroOutfit") or ""]
-	local classCol = heroClass and heroClass.Color or RARITY_TRIM.Common
-	local function style(w)
-		local l = LOOKS[w.look] or LOOKS.Leather
-		if w.rarity == "Class" then
-			-- the hero's own outfit: cloth takes the class colour, trims match it
-			if w.look == "Cloth" then
-				l = { color = classCol:Lerp(Color3.new(0, 0, 0), 0.45), mat = Enum.Material.Fabric }
-			end
-			return l, classCol:Lerp(Color3.fromRGB(200, 190, 170), 0.35), Enum.Material.Metal
-		end
-		local trim = (w.set and SET_TRIM[w.set]) or RARITY_TRIM[w.rarity] or RARITY_TRIM.Common
-		-- trims are polished metal; only small accents (eyes, gems) glow
-		local trimMat = Enum.Material.Metal
-		return l, trim, trimMat
-	end
-
-	local BALL, CYL = Enum.PartType.Ball, Enum.PartType.Cylinder
-	local dark = function(c: Color3, k: number) return c:Lerp(Color3.new(0, 0, 0), k) end
-
-	-- ===== helm =====
-	local head = part("Head")
-	local helm = worn.Helm
-	if helm and head then
-		local l, trim, trimMat = style(helm)
-		local hs = head.Size
-		local d = math.max(hs.X, hs.Z) * 1.18
-		if helm.look == "Crystal" then
-			-- a circlet of shards instead of a dome
-			piece(model, head, "Circlet", Vector3.new(hs.Y * 0.12, d * 0.98, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.32, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-			for i = 0, 4 do
-				local a = math.rad(-60 + i * 30)
-				piece(model, head, "Shard", Vector3.new(hs.X * 0.12, hs.Y * (i == 2 and 0.6 or 0.38), hs.X * 0.12), l.color, Enum.Material.Neon,
-					CFrame.Angles(0, a, 0) * CFrame.new(0, hs.Y * 0.55, -d * 0.48) * CFrame.Angles(math.rad(-12), 0, math.rad(45)))
-			end
-			piece(model, head, "BrowGem", Vector3.new(hs.X * 0.16, hs.X * 0.16, hs.X * 0.16), Color3.new(1, 1, 1), Enum.Material.Neon,
-				CFrame.new(0, hs.Y * 0.32, -d * 0.5) * CFrame.Angles(0, 0, math.rad(45)))
-		elseif helm.look == "Cloth" then
-			-- a deep hood with a shadowed face opening and a trim band
-			piece(model, head, "Hood", Vector3.new(d * 1.1, hs.Y * 1.18, d * 1.12), l.color, l.mat, CFrame.new(0, hs.Y * 0.12, hs.Z * 0.12), BALL)
-			piece(model, head, "HoodPeak", Vector3.new(d * 0.5, hs.Y * 0.5, d * 0.5), l.color, l.mat, CFrame.new(0, hs.Y * 0.5, hs.Z * 0.3) * CFrame.Angles(math.rad(35), 0, 0), BALL)
-			piece(model, head, "HoodRim", Vector3.new(hs.Y * 0.1, d * 0.92, d * 0.92), trim, trimMat,
-				CFrame.new(0, 0, -hs.Z * 0.28) * CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, 0), CYL)
-			piece(model, head, "HoodDrape", Vector3.new(d * 0.9, hs.Y * 0.5, 0.12), l.color, l.mat, CFrame.new(0, -hs.Y * 0.55, hs.Z * 0.45))
-		else
-			piece(model, head, "HelmDome", Vector3.new(d, hs.Y * 0.95, d), l.color, l.mat, CFrame.new(0, hs.Y * 0.28, 0), BALL)
-			piece(model, head, "HelmBand", Vector3.new(d * 0.98, hs.Y * 0.16, d * 0.98), trim, trimMat, CFrame.new(0, hs.Y * 0.1, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-			-- a ridge over the crown
-			piece(model, head, "Ridge", Vector3.new(hs.X * 0.1, hs.Y * 0.2, d * 0.95), dark(l.color, 0.15), l.mat, CFrame.new(0, hs.Y * 0.72, 0))
-			if helm.look ~= "Leather" then
-				-- cheek guards
-				for side = -1, 1, 2 do
-					piece(model, head, "Cheek", Vector3.new(hs.X * 0.1, hs.Y * 0.55, hs.Z * 0.5), l.color, l.mat,
-						CFrame.new(side * d * 0.46, -hs.Y * 0.18, -hs.Z * 0.12) * CFrame.Angles(0, 0, math.rad(side * 6)))
-				end
-			else
-				-- ear flaps
-				for side = -1, 1, 2 do
-					piece(model, head, "Flap", Vector3.new(hs.X * 0.08, hs.Y * 0.45, hs.Z * 0.35), dark(l.color, 0.1), l.mat,
-						CFrame.new(side * d * 0.47, -hs.Y * 0.15, hs.Z * 0.05))
-				end
-			end
-			if helm.look == "Iron" then
-				piece(model, head, "Nasal", Vector3.new(hs.X * 0.1, hs.Y * 0.5, hs.Z * 0.08), l.color, l.mat, CFrame.new(0, -hs.Y * 0.05, -d * 0.5))
-				for k = -1, 1, 2 do
-					piece(model, head, "Rivet", Vector3.new(0.14, 0.14, 0.14), trim, trimMat, CFrame.new(k * d * 0.3, hs.Y * 0.1, -d * 0.44), BALL)
-				end
-			elseif helm.look == "Bone" then
-				-- curling horns and a jaw
-				for side = -1, 1, 2 do
-					piece(model, head, "Horn", Vector3.new(hs.X * 0.18, hs.Y * 0.62, hs.X * 0.18), l.color, l.mat,
-						CFrame.new(side * d * 0.42, hs.Y * 0.62, 0) * CFrame.Angles(0, 0, math.rad(-side * 35)))
-					piece(model, head, "HornMid", Vector3.new(hs.X * 0.14, hs.Y * 0.4, hs.X * 0.14), l.color, l.mat,
-						CFrame.new(side * d * 0.64, hs.Y * 0.95, hs.Z * 0.05) * CFrame.Angles(0, 0, math.rad(-side * 60)))
-					piece(model, head, "HornTip", Vector3.new(hs.X * 0.1, hs.Y * 0.3, hs.X * 0.1), trim, trimMat,
-						CFrame.new(side * d * 0.8, hs.Y * 1.15, hs.Z * 0.1) * CFrame.Angles(0, 0, math.rad(-side * 85)))
-				end
-				-- glowing eye slits
-				for side = -1, 1, 2 do
-					piece(model, head, "Eye", Vector3.new(hs.X * 0.16, hs.Y * 0.06, 0.05), trim, Enum.Material.Neon, CFrame.new(side * hs.X * 0.2, hs.Y * 0.1, -d * 0.51))
-				end
-			elseif helm.look == "Gilded" then
-				-- a crest, a visor slit and a plume
-				piece(model, head, "Crest", Vector3.new(hs.X * 0.12, hs.Y * 0.4, d * 0.9), trim, trimMat, CFrame.new(0, hs.Y * 0.82, 0))
-				piece(model, head, "Visor", Vector3.new(d * 0.8, hs.Y * 0.08, hs.Z * 0.1), Color3.fromRGB(20, 16, 12), Enum.Material.SmoothPlastic, CFrame.new(0, hs.Y * 0.08, -d * 0.5))
-				for k = 0, 4 do
-					piece(model, head, "Plume", Vector3.new(hs.X * 0.14, hs.Y * 0.5, hs.X * 0.28), Color3.fromRGB(150, 28, 36), Enum.Material.Fabric,
-						CFrame.new(0, hs.Y * (0.95 + math.sin(k / 4 * math.pi) * 0.18), d * (-0.3 + k * 0.17)) * CFrame.Angles(math.rad(-30 + k * 18), 0, 0))
-				end
-			end
-		end
-		-- hair and hats would poke through the helm
-		for _, acc in char:GetChildren() do
-			if acc:IsA("Accessory") then
-				local at = acc.AccessoryType
-				if at == Enum.AccessoryType.Hair or at == Enum.AccessoryType.Hat then
-					local h = acc:FindFirstChild("Handle") :: BasePart?
-					if h and not h:GetAttribute("HelmHid") then
-						h:SetAttribute("HelmHid", h.Transparency)
-						h.Transparency = 1
-					end
-				end
-			end
-		end
-	else
-		-- no helm: show anything a helm hid
-		for _, d in char:GetDescendants() do
-			if d:IsA("BasePart") and d:GetAttribute("HelmHid") ~= nil then
-				d.Transparency = d:GetAttribute("HelmHid")
-				d:SetAttribute("HelmHid", nil)
-			end
-		end
-	end
-
-	-- ===== chest: cuirass, plates down the belly, tassets, layered pauldrons =====
-	local torso = part("UpperTorso") or part("Torso")
-	local lower = part("LowerTorso")
-	local chest = worn.Chest
-	if chest and torso then
-		local l, trim, trimMat = style(chest)
-		local ts = torso.Size
-		local hard = chest.look == "Iron" or chest.look == "Gilded" or chest.look == "Bone" or chest.look == "Crystal"
-		piece(model, torso, "Cuirass", Vector3.new(ts.X * 1.08, ts.Y * 0.92, ts.Z * 1.18), l.color, l.mat, CFrame.new(0, ts.Y * 0.02, 0))
-		-- the gorget around the neck
-		piece(model, torso, "Gorget", Vector3.new(ts.Z * 0.9, ts.X * 0.62, ts.X * 0.62), trim, trimMat,
-			CFrame.new(0, ts.Y * 0.46, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-		if hard then
-			-- a raised breastplate with a centre ridge
-			piece(model, torso, "Breast", Vector3.new(ts.X * 0.86, ts.Y * 0.5, ts.Z * 0.3), dark(l.color, -0.05), l.mat, CFrame.new(0, ts.Y * 0.16, -ts.Z * 0.5))
-			piece(model, torso, "Keel", Vector3.new(ts.X * 0.08, ts.Y * 0.5, ts.Z * 0.12), trim, trimMat, CFrame.new(0, ts.Y * 0.16, -ts.Z * 0.66))
-			-- overlapping plates down the belly
-			for k = 0, 2 do
-				piece(model, torso, "Lame", Vector3.new(ts.X * (1.02 - k * 0.06), ts.Y * 0.1, ts.Z * 1.24), dark(l.color, 0.08 + k * 0.05), l.mat,
-					CFrame.new(0, -ts.Y * (0.12 + k * 0.11), 0))
-			end
-		else
-			-- leather: a strap across the chest with a buckle
-			piece(model, torso, "Strap", Vector3.new(ts.X * 0.16, ts.Y * 1.25, ts.Z * 1.26), dark(l.color, 0.3), Enum.Material.Leather,
-				CFrame.new(0, 0, 0) * CFrame.Angles(0, 0, math.rad(38)))
-			piece(model, torso, "Buckle", Vector3.new(0.3, 0.3, 0.1), trim, trimMat, CFrame.new(-ts.X * 0.06, ts.Y * 0.05, -ts.Z * 0.64))
-		end
-		piece(model, torso, "Belt", Vector3.new(ts.X * 1.12, ts.Y * 0.14, ts.Z * 1.26), dark(trim, 0.25), trimMat, CFrame.new(0, -ts.Y * 0.42, 0))
-		piece(model, torso, "BeltPlate", Vector3.new(ts.X * 0.2, ts.Y * 0.16, 0.1), trim, trimMat, CFrame.new(0, -ts.Y * 0.42, -ts.Z * 0.64))
-		-- tassets hanging over the hips
-		local hip = lower or torso
-		local hy = lower and 0 or -ts.Y * 0.5
-		local hsz = hip.Size
-		for _, f in { { 0, -1 }, { -1, 0 }, { 1, 0 }, { 0, 1 } } do
-			local wide = f[1] == 0
-			piece(model, hip, "Tasset", Vector3.new(wide and hsz.X * 0.7 or 0.12, hsz.Y * 2.1, wide and 0.12 or hsz.Z * 0.75),
-				(f[2] == 1 and chest.look == "Gilded") and Color3.fromRGB(130, 26, 34) or dark(l.color, 0.12), l.mat,
-				CFrame.new(f[1] * hsz.X * 0.56, hy - hsz.Y * 0.75, f[2] * hsz.Z * 0.6) * CFrame.Angles(math.rad(f[2] * 8), 0, math.rad(-f[1] * 8)))
-		end
-		if chest.look == "Gilded" or chest.look == "Cloth" then
-			-- a cape down the back, longer than before
-			local capeCol = chest.look == "Gilded" and Color3.fromRGB(130, 26, 34) or l.color
-			piece(model, torso, "Cape", Vector3.new(ts.X * 1.05, ts.Y * 2.6, 0.08), capeCol, Enum.Material.Fabric, CFrame.new(0, -ts.Y * 0.75, ts.Z * 0.66) * CFrame.Angles(math.rad(-8), 0, 0))
-			piece(model, torso, "CapeTrim", Vector3.new(ts.X * 1.07, ts.Y * 0.1, 0.1), trim, trimMat, CFrame.new(0, -ts.Y * 2.02, ts.Z * 0.85) * CFrame.Angles(math.rad(-8), 0, 0))
-		elseif chest.look == "Bone" then
-			for k = 0, 2 do
-				piece(model, torso, "Rib", Vector3.new(ts.X * 1.14, ts.Y * 0.07, 0.12), l.color, l.mat, CFrame.new(0, ts.Y * (0.22 - k * 0.18), -ts.Z * 0.68))
-			end
-			piece(model, torso, "Spine", Vector3.new(ts.X * 0.14, ts.Y * 1.0, 0.16), l.color, l.mat, CFrame.new(0, 0, ts.Z * 0.66))
-		elseif chest.look == "Crystal" then
-			piece(model, torso, "Core", Vector3.new(0.5, 0.5, 0.5), Color3.new(1, 1, 1), Enum.Material.Neon, CFrame.new(0, ts.Y * 0.16, -ts.Z * 0.7) * CFrame.Angles(0, 0, math.rad(45)))
-		end
-		for side = -1, 1, 2 do
-			local arm = part(side < 0 and "LeftUpperArm" or "RightUpperArm") or part(side < 0 and "Left Arm" or "Right Arm")
-			if arm then
-				local as = arm.Size
-				local up = arm.Name:find("Upper") and as.Y * 0.32 or as.Y * 0.38
-				-- layered pauldron: a dome and two lames stepping down the arm
-				piece(model, arm, "Pauldron", Vector3.new(as.X * 1.75, as.X * 1.2, as.Z * 1.75), l.color, l.mat, CFrame.new(side * as.X * 0.12, up, 0), BALL)
-				for k = 1, (hard and 2 or 1) do
-					piece(model, arm, "Lame", Vector3.new(as.X * (1.5 - k * 0.12), as.X * 0.22, as.Z * (1.5 - k * 0.12)), dark(l.color, 0.08 * k), l.mat,
-						CFrame.new(side * as.X * 0.14, up - as.X * (0.28 + k * 0.24), 0) * CFrame.Angles(0, 0, math.rad(side * 12)))
-				end
-				piece(model, arm, "PauldronTrim", Vector3.new(as.X * 1.55, as.X * 0.16, as.Z * 1.55), trim, trimMat, CFrame.new(side * as.X * 0.12, up - as.X * 0.25, 0))
-				if chest.look == "Bone" then
-					for k = -1, 1 do
-						piece(model, arm, "Spike", Vector3.new(as.X * 0.18, as.X * 0.75, as.X * 0.18), l.color, l.mat,
-							CFrame.new(side * as.X * 0.3, up + as.X * 0.55, k * as.Z * 0.35) * CFrame.Angles(0, 0, math.rad(-side * 25)))
-					end
-				elseif chest.look == "Crystal" then
-					piece(model, arm, "Shard", Vector3.new(as.X * 0.3, as.X * 0.95, as.X * 0.3), l.color, Enum.Material.Neon,
-						CFrame.new(side * as.X * 0.35, up + as.X * 0.6, 0) * CFrame.Angles(0, 0, math.rad(-side * 20)))
-				elseif chest.look == "Gilded" then
-					piece(model, arm, "Fin", Vector3.new(as.X * 0.1, as.X * 0.45, as.Z * 1.0), trim, trimMat, CFrame.new(side * as.X * 0.25, up + as.X * 0.55, 0))
-				end
-			end
-		end
-	end
-
-	-- ===== gloves: bracer, flared cuff, knuckle plate =====
-	local gloves = worn.Gloves
-	if gloves then
-		local l, trim, trimMat = style(gloves)
-		for _, n in { "LeftLowerArm", "RightLowerArm", "Left Arm", "Right Arm" } do
-			local arm = part(n)
-			if arm and (n:find("Lower") or not part("LeftLowerArm")) then
-				local as = arm.Size
-				local r15 = n:find("Lower") ~= nil
-				local y = r15 and -as.Y * 0.1 or -as.Y * 0.28
-				piece(model, arm, "Bracer", Vector3.new(as.X * 1.18, as.Y * (r15 and 0.7 or 0.36), as.Z * 1.18), l.color, l.mat, CFrame.new(0, y, 0))
-				piece(model, arm, "Cuff", Vector3.new(as.X * 1.4, as.Y * 0.14, as.Z * 1.4), dark(l.color, 0.12), l.mat, CFrame.new(0, y + as.Y * (r15 and 0.36 or 0.18), 0))
-				piece(model, arm, "BracerTrim", Vector3.new(as.X * 1.24, as.Y * 0.08, as.Z * 1.24), trim, trimMat, CFrame.new(0, y - as.Y * (r15 and 0.2 or 0.1), 0))
-				local hand = part(n:find("Left") and "LeftHand" or "RightHand")
-				if hand then
-					local hz = hand.Size
-					piece(model, hand, "Knuckle", Vector3.new(hz.X * 1.12, hz.Y * 0.5, hz.Z * 1.15), dark(l.color, 0.05), l.mat, CFrame.new(0, hz.Y * 0.05, 0))
-				end
-			end
-		end
-	end
-
-	-- ===== boots: greave, knee cop, toe cap =====
-	local boots = worn.Boots
-	if boots then
-		local l, trim, trimMat = style(boots)
-		for _, n in { "LeftLowerLeg", "RightLowerLeg", "Left Leg", "Right Leg" } do
-			local leg = part(n)
-			if leg and (n:find("Lower") or not part("LeftLowerLeg")) then
-				local ls = leg.Size
-				local r15 = n:find("Lower") ~= nil
-				local y = r15 and -ls.Y * 0.05 or -ls.Y * 0.28
-				piece(model, leg, "Greave", Vector3.new(ls.X * 1.16, ls.Y * (r15 and 0.85 or 0.42), ls.Z * 1.16), l.color, l.mat, CFrame.new(0, y, 0))
-				piece(model, leg, "GreaveTrim", Vector3.new(ls.X * 1.22, ls.Y * 0.08, ls.Z * 1.22), trim, trimMat, CFrame.new(0, y + ls.Y * (r15 and 0.4 or 0.2), 0))
-				if boots.look ~= "Cloth" and boots.look ~= "Leather" then
-					piece(model, leg, "KneeCop", Vector3.new(ls.X * 0.7, ls.X * 0.7, ls.X * 0.5), dark(l.color, -0.05), l.mat,
-						CFrame.new(0, r15 and ls.Y * 0.48 or ls.Y * 0.05, -ls.Z * 0.5), BALL)
-				end
-				local foot = part(n:find("Left") and "LeftFoot" or "RightFoot")
-				if foot then
-					local fz = foot.Size
-					piece(model, foot, "Sabaton", Vector3.new(fz.X * 1.15, fz.Y * 1.15, fz.Z * 1.12), dark(l.color, 0.1), l.mat, CFrame.new(0, 0, -fz.Z * 0.04))
-				end
-			end
-		end
-	end
-
-	-- legendary or set pieces shimmer
-	for _, w in worn do
-		if w.rarity == "Legendary" or w.set then
-			local _, trim = style(w)
-			if torso and not model:FindFirstChild("ArmorGlow") then
-				local pe = Instance.new("ParticleEmitter")
-				pe.Name = "ArmorGlow"
-				pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
-				pe.Color = ColorSequence.new(trim)
-				pe.LightEmission = 1; pe.LightInfluence = 0
-				pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.18), NumberSequenceKeypoint.new(1, 0) })
-				pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 1) })
-				pe.Lifetime = NumberRange.new(0.8, 1.4); pe.Rate = 4; pe.Speed = NumberRange.new(0.2, 0.6)
-				pe.Shape = Enum.ParticleEmitterShape.Box
-				pe.Parent = torso
-				pe.Name = "ArmorGlow"
-				model:SetAttribute("Glow", true)
-				-- removed with the armor model
-				model.Destroying:Connect(function() pe:Destroy() end)
-			end
-			break
-		end
-	end
-
-	local charm = worn.Charm
-	if charm and torso then
-		local _, trim = style(charm)
-		local ts = torso.Size
-		local gem = piece(model, torso, "Charm", Vector3.new(0.34, 0.34, 0.34), trim, Enum.Material.Neon,
-			CFrame.new(0, ts.Y * 0.22, -ts.Z * (chest and 0.62 or 0.52)) * CFrame.Angles(0, 0, math.rad(45)))
-		local light = Instance.new("PointLight")
-		light.Color = trim
-		light.Range = 5
-		light.Brightness = 0.8
-		light.Parent = gem
-	end
-
-	-- ===== class extras: what makes each hero read at a glance =====
-	local cls = heroClass and heroClass.Id
-	local hip = part("LowerTorso") or torso
-	local function hideHeadwear()
-		for _, acc in char:GetChildren() do
-			if acc:IsA("Accessory") then
-				local at = acc.AccessoryType
-				if at == Enum.AccessoryType.Hair or at == Enum.AccessoryType.Hat then
-					local h = acc:FindFirstChild("Handle") :: BasePart?
-					if h and h:GetAttribute("HelmHid") == nil then
-						h:SetAttribute("HelmHid", h.Transparency)
-						h.Transparency = 1
-					end
-				end
-			end
-		end
-	end
-	-- a long robe from the waist to the ankles (casters)
-	local function robe(col: Color3, trimCol: Color3)
-		if not hip then return end
-		local hs = hip.Size
-		local legs = part("LeftUpperLeg") or part("Left Leg")
-		local len = legs and (legs.Size.Y * (part("LeftLowerLeg") and 2.1 or 1.0)) or 2
-		local top = (part("LowerTorso") and 0) or -hs.Y * 0.5
-		for k = 0, 3 do
-			local w = 1.15 + k * 0.1
-			piece(model, hip, "Robe", Vector3.new(hs.X * w, len / 4 + 0.05, hs.Z * (w + 0.15)), dark(col, k * 0.04), Enum.Material.Fabric,
-				CFrame.new(0, top - len * (k + 0.5) / 4, 0))
-		end
-		piece(model, hip, "RobeHem", Vector3.new(hs.X * 1.6, 0.14, hs.Z * 1.75), trimCol, Enum.Material.Metal, CFrame.new(0, top - len + 0.04, 0))
-		piece(model, hip, "Sash", Vector3.new(hs.X * 1.2, 0.22, hs.Z * 1.35), trimCol, Enum.Material.Fabric, CFrame.new(0, top + 0.05, 0))
-	end
-	-- a tall pointed hat (wizards)
-	local function wizardHat(col: Color3, band: Color3, glow: Color3?)
-		if not head or worn.Helm then return end
-		local hs = head.Size
-		local d = math.max(hs.X, hs.Z)
-		piece(model, head, "HatBrim", Vector3.new(0.12, d * 2.1, d * 2.1), col, Enum.Material.Fabric, CFrame.new(0, hs.Y * 0.42, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-		piece(model, head, "HatBand", Vector3.new(hs.Y * 0.16, d * 1.12, d * 1.12), band, Enum.Material.Fabric, CFrame.new(0, hs.Y * 0.55, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-		local y = hs.Y * 0.55
-		for k = 0, 4 do
-			local w = d * (1.05 - k * 0.2)
-			local h = hs.Y * 0.32
-			-- each tier leans a little further back: a crooked tip
-			piece(model, head, "HatCone", Vector3.new(h, w, w), dark(col, k * 0.03), Enum.Material.Fabric,
-				CFrame.new(0, y + h * (k + 0.5), hs.Z * 0.08 * k * k * 0.25) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-		end
-		if glow then
-			local star = piece(model, head, "HatStar", Vector3.new(0.3, 0.3, 0.3), glow, Enum.Material.Neon,
-				CFrame.new(0, hs.Y * 0.62, -d * 0.56) * CFrame.Angles(0, 0, math.rad(45)))
-			local pl = Instance.new("PointLight"); pl.Color = glow; pl.Range = 6; pl.Brightness = 0.7; pl.Parent = star
-		end
-		hideHeadwear()
-	end
-
-	if cls and torso then
-		local ts = torso.Size
-		local trimCol = classCol:Lerp(Color3.fromRGB(230, 210, 160), 0.4)
-		if cls == "Warrior" then
-			-- a tabard in the class colour over the mail
-			piece(model, torso, "Tabard", Vector3.new(ts.X * 0.62, ts.Y * 0.95, 0.08), classCol, Enum.Material.Fabric, CFrame.new(0, ts.Y * 0.02, -ts.Z * 0.72))
-			if hip then
-				piece(model, hip, "TabardTail", Vector3.new(ts.X * 0.58, ts.Y * 0.9, 0.08), dark(classCol, 0.1), Enum.Material.Fabric,
-					CFrame.new(0, -hip.Size.Y * 0.5 - ts.Y * 0.4, -hip.Size.Z * 0.66))
-			end
-			piece(model, torso, "TabardBadge", Vector3.new(0.4, 0.4, 0.1), trimCol, Enum.Material.Metal, CFrame.new(0, ts.Y * 0.18, -ts.Z * 0.78) * CFrame.Angles(0, 0, math.rad(45)))
-		elseif cls == "Mage" then
-			robe(classCol:Lerp(Color3.new(0, 0, 0), 0.45), trimCol)
-			wizardHat(classCol:Lerp(Color3.new(0, 0, 0), 0.4), trimCol, Color3.fromRGB(190, 170, 255))
-		elseif cls == "Frostweaver" then
-			robe(Color3.fromRGB(70, 120, 160), Color3.fromRGB(210, 240, 255))
-			wizardHat(Color3.fromRGB(60, 105, 145), Color3.fromRGB(220, 245, 255), Color3.fromRGB(160, 230, 255))
-		elseif cls == "Tempest" then
-			robe(Color3.fromRGB(60, 56, 90), Color3.fromRGB(255, 220, 110))
-			wizardHat(Color3.fromRGB(52, 48, 80), Color3.fromRGB(255, 220, 110), Color3.fromRGB(255, 236, 140))
-		elseif cls == "Reaper" then
-			robe(Color3.fromRGB(26, 24, 32), Color3.fromRGB(120, 110, 140))
-		elseif cls == "Ranger" or cls == "Gunslinger" then
-			-- a strap across the chest
-			piece(model, torso, "QuiverStrap", Vector3.new(ts.X * 0.14, ts.Y * 1.3, ts.Z * 1.28), Color3.fromRGB(80, 54, 34), Enum.Material.Leather,
-				CFrame.Angles(0, 0, math.rad(-38)))
-			if cls == "Ranger" then
-				-- a quiver on the back, arrows poking out over the shoulder
-				local qcf = CFrame.new(ts.X * 0.18, ts.Y * 0.08, ts.Z * 0.72) * CFrame.Angles(0, 0, math.rad(-22))
-				piece(model, torso, "Quiver", Vector3.new(ts.Y * 1.25, 0.55, 0.55), Color3.fromRGB(96, 62, 36), Enum.Material.Leather, qcf * CFrame.Angles(0, 0, math.rad(90)), CYL)
-				piece(model, torso, "QuiverRim", Vector3.new(0.1, 0.62, 0.62), trimCol, Enum.Material.Metal, qcf * CFrame.new(0, ts.Y * 0.62, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-				for k = -1, 1 do
-					local acf = qcf * CFrame.new(k * 0.12, ts.Y * 0.75, (k % 2) * 0.08)
-					piece(model, torso, "ArrowShaft", Vector3.new(0.06, 0.7, 0.06), Color3.fromRGB(150, 110, 70), Enum.Material.Wood, acf)
-					piece(model, torso, "Fletch", Vector3.new(0.04, 0.3, 0.2), Color3.fromRGB(235, 235, 225), Enum.Material.Fabric, acf * CFrame.new(0, 0.3, 0))
-				end
-			else
-				-- a bandolier of shells and a wide-brimmed hat
-				for k = -2, 2 do
-					piece(model, torso, "Shell", Vector3.new(0.12, 0.26, 0.12), Color3.fromRGB(200, 160, 80), Enum.Material.Metal,
-						CFrame.Angles(0, 0, math.rad(-38)) * CFrame.new(0, k * 0.28, -ts.Z * 0.66))
-				end
-				if head and not worn.Helm then
-					local hs = head.Size
-					local d = math.max(hs.X, hs.Z)
-					piece(model, head, "HatBrim", Vector3.new(0.12, d * 2.3, d * 2.0), Color3.fromRGB(92, 64, 40), Enum.Material.Leather, CFrame.new(0, hs.Y * 0.4, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-					piece(model, head, "HatCrown", Vector3.new(hs.Y * 0.55, d * 1.05, d * 1.05), Color3.fromRGB(80, 54, 34), Enum.Material.Leather, CFrame.new(0, hs.Y * 0.7, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-					piece(model, head, "HatBand", Vector3.new(hs.Y * 0.12, d * 1.08, d * 1.08), Color3.fromRGB(160, 40, 40), Enum.Material.Fabric, CFrame.new(0, hs.Y * 0.5, 0) * CFrame.Angles(0, 0, math.rad(90)), CYL)
-					hideHeadwear()
-				end
-			end
-		elseif cls == "Assassin" then
-			-- a mask over the lower face and a short scarf tail
-			if head then
-				local hs = head.Size
-				piece(model, head, "Mask", Vector3.new(hs.X * 1.06, hs.Y * 0.42, hs.Z * 1.08), Color3.fromRGB(34, 28, 40), Enum.Material.Fabric, CFrame.new(0, -hs.Y * 0.24, -hs.Z * 0.02))
-				piece(model, head, "ScarfTail", Vector3.new(hs.X * 0.3, hs.Y * 0.9, 0.08), classCol, Enum.Material.Fabric, CFrame.new(hs.X * 0.2, -hs.Y * 0.6, hs.Z * 0.6) * CFrame.Angles(math.rad(-15), 0, math.rad(10)))
-			end
-		elseif cls == "Berserker" then
-			-- a shaggy fur mantle over the shoulders and a war belt
-			for k = -2, 2 do
-				piece(model, torso, "Fur", Vector3.new(ts.X * 0.42, ts.Y * 0.36, ts.Z * 0.9), Color3.fromRGB(110, 82, 58), Enum.Material.Fabric,
-					CFrame.new(k * ts.X * 0.24, ts.Y * 0.46, ts.Z * 0.15), BALL)
-			end
-			piece(model, torso, "WarBelt", Vector3.new(ts.X * 1.14, ts.Y * 0.16, ts.Z * 1.28), Color3.fromRGB(70, 44, 30), Enum.Material.Leather, CFrame.new(0, -ts.Y * 0.42, 0))
-			piece(model, torso, "BeltSkull", Vector3.new(0.34, 0.34, 0.2), Color3.fromRGB(226, 216, 190), Enum.Material.Limestone, CFrame.new(0, -ts.Y * 0.42, -ts.Z * 0.66))
-		elseif cls == "Duelist" then
-			-- a feathered cap
-			if head and not worn.Helm then
-				local hs = head.Size
-				local d = math.max(hs.X, hs.Z)
-				piece(model, head, "Cap", Vector3.new(d * 1.12, hs.Y * 0.45, d * 1.12), Color3.fromRGB(120, 30, 40), Enum.Material.Fabric, CFrame.new(0, hs.Y * 0.5, 0), BALL)
-				piece(model, head, "Feather", Vector3.new(0.08, hs.Y * 0.9, hs.Z * 0.3), Color3.fromRGB(240, 236, 226), Enum.Material.Fabric,
-					CFrame.new(d * 0.45, hs.Y * 0.85, hs.Z * 0.2) * CFrame.Angles(math.rad(35), 0, math.rad(-20)))
-				hideHeadwear()
-			end
-		end
-	end
-
-	model.Parent = char
+-- the hero's own modelled body, with the worn gear on top (see HeroBody)
+local function dress(char: Model)
+	HeroBody.wear(char, char:GetAttribute("HeroOutfit") :: string?)
+	HeroBody.gear(char, parseLook(char:GetAttribute("GearLook")), function(w)
+		return (w.set and SET_TRIM[w.set]) or RARITY_TRIM[w.rarity] or RARITY_TRIM.Common
+	end)
 end
 
 -- ===== cosmetics: aura and trail ===========================================
@@ -1143,8 +709,8 @@ local function equip(rig: Rig)
 		local old = char:FindFirstChild(name)
 		if old then old:Destroy() end
 	end
-	local hand = (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
-	local offHand = (char:FindFirstChild("LeftHand") or char:FindFirstChild("Left Arm")) :: BasePart?
+	local hand = (HeroBody.part(char, "RightHand") or char:FindFirstChild("Right Arm")) :: BasePart?
+	local offHand = (HeroBody.part(char, "LeftHand") or char:FindFirstChild("Left Arm")) :: BasePart?
 	if not hand then return end
 	rig.family = familyOf(char)
 	local id = weaponOf(char, rig.family)
@@ -1156,10 +722,10 @@ local function equip(rig: Rig)
 	local function finish(model: Model)
 		if aura then WeaponAuraFX.onWeapon(model, aura, low) else addGlow(model, glow) end
 	end
-	local ok, main = pcall(buildWeapon, hand, rig.family, id)
+	local ok, main = pcall(buildWeapon, char, hand, rig.family, id)
 	if ok and main then pcall(finish, main) else warn("[Equipment] " .. tostring(main)) end
 	if g.dual and offHand then
-		local ok2, off = pcall(buildWeapon, offHand, rig.family, id, "EquippedOffhand")
+		local ok2, off = pcall(buildWeapon, char, offHand, rig.family, id, "EquippedOffhand")
 		if ok2 and off then pcall(finish, off) end
 	end
 	-- the ring on the ground is for a hero in a run, on their feet
@@ -1383,6 +949,7 @@ local function setup(char: Model)
 			lastHealth = h
 		end)
 	end
+	pcall(dress, char)
 	equip(rig)
 	for _, name in { "WeaponId", "WeaponFamily", "HeroFamily", "WeaponGlow" } do
 		char:GetAttributeChangedSignal(name):Connect(function() queueEquip(rig) end)
@@ -1392,9 +959,11 @@ local function setup(char: Model)
 		local conn = plr:GetAttributeChangedSignal("Downed"):Connect(function() queueEquip(rig) end)
 		char.Destroying:Connect(function() conn:Disconnect() end)
 	end
-	pcall(buildArmor, char)
-	char:GetAttributeChangedSignal("GearLook"):Connect(function() pcall(buildArmor, char) end)
-	char:GetAttributeChangedSignal("HeroOutfit"):Connect(function() pcall(buildArmor, char) end)
+	char:GetAttributeChangedSignal("GearLook"):Connect(function() pcall(dress, char) end)
+	char:GetAttributeChangedSignal("HeroOutfit"):Connect(function()
+		pcall(dress, char)
+		queueEquip(rig) -- a new body has new hands
+	end)
 	pcall(buildAura, char)
 	pcall(buildTrail, char)
 	char:GetAttributeChangedSignal("CosmeticAura"):Connect(function() pcall(buildAura, char) end)
@@ -1438,7 +1007,7 @@ function EquipmentController:Init(c)
 		local assets = ReplicatedStorage:FindFirstChild("Assets")
 		if not assets then return end
 		local list = {}
-		for _, name in { "Gear", "Pickups" } do
+		for _, name in { "Heroes", "Armor", "Gear", "Pickups" } do
 			local folder = assets:FindFirstChild(name)
 			if folder then table.insert(list, folder) end
 		end
@@ -1450,7 +1019,10 @@ function EquipmentController:Init(c)
 
 	RunService.PreSimulation:Connect(function(dt)
 		for _, rig in rigs do
-			if rig.char.Parent then stepRig(rig, dt) end
+			if rig.char.Parent then
+				stepRig(rig, dt)
+				HeroBody.follow(rig.char)
+			end
 		end
 	end)
 

@@ -482,6 +482,13 @@ end
 -- has: overlay, body, closeButton, stay, clear, first() and close()
 function UIKit.push(win: any)
 	if table.find(stack, win) then return end
+	-- the newest window goes on top, whichever screen opened it
+	win.z0 = win.z0 or win.overlay.ZIndex
+	win.overlay.ZIndex = win.z0
+	local top = stack[#stack]
+	if top and top.overlay.Parent == win.overlay.Parent and win.overlay.ZIndex <= top.overlay.ZIndex then
+		win.overlay.ZIndex = top.overlay.ZIndex + 1
+	end
 	table.insert(stack, win)
 	freeMouse()
 	-- once the screen has filled itself in

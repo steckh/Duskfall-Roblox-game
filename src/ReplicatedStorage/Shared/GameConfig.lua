@@ -101,7 +101,11 @@ function GameConfig.GetBossHealthScale(floor: number): number
 end
 
 -- ===== DataStore =====
-GameConfig.DataStoreName = "PlayerProfile_v1"
+-- Studio playtests share the live game's saves. To test without touching them,
+-- set the workspace attribute QAStore to a name: every store gets it as a prefix.
+local qa = game:GetService("RunService"):IsStudio() and workspace:GetAttribute("QAStore")
+GameConfig.StorePrefix = type(qa) == "string" and qa .. "_" or ""
+GameConfig.DataStoreName = GameConfig.StorePrefix .. "PlayerProfile_v1"
 GameConfig.DataStoreAutoSaveInterval = 60       -- seconds
 
 -- ===== floor size =====

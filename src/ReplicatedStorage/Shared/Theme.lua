@@ -70,8 +70,8 @@ local BIOMES: { Biome } = {
 		StoneLight = Color3.fromRGB(100, 90, 80),
 		Floor = Color3.fromRGB(80, 72, 64),
 		Dirt = Color3.fromRGB(88, 70, 52),
-		Crystal = Color3.fromRGB(192, 172, 132),
-		CrystalCore = Color3.fromRGB(255, 236, 196),
+		Crystal = Color3.fromRGB(146, 98, 44),
+		CrystalCore = Color3.fromRGB(230, 168, 86),
 		CrystalLight = Color3.fromRGB(255, 214, 160),
 		Ambient = Color3.fromRGB(118, 104, 92),
 		FogColor = Color3.fromRGB(34, 26, 20),
@@ -158,6 +158,18 @@ local BIOMES: { Biome } = {
 		Tint = Color3.fromRGB(255, 240, 228),
 	},
 }
+
+-- The stone textures are dark by themselves, so stone this deep a colour only
+-- showed under lamps strong enough to burn out the hero and the props. Lift the
+-- stone instead (the frost biome is pale enough already).
+for _, b in BIOMES do
+	local l = b.StoneLight
+	local lift = math.clamp(0.72 / math.max(l.R, l.G, l.B), 1, 1.55)
+	for _, k in { "StoneDark", "StoneMid", "StoneLight", "Floor", "Dirt" } do
+		local c = (b :: any)[k] :: Color3;
+		(b :: any)[k] = Color3.new(math.min(c.R * lift, 1), math.min(c.G * lift, 1), math.min(c.B * lift, 1))
+	end
+end
 
 local FLOORS_PER_BIOME = 6 -- five biomes across the 30-floor descent
 

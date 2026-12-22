@@ -144,11 +144,13 @@ nearest your aim.
 | Reaper | Soul Harvest | a full sweep that pulls enemies in; each soul reaped flies back and heals 3% (up to 18%) |
 | Tempest | Thunderstorm | a storm overhead drops six lightning strikes on nearby enemies, each arcing to another |
 
-**Armor look.** Worn gear builds a layered suit: a cuirass with a gorget,
-breastplate and belly plates (or a leather strap), tassets over the hips,
-stepped pauldrons, flared bracers with knuckle plates, greaves with knee caps
-and sabatons. Helms add cheek guards, ear flaps, a plume (Gilded), horns and
-glowing eye slits (Bone). Legendary and set pieces shimmer.
+**Hero bodies.** Each hero has a modelled body of their own, outfit included,
+so players see the hero and not their Roblox avatar. The avatar still does the
+moving and colliding; it is only hidden, and the hero body copies its joints
+(`HeroBody`). Gear shows on top: the Helm slot as a helmet (steel, leather, a
+hood, horns for Bone, wings and a plume for Gilded, a shard crown for Crystal)
+and the Chest slot as shoulder guards. Gloves, boots and charms don't show.
+Legendary and set pieces shimmer.
 
 **Level-up boons.** Every 2nd level offers three boons (more with the Midas set
 or Avarice), and every 4th offer guarantees one Rare or better. **Every boon
@@ -236,14 +238,14 @@ the Hub's **Gear** screen. Every piece has a main stat from its base (Iron
 pieces reduce damage, Leather adds health or speed, Cloth adds dodge or crits,
 charms add XP, gold, life steal or faster skills), up to three random bonus
 stats by rarity, and can be upgraded to +5 with Echoes (+12% per level) or
-salvaged for Echoes. There are 34 bases in seven looks (Iron, Leather, Cloth,
+salvaged for Echoes. **Wear the best** fills every slot with the strongest
+piece (`Gear.score`), and **Salvage spares** melts every plain Common and
+Uncommon piece nobody wears. There are 34 bases in seven looks (Iron, Leather, Cloth,
 Bone, Gilded, Crystal and gem charms). Epic and Legendary pieces may belong to
 one of twelve sets with 2- and 4-piece bonuses, and Legendaries can instead be
 one of twelve **uniques**: named pieces with fixed stats and a line of lore
 (Crown of the Last King, Seven-League Boots, the Lich's Phylactery...). Gear
-can also roll Thorns, Skill Damage and Heal on Kill. Worn armor shows on the
-hero, shaped by its look (horns and spikes for Bone, a crest and cape for
-Gilded, a shard circlet for Crystal) and trimmed in rarity or set colour.
+can also roll Thorns, Skill Damage and Heal on Kill.
 
 Every piece, set and unique you find is logged in the Codex's **Gear** tab.
 
@@ -322,7 +324,11 @@ bar (the touch buttons show the skill, roll and their cooldowns).
 
 **QA.** `tools/qa/soak.lua` plays real runs on the server through every room
 type, boss and descent, and reports errors and instance leaks. Run it before
-publishing (instructions at the top of the file).
+publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
+`bot_client.lua` are a bot that really fights, to see how hard floors are.
+Playtests in Studio write to the live DataStores: first set the workspace
+attribute `QAStore` to a name of your own to use separate test saves, and clear
+it before saving the place.
 
 **Door previews.** Once a room is safe, a sign over each doorway to an
 unexplored room says what lies beyond (Foes, Merchant, Treasure, a shrine,
@@ -458,7 +464,8 @@ src/
     HubUI, CastleUI, GearUI,     -- one module per group of screens
       CollectionUI, HudUI, RunUI, PrestigeUI, PartyUI, RestUI, WeaponBagUI
     InputController              -- attack / roll / interact / ability input
-    EquipmentController          -- held weapon (by family), armor, hero pose
+    HeroBody                     -- each hero's modelled body, helm, shoulders
+    EquipmentController          -- held weapon (by family), hero pose
                                  -- (swing / guard), slash VFX, carried light
     EnemyAnimator                -- procedural enemy gaits, attack windups,
                                  -- flinch, emerge and death animations
@@ -533,6 +540,8 @@ With API access on, profiles load and save normally and joins are instant.
   - `Gear/<Family>`: Sword, Shield, Axe, Dagger, Mace, Spear, Scythe, Staff,
     Wand, Bow, Crossbow, Gun, Tome; stood upright with the grip at the bottom,
     except Crossbow and Gun, whose barrel points along -Z
+  - `Heroes/<ClassId>`: a rigged body baked by `tools/bake_hero.lua`
+  - `Armor/<Look>_Helm` and `Armor/<Look>_Shoulder`
   - `Pickups/Coin` and `Pickups/Heart`
   - `Hub/<Prop>`: OakTree, LampPost, MarketStall, Fountain, Bench,
     Chandelier, KnightStatue, Throne, Gargoyle, Candelabra, Crystals,

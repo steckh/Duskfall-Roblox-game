@@ -526,22 +526,23 @@ local function buildFloor()
 	for _, s in { -1, 1 } do
 		box("FloorInlay", Vector3.new(1.2, 0.1, Z_N - Z_S), CFrame.new(s * (NAVE - 6), G + 0.05, (Z_S + Z_N) / 2), GOLDS, GLOW)
 	end
-	-- carpet runner: door to rift, rift to the throne
+	-- carpet runner: door to rift, rift to the throne. Nothing here is solid, so
+	-- it is all sunk into the floor with a hair showing, or feet vanish in it.
 	local function runner(z0: number, z1: number)
 		local len, mid = z1 - z0, (z0 + z1) / 2
-		box("Carpet", Vector3.new(14, 0.3, len - 0.2), CFrame.new(0, G + 0.15, mid), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
+		box("Carpet", Vector3.new(14, 0.3, len - 0.2), CFrame.new(0, G - 0.1, mid), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
 		for _, s in { -1, 1 } do
-			box("CarpetTrim", Vector3.new(1, 0.3, len - 0.1), CFrame.new(s * 6.6, G + 0.3, mid), GOLDS, GLOW)
+			box("CarpetTrim", Vector3.new(1, 0.3, len - 0.1), CFrame.new(s * 6.6, G - 0.06, mid), GOLDS, GLOW)
 		end
 	end
 	runner(Z_S + 2, holeZ0 - 4)
 	runner(holeZ1 + 4, Z_N + 14)
 	-- a gold rose medallion where heroes arrive
 	local sp = Hub.points.spawn
-	cylinder("ArrivalSeal", Vector3.new(sp.X, G + 0.33, sp.Z), Vector3.yAxis, 0.1, 13, GOLDS, GLOW)
-	cylinder("ArrivalSealInner", Vector3.new(sp.X, G + 0.47, sp.Z), Vector3.yAxis, 0.1, 10.6, { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
+	cylinder("ArrivalSeal", Vector3.new(sp.X, G + 0.07, sp.Z), Vector3.yAxis, 0.1, 13, GOLDS, GLOW)
+	cylinder("ArrivalSealInner", Vector3.new(sp.X, G + 0.1, sp.Z), Vector3.yAxis, 0.1, 10.6, { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
 	for i = 0, 3 do
-		box("ArrivalStar", Vector3.new(9, 0.1, 1.2), CFrame.new(sp.X, G + 0.6 + i * 0.1, sp.Z) * CFrame.Angles(0, i * math.pi / 4, 0), GOLDS, GLOW)
+		box("ArrivalStar", Vector3.new(9, 0.1, 1.2), CFrame.new(sp.X, G + 0.13 + i * 0.015, sp.Z) * CFrame.Angles(0, i * math.pi / 4, 0), GOLDS, GLOW)
 	end
 end
 
@@ -905,7 +906,7 @@ local function buildApse()
 	for i = 0, 3 do
 		box("DaisStep", Vector3.new(44 - i * 8, 1.5, 26 - i * 5), CFrame.new(0, G + 0.75 + i * 1.5, tz - 2 + i * 1.5), i % 2 == 0 and TRIM or FLOORS)
 	end
-	box("DaisCarpet", Vector3.new(14, 0.3, 10), CFrame.new(0, G + 6.15, tz + 3), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
+	box("DaisCarpet", Vector3.new(14, 0.3, 10), CFrame.new(0, G + 5.9, tz + 3), { Color = CARPET, Material = Enum.Material.Fabric }, GLOW)
 	if not prop("Throne", Vector3.new(0, G + 6, tz + 5), 180, 1.5) then
 		box("ThroneBack", Vector3.new(10, 18, 2), CFrame.new(0, G + 15, tz + 8), TRIM_DARK)
 	end
@@ -1564,6 +1565,31 @@ function Hub.optimize()
 	local hub = workspace:FindFirstChild("Hub")
 	if not hub then return end
 	hub:SetAttribute("Center", Hub.points.spawn + Vector3.new(0, 0, 100))
+	-- the look of the lamps. The saved place holds the hub as first built, with
+	-- lamps so strong and orange that stone and marble burnt out to one colour;
+	-- and the chandelier and brazier meshes came with a purple texture.
+	if not hub:GetAttribute("Relit") then
+		hub:SetAttribute("Relit", true)
+		local candle = Color3.fromRGB(255, 224, 190)
+		for _, d in hub:GetDescendants() do
+			if d:IsA("PointLight") then
+				d.Brightness *= 0.45
+				if d.Color:ToHSV() < 0.14 then d.Color = d.Color:Lerp(candle, 0.55) end
+			end
+		end
+		for name, color in { Chandelier = Color3.fromRGB(176, 132, 64), Brazier = Color3.fromRGB(62, 56, 60) } do
+			for _, m in hub:GetChildren() do
+				if m.Name ~= name then continue end
+				for _, d in m:GetDescendants() do
+					if d:IsA("MeshPart") then
+						d.TextureID = ""
+						d.Color = color
+						d.Material = Enum.Material.SmoothPlastic
+					end
+				end
+			end
+		end
+	end
 	local SceneOptimizer = require(script.Parent.SceneOptimizer)
 	local st = SceneOptimizer.optimize(hub, 2000)
 	print(("[Hub] optimized: touch off %d, query off %d, shadows off %d"):format(st.touch, st.query, st.shadow))

@@ -33,6 +33,7 @@ end
 local mode = "stash" -- or "wares"
 local slot: string? = nil -- only show pieces for this slot
 local selected: string? = nil -- the piece on the right
+local confirmSpares = false -- "Salvage spares" was tapped once
 local confirmSalvage: string? = nil -- the piece whose Salvage was tapped once
 local drawGear: () -> ()
 
@@ -194,6 +195,21 @@ local function drawList(classId: string)
 	if #shown == 0 then
 		UIKit.empty(refs.list, wares and "The rack is empty for this slot." or "Nothing here yet. Bosses always drop a piece, elites often.")
 	end
+	-- the quick buttons under the stash
+	local n, value = 0, 0
+	for _, it in data().stash or {} do
+		if Gear.isSpare(it, wearer) then
+			n += 1
+			value += Gear.salvageValue(it)
+		end
+	end
+	refs.best.Visible, refs.spares.Visible = not wares, not wares
+	refs.list.Size = UDim2.new(1, 0, 1, -UIKit.TOUCH - (wares and 0 or UIKit.TOUCH + 8))
+	UIKit.setButton(refs.best, { text = "Wear the best", on = #(data().stash or {}) > 0 })
+	UIKit.setButton(refs.spares, {
+		text = n == 0 and "No spares" or (confirmSpares and ("Melt %d?  +%d ◈"):format(n, value) or ("Salvage %d spares"):format(n)),
+		on = n > 0, kind = confirmSpares and "danger" or "quiet",
+	})
 	local reset = data().waresReset or 0
 	refs.count.Text = wares and ("New stock in %dh %02dm"):format(math.floor(reset / 3600), math.floor(reset % 3600 / 60))
 		or ("%d / %d"):format(#(data().stash or {}), Gear.STASH_CAP)
@@ -275,7 +291,7 @@ end
 function GearUI.ShowGear(to: string?)
 	if not S.profile then return end
 	if to then mode, selected = to, nil end
-	confirmSalvage = nil
+	confirmSalvage, confirmSpares = nil, false
 	gear:open()
 	drawGear()
 end
@@ -286,11 +302,29 @@ local function buildGear()
 	refs.slots = UIKit.scroll(body, UDim2.new(), UDim2.new(), UIKit.list(6))
 	local mid = create("Frame", { Name = "Mid", BackgroundTransparency = 1, Parent = body })
 	refs.setMode = UIKit.tabs(mid, UDim2.new(), UDim2.new(1, -130, 0, UIKit.TOUCH), { { "stash", "Stash" }, { "wares", "Smith's wares" } }, function(id)
-		mode, selected, confirmSalvage = id, nil, nil
+		mode, selected, confirmSalvage, confirmSpares = id, nil, nil, false
 		drawGear()
 	end)
 	refs.count = UIKit.text(mid, "", "small", { TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -150, 0, 0), Size = UDim2.fromOffset(144, UIKit.TOUCH) })
 	refs.list = UIKit.scroll(mid, UDim2.fromOffset(0, UIKit.TOUCH), UDim2.new(1, 0, 1, -UIKit.TOUCH), UIKit.list(6))
+	refs.best = UIKit.button(mid, "", "quiet", UDim2.new(0.5, -4, 0, UIKit.TOUCH), UDim2.new(0, 0, 1, -UIKit.TOUCH), function()
+		confirmSpares = false
+		local classId = S.heroToStart()
+		if classId then act("best", classId) end
+	end)
+	refs.best.Name = "WearBest"
+	-- plain unworn pieces only, and twice, because it can't be undone
+	refs.spares = UIKit.button(mid, "", "quiet", UDim2.new(0.5, -4, 0, UIKit.TOUCH), UDim2.new(0.5, 4, 1, -UIKit.TOUCH), function()
+		if confirmSpares then
+			confirmSpares, selected = false, nil
+			act("spares")
+		else
+			confirmSpares = true
+			drawGear()
+		end
+	end)
+	refs.spares.Name = "Spares"
+	for _, b in { refs.best, refs.spares } do b.TextSize = 14 end
 	local right = UIKit.card(body, { Name = "Piece" })
 	UIKit.pad(14, 12).Parent = right
 	refs.detail = UIKit.scroll(right, UDim2.new(), UDim2.fromScale(1, 1), UIKit.list(8))

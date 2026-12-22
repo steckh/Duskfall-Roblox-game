@@ -211,9 +211,16 @@ end
 
 local function buildMenu()
 	refs.menuBtn = create("TextButton", {
-		Name = "RunMenu", Text = "☰", Font = Theme.Fonts.Bold, TextSize = 22, TextColor3 = COL.text, AutoButtonColor = true,
+		Name = "RunMenu", Text = "", AutoButtonColor = true,
 		BackgroundColor3 = COL.panel, BackgroundTransparency = 0.3, BorderSizePixel = 0, Size = UDim2.fromOffset(UIKit.TOUCH, UIKit.TOUCH), Parent = hud,
 	}, { corner(10) })
+	-- three bars: the ☰ character comes out as another symbol in Roblox's fonts
+	for i = -1, 1 do
+		create("Frame", {
+			Name = "Bar", BackgroundColor3 = COL.text, BorderSizePixel = 0, AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(0.5, 0, 0.5, i * 6), Size = UDim2.fromOffset(18, 2), Parent = refs.menuBtn,
+		})
+	end
 	refs.menuDot = create("Frame", {
 		Name = "Dot", BackgroundColor3 = COL.bad, BorderSizePixel = 0, Size = UDim2.fromOffset(12, 12), Position = UDim2.new(1, -10, 0, -2),
 		Visible = false, ZIndex = 2, Parent = refs.menuBtn,

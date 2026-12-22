@@ -10,6 +10,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local Daily = require(ReplicatedStorage.Shared.Daily)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 
 local DailyService = {}
 local services
@@ -20,7 +21,7 @@ local nameCache: { [number]: string } = {}
 
 local function store(day: number)
 	local ok, s = pcall(function()
-		return DataStoreService:GetOrderedDataStore("DailyDescent", tostring(day))
+		return DataStoreService:GetOrderedDataStore(GameConfig.StorePrefix .. "DailyDescent", tostring(day))
 	end)
 	return ok and s or nil
 end
