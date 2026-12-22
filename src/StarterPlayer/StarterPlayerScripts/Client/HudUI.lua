@@ -102,7 +102,8 @@ local function mapCell(c: any): Color3
 	if c.current then return COL.accent end
 	if c.isExit then return COL.gold end
 	if c.isSpawn then return COL.echo end
-	return ROOM_COLOR[c.roomType] or (c.cleared and COL.good) or COL.panel2
+	-- a room still to do stands out: it has to be cleared before the way down
+	return ROOM_COLOR[c.roomType] or (c.cleared and COL.good) or COL.text
 end
 
 -- the squares stay and are drawn over: the map changes with every room, and
@@ -163,7 +164,7 @@ local function drawMap()
 		local s = squareAt(i)
 		local cell = s.frame
 		cell.BackgroundColor3 = mapCell(c)
-		cell.BackgroundTransparency = c.current and 0 or (c.known and 0.7 or 0.2)
+		cell.BackgroundTransparency = c.current and 0 or (c.known and 0.55 or 0.2)
 		cell.Size = UDim2.fromOffset(size, size)
 		cell.Position = UDim2.fromOffset(x0 + (c.gx - minX) * step, y0 + (c.gy - minY) * step)
 		cell.Visible = true

@@ -1,7 +1,8 @@
 -- Duskfall QA soak test (Studio only; not part of the game).
 -- Drives real runs on the server: visits every room of every floor, kills the
 -- enemies, uses each special room (shop, treasure, altar, shrines, trial),
--- takes the exit, and ends the run. Reports progress, instance counts (to spot
+-- takes the exit, and ends the run. On odd floors it clears the exit room first
+-- and tries to leave: the door must hold until every room is clear. Reports progress, instance counts (to spot
 -- leaks) and every server error or warning.
 --
 -- Use: paste into a Script in ServerScriptService, press Play, and read the
@@ -139,6 +140,8 @@ for _, classId in CLASSES do
 		if not fd then log(classId .. " f" .. f .. ": FLOOR NEVER BUILT"); stuck = true; break end
 		local floorNow = st.Floor
 		local specials = {}
+		local early = f % 2 == 1 -- the exit room first, to try its door
+		local held = nil
 		-- visit every room in order, nearest unvisited first
 		for _ = 1, 40 do
 			local r = root(); if not r then break end
@@ -147,6 +150,15 @@ for _, classId in CLASSES do
 			local others = false
 			for _, room in fd.rooms do
 				if not room.entered and room.id ~= fd.exitRoomId then others = true end
+			end
+			local way = fd.rooms[fd.exitRoomId]
+			if early and others and not way.entered then
+				tp(way.center + Vector3.new(0, 4, 0)); task.wait(0.5)
+				cast(); killAll(); heal()
+				tp(way.exitDoor.Position + Vector3.new(0, 1, 0)); task.wait(1.5)
+				held = way.cleared and RM:GetRunState(p) and RM:GetRunState(p).Floor == floorNow and way.exitDoor.Material ~= Enum.Material.Neon
+				if not held then table.insert(errors, ("E: %s f%d: THE EXIT OPENED EARLY (cleared=%s)"):format(classId, floorNow, tostring(way.cleared))) end
+				continue
 			end
 			for _, room in fd.rooms do
 				if not room.entered and not (others and room.id == fd.exitRoomId) then
@@ -189,6 +201,11 @@ for _, classId in CLASSES do
 		end
 		local r = root()
 		if not r then log(classId .. ": NO CHARACTER at exit"); stuck = true; break end
+		local missed = 0
+		for _, room in fd.rooms do if not room.cleared then missed += 1 end end
+		if missed > 0 or exitRoom.exitDoor.Material ~= Enum.Material.Neon then
+			table.insert(errors, ("E: %s f%d: rooms done but the door is shut (%d not clear)"):format(classId, floorNow, missed))
+		end
 		tp(exitRoom.exitDoor.Position + Vector3.new(0, 1, 0))
 		local w = 0
 		local tDoor = os.clock()
@@ -198,8 +215,8 @@ for _, classId in CLASSES do
 			if RM:GetRunState(p) and RM:GetRunState(p).AwaitingRest then RM:HandleRestChoice(p, "continue") end
 		end
 		local st2 = RM:GetRunState(p)
-		log(("%s f%d -> %s build=%.2fs rooms=%d specials=[%s] enemiesLeft=%d desc=%d"):format(classId, floorNow,
-			tostring(st2 and st2.Floor), os.clock() - tDoor, #fd.rooms, table.concat(specials, ","), #myEnemies(), counts()))
+		log(("%s f%d -> %s build=%.2fs rooms=%d specials=[%s] held=%s enemiesLeft=%d desc=%d"):format(classId, floorNow,
+			tostring(st2 and st2.Floor), os.clock() - tDoor, #fd.rooms, table.concat(specials, ","), held == nil and "-" or tostring(held), #myEnemies(), counts()))
 		if not st2 or st2.Floor == floorNow then log(classId .. ": DID NOT DESCEND"); stuck = true; break end
 		task.wait(0.8)
 	end

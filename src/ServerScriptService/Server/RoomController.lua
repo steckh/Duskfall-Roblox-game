@@ -30,13 +30,20 @@ local services
 local active: { [Player]: any } = {}
 
 -- the heroes on this floor right now
--- the exit gate appears with its room: a dim veil until the way is open
+-- the exit gate appears with its room: shut with stone until the way is open,
+-- then a glowing veil
 local function lightExit(door: BasePart, open: boolean)
-	door.Material = Enum.Material.Neon
-	door.Transparency = open and 0.45 or 0.8
+	local glow = door:GetAttribute("Glow") :: Color3?
+	if not glow then
+		glow = door.Color
+		door:SetAttribute("Glow", glow)
+	end
+	door.Material = open and Enum.Material.Neon or Enum.Material.Rock
+	door.Color = open and glow :: Color3 or Color3.fromRGB(54, 60, 72)
+	door.Transparency = open and 0.45 or 0
 	for _, d in door:GetChildren() do
 		if d:IsA("BasePart") then d.Transparency = 0
-		elseif d:IsA("PointLight") then d.Enabled = true
+		elseif d:IsA("PointLight") then d.Enabled = open
 		elseif d:IsA("ParticleEmitter") then d.Enabled = open end
 	end
 end
