@@ -36,6 +36,9 @@ local home: any -- what UIKit's stack of menus knows about this screen
 local viewing: string? = nil -- the hero on show (may be a locked one)
 local wasLocked = false
 local shownKey = "" -- the hero and weapon in the preview
+local cover: GuiObject? = nil -- the window standing right in front of the preview
+local coverCheckAt = 0
+local spin: RBXScriptConnection? = nil -- runs only while the screen is up
 
 -- ===== a hero on show =====
 
@@ -191,6 +194,7 @@ local function drawAction()
 end
 
 local function drawPreview(c: any)
+	if cover then return end -- nobody can see it: caught up when the window goes
 	local look = HeroLooks.encode(c.look)
 	local key = c.id .. "/" .. tostring(c.equipped) .. "/" .. look
 	if shownKey == key and refs.model then return end
@@ -200,6 +204,47 @@ local function drawPreview(c: any)
 	if refs.model then refs.model:Destroy() end
 	refs.model = dress(base, refs.world, c.id, familyOf(c), c.look)
 	base:Destroy()
+end
+
+-- does this window's panel hide every bit of the preview?
+local function hides(panel: GuiObject): boolean
+	local overlay = panel.Parent
+	if not overlay or not (overlay :: GuiObject).Visible then return false end
+	local edge = 14 * UIKit.scale() -- its frame is not solid right to the rim
+	local a, b = panel.AbsolutePosition, panel.AbsolutePosition + panel.AbsoluteSize
+	local p, q = refs.vp.AbsolutePosition, refs.vp.AbsolutePosition + refs.vp.AbsoluteSize
+	return a.X + edge <= p.X and a.Y + edge <= p.Y and b.X - edge >= q.X and b.Y - edge >= q.Y
+end
+
+local function findCover(): GuiObject?
+	for _, o in S.gui:GetChildren() do
+		if not o:IsA("GuiObject") or not o.Visible or o.ZIndex <= screen.ZIndex or not o.Name:match("Overlay$") then continue end
+		local panel = o:FindFirstChild("Panel")
+		if panel and hides(panel :: GuiObject) then return panel :: GuiObject end
+	end
+	return nil
+end
+
+-- Every frame while the screen is up. A hero on show is posed and drawn like a
+-- live one, so behind a window that hides them they are taken off the stage
+-- (EquipmentController leaves a model without a parent alone).
+local function stepPreview()
+	local now = os.clock()
+	if cover then
+		if hides(cover) then return end
+		cover = nil
+		if refs.model then refs.model.Parent = refs.world end
+		local c = S.class(viewing)
+		if c then drawPreview(c) end
+	elseif now >= coverCheckAt then
+		coverCheckAt = now + 0.25
+		cover = findCover()
+		if cover then
+			if refs.model then refs.model.Parent = nil end
+			return
+		end
+	end
+	turn(refs.model, now)
 end
 
 -- a body or a colour picked: shown at once, saved by the server
@@ -302,12 +347,18 @@ function HubUI.Show()
 	screen.Visible = true
 	UIKit.push(home)
 	HubUI.Refresh()
+	if not spin then spin = RunService.RenderStepped:Connect(stepPreview) end
 end
 
 function HubUI.Hide()
 	if not screen.Visible then return end
 	screen.Visible = false
 	UIKit.pop(home)
+	-- the hero goes too, or it would be posed all through the run. Show() makes
+	-- a fresh one anyway
+	if spin then spin:Disconnect() end
+	if refs.model then refs.model:Destroy() end
+	spin, refs.model, cover, shownKey = nil, nil, nil, ""
 end
 
 function HubUI.IsOpen(): boolean
@@ -449,9 +500,6 @@ local function build()
 	}
 	screen.Parent = S.gui
 	UIKit.onResize("hub", layout)
-	RunService.RenderStepped:Connect(function()
-		if screen.Visible then turn(refs.model, os.clock()) end
-	end)
 end
 
 -- ===== the first hero pick =====
@@ -529,6 +577,7 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 	local worlds: { [string]: WorldModel } = {}
 	local bodies: { [string]: any } = {}
 	local function showBody(body: string)
+		if body == pickedBody and models[1] then return end
 		pickedBody = body
 		for id, b in bodies do UIKit.mark(b, id == body and COL.gold or nil) end
 		if not base then return end

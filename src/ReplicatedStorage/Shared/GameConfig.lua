@@ -20,16 +20,17 @@ GameConfig.UpgradeChoicesPerLevel = 3          -- how many boons each offer hold
 GameConfig.LevelsPerBoon = 2                   -- an offer every this many levels
 
 -- ===== Leveling =====
--- XP to the next level: 40 + 54 * (level-1)^1.4. Tuned against the floors'
--- real XP so a run reaches about level 3 after floor 1, 7 at the first boss,
--- 13 by floor 10, 21 by floor 20 and 27 at the Nightmare.
-GameConfig.BaseXPToLevel = 40
-GameConfig.XPCurveScale = 54
-GameConfig.XPCurvePower = 1.4
+-- XP to the next level: 80 + 90 * (level-1)^1.45. Tuned against the floors'
+-- real XP so a run reaches about level 2 after floor 1, 5-6 at the first boss,
+-- 10 by floor 10, 16 by floor 20 and 21 at the Nightmare.
+GameConfig.BaseXPToLevel = 80
+GameConfig.XPCurveScale = 90
+GameConfig.XPCurvePower = 1.45
 GameConfig.MaxRunLevel = 50
 
 -- ===== Combat feel =====
 GameConfig.GlobalDamageMultiplier = 1.0
+GameConfig.ExtraShotDamage = 0.5                 -- boon projectiles past the first hit for this much
 GameConfig.RespawnHubAfterDeathDelay = 4        -- seconds before sending player back to hub
 GameConfig.ProjectileLifetime = 4               -- seconds before a projectile despawns
 GameConfig.DamageNumberLifetime = 1.0

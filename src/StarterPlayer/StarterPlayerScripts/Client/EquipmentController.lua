@@ -242,11 +242,27 @@ end
 -- the second grip of the weapon in hand: `at` in the weapon's own frame, `main`
 -- where the holding hand is on it, `weapon` from that hand to the weapon
 type Second = { left: boolean, weapon: CFrame, at: Vector3, main: Vector3, axis: Vector3, pull: Vector3,
-	string: { nock: Attachment, rest: Vector3 }?, arrow: { Motor6D }?, arrowAt: CFrame? }
+	string: { nock: Attachment, rest: Vector3 }?, arrow: { Motor6D }?, arrowAt: CFrame?,
+	drawn: number?, shown: boolean?, -- how the string and arrow were last set
+	arms: any }                      -- both arms' fixed offsets (see armsOf)
 
 type Rig = {
 	char: Model,
 	family: string,
+	root: BasePart?,
+	joints: { [string]: any }?, -- the avatar's joints by key; nil = look them up again
+	retryAt: number?,           -- some joints were missing: try again then
+	slot: number,               -- spreads the heroes posed at a lower rate over the frames
+	wait: number,               -- time since the last pose
+	owner: Player?,             -- nil for a hero on show in a menu
+	downed: RBXScriptConnection?, -- listens on the owner, who outlives the character
+	goneAt: number?,            -- out of the world since then
+	base: Pose?,                -- the last base pose, and what it was made from
+	baseStyle: any,
+	baseAim: number?,
+	baseStance: number?,
+	refreshing: boolean?,
+	dressQueued: boolean?,
 	equipQueued: boolean?,
 	swingAt: number,
 	swingKind: string?,
@@ -268,12 +284,38 @@ type Rig = {
 local rigs: { [Model]: Rig } = {}
 local stepRoll: (Rig, number) -> boolean
 
-local function joint(char: Model, key: string): any
-	local spec = JOINTS[key]
-	local p = char:FindFirstChild(spec[1])
-	local m = p and p:FindFirstChild(spec[2])
-	if m and (m:IsA("Motor6D") or m:IsA("AnimationConstraint")) then return m end
-	return nil
+local JOINT_NAMES: { [string]: boolean } = {}
+for _, spec in JOINTS do JOINT_NAMES[spec[2]] = true end
+
+-- the avatar's joint for a pose key. Looked up once: setup() clears the list
+-- whenever one of these joints comes or goes (the avatar can reload)
+local function joint(rig: Rig, key: string): any
+	local all = rig.joints
+	if not all then
+		local found: { [string]: any } = {}
+		rig.retryAt = nil
+		for k, spec in JOINTS do
+			local p = rig.char:FindFirstChild(spec[1])
+			local m = p and p:FindFirstChild(spec[2])
+			if m and (m:IsA("Motor6D") or m:IsA("AnimationConstraint")) then
+				found[k] = m
+			else
+				rig.retryAt = os.clock() + 0.5
+			end
+		end
+		rig.joints = found
+		all = found
+	end
+	return (all :: any)[key]
+end
+
+local function rootOf(rig: Rig): BasePart?
+	local root = rig.root
+	if not root or root.Parent ~= rig.char then
+		root = rig.char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		rig.root = root
+	end
+	return root
 end
 
 -- ===== armor ===============================================================
@@ -524,13 +566,30 @@ local function equip(rig: Rig)
 end
 
 -- a swap changes several attributes at once: rebuild once, after the last
-local function queueEquip(rig: Rig)
-	if rig.equipQueued then return end
-	rig.equipQueued = true
+local function refresh(rig: Rig)
+	if rig.refreshing then return end
+	rig.refreshing = true
 	task.defer(function()
-		rig.equipQueued = false
-		if rig.char.Parent then equip(rig) end
+		rig.refreshing = false
+		if rig.dressQueued then
+			rig.dressQueued = false
+			local before = HeroBody.of(rig.char)
+			pcall(dress, rig.char)
+			if HeroBody.of(rig.char) ~= before then rig.equipQueued = true end -- a new body has new hands
+		end
+		if rig.equipQueued then
+			rig.equipQueued = false
+			if rig.char.Parent then equip(rig) end
+		end
 	end)
+end
+local function queueEquip(rig: Rig)
+	rig.equipQueued = true
+	refresh(rig)
+end
+local function queueDress(rig: Rig)
+	rig.dressQueued = true
+	refresh(rig)
 end
 
 -- a spark of the spell in the raised palm
@@ -588,30 +647,59 @@ local ROLL_TUCK: { [string]: HeroMoves.Rot } = {
 stepRoll = function(rig: Rig, now: number): boolean
 	local a = (now - rig.rollAt) / ROLL_TIME
 	if a < 0 or a >= 1 then return false end
-	local char = rig.char
 	local e = smooth(a)
 	-- tuck in over the first fifth, open out over the last fifth
 	local w = math.min(1, a / 0.2, (1 - a) / 0.2)
 	for key, r in ROLL_TUCK do
-		local j = joint(char, key)
+		local j = joint(rig, key)
 		if j then j.Transform = j.Transform:Lerp(rotOf(r), w) end
 	end
-	local root = joint(char, "root")
+	local root = joint(rig, "root")
 	if root then
 		root.Transform = CFrame.new(0, -1.3 * math.sin(math.pi * a), 0) * CFrame.Angles(-2 * math.pi * e, 0, 0) * root.Transform
 	end
 	return true
 end
 
+-- The fixed offsets along both arms of the hero's body, as reachSecond needs
+-- them. A body's joints stay for its life, so they are read once per body.
+local function armsOf(char: Model, sec: Second): any
+	local body = HeroBody.of(char)
+	if body and sec.arms and sec.arms.body == body then return sec.arms end
+	local model = body or char
+	-- one arm: its joints as offsets, with the pose in between
+	local function arm(side: string): (any, any, any, BasePart?)
+		local a, b, c = model:FindFirstChild(side .. "UpperArm"), model:FindFirstChild(side .. "LowerArm"), model:FindFirstChild(side .. "Hand")
+		return a and a:FindFirstChild(side .. "Shoulder"), b and b:FindFirstChild(side .. "Elbow"), c and c:FindFirstChild(side .. "Wrist"), c :: BasePart?
+	end
+	local free, busy = sec.left and "Left" or "Right", sec.left and "Right" or "Left"
+	local s0, e0, w0 = arm(busy)
+	local s1, e1, w1, hand = arm(free)
+	local grip = hand and hand:FindFirstChild("Grip")
+	if not (s0 and e0 and w0 and s1 and e1 and w1 and grip) then return nil end
+	local upper, lower, fist = s1.C1:Inverse() * e1.C0, e1.C1:Inverse() * w1.C0, w1.C1:Inverse() * (grip :: Attachment).CFrame
+	local out = {
+		body = body,
+		-- the busy arm, shoulder to weapon
+		shoulder = s0.C0, elbow = s0.C1:Inverse() * e0.C0, wrist = e0.C1:Inverse() * w0.C0, weapon = w0.C1:Inverse() * sec.weapon,
+		-- the free arm, shoulder to fist
+		from = s1.C0, upper = upper, lower = lower, fist = fist,
+		far = (upper.Position.Magnitude + lower.Position.Magnitude) * 0.98 + fist.Position.Magnitude * 0.6,
+	}
+	if body then sec.arms = out end
+	return out
+end
+
 -- The free arm, worked out from where the weapon's second grip has ended up.
 local function reachSecond(rig: Rig, pose: Pose, w: number)
 	local sec = rig.second
 	if not sec then return end
-	local char = rig.char
 	local draw = (pose.draw or 0) * w
-	if sec.string then
+	local shown = (pose.arrow or 0) * w > 0.5
+	-- the string and arrow only when they move: held still, they are as they were
+	if sec.string and (sec.drawn ~= draw or sec.shown ~= shown) then
+		sec.drawn, sec.shown = draw, shown;
 		(sec.string :: any).nock.Position = (sec.string :: any).rest + sec.pull * draw
-		local shown = (pose.arrow or 0) * w > 0.5
 		for _, m in sec.arrow :: any do
 			local part = m.Part1
 			if part then
@@ -622,53 +710,56 @@ local function reachSecond(rig: Rig, pose: Pose, w: number)
 	end
 	local hold = (pose.grip or 0) * w
 	if hold < 0.01 then return end
-	local model = HeroBody.of(char) or char
-	-- one arm of the hero's body: its joints as offsets, with the pose in between
-	local function arm(side: string): (any, any, any, BasePart?)
-		local a, b, c = model:FindFirstChild(side .. "UpperArm"), model:FindFirstChild(side .. "LowerArm"), model:FindFirstChild(side .. "Hand")
-		return a and a:FindFirstChild(side .. "Shoulder"), b and b:FindFirstChild(side .. "Elbow"), c and c:FindFirstChild(side .. "Wrist"), c :: BasePart?
-	end
-	local free, busy = sec.left and "Left" or "Right", sec.left and "Right" or "Left"
-	local s0, e0, w0 = arm(busy)
-	local s1, e1, w1, hand = arm(free)
-	local grip = hand and hand:FindFirstChild("Grip")
-	if not (s0 and e0 and w0 and s1 and e1 and w1 and grip) then return end
-	local b0, f0 = sec.left and "r" or "l", sec.left and "l" or "r"
-	local js, je, jw = joint(char, b0 .. "s"), joint(char, b0 .. "e"), joint(char, b0 .. "w")
-	local ks, ke, kw = joint(char, f0 .. "s"), joint(char, f0 .. "e"), joint(char, f0 .. "w")
+	local arms = armsOf(rig.char, sec)
+	if not arms then return end
+	local js, je, jw = joint(rig, sec.left and "rs" or "ls"), joint(rig, sec.left and "re" or "le"), joint(rig, sec.left and "rw" or "lw")
+	local ks, ke, kw = joint(rig, sec.left and "ls" or "rs"), joint(rig, sec.left and "le" or "re"), joint(rig, sec.left and "lw" or "rw")
 	if not (js and je and jw and ks and ke and kw) then return end
-	local weapon = s0.C0 * js.Transform * s0.C1:Inverse() * e0.C0 * je.Transform * e0.C1:Inverse()
-		* w0.C0 * jw.Transform * w0.C1:Inverse() * sec.weapon
-	local upper, lower, fist = s1.C1:Inverse() * e1.C0, e1.C1:Inverse() * w1.C0, w1.C1:Inverse() * (grip :: Attachment).CFrame
+	local weapon = arms.shoulder * js.Transform * arms.elbow * je.Transform * arms.wrist * jw.Transform * arms.weapon
 	-- slide along the haft toward the other hand when it is out of reach
-	local far = (upper.Position.Magnitude + lower.Position.Magnitude) * 0.98 + fist.Position.Magnitude * 0.6
 	local at = sec.at + sec.pull * draw
 	local target = weapon * at
 	if not sec.string then
 		for i = 1, 6 do
-			if (target - s1.C0.Position).Magnitude <= far then break end
+			if (target - arms.from.Position).Magnitude <= arms.far then break end
 			target = weapon * at:Lerp(sec.main, i / 8)
 		end
 	end
-	local ts, te, tw = HeroMoves.reach(s1.C0, upper, lower, fist, target, weapon:VectorToWorldSpace(sec.axis), ks.Transform.Rotation)
+	local ts, te, tw = HeroMoves.reach(arms.from, arms.upper, arms.lower, arms.fist, target, weapon:VectorToWorldSpace(sec.axis), ks.Transform.Rotation)
 	ks.Transform = ks.Transform:Lerp(ts, hold)
 	ke.Transform = ke.Transform:Lerp(te, hold)
 	kw.Transform = kw.Transform:Lerp(tw, hold)
 end
 
-local function stepRig(rig: Rig, dt: number, now: number)
+-- ease toward a target, and arrive
+local function ease(v: number, to: number, k: number): number
+	v += (to - v) * math.min(1, k)
+	return math.abs(to - v) < 0.002 and to or v
+end
+
+-- the base pose: how this kind of weapon is carried, held ready, or aimed. Made
+-- anew only while the stance or the aim is changing. Not to be written to.
+local function basePose(rig: Rig, style: HeroMoves.Style): Pose
+	local old = rig.base
+	if old and rig.baseStyle == style and rig.baseAim == rig.aim and rig.baseStance == rig.stance then return old end
+	local ready = style.aim and blend(style.stance, style.aim :: Pose, rig.aim) or style.stance
+	local base = style.carry and blend(style.carry :: Pose, ready, rig.stance) or blend(ready, ready, 0)
+	rig.base, rig.baseStyle, rig.baseAim, rig.baseStance = base, style, rig.aim, rig.stance
+	return base
+end
+
+local function stepRig(rig: Rig, dt: number, now: number, inWorld: boolean)
 	local char = rig.char
 	local g = GRIPS[rig.family] or GRIPS.Sword
 	local style = STYLES[g.style]
+	if rig.retryAt and now >= rig.retryAt then rig.joints = nil end
 
 	-- armed stance fades in while in a run (Hub heroes walk relaxed)
 	local armed = char:GetAttribute("WeaponFamily") ~= nil
-	rig.stance += ((armed and 1 or 0) - rig.stance) * math.min(1, dt * 6)
+	rig.stance = ease(rig.stance, armed and 1 or 0, dt * 6)
 	local aiming = style.aim ~= nil and now < rig.aimUntil
-	rig.aim += ((aiming and 1 or 0) - rig.aim) * math.min(1, dt * (aiming and 24 or 7))
-	-- base pose: how this kind of weapon is carried, held ready, or aimed
-	local ready = style.aim and blend(style.stance, style.aim :: Pose, rig.aim) or style.stance
-	local base = style.carry and blend(style.carry :: Pose, ready, rig.stance) or blend(ready, ready, 0)
+	rig.aim = ease(rig.aim, aiming and 1 or 0, dt * (aiming and 24 or 7))
+	local base = basePose(rig, style)
 
 	local pose: Pose = base
 	local full = 0    -- how much a move owns the arms
@@ -703,7 +794,7 @@ local function stepRig(rig: Rig, dt: number, now: number)
 			local arc = ARCS[rig.swingKind]
 			if arc and not rig.arcDone and a >= arc.at then
 				rig.arcDone = true
-				local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+				local root = rootOf(rig)
 				if root then
 					-- the hero's slash colour (a cosmetic)
 					local look = Cosmetics.ITEMS[char:GetAttribute("CosmeticSlash") or ""]
@@ -716,6 +807,7 @@ local function stepRig(rig: Rig, dt: number, now: number)
 	end
 
 	if not rig.abilityKind and stepRoll(rig, now) then return end
+	if pose == base then pose = table.clone(base) end -- written to below
 
 	-- life on top of the pose: breathing in the stance, a lean into a run, and a
 	-- recoil when hit
@@ -723,7 +815,7 @@ local function stepRig(rig: Rig, dt: number, now: number)
 		local r = pose[key] or ZERO
 		pose[key] = { r[1] + dx, r[2] + (dy or 0), r[3] + (dz or 0) }
 	end
-	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local root = rootOf(rig)
 	local v = root and root.AssemblyLinearVelocity or Vector3.zero
 	local speed = Vector3.new(v.X, 0, v.Z).Magnitude
 	local idle = rig.stance * (1 - full)
@@ -752,10 +844,10 @@ local function stepRig(rig: Rig, dt: number, now: number)
 
 	-- a hero on show in a menu has no animation writing its joints: start from
 	-- rest, or what is added below piles up and the body sinks out of sight
-	if not char:IsDescendantOf(workspace) then
+	if not inWorld then
 		for _, keys in { HeroMoves.TORSO, HeroMoves.LEGS, { "root" } } do
 			for _, key in keys do
-				local j = joint(char, key)
+				local j = joint(rig, key)
 				if j then j.Transform = CFrame.new() end
 			end
 		end
@@ -764,14 +856,14 @@ local function stepRig(rig: Rig, dt: number, now: number)
 	local bodyW = math.max(rig.stance, full)
 	local holds = style.hand == "Left" and "l" or "r"
 	for _, key in HeroMoves.ARMS do
-		local j = joint(char, key)
+		local j = joint(rig, key)
 		-- in the castle only the arm with a big weapon in it is posed
 		local w = math.max(rig.stance * 0.92, full, style.carry and key:sub(1, 1) == holds and 0.92 or 0)
 		if j and w > 0.01 then j.Transform = j.Transform:Lerp(rotOf(pose[key]), w) end
 	end
 	if bodyW > 0.01 then
 		for _, key in HeroMoves.TORSO do
-			local j = joint(char, key)
+			local j = joint(rig, key)
 			if j then j.Transform = CFrame.new():Lerp(rotOf(pose[key]), bodyW) * j.Transform end
 		end
 		-- the step in a blow: on the spot only, a running hero's legs keep running
@@ -779,11 +871,11 @@ local function stepRig(rig: Rig, dt: number, now: number)
 		if rig.abilityKind and ABILITY_ANIMS[rig.abilityKind].leap then still = bodyW end
 		if still > 0.01 then
 			for _, key in HeroMoves.LEGS do
-				local j = joint(char, key)
+				local j = joint(rig, key)
 				if j then j.Transform = CFrame.new():Lerp(rotOf(pose[key]), still) * j.Transform end
 			end
 		end
-		local lower = joint(char, "root")
+		local lower = joint(rig, "root")
 		if lower then
 			lower.Transform = carry * CFrame.new(0, -pose.dip * still, 0) * CFrame.Angles(0, spin + rad(pose.turn) * bodyW, 0) * lower.Transform
 		end
@@ -798,12 +890,19 @@ local function setup(char: Model)
 		if os.clock() - t0 > 6 or not char.Parent then return end
 		task.wait(0.1)
 	end
+	if rigs[char] then return end -- set up while this one waited
 	local rig: Rig = {
 		char = char, family = "Sword", swingAt = -math.huge, swingKind = nil, swingTime = 0.4,
 		combo = 0, lastSwing = -math.huge, stance = 0, arcDone = true, abilityKind = nil, abilityAt = -math.huge, abilityDist = 0,
 		rollAt = -math.huge, freezeUntil = -math.huge, hurtAt = -math.huge, aimUntil = -math.huge, aim = 0,
+		slot = math.random(0, 3), wait = 0,
 	}
 	rigs[char] = rig
+	local function jointChanged(d: Instance)
+		if JOINT_NAMES[d.Name] then rig.joints = nil end
+	end
+	char.DescendantAdded:Connect(jointChanged)
+	char.DescendantRemoving:Connect(jointChanged)
 	-- a flinch whenever the hero is hurt
 	local hum = char:FindFirstChildOfClass("Humanoid")
 	if hum then
@@ -819,17 +918,14 @@ local function setup(char: Model)
 		char:GetAttributeChangedSignal(name):Connect(function() queueEquip(rig) end)
 	end
 	local plr = Players:GetPlayerFromCharacter(char)
+	rig.owner = plr
 	if plr then
 		local conn = plr:GetAttributeChangedSignal("Downed"):Connect(function() queueEquip(rig) end)
+		rig.downed = conn
 		char.Destroying:Connect(function() conn:Disconnect() end)
 	end
-	char:GetAttributeChangedSignal("GearLook"):Connect(function() pcall(dress, char) end)
-	for _, name in { "HeroOutfit", "HeroLook" } do
-		char:GetAttributeChangedSignal(name):Connect(function()
-			local before = HeroBody.of(char)
-			pcall(dress, char)
-			if HeroBody.of(char) ~= before then queueEquip(rig) end -- a new body has new hands
-		end)
+	for _, name in { "GearLook", "HeroOutfit", "HeroLook" } do
+		char:GetAttributeChangedSignal(name):Connect(function() queueDress(rig) end)
 	end
 	pcall(buildAura, char)
 	pcall(buildTrail, char)
@@ -866,50 +962,133 @@ local function updateCarryLight()
 	light.Range = 16 + 10 * w
 end
 
+-- ===== textures ahead of time ==============================================
+-- A hero body carries about 45 textures, and there are 18 of them. One that is
+-- worn or shown loads by itself, so only the bodies likely to be shown next are
+-- fetched ahead: the others would just fill a phone's memory.
+
+local function fetch(what: { Instance })
+	pcall(function() game:GetService("ContentProvider"):PreloadAsync(what) end)
+end
+
+local fetched: { [string]: boolean } = {}
+local function fetchHero(body: Instance)
+	if fetched[body.Name] then return end
+	fetched[body.Name] = true
+	fetch({ body })
+end
+
+local function heroFolder(): Instance?
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	return assets and assets:FindFirstChild("Heroes")
+end
+local function isFemale(char: Model): boolean
+	local look = char:GetAttribute("HeroLook")
+	return type(look) == "string" and look:sub(1, 1) == "F"
+end
+-- the body this character wears
+local function fetchWorn(char: Model)
+	local heroes = heroFolder()
+	local class = char:GetAttribute("HeroOutfit")
+	if not heroes or type(class) ~= "string" then return end
+	local body = heroes:FindFirstChild(class .. (isFemale(char) and "_F" or "")) or heroes:FindFirstChild(class)
+	if body then fetchHero(body) end
+end
+
+-- A menu is showing a hero: the player may look through the others next, so
+-- they come in behind it one by one, for as long as the menu is up.
+local shownHero: Model? = nil
+local browsing = false
+local function browse(char: Model)
+	shownHero = char
+	if browsing or PerfController.low() then return end
+	browsing = true
+	task.spawn(function()
+		fetchWorn(char)
+		local heroes = heroFolder()
+		for _, body in heroes and heroes:GetChildren() or {} do
+			local now = shownHero
+			if not now or not now.Parent then break end
+			local female = body.Name:sub(-2) == "_F"
+			if female == isFemale(now) then fetchHero(body) end
+		end
+		browsing = false
+	end)
+end
+
+-- ===== who is posed this step ==============================================
+local FAR_POSE = 240  -- same distances as the foes' (EnemyAnimator)
+local HALF_RATE = 90
+local HERO_REACH = 12 -- a hero with the longest weapon and its slash
+local frame = 0
+
+-- Another player's hero is posed every step while in view. Out of sight or far
+-- off, every fourth step is plenty; a weak device halves the middle distance.
+local function due(rig: Rig, view: HeroBody.View?, low: boolean): boolean
+	local root = rootOf(rig)
+	if not view or not root then return true end
+	local at = root.Position
+	local d = (at - view.cf.Position).Magnitude
+	if d > FAR_POSE or not HeroBody.sees(view, at, HERO_REACH) then return (frame + rig.slot) % 4 == 0 end
+	return not (low and d > HALF_RATE) or (frame + rig.slot) % 2 == 0
+end
+
+local function step(dt: number)
+	local now = os.clock()
+	local view = HeroBody.view()
+	local low = PerfController.low()
+	local mine = player.Character
+	frame += 1
+	for char, rig in rigs do
+		if not char.Parent then
+			-- a player's old character does not always say when it goes. (A menu
+			-- takes its hero off the stage for a while: that one is left alone.)
+			local gone = rig.goneAt or now
+			rig.goneAt = gone
+			if rig.owner and now - gone > 30 and rig.owner.Character ~= char then
+				rigs[char] = nil
+				if rig.downed then rig.downed:Disconnect() end
+				HeroBody.forget(char)
+			end
+			continue
+		end
+		rig.goneAt = nil
+		rig.wait += dt
+		local inWorld = char:IsDescendantOf(workspace)
+		-- (without a body the avatar itself shows, and its animation is written
+		-- anew each step: leaving one out would make it flicker)
+		if inWorld and char ~= mine and HeroBody.follows(char) and not due(rig, view, low) then continue end
+		local since = rig.wait
+		rig.wait = 0
+		stepRig(rig, since, now, inWorld)
+		HeroBody.follow(char)
+	end
+end
+
 function EquipmentController:Init(c)
 	ctx = c
 	-- fetch the generated gear and pickup textures up front, so a weapon is not
-	-- drawn untextured the first time it is equipped
+	-- drawn untextured the first time it is equipped. The hero this player wears
+	-- comes before all of it
 	task.spawn(function()
 		local assets = ReplicatedStorage:FindFirstChild("Assets")
 		if not assets then return end
-		local list = {}
-		local function fetch(what: { Instance })
-			pcall(function() game:GetService("ContentProvider"):PreloadAsync(what) end)
-		end
-		-- the hero this player wears comes first, then the small things, then the
-		-- other heroes one by one: all at once, every one of them is late
-		local heroes = assets:FindFirstChild("Heroes")
 		local me = Players.LocalPlayer
 		local t0 = os.clock()
 		while os.clock() - t0 < 10 and not (me.Character and me.Character:GetAttribute("HeroOutfit")) do task.wait(0.1) end
-		local mine = me.Character and me.Character:GetAttribute("HeroOutfit") :: string?
-		if heroes and mine then
-			local look = me.Character:GetAttribute("HeroLook")
-			local female = type(look) == "string" and look:sub(1, 1) == "F"
-			local body = heroes:FindFirstChild(mine .. (female and "_F" or "")) or heroes:FindFirstChild(mine)
-			if body then fetch({ body }) end
-		end
+		if me.Character then fetchWorn(me.Character) end
+		local list = {}
 		for _, name in { "Gear", "Armor", "Pickups" } do
 			local folder = assets:FindFirstChild(name)
 			if folder then table.insert(list, folder) end
 		end
 		fetch(list)
-		for _, body in heroes and heroes:GetChildren() or {} do fetch({ body }) end
 	end)
 
 	for _, plr in Players:GetPlayers() do watchPlayer(plr) end
 	Players.PlayerAdded:Connect(watchPlayer)
 
-	RunService.PreSimulation:Connect(function(dt)
-		local now = os.clock()
-		for _, rig in rigs do
-			if rig.char.Parent then
-				stepRig(rig, dt, now)
-				HeroBody.follow(rig.char)
-			end
-		end
-	end)
+	RunService.PreSimulation:Connect(step)
 
 	-- the local hero swings at once (prediction); others when the server says so
 	if ctx then
@@ -933,7 +1112,10 @@ function EquipmentController:Init(c)
 		end
 		ctx.spawnArc = spawnArc
 		-- dress a display model (menus): weapon, armour and pose from its attributes
-		ctx.dressDummy = function(model: Model) task.spawn(setup, model) end
+		ctx.dressDummy = function(model: Model)
+			task.spawn(setup, model)
+			browse(model)
+		end
 		ctx.playRollFor = function(char: Model)
 			local rig = rigs[char]
 			if rig then

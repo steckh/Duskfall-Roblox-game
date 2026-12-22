@@ -218,8 +218,12 @@ local function build()
 end
 
 function StoreUI:Show(d)
-	if not gui then build() end
 	last = d
+	-- the quiet sync at join only brings data: the window waits for a visit
+	if not gui then
+		if not d.open then return end
+		build()
+	end
 	if d.open then win:open() end
 	if win.isOpen then render() end
 end
@@ -232,8 +236,8 @@ function StoreUI:Close()
 	if win then win:close(true) end
 end
 
+-- nothing to do up front: Show builds the window on the first visit
 function StoreUI:Init(_ctx)
-	build()
 end
 
 return StoreUI

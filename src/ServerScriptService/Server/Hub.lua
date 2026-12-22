@@ -1097,83 +1097,83 @@ local function heroPedestal(pos: Vector3)
 	end
 end
 
--- The Soul Tree: a pale spectral tree on a rune dais, where Soul Shards are
--- spent (SoulService). Branches are built by splitting the trunk twice; soul-
--- light hangs at the tips.
+-- The Soul Tree: a huge dead tree gripping a broken stone dais, hung with soul
+-- crystals. Soul Shards are spent here (SoulService). The tree and the dais are
+-- meshes in ReplicatedStorage.Assets.Hub (SoulTree, SoulDais); without them only
+-- the light, the label and the prompt remain.
+-- Where the crystals hang: branch ends, measured from the middle of the mesh.
+local SOUL_TIPS = {
+	{ -8.9, 1.6, -9.1 }, { 8.8, 1.9, -9.1 }, { 8.9, 1.8, 8.6 }, { -8.8, 1.6, 8.7 }, { -12, 1.9, -2.5 },
+	{ 12, 1.7, 2.1 }, { -2.8, 1.8, 11.7 }, { 3.1, 2, -11.5 }, { 11.2, 4.1, -4.3 }, { -11.1, 4.2, 3.6 },
+	{ 6.4, 4.4, -9.9 }, { -8.1, 4.5, -8.4 }, { -6.4, 4.3, 9.4 }, { 7.6, 4.1, 7.2 }, { -9.2, 7.8, -2.7 }, { 7.6, 9.2, 2.1 },
+}
 local function soulTree(pos: Vector3)
 	local SOUL = Color3.fromRGB(140, 220, 255)
-	local BARK = { Material = Enum.Material.Wood, Color = Color3.fromRGB(58, 54, 66) }
-	local base = pos + Vector3.new(0, 1, 0)
-	-- stepped tiers, each face at least 0.25 apart (stacked thin discs flicker)
-	cylinder("SoulDais", base, Vector3.yAxis, 2, 22, TRIM_DARK)                                   -- top +1.0
-	cylinder("SoulDaisRim", base + Vector3.new(0, 1.15, 0), Vector3.yAxis, 0.3, 21, GOLDS, GLOW)   -- top +1.3
-	cylinder("SoulDaisRunes", base + Vector3.new(0, 1.45, 0), Vector3.yAxis, 0.3, 17,
-		{ Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.6 }, GLOW)                  -- top +1.6
-	cylinder("SoulDaisInner", base + Vector3.new(0, 1.75, 0), Vector3.yAxis, 0.3, 15, TRIM_DARK, GLOW) -- top +1.9
-	-- rune marks on the gold rim, standing proud of it
-	for i = 1, 12 do
-		local a = i / 12 * math.pi * 2
-		box("SoulRune" .. i, Vector3.new(0.5, 0.24, 1.4),
-			CFrame.new(base + Vector3.new(math.cos(a) * 9.6, 1.36, math.sin(a) * 9.6)) * CFrame.Angles(0, -a, 0),
-			{ Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.2 }, GLOW)
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Hub")
+	local function mesh(name: string): MeshPart?
+		local src = folder and folder:FindFirstChild(name)
+		if not (src and src:IsA("MeshPart")) then return nil end
+		local m = src:Clone()
+		m.Anchored = true
+		m.CanTouch = false
+		return m
 	end
-	local ground = base + Vector3.new(0, 1.9, 0)
-	local function limb(name: string, a: Vector3, b: Vector3, d0: number)
-		cylinder(name, (a + b) / 2, b - a, (b - a).Magnitude + d0 * 0.4, d0, BARK, { CanCollide = false })
+	local top = pos.Y
+	local dais = mesh("SoulDais")
+	if dais then
+		dais.Size = Vector3.new(24, 3, 24)
+		dais.CFrame = CFrame.new(pos + Vector3.new(0, 1.5, 0))
+		dais.Parent = model
+		top += 2.8
 	end
-	-- roots gripping the dais
-	for i = 1, 5 do
-		local a = i / 5 * math.pi * 2 + 0.3
-		limb("SoulRoot" .. i, ground + Vector3.new(0, 1.4, 0), ground + Vector3.new(math.cos(a) * 5, -0.2, math.sin(a) * 5), 1.3)
-	end
-	local trunkTop = ground + Vector3.new(0.6, 10, -0.4)
-	limb("SoulTrunk", ground, ground + Vector3.new(0.2, 5, 0), 3.2)
-	limb("SoulTrunk2", ground + Vector3.new(0.2, 5, 0), trunkTop, 2.6)
-	local tips = {}
-	local n = 0
-	local function branch(from: Vector3, dir: Vector3, len: number, d0: number, depth: number)
-		n += 1
-		local to = from + dir.Unit * len
-		limb("SoulBranch" .. n, from, to, d0)
-		if depth <= 0 then table.insert(tips, to) return end
-		for k = -1, 1, 2 do
-			local spin = CFrame.Angles(0, k * math.rad(50 + depth * 10), 0)
-			local d2 = (spin * CFrame.new(dir.Unit)).Position + Vector3.new(0, 0.55, 0)
-			branch(to, d2, len * 0.72, d0 * 0.62, depth - 1)
+	local ground = Vector3.new(pos.X, top, pos.Z)
+	local tree = mesh("SoulTree")
+	if tree then
+		tree.CanCollide = false; tree.CanQuery = false
+		tree.Color = Color3.fromRGB(128, 122, 138)
+		tree.CFrame = CFrame.new(ground + Vector3.new(0, tree.Size.Y / 2 - 0.4, 0))
+		tree.Parent = model
+		-- the branches let heroes and cameras through; only the trunk stands in the way
+		cylinder("SoulTrunk", ground + Vector3.new(0, 5, 0), Vector3.yAxis, 10, 5, TRIM_DARK, { Transparency = 1, CastShadow = false })
+		for i, t in SOUL_TIPS do
+			local at = tree.CFrame * Vector3.new(t[1], t[2], t[3])
+			local drop = 1.2 + (i * 37 % 10) / 10 * 2.4
+			local s = 0.8 + (i * 53 % 10) / 10 * 0.5
+			box("SoulThread", Vector3.new(0.05, drop, 0.05), CFrame.new(at - Vector3.new(0, drop / 2, 0)),
+				{ Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.65 }, GLOW)
+			local gem = mesh("AltarGem")
+			if gem then
+				gem.Name = "SoulCrystal"
+				gem.Size = Vector3.new(0.75, 1.9, 0.75) * s
+				gem.CFrame = CFrame.new(at - Vector3.new(0, drop + gem.Size.Y / 2 - 0.1, 0)) * CFrame.Angles(0, i, 0)
+				gem.Color = Color3.fromRGB(58, 150, 215); gem.Material = Enum.Material.Neon; gem.Transparency = 0.15
+				gem.CanCollide = false; gem.CanQuery = false; gem.CastShadow = false
+				gem.Parent = model
+			end
 		end
 	end
-	for i = 1, 3 do
-		local a = i / 3 * math.pi * 2
-		branch(trunkTop, Vector3.new(math.cos(a), 1.1, math.sin(a)), 6.5, 1.6, 2)
-	end
-	-- soul-light at the tips, and a few lanterns hanging below
-	for i, tip in tips do
-		local s = 2.2 + (i % 3) * 0.6
-		P({ Name = "SoulLeaf" .. i, Shape = Enum.PartType.Ball, Size = Vector3.new(s, s, s), Position = tip,
-			Color = SOUL, Material = Enum.Material.Neon, Transparency = 0.45, CanCollide = false, CanQuery = false, CastShadow = false })
-		if i % 3 == 0 then
-			box("SoulThread" .. i, Vector3.new(0.08, 3, 0.08), CFrame.new(tip - Vector3.new(0, 1.5, 0)), { Material = Enum.Material.Neon, Color = SOUL, Transparency = 0.5 }, GLOW)
-			P({ Name = "SoulLantern" .. i, Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), Position = tip - Vector3.new(0, 3.3, 0),
-				Color = Color3.new(1, 1, 1), Material = Enum.Material.Neon, CanCollide = false, CanQuery = false, CastShadow = false })
-		end
-	end
-	-- the heart: what you talk to
-	local heart = P({ Name = "SoulHeart", Shape = Enum.PartType.Ball, Size = Vector3.new(2.6, 2.6, 2.6), Position = trunkTop + Vector3.new(0, -1.5, 0),
+	-- the heart: a soul burning where the branches part. It lights the crown
+	local heart = P({ Name = "SoulHeart", Shape = Enum.PartType.Ball, Size = Vector3.new(1.6, 1.6, 1.6), Position = ground + Vector3.new(0, 14.5, 0),
 		Color = SOUL, Material = Enum.Material.Neon, Transparency = 0.1, CanCollide = false, CastShadow = false })
-	local light = Instance.new("PointLight"); light.Color = SOUL; light.Brightness = 3; light.Range = 34; light.Parent = heart
+	local glow = Instance.new("PointLight"); glow.Color = SOUL; glow.Brightness = 3; glow.Range = 34; glow.Parent = heart
+	light(ground + Vector3.new(0, 4, -9), SOUL, 2, 20)
+	light(ground + Vector3.new(0, 4, 9), SOUL, 2, 20)
+	light(ground + Vector3.new(9, 4, 0), SOUL, 2, 20)
 	local motes = Instance.new("ParticleEmitter")
 	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
 	motes.Color = ColorSequence.new(Color3.new(1, 1, 1), SOUL)
 	motes.LightEmission = 1; motes.LightInfluence = 0
 	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.3), NumberSequenceKeypoint.new(1, 0) })
-	motes.Lifetime = NumberRange.new(3, 5); motes.Rate = 10; motes.Speed = NumberRange.new(0.5, 1.5)
-	motes.SpreadAngle = Vector2.new(180, 180); motes.Acceleration = Vector3.new(0, -0.6, 0)
-	motes.Shape = Enum.ParticleEmitterShape.Sphere; motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
-	motes.Parent = heart
+	motes.Lifetime = NumberRange.new(4, 7); motes.Rate = 12; motes.Speed = NumberRange.new(0.2, 0.8)
+	motes.SpreadAngle = Vector2.new(180, 180); motes.Acceleration = Vector3.new(0, -0.35, 0)
+	motes.Shape = Enum.ParticleEmitterShape.Box; motes.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
+	motes.Parent = P({ Name = "SoulMotes", Size = Vector3.new(20, 9, 20), Position = ground + Vector3.new(0, 12, 0), Transparency = 1,
+		CanCollide = false, CanQuery = false, CanTouch = false, CastShadow = false })
 	local hit = box("HubInteract", Vector3.new(6, 8, 6), CFrame.new(ground + Vector3.new(0, 4, 0)), { Transparency = 1 }, { CanCollide = false, CastShadow = false })
 	hit:SetAttribute("HubInteract", "soultree")
-	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 200, 0, 44); bb.StudsOffset = Vector3.new(0, 4, 0)
-	bb.AlwaysOnTop = false; bb.MaxDistance = 80; bb.Adornee = heart; bb.Parent = heart
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 200, 0, 44); bb.StudsOffset = Vector3.new(0, 4.5, 5)
+	bb.AlwaysOnTop = false; bb.MaxDistance = 80; bb.Adornee = hit; bb.Parent = hit
 	local lbl = Instance.new("TextLabel"); lbl.BackgroundTransparency = 1; lbl.Size = UDim2.new(1, 0, 1, 0)
 	lbl.Font = Enum.Font.Fondamento; lbl.TextSize = 22; lbl.TextColor3 = Color3.fromRGB(190, 235, 255); lbl.TextStrokeTransparency = 0.4
 	lbl.Text = "Soul Tree — press E"; lbl.Parent = bb
@@ -1368,7 +1368,7 @@ local function buildCourtyard()
 		prop("OakTree", Vector3.new(c[1], G + 3, c[2]), rng:NextInteger(0, 359), 1.4)
 	end
 	for i, z in { -190, -214, -238, -262 } do
-		local stall = prop("MarketStall", Vector3.new(COURT_HW - 14, G, z), -90 + (i % 2 == 0 and 4 or -4), 1.2)
+		local stall = prop("MarketStall", Vector3.new(COURT_HW - 14, G, z), 180 + (i % 2 == 0 and 4 or -4), 0.9)
 		if i == 1 then
 			-- the Robux merchant: a glowing sign and a prompt that opens the Store
 			local at = Instance.new("Part")
@@ -1388,7 +1388,7 @@ local function buildCourtyard()
 			game:GetService("CollectionService"):AddTag(pp, "StorePrompt")
 			local bb = Instance.new("BillboardGui")
 			bb.Size = UDim2.fromOffset(220, 60)
-			bb.StudsOffset = Vector3.new(0, 7, 0)
+			bb.StudsOffset = Vector3.new(0, 10, 0)
 			bb.AlwaysOnTop = false
 			bb.MaxDistance = 120
 			bb.Parent = at
@@ -1402,6 +1402,8 @@ local function buildCourtyard()
 			t.TextColor3 = Color3.fromRGB(255, 205, 90)
 			t.Parent = bb
 			local c = Instance.new("UICorner"); c.CornerRadius = UDim.new(0, 12); c.Parent = t
+			local pad = Instance.new("UIPadding"); pad.PaddingLeft = UDim.new(0, 14); pad.PaddingRight = UDim.new(0, 14)
+			pad.PaddingTop = UDim.new(0, 6); pad.PaddingBottom = UDim.new(0, 6); pad.Parent = t
 			local st = Instance.new("UIStroke"); st.Color = Color3.fromRGB(255, 220, 130); st.Thickness = 2; st.ApplyStrokeMode = Enum.ApplyStrokeMode.Border; st.Parent = t
 			local light = Instance.new("PointLight"); light.Color = Color3.fromRGB(255, 200, 110); light.Range = 16; light.Brightness = 1.2; light.Parent = at
 			local _ = stall
@@ -1650,10 +1652,9 @@ function Hub.buildSmith()
 	weldTo("UpperTorso", "Apron", Vector3.new(ut.Size.X * 0.8, ut.Size.Y * 0.9, 0.12), leather, Enum.Material.Leather, CFrame.new(0, -0.05, -ut.Size.Z / 2 - 0.06))
 	weldTo("LowerTorso", "ApronSkirt", Vector3.new(lt.Size.X * 0.85, lt.Size.Y + 1.2, 0.12), leather, Enum.Material.Leather, CFrame.new(0, -0.55, -lt.Size.Z / 2 - 0.08))
 	weldTo("UpperTorso", "Strap", Vector3.new(ut.Size.X * 1.02, 0.2, ut.Size.Z * 1.05), Color3.fromRGB(60, 40, 26), Enum.Material.Leather, CFrame.new(0, ut.Size.Y * 0.32, 0))
-	-- beard, brows and a headband
+	-- beard and moustache
 	weldTo("Head", "Beard", Vector3.new(head.Size.X * 0.8, head.Size.Y * 0.55, head.Size.Z * 0.35), Color3.fromRGB(150, 70, 40), Enum.Material.Fabric, CFrame.new(0, -head.Size.Y * 0.38, -head.Size.Z * 0.38))
 	weldTo("Head", "Moustache", Vector3.new(head.Size.X * 0.55, head.Size.Y * 0.1, head.Size.Z * 0.12), Color3.fromRGB(150, 70, 40), Enum.Material.Fabric, CFrame.new(0, -head.Size.Y * 0.08, -head.Size.Z * 0.5))
-	weldTo("Head", "Headband", Vector3.new(head.Size.X * 1.06, head.Size.Y * 0.14, head.Size.Z * 1.06), Color3.fromRGB(150, 40, 34), Enum.Material.Fabric, CFrame.new(0, head.Size.Y * 0.26, 0))
 	-- heavy forearm guards
 	for _, n in { "LeftLowerArm", "RightLowerArm" } do
 		local a = npc:FindFirstChild(n) :: BasePart?

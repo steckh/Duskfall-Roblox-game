@@ -27,18 +27,29 @@ local RECEIPTS_KEPT = 100
 
 -- cache: [userId][passId] = bool, so we don't hammer the web API
 local ownsCache: { [number]: { [number]: boolean } } = {}
+-- a check that failed is asked again after a while, not taken for a no
+local askAgainAt: { [string]: number } = {}
+local ASK_AGAIN = 20
 
 local function checkOwns(player: Player, passId: number): boolean
 	if passId == 0 then return false end  -- not configured yet
 	ownsCache[player.UserId] = ownsCache[player.UserId] or {}
 	local cached = ownsCache[player.UserId][passId]
 	if cached ~= nil then return cached end
+	local key = player.UserId .. "/" .. passId
+	if os.clock() < (askAgainAt[key] or 0) then return false end
 	local ok, owns = pcall(function()
 		return MarketplaceService:UserOwnsGamePassAsync(player.UserId, passId)
 	end)
-	owns = ok and owns == true
-	ownsCache[player.UserId][passId] = owns
-	return owns
+	if not ok then
+		askAgainAt[key] = os.clock() + ASK_AGAIN
+		return false
+	end
+	askAgainAt[key] = nil
+	-- (bought while we were asking: that answer stands)
+	if ownsCache[player.UserId] == nil then ownsCache[player.UserId] = {} end
+	if ownsCache[player.UserId][passId] == nil then ownsCache[player.UserId][passId] = owns == true end
+	return ownsCache[player.UserId][passId]
 end
 
 -- the profile's store state, created on first use
@@ -262,6 +273,9 @@ local function grantProduct(player: Player, product)
 	if g.SoulReset and services.SoulService then services.SoulService:ResetTree(player) end
 end
 
+-- purchases granted here whose save hasn't gone through yet
+local unsaved: { [string]: boolean } = {}
+
 -- one Developer Product purchase. Grant once, record it, save, then confirm.
 local function processReceipt(info): Enum.ProductPurchaseDecision
 	local player = Players:GetPlayerByUserId(info.PlayerId)
@@ -270,7 +284,7 @@ local function processReceipt(info): Enum.ProductPurchaseDecision
 	if not profile then return Enum.ProductPurchaseDecision.NotProcessedYet end
 	local s = storeOf(profile)
 	local pid = tostring(info.PurchaseId)
-	if s.Receipts[pid] then return Enum.ProductPurchaseDecision.PurchaseGranted end
+	if s.Receipts[pid] and not unsaved[pid] then return Enum.ProductPurchaseDecision.PurchaseGranted end
 	local product = Monetization.productByRobloxId(info.ProductId)
 	if not product then
 		warn(("[Monetization] unknown product %s"):format(tostring(info.ProductId)))
@@ -279,17 +293,22 @@ local function processReceipt(info): Enum.ProductPurchaseDecision
 	-- a profile that can't save would lose the purchase: let Roblox retry later
 	local studio = RunService:IsStudio()
 	if not profile._canSave and not studio then return Enum.ProductPurchaseDecision.NotProcessedYet end
-	grantProduct(player, product)
-	s.Receipts[pid] = true
-	table.insert(s.ReceiptOrder, pid)
-	while #s.ReceiptOrder > RECEIPTS_KEPT do
-		s.Receipts[table.remove(s.ReceiptOrder, 1)] = nil
+	if not s.Receipts[pid] then
+		unsaved[pid] = true
+		s.Receipts[pid] = true
+		table.insert(s.ReceiptOrder, pid)
+		while #s.ReceiptOrder > RECEIPTS_KEPT do
+			s.Receipts[table.remove(s.ReceiptOrder, 1)] = nil
+		end
+		grantProduct(player, product)
 	end
 	if not studio and not services.DataService:Save(player) then
-		-- granted and recorded in memory: a retry here returns Granted without
-		-- granting twice, and if this server dies Roblox retries on a fresh profile
+		-- granted and recorded in memory only. Roblox asks again: here that tries
+		-- the save once more without granting twice, and on another server it
+		-- grants on the profile that never heard of it
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
+	unsaved[pid] = nil
 	notify(player, ("Thank you! <b>%s</b> is yours."):format(product.Name), "Legendary")
 	if services.PlayerManager then services.PlayerManager:SyncProfile(player) end
 	MonetizationService:Push(player, false)

@@ -37,7 +37,7 @@ function EnemyMoves:Init(s, es)
 end
 
 local function effectAll(payload)
-	Net:Get(Net.Names.PlayEffect):FireAllClients(payload)
+	enemyService:EffectNear(payload)
 end
 
 local function alive(model: Model, hum: Humanoid): boolean

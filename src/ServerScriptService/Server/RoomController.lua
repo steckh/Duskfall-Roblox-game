@@ -45,6 +45,7 @@ end
 
 local BARRIER_HEIGHT = 38
 local DOOR_WIDTH = 16
+local LOOK_EVERY = 1 / 20 -- seconds between checks of where a run's heroes stand
 
 function RoomController:Init(s)
 	services = s
@@ -170,6 +171,7 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 	room.enemyCount = math.max(0, (room.enemyCount or 1) - 1)
 	if room.enemyCount <= 0 then
 		room.cleared = true
+		services.ArgusTargeting:Finish(st.runId, room.id)
 		unsealRoom(room)
 		showPreviews(player, st, room)
 		task.delay(0.6, function()
@@ -322,6 +324,8 @@ function RoomController:StartTrial(player: Player, room)
 		room.cleared = true
 		room.trial = nil
 		unsealRoom(room)
+	else
+		services.ArgusTargeting:Begin(player, st.runId, floor, room.id)
 	end
 	tellAll(st, { text = "THE TRIAL BEGINS", rarity = "Epic" })
 	pushAll(st)
@@ -390,6 +394,8 @@ local function enterRoom(player: Player, st, room)
 		-- empty room safety: immediately clear
 		room.cleared = true
 		unsealRoom(room)
+	else
+		services.ArgusTargeting:Begin(player, st.runId, st.floor, room.id)
 	end
 end
 
@@ -481,7 +487,13 @@ function RoomController:StartFloor(players: { Player }, floorData, floor: number
 	local spawnRoom = floorData.rooms[floorData.spawnRoomId]
 	enterRoom(players[1], st, spawnRoom)
 
+	-- walking into a room or up to the door doesn't need checking every frame:
+	-- a hero at full jog covers about 2 studs between two looks
+	local nextLook = 0
 	st.loopConn = RunService.Heartbeat:Connect(function()
+		local now = os.clock()
+		if now < nextLook then return end
+		nextLook = now + LOOK_EVERY
 		local ok, err = pcall(tick, st)
 		if not ok then warn("[RoomController] " .. tostring(err)) end
 	end)
@@ -494,6 +506,7 @@ function RoomController:Stop(player: Player)
 	local st = active[player]
 	if not st then return end
 	if st.loopConn then st.loopConn:Disconnect() end
+	services.ArgusTargeting:Finish(st.runId)
 	for _, p in folks(st) do active[p] = nil end
 	active[player] = nil
 end
@@ -505,7 +518,17 @@ function RoomController:Leave(player: Player)
 	active[player] = nil
 	st.current[player] = nil
 	st.asked[player] = nil
-	if #folks(st) == 0 and st.loopConn then st.loopConn:Disconnect() end
+	if #folks(st) == 0 then
+		if st.loopConn then st.loopConn:Disconnect() end
+		services.ArgusTargeting:Finish(st.runId)
+	end
+end
+
+-- the run, floor and room a hero is in right now; nothing off a floor
+function RoomController:Whereabouts(player: Player): (number?, number?, number?)
+	local st = active[player]
+	if not st then return nil, nil, nil end
+	return st.runId, st.floor, st.current[player]
 end
 
 -- enemies left in the room the player is currently standing in (for the HUD)
@@ -530,11 +553,16 @@ function RoomController:HandleInteract(player: Player)
 	if not rs or rs.Downed then return end
 
 	-- must be near the pedestal
-	local pedestal
-	for _, d in st.floorData.model:GetChildren() do
-		if d:GetAttribute("RoomId") == room.id and d:GetAttribute("InteractType") then
-			pedestal = d; break
+	-- (found once per room: a floor has thousands of parts to look through)
+	local pedestal = room._pedestal
+	if not pedestal or not pedestal.Parent then
+		pedestal = nil
+		for _, d in st.floorData.model:GetChildren() do
+			if d:GetAttribute("RoomId") == room.id and d:GetAttribute("InteractType") then
+				pedestal = d; break
+			end
 		end
+		room._pedestal = pedestal
 	end
 	if not pedestal then return end
 	if (root.Position - pedestal.Position).Magnitude > 11 then

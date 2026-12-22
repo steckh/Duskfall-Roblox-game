@@ -12,7 +12,6 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local Net = require(ReplicatedStorage.Shared.Net)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
@@ -77,7 +76,7 @@ local function foesNear(at: Vector3, radius: number): { Model }
 end
 
 local function fx(d)
-	Net:Get(Net.Names.PlayEffect):FireAllClients(d)
+	services.CombatService.PlayNear(d.cframe and d.cframe.Position, d)
 end
 
 -- ===== on a hit =====

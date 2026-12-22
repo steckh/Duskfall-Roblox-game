@@ -20,7 +20,12 @@ local ServerEvents = require(script.Parent.ServerEvents)
 local RunManager = {}
 local services
 local runs: { [Player]: any } = {}
-local arenaIndexCounter = 0
+-- Every run has its own plot of the world. A deep floor of 12 rooms can wander
+-- about 1,800 studs from its first one, so plots stand far enough apart that no
+-- two can touch, and a finished run's plot is used again: far from the centre
+-- of the world, movement gets jittery.
+local PLOT = 4000
+local PLOTS_ACROSS = 4
 function RunManager:Init(s)
 	services = s
 	ServerEvents.EnemyDied:Connect(function(enemy, killer, info)
@@ -44,10 +49,13 @@ local function newGroup(leader: Player, coop: boolean)
 		partyRuns += 1
 		id = -partyRuns
 	end
-	arenaIndexCounter += 1
+	local taken = {}
+	for _, other in groups do taken[other.Plot] = true end
+	local plot = 0
+	while taken[plot] do plot += 1 end
 	local g = {
 		Id = id, Coop = coop, Members = {} :: { Player },
-		Origin = Vector3.new(arenaIndexCounter * 1000, 200, 0),
+		Plot = plot, Origin = Vector3.new((1 + plot % PLOTS_ACROSS) * PLOT, 200, plot // PLOTS_ACROSS * PLOT),
 		Vote = nil :: any, AdvancingUntil = 0,
 	}
 	groups[id] = g
@@ -191,7 +199,6 @@ function RunManager:GetFloorModel(player: Player): Model?
 	return rs and rs.Floor_ and rs.Floor_.model or nil
 end
 local selectedClass: { [Player]: string } = {}
-local lastPlayedClass: { [Player]: string } = {}
 local playedFor: (any) -> number
 local respawnToken: { [Player]: number } = {}
 function RunManager:SetSelectedClass(player: Player, classId: string)
@@ -213,6 +220,7 @@ function RunManager:GetSelectedClass(player: Player): string
 	local profile = services.DataService:Get(player)
 	local saved = profile and profile.SelectedClass
 	if not selectedClass[player] and saved and Classes[saved] and profile.UnlockedClasses[saved] then
+		if not player.Parent then return saved end -- gone: nothing to remember
 		selectedClass[player] = saved
 	end
 	return selectedClass[player] or "Warrior"
@@ -551,8 +559,9 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 		runState.KeyStart = true -- a bought head start can't buy a prestige rank
 		runState.BossFloorCleared = math.floor(skipped / 5)
 		runState.Gold += skipped * 45
-		-- about the level a run would have reached by then (GameConfig XP curve)
-		local bonus = math.min(26, math.floor(skipped * 1.2 + 0.5))
+		-- about the level a run would have reached by then: 5-6 past the first
+		-- boss, 10 past floor 10 (GameConfig XP curve; change them together)
+		local bonus = math.min(26, math.floor(skipped * 0.8 + 0.5))
 		local boons = 0
 		for _ = 1, bonus do
 			runState.Level += 1
@@ -672,6 +681,14 @@ function RunManager:_noteCleared(player: Player, floor: number)
 	end
 end
 
+-- the foes and loose drops of a run
+local function clearFoes(id: number)
+	for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
+		if enemy:GetAttribute("RunOwnerUserId") == id then enemy:Destroy() end
+	end
+	services.DropService:ClearForOwner(id)
+end
+
 -- Take the whole group to the next floor.
 function RunManager:AdvanceFloor(player: Player)
 	local lead = runs[player]
@@ -690,9 +707,9 @@ function RunManager:AdvanceFloor(player: Player)
 		if rs.Floor >= 1 then RunManager:_noteCleared(p, rs.Floor) end
 		rs.Floor = floor
 		if floor > 1 then rs.Rerolls = math.min(3, (rs.Rerolls or 0) + 1) end
-		-- freeze the hero BEFORE the old floor goes: building the next one takes
-		-- a moment, and a hero left standing on nothing fell into the void (and
-		-- the fall net then put them back on the floor that no longer existed)
+		-- freeze the hero BEFORE the old floor goes: a hero left standing on
+		-- nothing fell into the void (and the fall net then put them back on the
+		-- floor that no longer existed)
 		rs.FloorToken = (rs.FloorToken or 0) + 1
 		rs.AwaitingRest = false
 		rs.AwaitingDawn = false
@@ -706,20 +723,21 @@ function RunManager:AdvanceFloor(player: Player)
 		services.DropService:ClearForOwner(p.UserId)
 	end
 	services.RoomController:Stop(player)
-	if oldFloor and oldFloor.model then
-		oldFloor.model:Destroy()
-	end
-	for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
-		if enemy:GetAttribute("RunOwnerUserId") == g.Id then enemy:Destroy() end
-	end
-	services.DropService:ClearForOwner(g.Id)
+	clearFoes(g.Id)
+	-- Building yields: other runs go on meanwhile, and heroes may leave this one.
+	-- The old floor stays under their feet until the next one is whole (both
+	-- stand at the run's origin, but never in the same frame)
 	local floorData = services.FloorGenerator:Build(floor, lead.Seed, g.Origin)
+	if oldFloor and oldFloor.model then oldFloor.model:Destroy() end
 	local members = living(g)
 	if #members == 0 then
-		-- they all left while it was being built
+		-- they all left while it was being built (their next run may carry this
+		-- one's id by now, so its foes and drops are not ours to clear)
 		if floorData.model then floorData.model:Destroy() end
 		return
 	end
+	-- whatever the old floor still let loose while we were building
+	clearFoes(g.Id)
 	-- set for everyone first: whoever leaves last from here on clears it away
 	for _, p in members do runs[p].Floor_ = floorData end
 	-- every 10 floors the exit room holds a rest site
@@ -859,7 +877,9 @@ function RunManager:_awardXP(player, runState, amount)
 			rarity = "Rare",
 		})
 		local r = Util.getRoot(player.Character)
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "LevelUp", userId = player.UserId, cframe = r and r.CFrame })
+		-- only the run sees it: everyone else is far away
+		local shine = { name = "LevelUp", userId = player.UserId, cframe = r and r.CFrame }
+		for _, p in living(runState.Group) do Net:Get(Net.Names.PlayEffect):FireClient(p, shine) end
 		if boon then services.UpgradeService:Offer(player, runState) end
 	end
 end
@@ -934,14 +954,12 @@ function RunManager:EndRun(player: Player, reason: string)
 	runs[player] = nil
 	services.DataService:Save(player)
 	services.PlayerManager:SyncProfile(player)
-	lastPlayedClass[player] = runState and runState.ClassId or selectedClass[player]
 	local token = os.clock()
 	respawnToken[player] = token
 	task.delay(45, function()
-		if player.Parent and respawnToken[player] == token and not runs[player] then
-			respawnToken[player] = nil
-			services.PlayerManager:SendToHub(player, true)
-		end
+		if respawnToken[player] ~= token then return end
+		respawnToken[player] = nil
+		if player.Parent and not runs[player] then services.PlayerManager:SendToHub(player, true) end
 	end)
 end
 -- the final boss is down and the hero stands at the last door
@@ -1013,12 +1031,35 @@ function RunManager:HandleRespawnChoice(player: Player, choice: string)
 	-- after a death the only way out is the castle (no instant restart)
 	services.PlayerManager:SendToHub(player, true)
 end
+-- The HUD goes out when something on it changed. The boons and what is counted
+-- from them ride along only when they changed, and once every HUD_FULL seconds
+-- everything is sent: the client ignores the HUD while a run's summary is up,
+-- so it has to be able to catch up.
+local HUD_FULL = 1
+-- (boons only ever stack up, so nothing can be missing from `now`)
+local function sameBoons(now: { [string]: number }, sent: { [string]: number }): boolean
+	for id, n in now do
+		if sent[id] ~= n then return false end
+	end
+	return true
+end
 function RunManager:PushHUD(player: Player)
 	local runState = runs[player]
 	if not runState then return end
+	local sent = runState._hud
+	if not sent then
+		-- the learned skills are settled when a run starts
+		local extra = {}
+		for i, id in runState.ExtraAbilities or {} do
+			local a = Abilities[id]
+			table.insert(extra, { slot = i + 1, id = id, name = a and a.Name or id, glyph = a and (a :: any).Glyph })
+		end
+		sent = { fullAt = -math.huge, values = {}, boons = {}, extra = extra }
+		runState._hud = sent
+	end
 	local hum = Util.getHumanoid(player.Character)
 	local profile = services.DataService:Get(player)
-	Net:Get(Net.Names.UpdateHUD):FireClient(player, {
+	local d: any = {
 		health = hum and math.floor(hum.Health) or 0,
 		maxHealth = hum and math.floor(hum.MaxHealth) or 0,
 		mana = math.floor(runState.Mana or 0),
@@ -1031,41 +1072,40 @@ function RunManager:PushHUD(player: Player)
 		classId = runState.ClassId,
 		weaponName = (Weapons[runState.WeaponId] or {}).Name,
 		weaponRarity = (Weapons[runState.WeaponId] or {}).Rarity,
-		build = Upgrades.tagCounts(runState.UpgradeStacks),
-		boons = runState.UpgradeStacks,
-		evolution = (function()
-			local evo = Weapons.evolutionOf(runState.WeaponId)
-			if not evo then return nil end
-			local set = Upgrades.Sets[evo.Set]
-			return {
-				set = evo.Set, setName = set and set.Name or evo.Set,
-				have = Upgrades.tagCounts(runState.UpgradeStacks)[evo.Set] or 0,
-				need = Weapons.EVOLVE_AT, into = (Weapons[evo.Into] or {}).Name,
-			}
-		end)(),
 		rerolls = runState.Rerolls,
 		abilityName = (Abilities[runState.AbilityId] or {}).Name,
-		extraAbilities = (function()
-			local out = {}
-			for i, id in runState.ExtraAbilities or {} do
-				local a = Abilities[id]
-				table.insert(out, { slot = i + 1, id = id, name = a and a.Name or id, glyph = a and (a :: any).Glyph })
-			end
-			return out
-		end)(),
+		extraAbilities = sent.extra,
 		abilityCooldown = services.AbilityService:GetCooldown(player),
 		enemiesRemaining = services.RoomController:CurrentRoomEnemies(player),
 		seed = runState.Seed,
 		echoes = profile and profile.Echoes or 0,
-		potions = (function()
-			local out = {}
-			for _, pid in runState.Potions do
-				local p = Potions[pid]
-				if p then table.insert(out, { id = pid, name = p.Name, color = p.Color }) end
-			end
-			return out
-		end)(),
-	})
+	}
+	local now = os.clock()
+	local full = now - sent.fullAt >= HUD_FULL or not sameBoons(runState.UpgradeStacks, sent.boons)
+	if not full then
+		local changed = false
+		for k, v in d do
+			if sent.values[k] ~= v then changed = true break end
+		end
+		if not changed then return end
+	end
+	sent.values = d
+	if full then
+		sent.fullAt = now
+		sent.boons = table.clone(runState.UpgradeStacks)
+		d.build = Upgrades.tagCounts(runState.UpgradeStacks)
+		d.boons = sent.boons
+		local evo = Weapons.evolutionOf(runState.WeaponId)
+		if evo then
+			local set = Upgrades.Sets[evo.Set]
+			d.evolution = {
+				set = evo.Set, setName = set and set.Name or evo.Set,
+				have = d.build[evo.Set] or 0,
+				need = Weapons.EVOLVE_AT, into = (Weapons[evo.Into] or {}).Name,
+			}
+		end
+	end
+	Net:Get(Net.Names.UpdateHUD):FireClient(player, d)
 end
 -- the client says the floor under it has loaded (or the 6s fallback fires)
 function RunManager:FloorReady(player: Player, token: number?)
@@ -1100,11 +1140,14 @@ local function catchFall(player: Player, rs)
 	end
 end
 function RunManager:_startHUDLoop(player: Player)
+	-- one loop per run, which ends with it (a second would double the mana)
+	local rs = runs[player]
+	if not rs or rs._hudLoop then return end
+	rs._hudLoop = true
 	task.spawn(function()
-		while runs[player] do
-			local rs = runs[player]
+		while runs[player] == rs do
 			catchFall(player, rs)
-			if rs and rs.DerivedStats then
+			if rs.DerivedStats then
 				local maxMana = rs.DerivedStats.MaxMana or 100
 				rs.Mana = math.min(maxMana, (rs.Mana or maxMana) + 2 * (rs.Modifiers.ManaRegenMult or 1))
 			end
@@ -1113,8 +1156,17 @@ function RunManager:_startHUDLoop(player: Player)
 		end
 	end)
 end
+-- everyone close enough to see it: clients skip effects 260 studs from their
+-- camera (Effects.FAR_FX), and other runs are a thousand studs away
+local EFFECT_RANGE = 400
 function RunManager:PlayEffectAll(name: string, cframe: CFrame)
-	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = name, cframe = cframe })
+	local d = { name = name, cframe = cframe }
+	for _, p in Players:GetPlayers() do
+		local root = Util.getRoot(p.Character)
+		if not root or (root.Position - cframe.Position).Magnitude < EFFECT_RANGE then
+			Net:Get(Net.Names.PlayEffect):FireClient(p, d)
+		end
+	end
 end
 
 
@@ -1275,7 +1327,6 @@ function RunManager:SuspendRun(player: Player)
 	runState.Alive = false
 	clearRunWorld(player, runState)
 	runs[player] = nil
-	lastPlayedClass[player] = runState.ClassId
 	services.DataService:Save(player)
 	services.PlayerManager:SyncProfile(player)
 	local root = Util.getRoot(player.Character)
@@ -1430,6 +1481,12 @@ function RunManager:CleanupPlayer(player: Player)
 			RunManager:EndRun(player, "leave")
 		end
 	end
+	selectedClass[player] = nil
+	respawnToken[player] = nil
+	starting[player] = nil
+	-- a run they left before it began
+	local g = groups[player.UserId]
+	if g then dropGroup(g) end
 end
 
 -- Leaving mid-run keeps the run: it's saved at the start of the floor the

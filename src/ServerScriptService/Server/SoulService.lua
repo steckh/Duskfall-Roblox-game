@@ -318,14 +318,16 @@ function SoulService:MineGeode(who: Player, model: Model)
 	local floor = model:GetAttribute("Floor") or 1
 	local heart = model:FindFirstChild("Heart") :: BasePart?
 	local amount = floor >= SoulTree.GEODE_DEEP_FLOOR and SoulTree.GEODE_SHARDS_DEEP or SoulTree.GEODE_SHARDS
+	-- (only the run is told: nobody else is anywhere near)
+	local mined = { name = "GeodeMined", cframe = heart and heart.CFrame or model:GetPivot(), userId = who.UserId }
 	for _, p in services.RunManager:Members(who) do
+		Net:Get(Net.Names.PlayEffect):FireClient(p, mined)
 		local profile = services.DataService:Get(p)
 		if profile then soulOf(profile).Geodes += 1 end
 		grant(p, amount)
 		notify(p, ("Soul Geode mined: <b>+%d Soul Shard%s</b>. It's yours to keep, even if you fall.")
 			:format(amount, amount > 1 and "s" or ""), "Legendary")
 	end
-	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "GeodeMined", cframe = heart and heart.CFrame or model:GetPivot(), userId = who.UserId })
 	model:Destroy()
 end
 

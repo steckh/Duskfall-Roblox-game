@@ -14,6 +14,8 @@
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 
+local HeroBody = require(script.Parent.HeroBody) -- for what the camera sees
+
 local EnemyAnimator = {}
 
 -- how each enemy moves; anything not listed walks on two legs
@@ -37,6 +39,11 @@ type State = {
 	root: BasePart,
 	joint: Motor6D,
 	rest: CFrame,          -- joint.C0 at registration
+	restInv: CFrame,
+	changed: boolean,      -- an attribute changed since the last step
+	conn: RBXScriptConnection?,
+	slot: number,          -- spreads the foes posed at a lower rate over the frames
+	wait: number,          -- time since the last pose
 	fading: boolean?,      -- mid-blink: the mesh is ghosted out
 	h: number,             -- hitbox height
 	reach: number,         -- hitbox depth/width, scales lunges
@@ -74,8 +81,9 @@ local function register(model: Model)
 			if d:IsA("BasePart") then table.insert(parts, d) end
 		end
 	end
-	states[model] = {
-		model = model, root = root, joint = joint, rest = joint.C0,
+	local st: State = {
+		model = model, root = root, joint = joint, rest = joint.C0, restInv = joint.C0:Inverse(),
+		changed = true, slot = math.random(0, 3), wait = 0,
 		h = root.Size.Y, reach = math.max(root.Size.X, root.Size.Z),
 		gait = GAIT[id] or "walk",
 		ranged = model:GetAttribute("Ranged") == true,
@@ -88,6 +96,14 @@ local function register(model: Model)
 		hitSeq = (model:GetAttribute("HitSeq") :: number?) or 0,
 		parts = parts,
 	}
+	-- step() reads the attributes only after one has changed
+	st.conn = model.AttributeChanged:Connect(function() st.changed = true end)
+	states[model] = st
+end
+
+local function unregister(model: Model, st: State)
+	states[model] = nil
+	if st.conn then st.conn:Disconnect() end
 end
 
 -- rotation `r` about the feet (body space), so leans pivot on the ground
@@ -263,22 +279,48 @@ local function emitter(host: Instance, tex: string, color: Color3, size: number,
 	return e
 end
 
+-- Hit sparks come many a second in a crowd, so a few are kept and used in turn.
+-- (Sparks already in the air stay where they are when their host moves on.)
+type Spark = { host: Part, star: Part, sparks: ParticleEmitter }
+local MAX_SPARKS = 40
+local STAR_TIME = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+local sparkPool: { Spark } = {}
+local sparkNext = 0
+
+local function newSpark(): Spark
+	local a = Instance.new("Part")
+	a.Name = "HitSpark"
+	a.Anchored = true; a.CanCollide = false; a.CanQuery = false; a.CanTouch = false; a.CastShadow = false
+	a.Transparency = 1; a.Size = Vector3.one * 0.2
+	local star = Instance.new("Part")
+	star.Anchored = true; star.CanCollide = false; star.CanQuery = false; star.CanTouch = false
+	star.Shape = Enum.PartType.Ball; star.Material = Enum.Material.Neon
+	star.Color = Color3.fromRGB(255, 236, 200); star.CastShadow = false
+	star.Transparency = 1
+	star.Parent = a
+	local e = emitter(a, SPARK, Color3.fromRGB(255, 220, 160), 0.35, NumberRange.new(10, 20), NumberRange.new(0.15, 0.3), 1)
+	a.Parent = workspace
+	return { host = a, star = star, sparks = e }
+end
+
 -- a quick white-hot spark where the blow landed, on the side facing the camera
 local function hitSpark(st: State)
 	local cam = workspace.CurrentCamera
 	local c = st.root.Position + Vector3.new(0, st.h * 0.1, 0)
 	local toCam = cam and (cam.CFrame.Position - c) or Vector3.zero
 	if toCam.Magnitude > 0.1 then c += toCam.Unit * st.reach * 0.45 end
-	local a = anchorAt(c, 0.7)
-	local star = Instance.new("Part")
-	star.Anchored = true; star.CanCollide = false; star.CanQuery = false; star.CanTouch = false
-	star.Shape = Enum.PartType.Ball; star.Material = Enum.Material.Neon
-	star.Color = Color3.fromRGB(255, 236, 200); star.Size = Vector3.one * 0.6; star.CastShadow = false
-	star.CFrame = CFrame.new(c)
-	star.Parent = a
-	TweenService:Create(star, TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.one * (st.boss and 3 or 1.9), Transparency = 1 }):Play()
-	emitter(a, SPARK, Color3.fromRGB(255, 220, 160), 0.35, NumberRange.new(10, 20), NumberRange.new(0.15, 0.3), 1):Emit(st.boss and 12 or 7)
+	sparkNext = sparkNext % MAX_SPARKS + 1
+	local s = sparkPool[sparkNext]
+	if not s or not s.host.Parent or not s.star.Parent then
+		s = newSpark()
+		sparkPool[sparkNext] = s
+	end
+	s.host.CFrame = CFrame.new(c)
+	s.star.CFrame = CFrame.new(c)
+	s.star.Size = Vector3.one * 0.6
+	s.star.Transparency = 0
+	TweenService:Create(s.star, STAR_TIME, { Size = Vector3.one * (st.boss and 3 or 1.9), Transparency = 1 }):Play()
+	s.sparks:Emit(st.boss and 12 or 7)
 end
 
 -- death: a puff of smoke and the soul rising out of the body
@@ -294,9 +336,13 @@ local function deathBurst(st: State)
 	wisp:Emit(st.boss and 10 or 4)
 end
 
+-- one outline per foe, made at its first attack and switched on and off after
 local function setTelegraph(st: State, on: boolean)
-	if on and not st.telegraph then
-		local hl = Instance.new("Highlight")
+	local hl = st.telegraph
+	if hl then
+		if hl.Enabled ~= on then hl.Enabled = on end
+	elseif on then
+		hl = Instance.new("Highlight")
 		hl.Name = "Telegraph"
 		hl.FillTransparency = 1
 		hl.OutlineColor = Color3.fromRGB(255, 120, 60)
@@ -304,9 +350,6 @@ local function setTelegraph(st: State, on: boolean)
 		hl.DepthMode = Enum.HighlightDepthMode.Occluded
 		hl.Parent = st.model
 		st.telegraph = hl
-	elseif not on and st.telegraph then
-		st.telegraph:Destroy()
-		st.telegraph = nil
 	end
 end
 
@@ -314,54 +357,70 @@ local Perf = require(script.Parent.PerfController)
 local FAR_ANIM = 240   -- beyond this enemies hold still (another player's arena)
 local HALF_RATE = 90   -- on low devices, beyond this pose every other frame
 local frame = 0
+
+-- what the server has told since the last look: attacks, hits, death, a blink
+local function readAttributes(st: State, now: number, seen: boolean)
+	local model = st.model
+	local aSeq = (model:GetAttribute("AttackSeq") :: number?) or 0
+	if aSeq ~= st.attackSeq then
+		st.attackSeq = aSeq
+		st.attackAt = now
+	end
+	local hSeq = (model:GetAttribute("HitSeq") :: number?) or 0
+	if hSeq ~= st.hitSeq then
+		st.hitSeq = hSeq
+		st.hitAt = now
+		if seen then pcall(hitSpark, st) end
+	end
+	if not st.deadAt and model:GetAttribute("Dead") == true then
+		st.deadAt = now
+		st.attackAt = nil
+		pcall(deathBurst, st)
+	end
+	-- a blinking enemy ghosts out while it vanishes and reappears
+	local fading = model:GetAttribute("Fading") == true
+	if fading ~= (st.fading == true) then
+		st.fading = fading
+		local vis = model:FindFirstChild("Visual")
+		for _, d in (vis or model):GetDescendants() do
+			if d:IsA("BasePart") then d.LocalTransparencyModifier = fading and 0.85 or 0 end
+		end
+	end
+end
+
 local function step(dt: number)
 	local now = os.clock()
 	frame += 1
-	local cam = workspace.CurrentCamera
-	local camPos = cam and cam.CFrame.Position
+	local view = HeroBody.view()
 	local low = Perf.low()
 	for model, st in states do
 		if not model.Parent or not st.joint.Parent then
-			states[model] = nil
+			unregister(model, st)
 			continue
 		end
-		if camPos then
-			local d = (st.root.Position - camPos).Magnitude
+		st.wait += dt
+		local every, seen = 1, true
+		if view then
+			local at = st.root.Position
+			local d = (at - view.cf.Position).Magnitude
 			if d > FAR_ANIM then continue end
-			if low and d > HALF_RATE and (frame + #model.Name) % 2 == 0 then continue end
+			-- out of sight: now and then is enough (its shadow may still show)
+			seen = HeroBody.sees(view, at, st.h + st.reach + 8)
+			if not seen then every = 4 elseif low and d > HALF_RATE then every = 2 end
 		end
-		local aSeq = (model:GetAttribute("AttackSeq") :: number?) or 0
-		if aSeq ~= st.attackSeq then
-			st.attackSeq = aSeq
-			st.attackAt = now
-		end
-		local hSeq = (model:GetAttribute("HitSeq") :: number?) or 0
-		if hSeq ~= st.hitSeq then
-			st.hitSeq = hSeq
-			st.hitAt = now
-			pcall(hitSpark, st)
-		end
-		if not st.deadAt and model:GetAttribute("Dead") == true then
-			st.deadAt = now
-			st.attackAt = nil
-			pcall(deathBurst, st)
-		end
-		-- a blinking enemy ghosts out while it vanishes and reappears
-		local fading = model:GetAttribute("Fading") == true
-		if fading ~= (st.fading == true) then
-			st.fading = fading
-			local vis = model:FindFirstChild("Visual")
-			for _, d in (vis or model):GetDescendants() do
-				if d:IsA("BasePart") then d.LocalTransparencyModifier = fading and 0.85 or 0 end
-			end
+		if st.changed then
+			st.changed = false
+			readAttributes(st, now, seen)
 		end
 		-- outline the enemy while it winds up, so attacks can be read and dodged
 		local w = st.boss and BOSS_WINDUP or WINDUP
 		setTelegraph(st, st.attackAt ~= nil and now - st.attackAt < w and not st.deadAt)
+		if (frame + st.slot) % every ~= 0 then continue end
 
-		local body = pose(st, now, dt)
+		local since = st.wait
+		st.wait = 0
 		-- the pose is in hitbox space; express it in the joint's own frame
-		st.joint.Transform = st.rest:Inverse() * body * st.rest
+		st.joint.Transform = st.restInv * pose(st, now, since) * st.rest
 	end
 end
 

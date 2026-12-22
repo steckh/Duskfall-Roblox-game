@@ -19,6 +19,7 @@ local bubble: BillboardGui? = nil
 local label: TextLabel? = nil
 local idleIndex = 0
 local hideAt = 0
+local nextCheck = 0
 
 local TALK_RANGE = 16
 local LEAVE_RANGE = 24
@@ -154,6 +155,9 @@ end
 function HubBanter:Init(c)
 	ctx = c
 	RunService.Heartbeat:Connect(function()
+		-- a few looks a second are plenty to notice someone walking up
+		if os.clock() < nextCheck then return end
+		nextCheck = os.clock() + 0.15
 		if bubble and bubble.Enabled and os.clock() > hideAt then bubble.Enabled = false end
 		if ctx and ctx.state.inRun then
 			near = false

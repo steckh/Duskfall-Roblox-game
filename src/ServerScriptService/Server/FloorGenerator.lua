@@ -88,6 +88,24 @@ end
 -- sleepers never share a surface (that flickers)
 local trackLayer = 0
 
+-- A deep floor is thousands of parts. Built in one go it froze every run on the
+-- server, so the work is cut into slices of this many seconds, one per frame.
+local SLICE = 0.008
+local sliceEnd = 0
+-- Call only between whole pieces: another run may build its own floor while this
+-- one waits, so everything kept at the top of this file is put back afterwards.
+local function breathe(floor: number)
+	if os.clock() < sliceEnd then return end
+	local layer = trackLayer
+	task.wait()
+	trackLayer = layer
+	applyBiome(floor)
+	sliceEnd = os.clock() + SLICE
+end
+
+-- the shell of the floor: the only stone in here that needs to cast a shadow
+local SHELL = { Wall = true, RoomFloor = true, RoomCeiling = true, CorridorFloor = true, CorridorCeiling = true }
+
 local function part(props): BasePart
 	local p = Instance.new("Part")
 	p.Anchored = true
@@ -1395,8 +1413,10 @@ local function buildShopStall(model: Model, center: Vector3, roomId: number)
 	return counter
 end
 
+-- Yields while it builds (see breathe); the floor enters the world whole, at the end.
 function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	applyBiome(floor)
+	sliceEnd = os.clock() + SLICE
 	local rng = RNG.new(seed + floor * 104729)
 	-- floors grow with depth: quick early ones (3-6 rooms), sprawling deep ones
 	local minRooms, maxRooms = GameConfig.RoomRange(floor)
@@ -1493,6 +1513,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 		local center = origin + Vector3.new(r.gx * CELL_SPACING, 0, r.gy * CELL_SPACING)
 		local roomRng = RNG.new(seed + floor * 1000 + r.id * 31)
 		local half = buildRoom(model, roomRng, center, size, floor)
+		breathe(floor)
 
 		-- which directions have a neighbor => doorway opening
 		local openDirs = {}
@@ -1549,6 +1570,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 		elseif SHRINES[rType] then
 			buildShrine(model, center, r.id, rType)
 		end
+		breathe(floor)
 	end
 
 	-- 5) build corridors between adjacent rooms (dedupe by id pair)
@@ -1564,6 +1586,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 				local toC = toRoom.doorCenters[OPP[dw.dir]]
 				if fromC and toC then
 					buildCorridor(model, RNG.new(seed + floor * 7919 + a * 131 + b), fromC, toC)
+					breathe(floor)
 				end
 			end
 		end
@@ -1587,22 +1610,25 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	-- on flagstones and rubble. Whatever lies low on the floor lets them through;
 	-- heroes still step on it (see EnemyService:Init).
 	local ground = origin.Y + 1.5
-	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") and d.CanCollide then
-			local top = d.Position.Y + d.Size.Y / 2 - ground
-			if top > 0.02 and top < 3.2 then d.CollisionGroup = "LowDecor" end
-		end
-	end
-	-- one level for every lamp: softer and a little wider, so whatever stands
-	-- under one keeps its own colours (the stone itself is lighter, see Theme)
-	for _, d in model:GetDescendants() do
-		if d:IsA("PointLight") then
+	for i, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			if d.CanCollide then
+				local top = d.Position.Y + d.Size.Y / 2 - ground
+				if top > 0.02 and top < 3.2 then d.CollisionGroup = "LowDecor" end
+			end
+			-- there is no sun down here and no lamp casts shadows, so rocks, timber
+			-- and crates only cost the shadow pass; the shell still shuts out the sky
+			if d.CastShadow and not SHELL[d.Name] then d.CastShadow = false end
+		elseif d:IsA("PointLight") then
+			-- one level for every lamp: softer and a little wider, so whatever stands
+			-- under one keeps its own colours (the stone itself is lighter, see Theme)
 			d.Brightness *= 0.6
 			d.Range = math.min(d.Range * 1.15, 60)
 			d.Color = d.Color:Lerp(Color3.fromRGB(255, 226, 200), 0.3)
 		end
+		if i % 500 == 0 then breathe(floor) end
 	end
-	SceneOptimizer.optimize(model)
+	SceneOptimizer.optimize(model, 2000)
 	model.Parent = workspace
 
 	return {

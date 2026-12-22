@@ -170,22 +170,25 @@ kick, and a Mage raises a hand while the book hangs at the belt. On a weapon
 with a second grip the free arm is worked out from where that grip is, so the
 hand stays on the haft or the string.
 
-**Level-up boons.** Every 2nd level offers three boons (more with the Midas set
+**Level-up boons.** Level 2 takes 80 XP and each level after it more
+(`GameConfig` XP curve): about level 5 at the first boss, 10 by floor 10 and 16
+by floor 20. Extra projectiles from boons deal half damage
+(`GameConfig.ExtraShotDamage`). Every 2nd level offers three boons (more with the Midas set
 or Avarice), and every 4th offer guarantees one Rare or better. **Every boon
 is unique**: once taken it leaves the pool. Boons come in **9 sets of four**,
 one Common, one Uncommon, one Rare and one Epic each:
 
 | Set | Colour | Boons (C / U / R / E) | Completion bonus |
 |---|---|---|---|
-| Warlord | Might | Sharpened, Brutality, Warcry, Overpower | +14% damage, +7% attack speed |
-| Bastion | Guard | Vitality, Iron Skin, Juggernaut, Warding | +3 armor, +10% max health |
-| Quicksilver | Swift | Swift Feet, Adrenaline, Momentum, Phantom | +7% dodge, +8% move speed |
-| Deadeye | Precision | Keen Eye, Heavy Hits, Executioner, Assassin | +7% crit chance, +35% crit damage |
-| Sanguine | Blood | Bloodthirst, Feast, Lifeblood, Bloodlust | every kill heals 2.5% |
-| Archon | Arcane | Insight, Quickcast, Archmage, Sorcerer's Pact | −18% ability cooldown |
+| Warlord | Might | Sharpened, Brutality, Warcry, Overpower | +10% damage, +5% attack speed |
+| Bastion | Guard | Vitality, Iron Skin, Juggernaut, Warding | +2 armor, +8% max health |
+| Quicksilver | Swift | Swift Feet, Adrenaline, Momentum, Phantom | +5% dodge, +6% move speed |
+| Deadeye | Precision | Keen Eye, Heavy Hits, Executioner, Assassin | +5% crit chance, +25% crit damage |
+| Sanguine | Blood | Bloodthirst, Feast, Lifeblood, Bloodlust | every kill heals 2% |
+| Archon | Arcane | Insight, Quickcast, Archmage, Sorcerer's Pact | −14% ability cooldown |
 | Midas | Fortune | Greed, Scholar, Serendipity, Lucky Star | +10% gold from kills, +1 boon choice |
-| Barrage | Volley | Piercing Rounds, Multishot, Volley, Detonate | +1 projectile, +1 pierce |
-| Briarheart | Thorns | Spiked Hide, Toughened, Thorns, Iron Maiden | +18% thorns, +2 armor |
+| Barrage | Volley | Piercing Rounds, Multishot, Volley, Detonate | +1 projectile (half damage), +1 pierce |
+| Briarheart | Thorns | Spiked Hide, Toughened, Thorns, Iron Maiden | +12% thorns, +2 armor |
 
 Holding all four completes the set and grants its bonus on top. **Legendary**
 boons (Glass Cannon, Berserker, Unstoppable, Bulwark, Apex Predator, Avarice)
@@ -342,6 +345,16 @@ in those scenes on only near the camera (fewer, and at most 18 lights, on low
 graphics or phones), turns the Hub's off while you're in the dungeon, and
 never re-lights anything the server switched off.
 
+- A floor is built in slices of about 8 ms a frame, and the old one stays under
+  the heroes' feet until the new one is whole.
+- Effects and shots are only sent to heroes within 450 studs (each run stands on
+  its own plot, 4,000 studs from the next). The HUD and quest list are only sent
+  when something on them changed.
+- Effect parts, projectiles, damage numbers and hit sparks are reused. Foes,
+  heroes and loot off screen are posed every fourth step.
+- Only your own hero's textures load at the start; the others load while you
+  look through them. Castle windows are built the first time they open.
+
 **Phones.** While any menu is open the touch buttons and Roblox's thumbstick
 hide. In a run on touch the HUD drops the quest list and the keyboard skill
 bar (the touch buttons show the skill, roll and their cooldowns).
@@ -388,8 +401,9 @@ descent.
 your run into **Echoes**, a permanent currency spent in the Hub's **Forge** on
 six upgrade tracks. Persistent **questlines** unlock additional heroes.
 
-**The Soul Tree.** A pale spectral tree stands in the castle's west aisle
-(press E). It spends **Soul Shards**, the rarest thing in the game. They
+**The Soul Tree.** A huge dead tree hung with soul crystals stands on a broken
+dais in the castle's west aisle (press E). Tree and dais are meshes in
+`ReplicatedStorage.Assets.Hub` (`SoulTree`, `SoulDais`). It spends **Soul Shards**, the rarest thing in the game. They
 come from only two places:
 
 - **Bosses:** +2 shards the *first* time you defeat each boss. It can't be

@@ -165,9 +165,12 @@ local function offerLoop()
 	local inCastleFor = 0
 	local nextAt = FIRST_OFFER_DELAY
 	local turn = 0
+	local seconds = 0
 	while true do
 		task.wait(1)
-		if not storeData and inCastleFor % 10 == 0 then
+		seconds += 1
+		-- asked again at once, then every ten seconds (inCastleFor stays 0 in a run)
+		if not storeData and seconds % 10 == 1 then
 			Net:Get(Net.Names.StoreAction):FireServer({ op = "sync" })
 		end
 		local inRun = ctx and ctx.state and ctx.state.inRun

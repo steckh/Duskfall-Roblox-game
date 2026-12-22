@@ -23,22 +23,32 @@ type Shot = {
 	id: number, pos: Vector3, dir: Vector3, speed: number, left: number, born: number,
 	hostile: boolean, damage: number, pierce: number, hit: { [Instance]: boolean },
 	owner: Player?, weaponId: string?, knockback: number,
+	seenBy: { Player }, -- who was told of it, so who must hear how it ended
 }
 
 local shots: { Shot } = {}
 local nextId = 0
 
+-- only heroes near enough to see it hear of a shot: a fight in another arena
+-- would only cost their devices parts, trails and lights they can't see
 local function announce(s: Shot, style: string, color: Color3?, size: number?)
-	Net:Get(Net.Names.Projectile):FireAllClients({
+	s.seenBy = services.CombatService.Watchers(s.pos)
+	local remote = Net:Get(Net.Names.Projectile)
+	local data = {
 		id = s.id, origin = s.pos, dir = s.dir, speed = s.speed, range = s.left,
 		style = style, color = color, size = size, hostile = s.hostile,
 		t0 = workspace:GetServerTimeNow(),
 		owner = s.owner and s.owner.UserId or nil,
-	})
+	}
+	for _, p in s.seenBy do remote:FireClient(p, data) end
 end
 
 local function finish(s: Shot, at: Vector3, hit: boolean)
-	Net:Get(Net.Names.ProjectileEnd):FireAllClients({ id = s.id, pos = at, hit = hit })
+	local remote = Net:Get(Net.Names.ProjectileEnd)
+	local data = { id = s.id, pos = at, hit = hit }
+	for _, p in s.seenBy do
+		if p.Parent then remote:FireClient(p, data) end
+	end
 end
 
 local function new(opts, hostile: boolean): Shot
@@ -53,6 +63,7 @@ local function new(opts, hostile: boolean): Shot
 		born = os.clock(), hostile = hostile,
 		damage = opts.damage or 0, pierce = opts.pierce or 0, hit = {},
 		owner = opts.owner, weaponId = opts.weaponId, knockback = opts.knockback or 15,
+		seenBy = {},
 	}
 	table.insert(shots, s)
 	return s
@@ -66,6 +77,42 @@ local function sweep(a: Vector3, dir: Vector3, len: number, p: Vector3): (number
 	return Vector3.new(off.X, 0, off.Z).Magnitude, math.abs(off.Y), along
 end
 
+-- Everyone a shot could hit, read once a frame and shared by every shot in it:
+-- nobody moves while the shots are stepped. Cleared at the start of each frame.
+type Foe = { model: Model, pos: Vector3, radius: number, height: number }
+type Hero = { player: Player, pos: Vector3 }
+local foes: { Foe }? = nil
+local heroes: { Hero }? = nil
+
+local function foesNow(): { Foe }
+	if foes then return foes end
+	local list: { Foe } = {}
+	for _, enemy in CollectionService:GetTagged("Enemy") do
+		local root = (enemy :: Model).PrimaryPart
+		if root then
+			local size = root.Size
+			table.insert(list, {
+				model = enemy :: Model, pos = root.Position,
+				radius = math.max(enemy:GetAttribute("HitRadius") or 0, math.max(size.X, size.Z) * 0.5 + 1.6),
+				height = math.max(size.Y, 2) * 0.5 + 4,
+			})
+		end
+	end
+	foes = list
+	return list
+end
+
+local function heroesNow(): { Hero }
+	if heroes then return heroes end
+	local list: { Hero } = {}
+	for _, player in Players:GetPlayers() do
+		local root = Util.getRoot(player.Character)
+		if root then table.insert(list, { player = player, pos = root.Position }) end
+	end
+	heroes = list
+	return list
+end
+
 local function step(s: Shot, dt: number): boolean -- true when the shot is done
 	local len = math.min(s.speed * dt, s.left)
 	local from = s.pos
@@ -73,26 +120,21 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 	local wall = services.EnemyService and workspace:Raycast(from, s.dir * len, services.EnemyService:LOSParams())
 	local reach = wall and wall.Distance or len
 	if s.hostile then
-		for _, player in Players:GetPlayers() do
-			local root = Util.getRoot(player.Character)
-			if root then
-				local flat, up, along = sweep(from, s.dir, len, root.Position)
-				if flat <= 2.2 and up <= 4 and along <= reach then
-					services.CombatService:ApplyDamageToPlayer(player, s.damage, from + s.dir * along)
-					finish(s, from + s.dir * along, true)
-					return true
-				end
+		for _, h in heroesNow() do
+			local flat, up, along = sweep(from, s.dir, len, h.pos)
+			if flat <= 2.2 and up <= 4 and along <= reach then
+				services.CombatService:ApplyDamageToPlayer(h.player, s.damage, from + s.dir * along)
+				finish(s, from + s.dir * along, true)
+				return true
 			end
 		end
 	else
-		for _, enemy in CollectionService:GetTagged("Enemy") do
-			if s.hit[enemy] then continue end
-			local root = (enemy :: Model).PrimaryPart
-			if not root then continue end
-			local radius = math.max(enemy:GetAttribute("HitRadius") or 0, math.max(root.Size.X, root.Size.Z) * 0.5 + 1.6)
-			local height = math.max(root.Size.Y, 2) * 0.5 + 4
-			local flat, up, along = sweep(from, s.dir, len, root.Position)
-			if flat <= radius and up <= height and along <= reach then
+		for _, foe in foesNow() do
+			local flat, up, along = sweep(from, s.dir, len, foe.pos)
+			if flat <= foe.radius and up <= foe.height and along <= reach then
+				local enemy = foe.model
+				-- struck already, or cleared away earlier this frame
+				if s.hit[enemy] or not enemy.Parent then continue end
 				s.hit[enemy] = true
 				local at = from + s.dir * along
 				services.CombatService:ApplyDamageToEnemy(enemy, s.damage, {
@@ -122,6 +164,7 @@ end
 function ProjectileService:Init(s)
 	services = s
 	RunService.Heartbeat:Connect(function(dt)
+		foes, heroes = nil, nil
 		local i = 1
 		while i <= #shots do
 			local ok, done = pcall(step, shots[i], dt)

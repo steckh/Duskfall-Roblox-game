@@ -29,6 +29,10 @@ local ctx: any
 local forge: any, quests: any, options: any, daily: any, settings: any
 local refs: { [string]: any } = {}
 
+local function window(name: string, title: string, w: number, h: number, z: number?): any
+	return UIKit.window({ parent = S.gui, name = name, title = title, w = w, h = h, z = z or 30 })
+end
+
 local function echoes(win: any)
 	win:money("Echoes", "◈ " .. Util.abbreviate(S.profile and S.profile.echoes or 0), COL.echo)
 end
@@ -61,7 +65,14 @@ local function drawForge()
 	end)
 end
 
+local function buildForge()
+	forge = window("ForgeOverlay", "Forge", 720, 580)
+	UIKit.text(forge.body, "Permanent upgrades for every hero.", "small", { Size = UDim2.new(1, 0, 0, 20) })
+	refs.forgeList = UIKit.scroll(forge.body, UDim2.fromOffset(0, 30), UDim2.new(1, 0, 1, -30))
+end
+
 function CastleUI.ShowForge()
+	if not forge then buildForge() end
 	forge:open()
 	drawForge()
 end
@@ -126,10 +137,14 @@ function CastleUI.UpdateQuests(list: { any })
 		if (a.completed == true) ~= (b.completed == true) then return b.completed == true end
 		return a.id < b.id
 	end)
-	if quests.isOpen then drawQuests() end
+	if quests and quests.isOpen then drawQuests() end
 end
 
 function CastleUI.ShowQuests()
+	if not quests then
+		quests = window("QuestsOverlay", "Quests", 720, 600)
+		refs.questList = UIKit.scroll(quests.body, UDim2.new(), FULL)
+	end
 	quests:open()
 	drawQuests()
 end
@@ -166,7 +181,26 @@ local function drawOptions()
 	end)
 end
 
+local function buildOptions()
+	options = window("PactsOverlay", "Run options", 700, 640)
+	UIKit.text(options.body, "Seed", "strong", { Size = UDim2.fromOffset(60, UIKit.TOUCH) })
+	refs.seedBox = create("TextBox", {
+		Name = "Seed", PlaceholderText = "random", PlaceholderColor3 = COL.dim, Text = "", Font = Theme.Fonts.Regular, TextSize = 16, TextColor3 = COL.text,
+		TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, ClearTextOnFocus = false, ZIndex = 2,
+		Position = UDim2.fromOffset(60, 0), Size = UDim2.fromOffset(180, UIKit.TOUCH), Parent = options.body,
+	}, { UIKit.pad(16, 0) })
+	UIKit.layer(options.body, "niche", { ImageColor3 = Color3.fromRGB(70, 64, 60), ZIndex = 1, Position = refs.seedBox.Position, Size = refs.seedBox.Size })
+	refs.seedBox:GetPropertyChangedSignal("Text"):Connect(function()
+		S.seedText = refs.seedBox.Text
+		S.optionsChanged()
+	end)
+	UIKit.text(options.body, "The same seed builds the same dungeon.", "small", { Position = UDim2.fromOffset(254, 0), Size = UDim2.new(1, -254, 0, UIKit.TOUCH) })
+	refs.pactLine = UIKit.text(options.body, "", "small", { TextWrapped = true, Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 38) })
+	refs.pactList = UIKit.scroll(options.body, UDim2.fromOffset(0, 104), UDim2.new(1, 0, 1, -104))
+end
+
 function CastleUI.ShowOptions()
+	if not options then buildOptions() end
 	options:open()
 	drawOptions()
 end
@@ -180,6 +214,7 @@ local function boardRow(order: number, left: string, right: string, color: Color
 end
 
 function CastleUI.FillDailyBoard(d: any)
+	if not daily then return end
 	UIKit.clear(refs.board)
 	local rows = (d and d.rows) or {}
 	if #rows == 0 then
@@ -192,7 +227,27 @@ function CastleUI.FillDailyBoard(d: any)
 	end
 end
 
+local function buildDaily()
+	daily = window("DailyOverlay", "Daily Descent", 760, 560)
+	local side = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.5, -10, 1, 0), Parent = daily.body })
+	local words = UIKit.scroll((UIKit.page(side, { Size = UDim2.new(1, 0, 1, -70) })), UDim2.new(), FULL, UIKit.list(14))
+	refs.dailySub = UIKit.para(words, "", "small", 1, COL.dim)
+	refs.dailyTwist = UIKit.para(words, "", "body", 2)
+	refs.dailyStatus = UIKit.para(words, "", "body", 3, COL.gold)
+	refs.dailyGo = UIKit.button(side, "Descend", "primary", UDim2.new(1, 0, 0, 56), UDim2.new(0, 0, 1, -56), function()
+		local classId = S.heroToStart()
+		if not classId then return end
+		daily:close()
+		Net:Get(Net.Names.StartRun):FireServer(classId, nil, nil, "daily")
+	end)
+	daily.first = function() return refs.dailyGo end
+	UIKit.text(daily.body, "Today's deepest", "head", { TextColor3 = COL.gold, Position = UDim2.new(0.5, 14, 0, 0), Size = UDim2.new(0.5, -14, 0, 24) })
+	local slate = UIKit.card(daily.body, { Position = UDim2.new(0.5, 14, 0, 30), Size = UDim2.new(0.5, -14, 1, -30) })
+	refs.board = UIKit.scroll(slate, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 1, -24), UIKit.list(2))
+end
+
 function CastleUI.ShowDaily()
+	if not daily then buildDaily() end
 	local info = (S.profile and S.profile.daily) or {}
 	local day = info.day or Daily.day()
 	local left = info.secondsLeft or Daily.secondsLeft()
@@ -293,78 +348,40 @@ local function drawSettings()
 end
 
 function CastleUI.ShowSettings()
+	if not settings then
+		settings = window("SettingsOverlay", "Settings", 600, 580, 42)
+		refs.settingRows = UIKit.scroll(settings.body, UDim2.new(), FULL, UIKit.list(10))
+		settings.onClose = function()
+			Net:Get(Net.Names.SaveSettings):FireServer(currentSettings())
+		end
+	end
 	settings:open()
 	drawSettings()
 end
 
--- ===== building =====
+-- ===== all of them =====
+-- Each window is built the first time it is asked for: most are never opened in
+-- a session, and one alone takes no time.
 
 -- the profile changed: Echoes, levels and records may have too
 function CastleUI.Refresh()
-	if forge.isOpen then drawForge() end
-	if options.isOpen then drawOptions() end
+	if forge and forge.isOpen then drawForge() end
+	if options and options.isOpen then drawOptions() end
 end
 
 -- Settings stays: it may be open over a run that is just starting
 function CastleUI.CloseAll(andSettings: boolean?)
-	for _, w in { forge, quests, options, daily } do w:close(true) end
-	if andSettings then settings:close(true) end
-end
-
-local function window(name: string, title: string, w: number, h: number, z: number?): any
-	return UIKit.window({ parent = S.gui, name = name, title = title, w = w, h = h, z = z or 30 })
+	if forge then forge:close(true) end
+	if quests then quests:close(true) end
+	if options then options:close(true) end
+	if daily then daily:close(true) end
+	if andSettings and settings then settings:close(true) end
 end
 
 function CastleUI.Init(shared: any)
 	S = shared
 	ctx = S.ctx
-
-	forge = window("ForgeOverlay", "Forge", 720, 580)
-	UIKit.text(forge.body, "Permanent upgrades for every hero.", "small", { Size = UDim2.new(1, 0, 0, 20) })
-	refs.forgeList = UIKit.scroll(forge.body, UDim2.fromOffset(0, 30), UDim2.new(1, 0, 1, -30))
-
-	quests = window("QuestsOverlay", "Quests", 720, 600)
-	refs.questList = UIKit.scroll(quests.body, UDim2.new(), FULL)
-
-	options = window("PactsOverlay", "Run options", 700, 640)
-	UIKit.text(options.body, "Seed", "strong", { Size = UDim2.fromOffset(60, UIKit.TOUCH) })
-	refs.seedBox = create("TextBox", {
-		Name = "Seed", PlaceholderText = "random", PlaceholderColor3 = COL.dim, Text = "", Font = Theme.Fonts.Regular, TextSize = 16, TextColor3 = COL.text,
-		TextXAlignment = Enum.TextXAlignment.Left, BackgroundTransparency = 1, ClearTextOnFocus = false, ZIndex = 2,
-		Position = UDim2.fromOffset(60, 0), Size = UDim2.fromOffset(180, UIKit.TOUCH), Parent = options.body,
-	}, { UIKit.pad(16, 0) })
-	UIKit.layer(options.body, "niche", { ImageColor3 = Color3.fromRGB(70, 64, 60), ZIndex = 1, Position = refs.seedBox.Position, Size = refs.seedBox.Size })
-	refs.seedBox:GetPropertyChangedSignal("Text"):Connect(function()
-		S.seedText = refs.seedBox.Text
-		S.optionsChanged()
-	end)
-	UIKit.text(options.body, "The same seed builds the same dungeon.", "small", { Position = UDim2.fromOffset(254, 0), Size = UDim2.new(1, -254, 0, UIKit.TOUCH) })
-	refs.pactLine = UIKit.text(options.body, "", "small", { TextWrapped = true, Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 38) })
-	refs.pactList = UIKit.scroll(options.body, UDim2.fromOffset(0, 104), UDim2.new(1, 0, 1, -104))
-
-	daily = window("DailyOverlay", "Daily Descent", 760, 560)
-	local side = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.5, -10, 1, 0), Parent = daily.body })
-	local words = UIKit.scroll((UIKit.page(side, { Size = UDim2.new(1, 0, 1, -70) })), UDim2.new(), FULL, UIKit.list(14))
-	refs.dailySub = UIKit.para(words, "", "small", 1, COL.dim)
-	refs.dailyTwist = UIKit.para(words, "", "body", 2)
-	refs.dailyStatus = UIKit.para(words, "", "body", 3, COL.gold)
-	refs.dailyGo = UIKit.button(side, "Descend", "primary", UDim2.new(1, 0, 0, 56), UDim2.new(0, 0, 1, -56), function()
-		local classId = S.heroToStart()
-		if not classId then return end
-		daily:close()
-		Net:Get(Net.Names.StartRun):FireServer(classId, nil, nil, "daily")
-	end)
-	daily.first = function() return refs.dailyGo end
-	UIKit.text(daily.body, "Today's deepest", "head", { TextColor3 = COL.gold, Position = UDim2.new(0.5, 14, 0, 0), Size = UDim2.new(0.5, -14, 0, 24) })
-	local slate = UIKit.card(daily.body, { Position = UDim2.new(0.5, 14, 0, 30), Size = UDim2.new(0.5, -14, 1, -30) })
-	refs.board = UIKit.scroll(slate, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 1, -24), UIKit.list(2))
 	Net:Get(Net.Names.DailyBoard).OnClientEvent:Connect(CastleUI.FillDailyBoard)
-
-	settings = window("SettingsOverlay", "Settings", 600, 580, 42)
-	refs.settingRows = UIKit.scroll(settings.body, UDim2.new(), FULL, UIKit.list(10))
-	settings.onClose = function()
-		Net:Get(Net.Names.SaveSettings):FireServer(currentSettings())
-	end
 end
 
 return CastleUI

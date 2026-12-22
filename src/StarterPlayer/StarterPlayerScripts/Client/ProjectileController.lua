@@ -7,17 +7,57 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local Debris = game:GetService("Debris")
+local TweenService = game:GetService("TweenService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
+local Perf = require(script.Parent.PerfController)
 
 local ProjectileController = {}
 
-type Live = { model: Instance, origin: Vector3, dir: Vector3, speed: number, range: number,
+-- a drawn shot: the part that flies, the parts that ride on it (each at its
+-- offset), and what has to be put back when it's used again
+type Body = { model: BasePart, spin: number, key: string, parts: { BasePart }, offsets: { CFrame },
+	shown: { number }, emitters: { ParticleEmitter }, trails: { Trail } }
+type Live = { body: Body, model: BasePart, rot: CFrame, origin: Vector3, dir: Vector3, speed: number, range: number,
 	t0: number, spin: number, light: PointLight?, style: string, color: Color3,
 	homing: number?, target: Model?, pos: Vector3?, flown: number? }
 local live: { [number]: Live } = {}
 local folder: Folder
+
+-- finished shots and impacts wait here, out of the world, for the next of the
+-- same look: multishot fires dozens a second
+local MAX_SPARE = 72
+local spare: { [string]: { any } } = {}
+local spareCount = 0
+
+local function take(key: string): any
+	local list = spare[key]
+	local item = list and table.remove(list)
+	if item then
+		spareCount -= 1
+		if #list == 0 then spare[key] = nil end
+	end
+	return item
+end
+
+local function park(key: string, item: any)
+	item.model.Parent = nil
+	if spareCount >= MAX_SPARE then
+		-- full: a look no longer in use makes room
+		for k in spare do
+			if k ~= key then
+				local old = take(k)
+				if old then old.model:Destroy() end
+				break
+			end
+		end
+		if spareCount >= MAX_SPARE then item.model:Destroy() return end
+	end
+	local list = spare[key]
+	if not list then list = {}; spare[key] = list end
+	table.insert(list, item)
+	spareCount += 1
+end
 
 local MAX_LIGHTS = 14
 local lights = 0
@@ -61,7 +101,7 @@ local function trail(host: BasePart, color: Color3, width: number, life: number,
 end
 
 local function glow(host: BasePart, color: Color3, brightness: number, range: number): PointLight?
-	if lights >= MAX_LIGHTS then return nil end
+	if lights >= MAX_LIGHTS or Perf.low() then return nil end
 	lights += 1
 	local l = Instance.new("PointLight")
 	l.Color = color; l.Brightness = brightness; l.Range = range; l.Shadows = false
@@ -77,7 +117,7 @@ local function sparks(host: BasePart, color: Color3, rate: number, size: number)
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) })
 	e.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
 	e.Lifetime = NumberRange.new(0.25, 0.45)
-	e.Rate = rate
+	e.Rate = Perf.low() and rate * 0.5 or rate
 	e.Speed = NumberRange.new(0.5, 2)
 	e.SpreadAngle = Vector2.new(180, 180)
 	e.LockedToPart = false
@@ -131,7 +171,7 @@ local function build(style: string, color: Color3, size: number?): (BasePart, nu
 		smoke.Color = ColorSequence.new(Color3.fromRGB(90, 85, 80))
 		smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1.8) })
 		smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
-		smoke.Lifetime = NumberRange.new(0.4, 0.7); smoke.Rate = 40; smoke.Speed = NumberRange.new(0, 0.5)
+		smoke.Lifetime = NumberRange.new(0.4, 0.7); smoke.Rate = Perf.low() and 20 or 40; smoke.Speed = NumberRange.new(0, 0.5)
 		smoke.Parent = p
 		trail(p, Color3.fromRGB(255, 150, 60), 0.6, 0.12)
 		return p, 0
@@ -166,17 +206,58 @@ local function build(style: string, color: Color3, size: number?): (BasePart, nu
 	return core, 0
 end
 
+-- a body for a shot, used again if one of the same look is free
+local function bodyFor(style: string, color: Color3, size: number?): Body
+	local key = `{style}|{color:ToHex()}|{size or 1}|{Perf.low() and "low" or "high"}`
+	-- an arrow drawn before its mesh arrived is a plain stick: don't keep those
+	if (style == "arrow" or style == "bolt") and not template("Arrow") then key ..= "|bare" end
+	local old = take(key) :: Body?
+	if old then
+		for i, p in old.parts do p.Transparency = old.shown[i] end
+		for _, e in old.emitters do e.Enabled = true end
+		return old
+	end
+	local model, spin = build(style, color, size)
+	local body: Body = { model = model, spin = spin, key = key, parts = { model }, offsets = { CFrame.identity },
+		shown = { model.Transparency }, emitters = {}, trails = {} }
+	for _, c in model:GetChildren() do
+		if c:IsA("BasePart") then
+			table.insert(body.parts, c)
+			table.insert(body.offsets, (c:GetAttribute("Offset") :: CFrame?) or CFrame.identity)
+			table.insert(body.shown, c.Transparency)
+		elseif c:IsA("ParticleEmitter") then
+			table.insert(body.emitters, c)
+		elseif c:IsA("Trail") then
+			table.insert(body.trails, c)
+		end
+	end
+	return body
+end
+
 local function impact(at: Vector3, color: Color3, style: string)
-	local flash = ball(style == "cannon" and 3 or 1.6, color:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.Neon, 0.2)
+	local cannon = style == "cannon"
+	local key = `hit|{color:ToHex()}|{cannon and "cannon" or ""}`
+	local item = take(key)
+	if not item then
+		local flash = ball(1, color:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.Neon, 0.2)
+		local e = sparks(flash, color, 0, cannon and 0.7 or 0.45)
+		e.Speed = NumberRange.new(6, 14)
+		item = { model = flash, e = e }
+	end
+	local flash: BasePart = item.model
+	flash.Size = Vector3.one * (cannon and 3 or 1.6)
+	flash.Transparency = 0.2
 	flash.CFrame = CFrame.new(at)
 	flash.Parent = folder
-	local grow = style == "cannon" and 6 or 3.2
-	game:GetService("TweenService"):Create(flash, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.one * grow, Transparency = 1 }):Play()
-	local e = sparks(flash, color, 0, style == "cannon" and 0.7 or 0.45)
-	e.Speed = NumberRange.new(6, 14)
-	e:Emit(style == "cannon" and 22 or 10)
-	Debris:AddItem(flash, 0.6)
+	local tween = TweenService:Create(flash, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+		{ Size = Vector3.one * (cannon and 6 or 3.2), Transparency = 1 })
+	tween:Play()
+	local count = cannon and 22 or 10
+	item.e:Emit(Perf.low() and count // 2 or count)
+	task.delay(0.6, function()
+		tween:Cancel()
+		park(key, item)
+	end)
 end
 
 local function drop(id: number, at: Vector3?, hit: boolean)
@@ -187,16 +268,19 @@ local function drop(id: number, at: Vector3?, hit: boolean)
 	if hit and at then impact(at, s.color, s.style) end
 	local m = s.model
 	-- let the trail fade instead of vanishing
-	for _, d in m:GetDescendants() do
-		if d:IsA("ParticleEmitter") then d.Enabled = false end
-	end
-	if m:IsA("BasePart") then
-		m.Transparency = 1
-		for _, d in m:GetDescendants() do if d:IsA("BasePart") then d.Transparency = 1 end end
-		if at then m.CFrame = CFrame.new(at) * (m.CFrame - m.CFrame.Position) end
-	end
-	Debris:AddItem(m, 0.4)
+	for _, e in s.body.emitters do e.Enabled = false end
+	for _, p in s.body.parts do p.Transparency = 1 end
+	if at then m.CFrame = CFrame.new(at) * m.CFrame.Rotation end
+	task.delay(0.4, function()
+		if s.light then s.light:Destroy() end
+		park(s.body.key, s.body)
+	end)
 end
+
+-- every part in flight, moved in one call a frame
+local moving: { BasePart } = {}
+local places: { CFrame } = {}
+local ON_EDGE = CFrame.Angles(0, 0, math.rad(90))
 
 function ProjectileController:Init()
 	folder = Instance.new("Folder")
@@ -205,27 +289,33 @@ function ProjectileController:Init()
 
 	Net:Get(Net.Names.Projectile).OnClientEvent:Connect(function(d)
 		local color = d.color or Color3.fromRGB(255, 230, 140)
-		local body, spin = build(d.style or "orb", color, d.size)
+		local body = bodyFor(d.style or "orb", color, d.size)
+		local model = body.model
+		local l: PointLight? = nil
 		if d.style == "orb" or d.style == "enemy" or d.style == "cannon" then
-			local l = glow(body, color, d.hostile and 1.6 or 1.2, 10)
-			live[d.id] = { model = body, origin = d.origin, dir = d.dir, speed = d.speed, range = d.range,
-				t0 = d.t0 or workspace:GetServerTimeNow(), spin = spin, light = l, style = d.style, color = color }
-		else
-			live[d.id] = { model = body, origin = d.origin, dir = d.dir, speed = d.speed, range = d.range,
-				t0 = d.t0 or workspace:GetServerTimeNow(), spin = spin, light = nil, style = d.style, color = color }
+			l = glow(model, color, d.hostile and 1.6 or 1.2, 10)
 		end
+		local look = CFrame.lookAt(d.origin, d.origin + d.dir)
+		live[d.id] = { body = body, model = model, rot = look.Rotation, origin = d.origin, dir = d.dir, speed = d.speed, range = d.range,
+			t0 = d.t0 or workspace:GetServerTimeNow(), spin = body.spin, light = l, style = d.style, color = color }
 		if d.homing then
 			local s = live[d.id]
 			s.homing, s.target, s.pos, s.flown = d.homing, d.target, d.origin, 0
 		end
-		body.CFrame = CFrame.lookAt(d.origin, d.origin + d.dir)
-		body.Parent = folder
+		-- the riders too, or they'd show for a moment where the last shot ended
+		for i, p in body.parts do p.CFrame = look * body.offsets[i] end
+		model.Parent = folder
+		-- nothing left over from the last flight
+		for _, tr in body.trails do tr:Clear() end
 	end)
 	Net:Get(Net.Names.ProjectileEnd).OnClientEvent:Connect(function(d)
 		drop(d.id, d.pos, d.hit)
 	end)
 
 	RunService.RenderStepped:Connect(function()
+		if next(live) == nil then return end
+		table.clear(moving)
+		table.clear(places)
 		local now = workspace:GetServerTimeNow()
 		for id, s in live do
 			local t = math.max(0, now - s.t0)
@@ -247,6 +337,7 @@ function ProjectileController:Init()
 						local ang = math.acos(math.clamp(s.dir:Dot(want), -1, 1))
 						local turn = s.homing * (step / s.speed)
 						s.dir = ang <= turn and want or s.dir:Lerp(want, turn / ang).Unit
+						s.rot = CFrame.lookAt(Vector3.zero, s.dir)
 					end
 				end
 				s.pos = (s.pos :: Vector3) + s.dir * step
@@ -255,15 +346,17 @@ function ProjectileController:Init()
 			else
 				pos = s.origin + s.dir * math.min(dist, s.range)
 			end
-			local cf = CFrame.lookAt(pos, pos + s.dir)
+			local cf = s.rot + pos
 			if s.spin ~= 0 then
-				cf = CFrame.new(pos) * CFrame.Angles(0, t * s.spin, 0) * CFrame.Angles(0, 0, math.rad(90))
+				cf = CFrame.new(pos) * CFrame.Angles(0, t * s.spin, 0) * ON_EDGE
 			end
-			(s.model :: BasePart).CFrame = cf
-			for _, c in (s.model :: Instance):GetChildren() do
-				if c:IsA("BasePart") then c.CFrame = cf * ((c:GetAttribute("Offset") :: CFrame?) or CFrame.identity) end
+			local offsets = s.body.offsets
+			for i, p in s.body.parts do
+				table.insert(moving, p)
+				table.insert(places, cf * offsets[i])
 			end
 		end
+		if #moving > 0 then workspace:BulkMoveTo(moving, places, Enum.BulkMoveMode.FireCFrameChanged) end
 	end)
 end
 

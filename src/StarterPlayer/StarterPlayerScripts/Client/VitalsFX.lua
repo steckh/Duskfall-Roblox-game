@@ -55,6 +55,7 @@ local function watchCharacter(char: Model)
 	local hum = char:WaitForChild("Humanoid", 10) :: Humanoid?
 	if not hum then return end
 	-- a fresh life: colour and camera come back
+	grade.Enabled = false -- a full-screen pass: only paid for while dead
 	grade.Saturation = 0
 	grade.Brightness = 0
 	grade.TintColor = Color3.new(1, 1, 1)
@@ -70,6 +71,7 @@ local function watchCharacter(char: Model)
 		last = h
 	end)
 	hum.Died:Connect(function()
+		grade.Enabled = true
 		TweenService:Create(grade, TweenInfo.new(1.4, Enum.EasingStyle.Sine), {
 			Saturation = -0.9, Brightness = -0.08, TintColor = Color3.fromRGB(255, 225, 225),
 		}):Play()
@@ -81,6 +83,7 @@ local function watchCharacter(char: Model)
 	end)
 end
 
+local shownAlpha = 0 -- what the edges show now (they're built clear)
 local function step()
 	local char = player.Character
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
@@ -97,6 +100,8 @@ local function step()
 	local hit = 0
 	if now < flashUntil then hit = 0.7 * (1 - (now - flashStart) / (flashUntil - flashStart)) end
 	local alpha = math.clamp(math.max(beat, hit), 0, 0.85)
+	if alpha == shownAlpha then return end -- healthy: nothing to draw
+	shownAlpha = alpha
 	for _, f in edges do f.BackgroundTransparency = 1 - alpha end
 end
 
@@ -110,6 +115,7 @@ function VitalsFX:Init()
 	buildEdges(gui)
 	grade = Instance.new("ColorCorrectionEffect")
 	grade.Name = "VitalsGrade"
+	grade.Enabled = false
 	grade.Parent = Lighting
 	if player.Character then task.spawn(watchCharacter, player.Character) end
 	player.CharacterAdded:Connect(watchCharacter)

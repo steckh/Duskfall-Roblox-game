@@ -104,11 +104,44 @@ local function mapCell(c: any): Color3
 	return ROOM_COLOR[c.roomType] or (c.cleared and COL.good) or COL.panel2
 end
 
+-- the squares stay and are drawn over: the map changes with every room, and
+-- making them all anew each time was a hitch on phones
+type Square = { frame: Frame, label: TextLabel? }
+local squares: { Square } = {}
+
+local function squareAt(i: number): Square
+	local s = squares[i]
+	if not s then
+		s = { frame = create("Frame", { BorderSizePixel = 0, Parent = refs.mapCanvas }, { corner(4) }), label = nil }
+		squares[i] = s
+	end
+	return s
+end
+
+-- the room's sign, or the hero's arrow; nil for a bare square
+local function drawSign(s: Square, text: string?, textSize: number)
+	local l = s.label
+	if not l then
+		if not text then return end
+		l = create("TextLabel", {
+			Font = Theme.Fonts.Bold, TextColor3 = COL.bg, BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = s.frame,
+		}) :: TextLabel
+		s.label = l
+	end
+	local label = l :: TextLabel
+	label.Visible = text ~= nil
+	label.Rotation = 0 -- the arrow may have turned it
+	if text then
+		label.Text = text
+		label.TextSize = textSize
+	end
+end
+
 local function drawMap()
-	local canvas = refs.mapCanvas
-	UIKit.clear(canvas)
 	refs.mapCursor = nil
+	refs.mapTurn = nil
 	local cells = lastMap and lastMap.cells or {}
+	for i = #cells + 1, #squares do squares[i].frame.Visible = false end
 	if #cells == 0 then return end
 	local minX, maxX, minY, maxY = math.huge, -math.huge, math.huge, -math.huge
 	for _, c in cells do
@@ -122,26 +155,20 @@ local function drawMap()
 	local size = math.max(4, math.floor(step * 0.86))
 	local x0 = (w - (maxX - minX) * step - size) / 2
 	local y0 = (h - (maxY - minY) * step - size) / 2
-	for _, c in cells do
-		local x, y = x0 + (c.gx - minX) * step, y0 + (c.gy - minY) * step
-		local cell = create("Frame", {
-			BackgroundColor3 = mapCell(c), BackgroundTransparency = c.current and 0 or (c.known and 0.7 or 0.2), BorderSizePixel = 0,
-			Size = UDim2.fromOffset(size, size), Position = UDim2.fromOffset(x, y), Parent = canvas,
-		}, { corner(4) })
-		local icon = ROOM_ICON[c.roomType] or (c.isExit and "↓") or nil
-		if icon and size >= 12 then
-			create("TextLabel", {
-				Text = icon, Font = Theme.Fonts.Bold, TextSize = math.floor(size * 0.72), TextColor3 = COL.bg, BackgroundTransparency = 1,
-				Size = UDim2.fromScale(1, 1), Parent = cell,
-			})
-		end
+	for i, c in cells do
+		local s = squareAt(i)
+		local cell = s.frame
+		cell.BackgroundColor3 = mapCell(c)
+		cell.BackgroundTransparency = c.current and 0 or (c.known and 0.7 or 0.2)
+		cell.Size = UDim2.fromOffset(size, size)
+		cell.Position = UDim2.fromOffset(x0 + (c.gx - minX) * step, y0 + (c.gy - minY) * step)
+		cell.Visible = true
 		if c.current then
-			refs.mapCursor = create("TextLabel", {
-				Name = "Cursor", Text = "▲", Font = Theme.Fonts.Bold, TextSize = math.max(12, math.floor(size * 0.6)), TextColor3 = COL.bg,
-				BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), ZIndex = 2, Parent = cell,
-			})
-			local old = cell:FindFirstChildWhichIsA("TextLabel")
-			if old and old ~= refs.mapCursor then old:Destroy() end
+			drawSign(s, "▲", math.max(12, math.floor(size * 0.6)))
+			refs.mapCursor = s.label
+		else
+			local icon = ROOM_ICON[c.roomType] or (c.isExit and "↓") or nil
+			drawSign(s, size >= 12 and icon or nil, math.floor(size * 0.72))
 		end
 	end
 end
@@ -234,21 +261,43 @@ end
 local quests: { any } = {}
 local questsOpen = false
 
+-- the lines stay and are written over: quests move with every kill and coin
+type QuestLine = { row: Frame, name: TextLabel, count: TextLabel, fill: Frame }
+local questLines: { QuestLine } = {}
+
+local function questLine(i: number): QuestLine
+	local l = questLines[i]
+	if not l then
+		local row = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, (i - 1) * 34), Parent = refs.quests })
+		l = {
+			row = row,
+			name = outlined(UIKit.text(row, "", "small", { TextColor3 = COL.text, Size = UDim2.new(1, -72, 0, 20) })),
+			count = outlined(UIKit.text(row, "", "tag", {
+				TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -72, 0, 0), Size = UDim2.fromOffset(72, 20),
+			})),
+			fill = UIKit.bar(row, UDim2.fromOffset(0, 22), UDim2.new(1, 0, 0, 3), COL.gold, 0),
+		}
+		questLines[i] = l
+	end
+	return l
+end
+
 local function drawQuests()
 	local holder = refs.quests
-	UIKit.clear(holder)
 	local n = math.min(questsOpen and 3 or 1, #quests)
-	holder.Visible = n > 0 and not isTouch()
+	local on = n > 0 and not isTouch()
+	holder.Visible = on
+	-- a change of device comes back here through Place
+	if not on then return end
 	holder.Size = UDim2.fromOffset(LEFT_W, n * 34)
 	for i = 1, n do
-		local q = quests[i]
-		local row = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 34), Position = UDim2.fromOffset(0, (i - 1) * 34), Parent = holder })
-		outlined(UIKit.text(row, q.name, "small", { TextColor3 = COL.text, Size = UDim2.new(1, -72, 0, 20) }))
-		outlined(UIKit.text(row, ("%d/%d"):format(q.progress, q.target), "tag", {
-			TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -72, 0, 0), Size = UDim2.fromOffset(72, 20),
-		}))
-		UIKit.bar(row, UDim2.fromOffset(0, 22), UDim2.new(1, 0, 0, 3), COL.gold, q.progress / math.max(q.target, 1))
+		local q, l = quests[i], questLine(i)
+		l.row.Visible = true
+		l.name.Text = q.name
+		l.count.Text = ("%d/%d"):format(q.progress, q.target)
+		l.fill.Size = UDim2.fromScale(math.clamp(q.progress / math.max(q.target, 1), 0, 1), 1)
 	end
+	for i = n + 1, #questLines do questLines[i].row.Visible = false end
 end
 
 function HudUI.UpdateQuests(list: { any })
@@ -275,7 +324,7 @@ local ABILITY_GLYPH = {
 }
 HudUI.ABILITY_GLYPH = ABILITY_GLYPH
 
-type Slot = { frame: any, icon: string?, cd: Frame, secs: TextLabel, key: TextLabel, size: number, color: Color3 }
+type Slot = { frame: any, icon: string?, cd: Frame, secs: TextLabel, key: TextLabel, size: number, color: Color3, shown: number, text: string }
 local slots: { [string]: Slot } = {}
 
 local function buildSlot(name: string, size: number, x: number, color: Color3, key: string): Slot
@@ -292,7 +341,7 @@ local function buildSlot(name: string, size: number, x: number, color: Color3, k
 		TextColor3 = COL.text, TextXAlignment = Enum.TextXAlignment.Center, TextTruncate = Enum.TextTruncate.None,
 		Position = UDim2.new(0, -10, 1, -18), Size = UDim2.new(1, 20, 0, 18), ZIndex = 4,
 	}))
-	local s: Slot = { frame = f, icon = nil, cd = cd, secs = secs, key = k, size = size, color = color }
+	local s: Slot = { frame = f, icon = nil, cd = cd, secs = secs, key = k, size = size, color = color, shown = 0, text = "" }
 	slots[name] = s
 	return s
 end
@@ -307,9 +356,19 @@ end
 
 local function showCooldown(s: Slot, left: number, total: number)
 	local on = left > 0 and total > 0
-	s.cd.Size = UDim2.fromScale(1, on and math.clamp(left / total, 0, 1) or 0)
+	-- ready, and it already says so
+	if not on and s.shown == 0 then return end
+	-- in steps smaller than a pixel of the slot
+	local frac = on and math.ceil(math.clamp(left / total, 0, 1) * 128) / 128 or 0
+	if frac ~= s.shown then
+		s.shown = frac
+		s.cd.Size = UDim2.fromScale(1, frac)
+	end
 	local text = not on and "" or left < 3 and ("%.1f"):format(left) or tostring(math.ceil(left))
-	if s.secs.Text ~= text then s.secs.Text = text end
+	if text ~= s.text then
+		s.text = text
+		s.secs.Text = text
+	end
 end
 
 local function buildSlots()
@@ -571,8 +630,12 @@ function HudUI.Update(d: any)
 	refs.foesIcon.Visible = foes > 0
 	ctx.enemiesRemaining = foes
 	ctx.floor = d.floor
-	refs.mapTitle.Text = ('Floor %d  ·  %s   <font color="#%s">Seed %s</font>'):format(d.floor,
-		d.floor > final and "Beyond the Dusk" or Theme.biomeFor(d.floor).Name, COL.dim:ToHex(), tostring(d.seed))
+	-- the server sends this five times a second; the title changes once a floor
+	if refs.titleFloor ~= d.floor or refs.titleSeed ~= d.seed then
+		refs.titleFloor, refs.titleSeed = d.floor, d.seed
+		refs.mapTitle.Text = ('Floor %d  ·  %s   <font color="#%s">Seed %s</font>'):format(d.floor,
+			d.floor > final and "Beyond the Dusk" or Theme.biomeFor(d.floor).Name, COL.dim:ToHex(), tostring(d.seed))
+	end
 
 	refs.weapon.Text = d.weaponName or ""
 	refs.weapon.TextColor3 = Util.rarityColor(d.weaponRarity or "Common")
@@ -617,8 +680,13 @@ local function step()
 	if root then
 		-- the map is drawn with -Z up, like looking down on the floor
 		local look = root.CFrame.LookVector
-		cursor.Rotation = math.deg(math.atan2(look.X, -look.Z))
+		local turn = math.round(math.deg(math.atan2(look.X, -look.Z)))
+		if turn ~= refs.mapTurn then
+			refs.mapTurn = turn
+			cursor.Rotation = turn
+		end
 	end
+	if isTouch() then return end -- the slots are hidden: its own buttons show these
 	showCooldown(slots.Roll, (ctx.dodgeReadyAt or 0) - now, ctx.dodgeCooldown or GameConfig.RollCooldown)
 	showCooldown(slots.Ability, (refs.abilityReady or 0) - now, refs.abilityTotal or 6)
 	for _, e in refs.extra do

@@ -9,24 +9,29 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Util = require(ReplicatedStorage.Shared.Util)
+local Perf = require(script.Parent.PerfController)
 
 local player = Players.LocalPlayer
 local CombatFeedback = {}
 local ctx
 
-local function floatingNumber(worldPos: Vector3, text: string, color: Color3, big: boolean)
-	if game:GetService("Players").LocalPlayer:GetAttribute("OptNumbers") == false then return end
+-- numbers are reused: a crowded fight shows dozens a second
+type Floater = { part: Part, gui: BillboardGui, label: TextLabel }
+local spare: { Floater } = {}
+local MAX_SPARE = 40
+local showing = 0
+local MAX_LOW = 24 -- on low devices, plain hits past this many on screen show no number
+
+local function newFloater(): Floater
 	local part = Instance.new("Part")
 	part.Anchored = true
 	part.CanCollide = false
 	part.CanQuery = false
+	part.CanTouch = false
 	part.Transparency = 1
 	part.Size = Vector3.new(0.1, 0.1, 0.1)
-	part.Position = worldPos + Vector3.new(math.random(-15, 15) / 10, 3, math.random(-15, 15) / 10)
-	part.Parent = Workspace
 
 	local billboard = Instance.new("BillboardGui")
-	billboard.Size = UDim2.new(0, big and 120 or 80, 0, big and 50 or 34)
 	billboard.AlwaysOnTop = true
 	billboard.Parent = part
 
@@ -34,12 +39,31 @@ local function floatingNumber(worldPos: Vector3, text: string, color: Color3, bi
 	label.BackgroundTransparency = 1
 	label.Size = UDim2.new(1, 0, 1, 0)
 	label.Font = Enum.Font.BuilderSansExtraBold
+	label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
+	label.Parent = billboard
+	return { part = part, gui = billboard, label = label }
+end
+
+local function crowded(): boolean
+	return showing >= MAX_LOW and Perf.low()
+end
+
+local function floatingNumber(worldPos: Vector3, text: string, color: Color3, big: boolean)
+	if player:GetAttribute("OptNumbers") == false then return end
+	local f = table.remove(spare)
+	if not f or not f.part.Parent then f = newFloater() end
+	local item = f :: Floater
+	local part, billboard, label = item.part, item.gui, item.label
+	part.Position = worldPos + Vector3.new(math.random(-15, 15) / 10, 3, math.random(-15, 15) / 10)
+	billboard.Size = UDim2.new(0, big and 120 or 80, 0, big and 50 or 34)
 	label.TextSize = big and 30 or 22
 	label.TextColor3 = color
+	label.TextTransparency = 0
 	label.TextStrokeTransparency = 0.3
-	label.TextStrokeColor3 = Color3.fromRGB(0, 0, 0)
 	label.Text = text
-	label.Parent = billboard
+	billboard.Enabled = true
+	if not part.Parent then part.Parent = Workspace end
+	showing += 1
 
 	-- rise and fade
 	local rise = TweenService:Create(part, TweenInfo.new(0.8, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
@@ -50,8 +74,19 @@ local function floatingNumber(worldPos: Vector3, text: string, color: Color3, bi
 	})
 	rise:Play()
 	fade:Play()
-	task.delay(0.85, function() part:Destroy() end)
+	task.delay(0.85, function()
+		showing -= 1
+		rise:Cancel()
+		fade:Cancel()
+		if #spare >= MAX_SPARE then part:Destroy() return end
+		billboard.Enabled = false
+		table.insert(spare, item)
+	end)
 end
+
+-- weapon-effect ticks, by effect
+local DOT = { bleed = Color3.fromRGB(235, 70, 80), burn = Color3.fromRGB(255, 150, 60), chain = Color3.fromRGB(150, 210, 255),
+	poison = Color3.fromRGB(160, 225, 80) }
 
 -- camera kick: a tiny decaying offset applied after the camera updates
 local kick = Vector3.zero
@@ -73,14 +108,14 @@ end
 function CombatFeedback:Handle(d)
 	if d.kind == "damage" and d.dot then
 		-- weapon-effect ticks: small, in the effect's colour, no hitstop
-		local DOT = { bleed = Color3.fromRGB(235, 70, 80), burn = Color3.fromRGB(255, 150, 60), chain = Color3.fromRGB(150, 210, 255),
-			poison = Color3.fromRGB(160, 225, 80) }
-		if d.position then
+		if d.position and not crowded() then
 			floatingNumber(d.position + Vector3.new(math.random() * 2 - 1, -0.6, 0), Util.abbreviate(d.amount), DOT[d.dot] or Color3.fromRGB(200, 200, 200), false)
 		end
 	elseif d.kind == "damage" then
 		local color = d.crit and Color3.fromRGB(255, 196, 92) or Color3.fromRGB(250, 242, 228)
-		floatingNumber(d.position, Util.abbreviate(d.amount), color, d.crit == true)
+		if d.crit or not crowded() then
+			floatingNumber(d.position, Util.abbreviate(d.amount), color, d.crit == true)
+		end
 		-- hitstop and a small kick sell the impact (Hollow Knight, Hades)
 		if ctx.hitstop then ctx.hitstop(d.crit and 0.085 or 0.045) end
 		cameraKick(d.crit and 0.35 or 0.12)

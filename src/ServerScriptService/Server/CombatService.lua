@@ -6,7 +6,7 @@
 -- (armor, dodge, thorns). Enemy HP lives on the enemy Humanoid.
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local CollectionService = game:GetService("CollectionService")
+local Players = game:GetService("Players")
 
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
@@ -33,6 +33,9 @@ local iframesUntil: { [Player]: number } = {}
 -- cursed (Cursed Chest): damage taken x3 until this many kills
 local CURSE_MULT = 3
 local curseKills: { [Player]: number } = {}
+
+-- what's left of each hero's healing pool (see CombatService:Sustain)
+local sustain: { [Player]: { pool: number, at: number } } = {}
 
 local function setCurseAura(player: Player, on: boolean)
 	local root = Util.getRoot(player.Character)
@@ -80,8 +83,41 @@ end
 
 function CombatService:Init(s)
 	services = s
+	-- a hero who never started a run still has rows here (dodges, evades); after
+	-- everyone else's leave handlers, so nothing puts them back
+	Players.PlayerRemoving:Connect(function(player)
+		task.defer(function()
+			nextAttackTime[player] = nil
+			swingStreak[player] = nil
+			lastDodge[player] = nil
+			iframesUntil[player] = nil
+			curseKills[player] = nil
+			sustain[player] = nil
+		end)
+	end)
 end
 
+-- ===== who sees an effect =====
+-- Every run fights in an arena of its own, a thousand studs from the next, and
+-- a client draws nothing further than 260 studs from its camera (Client/Effects)
+-- and hears nothing past 110. So an effect only goes to heroes near it; the
+-- distance leaves room for the camera and for running toward it.
+local SEEN_FROM = 450
+function CombatService.Watchers(at: Vector3?): { Player }
+	local out = {}
+	for _, p in Players:GetPlayers() do
+		local root = at and Util.getRoot(p.Character)
+		-- (no body to measure from: send it, the client decides)
+		if not root or (root.Position - (at :: Vector3)).Magnitude <= SEEN_FROM then table.insert(out, p) end
+	end
+	return out
+end
+
+local function playNear(at: Vector3?, data: any)
+	local remote = Net:Get(Net.Names.PlayEffect)
+	for _, p in CombatService.Watchers(at) do remote:FireClient(p, data) end
+end
+CombatService.PlayNear = playNear
 
 -- ===== outgoing damage from a run's stats =====
 local function computeOutgoing(runState, weapon): (number, boolean)
@@ -118,7 +154,8 @@ local function statusFx(enemy: Model, kind: string, dur: number)
 	local now = os.clock()
 	if now - ((enemy:GetAttribute(key) :: number?) or 0) < 0.5 then return end
 	enemy:SetAttribute(key, now)
-	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Status", target = enemy, kind = kind, time = dur })
+	local root = enemy.PrimaryPart
+	playNear(root and root.Position, { name = "Status", target = enemy, kind = kind, time = dur })
 end
 
 -- damage over time: `total` spread over `dur` in half-second ticks
@@ -194,7 +231,7 @@ local function chain(enemy: Model, player: Player, amount: number, jumps: number
 		CombatService:ApplyDamageToEnemy(best, amount * 0.45, { attacker = player, dot = "chain" })
 	end
 	if #points > 1 then
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Chain", points = points })
+		playNear(points[1], { name = "Chain", points = points })
 	end
 end
 
@@ -235,7 +272,6 @@ end
 -- Lifesteal, heal on kill and weapon siphons all draw on one pool that refills
 -- slowly. Damage grows far faster than health does, so without it a deep
 -- build healed faster than anything could hurt it.
-local sustain: { [Player]: { pool: number, at: number } } = {}
 function CombatService:Sustain(player: Player, amount: number)
 	local hum = Util.getHumanoid(player.Character)
 	if not hum or hum.Health <= 0 or hum.Health >= hum.MaxHealth or amount <= 0 then return end
@@ -310,7 +346,11 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 		amount = services.WeaponAuras:OnHit(opts.attacker, enemy, hum, amount, opts.weaponId)
 	end
 	local hitBefore = amount
+	local healthBefore = hum.Health
 	hum:TakeDamage(amount)
+	if opts.attacker then
+		services.ArgusTargeting:Damage(opts.attacker, enemy, healthBefore - math.max(0, hum.Health))
+	end
 	if opts.attacker and hum.Health <= 0 then
 		services.WeaponAuras:OnKill(opts.attacker)
 		services.PathService:OnKill(opts.attacker, enemy)
@@ -456,7 +496,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		amount = math.max(0, hum.Health - 1)
 		iframesUntil[player] = os.clock() + 2
 		local r = Util.getRoot(player.Character)
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "LastStand", userId = player.UserId, cframe = r and r.CFrame })
+		playNear(r and r.Position, { name = "LastStand", userId = player.UserId, cframe = r and r.CFrame })
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>Last Stand!</b> You cling on.", rarity = "Legendary" })
 	end
 	-- a Phoenix Feather (Store): once per run, rise at half health instead
@@ -466,7 +506,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		hum.Health = hum.MaxHealth * Monetization.FEATHER_HEAL
 		iframesUntil[player] = os.clock() + 2.5
 		local r = Util.getRoot(player.Character)
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Phoenix", userId = player.UserId, cframe = r and r.CFrame })
+		playNear(r and r.Position, { name = "Phoenix", userId = player.UserId, cframe = r and r.CFrame })
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>A Phoenix Feather burns.</b> You rise again.", rarity = "Legendary" })
 	end
 	-- no feather burned: once per run the hero goes down instead of dying,
@@ -501,27 +541,27 @@ function CombatService:_signature(enemy: Model, player: Player, sig, proc: boole
 	if sig.kind == "burst" and proc then
 		local pr = Util.getRoot(player.Character)
 		local c = pr and pr.Position or at
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Pulse", userId = player.UserId,
+		playNear(c, { name = "Pulse", userId = player.UserId,
 			cframe = pr and pr.CFrame or CFrame.new(c), radius = sig.radius, flavour = "arcane", color = Color3.fromRGB(255, 220, 140) })
 		blast(c, sig.radius or 14, hit * sig.mult, enemy)
 	elseif sig.kind == "lightning" and proc then
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Lightning", cframe = CFrame.new(at) })
+		playNear(at, { name = "Lightning", cframe = CFrame.new(at) })
 		CombatService:ApplyDamageToEnemy(enemy, hit * sig.mult, { attacker = player, sig = true })
 		local jumps = 0
 		for _, e in services.EnemyService:GetEnemiesNear(at, 16) do
 			if e ~= enemy and e.PrimaryPart and jumps < 2 then
 				jumps += 1
-				Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Lightning", cframe = CFrame.new(e.PrimaryPart.Position) })
+				playNear(at, { name = "Lightning", cframe = CFrame.new(e.PrimaryPart.Position) })
 				CombatService:ApplyDamageToEnemy(e, hit * sig.mult, { attacker = player, sig = true })
 			end
 		end
 	elseif sig.kind == "meteor" and proc then
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Meteorite", cframe = CFrame.new(at) })
+		playNear(at, { name = "Meteorite", cframe = CFrame.new(at) })
 		task.delay(0.45, function()
 			blast(at, sig.radius or 10, hit * sig.mult, nil)
 		end)
 	elseif sig.kind == "nova" and killed then
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Explosion", cframe = CFrame.new(at) })
+		playNear(at, { name = "Explosion", cframe = CFrame.new(at) })
 		blast(at, sig.radius or 12, hit * sig.mult, enemy)
 	end
 end
@@ -648,7 +688,7 @@ function CombatService:ReviveAlly(player: Player, frac: number): boolean
 	local root = Util.getRoot(player.Character)
 	if hum then hum.Health = math.max(1, hum.MaxHealth * frac) end
 	iframesUntil[player] = os.clock() + 2.5
-	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Phoenix", userId = player.UserId, cframe = root and root.CFrame })
+	playNear(root and root.Position, { name = "Phoenix", userId = player.UserId, cframe = root and root.CFrame })
 	Net:Get(Net.Names.ReviveOffer):FireClient(player, { done = true })
 	return true
 end
@@ -677,7 +717,7 @@ function CombatService:TryRevive(player: Player): boolean
 	local root = Util.getRoot(player.Character)
 	if hum then hum.Health = hum.MaxHealth * Monetization.FEATHER_HEAL end
 	iframesUntil[player] = os.clock() + 3
-	Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Phoenix", userId = player.UserId, cframe = root and root.CFrame })
+	playNear(root and root.Position, { name = "Phoenix", userId = player.UserId, cframe = root and root.CFrame })
 	Net:Get(Net.Names.Notify):FireClient(player, { text = "<b>A Phoenix Feather burns.</b> You rise again.", rarity = "Legendary" })
 	Net:Get(Net.Names.ReviveOffer):FireClient(player, { done = true })
 	if services.MonetizationService then services.MonetizationService:Push(player, false) end
@@ -740,7 +780,7 @@ function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?
 	local flatDir = Vector3.new(dir.X, 0, dir.Z)
 	if flatDir.Magnitude < 0.01 then flatDir = root.CFrame.LookVector end
 	flatDir = flatDir.Unit
-	Net:Get(Net.Names.PlayEffect):FireAllClients({
+	playNear(root.Position, {
 		name = "Swing", weaponType = weapon.Type, userId = player.UserId,
 		position = root.Position + flatDir * ((weapon.Range or 9) * 0.5) + Vector3.new(0, 1, 0),
 		dirX = flatDir.X, dirZ = flatDir.Z,
@@ -788,7 +828,7 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 		if c.n % 3 == 0 then
 			cleave = 1 + tr.power
 			knock *= 2.5
-			Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Cleave", cframe = CFrame.lookAt(root.Position, root.Position + flatDir), range = weapon.Range })
+			playNear(root.Position, { name = "Cleave", cframe = CFrame.lookAt(root.Position, root.Position + flatDir), range = weapon.Range })
 		end
 	end
 
@@ -822,7 +862,9 @@ function CombatService:_resolveRanged(player, runState, weapon, root, dir)
 		flatDir = Vector3.new(root.CFrame.LookVector.X, 0, root.CFrame.LookVector.Z)
 	end
 	dir = flatDir.Magnitude > 0.01 and flatDir.Unit or Vector3.zAxis
-	local shots = 1 + runState.Modifiers.ProjectilesAdd
+	-- a weapon looses one shot of its own; any more come from boons and hit softer
+	local ownShots = 1
+	local shots = ownShots + runState.Modifiers.ProjectilesAdd
 	local pierce = (weapon.Pierce or 0) + runState.Modifiers.PierceAdd
 	local spread = 8 -- degrees between extra shots
 	for i = 1, shots do
@@ -831,6 +873,7 @@ function CombatService:_resolveRanged(player, runState, weapon, root, dir)
 		local rotated = CFrame.Angles(0, math.rad(offset), 0) * CFrame.new(dir)
 		local sdir = rotated.Position
 		local dmg, crit = computeOutgoing(runState, weapon)
+		if i > ownShots then dmg *= GameConfig.ExtraShotDamage end
 		services.ProjectileService:FirePlayerProjectile({
 			origin = root.Position + Vector3.new(0, 2, 0),
 			direction = sdir,
@@ -864,17 +907,17 @@ function CombatService:_resolveAoE(player, runState, weapon, root)
 		or ((weapon.Id == "StormCaller" or kind == "chain") and "storm")
 		or ((weapon.Id == "FrostNova" or kind == "chill") and "frost")
 		or "arcane"
-	Net:Get(Net.Names.PlayEffect):FireAllClients({
+	playNear(root.Position, {
 		name = "Pulse", userId = player.UserId, cframe = root.CFrame, radius = weapon.Range,
 		color = weapon.Color, flavour = flavour,
 	})
 	if flavour == "storm" then
 		for _, p in hitAt do
-			Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Lightning", cframe = CFrame.new(p) })
+			playNear(p, { name = "Lightning", cframe = CFrame.new(p) })
 		end
 	elseif flavour == "fire" then
 		for _, p in hitAt do
-			Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Explosion", cframe = CFrame.new(p) })
+			playNear(p, { name = "Explosion", cframe = CFrame.new(p) })
 		end
 	end
 end
@@ -892,7 +935,7 @@ function CombatService:Dodge(player: Player, dir: Vector3?)
 	iframesUntil[player] = math.max(iframesUntil[player] or 0, now + DODGE_IFRAMES)
 	local root = Util.getRoot(player.Character)
 	if root then
-		Net:Get(Net.Names.PlayEffect):FireAllClients({
+		playNear(root.Position, {
 			name = "Roll", userId = player.UserId, cframe = root.CFrame,
 			dir = dir,
 		})

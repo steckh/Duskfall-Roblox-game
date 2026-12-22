@@ -37,6 +37,25 @@ local aliveCount = 0
 -- when an owner is "frozen" (choosing a level-up upgrade), their enemies idle
 local frozenOwners: { [number]: boolean } = {}
 
+-- the last hit on each flash still lit. Kept here, not on the Highlight, where
+-- every hit would replicate to every player.
+local flashes: { [Highlight]: number } = {}
+
+-- A foe's effects go to the heroes near them: other runs stand in arenas far
+-- away. Clients draw nothing past 260 studs from the camera and hear nothing
+-- past 110, so this leaves plenty of room.
+local FX_REACH = 450
+function EnemyService:EffectNear(payload)
+	local at = payload.cframe.Position
+	local remote = Net:Get(Net.Names.PlayEffect)
+	for _, player in Players:GetPlayers() do
+		local root = Util.getRoot(player.Character)
+		if not root or (root.Position - at).Magnitude <= FX_REACH then
+			remote:FireClient(player, payload)
+		end
+	end
+end
+
 -- brief white flash so every hit reads, even in dark rooms
 function EnemyService:FlashHit(model: Model)
 	local hl = model:FindFirstChild("HitFlash") :: Highlight?
@@ -46,20 +65,20 @@ function EnemyService:FlashHit(model: Model)
 		hl.FillColor = Color3.new(1, 1, 1)
 		hl.OutlineColor = Color3.new(1, 1, 1)
 		hl.DepthMode = Enum.HighlightDepthMode.Occluded
+		hl.FillTransparency = 0.35
+		hl.OutlineTransparency = 0.2
 		hl.Parent = model
 	end
 	-- the client animator plays a flinch on every new HitSeq
 	model:SetAttribute("HitSeq", ((model:GetAttribute("HitSeq") :: number?) or 0) + 1)
 	local h = hl :: Highlight
-	h.FillTransparency = 0.35
-	h.OutlineTransparency = 0.2
 	h.Enabled = true
 	local stamp = os.clock()
-	h:SetAttribute("Stamp", stamp)
+	flashes[h] = stamp
 	task.delay(0.12, function()
-		if h.Parent and h:GetAttribute("Stamp") == stamp then
-			h.Enabled = false
-		end
+		if flashes[h] ~= stamp then return end -- hit again since: that one puts it out
+		flashes[h] = nil
+		if h.Parent then h.Enabled = false end
 	end)
 end
 
@@ -71,7 +90,8 @@ end
 -- when every hero on their feet is choosing; otherwise they leave the ones who
 -- are choosing alone and fight on (see _nearestPlayer).
 function EnemyService:IsOwnerFrozen(ownerUserId: number?): boolean
-	if ownerUserId == nil then return false end
+	-- every foe asks several times a second, and mostly nobody is choosing
+	if ownerUserId == nil or next(frozenOwners) == nil then return false end
 	local any = false
 	for _, p in services.RunManager:MembersOf(ownerUserId) do
 		local rs = services.RunManager:GetRunState(p)
@@ -178,18 +198,13 @@ local function decorate(model: Model, body: BasePart, def)
 	end
 end
 
--- weld a generated model onto the hitbox; returns false if none exists
-local function attachVisual(body: BasePart, def): boolean
-	local assets = ReplicatedStorage:FindFirstChild("Assets")
-	local folder = assets and assets:FindFirstChild("Enemies")
-	local template = folder and folder:FindFirstChild(def.Visual or def.Id)
-	if not template or not template:IsA("Model") then return false end
-
+-- a generated model fitted to a hitbox of size `target` standing at the origin,
+-- its parts welded to the biggest one ("VisualRoot"); nil if it has no parts
+local function fitVisual(template: Model, target: Vector3): Model?
 	local vis = template:Clone()
 	vis.Name = "Visual"
 	-- fit inside the hitbox, whatever way the mesh is turned horizontally
 	local _, size = vis:GetBoundingBox()
-	local target = def.Size
 	local scale = math.min(
 		target.Y / math.max(size.Y, 0.01),
 		math.max(target.X, target.Z) / math.max(size.X, size.Z, 0.01)
@@ -199,8 +214,7 @@ local function attachVisual(body: BasePart, def): boolean
 	-- stand it on the hitbox's floor, facing the hitbox's front (-Z)
 	local boxCF, boxSize = vis:GetBoundingBox()
 	local pivotFromBox = boxCF:ToObjectSpace(vis:GetPivot())
-	local placed = body.CFrame * CFrame.new(0, -target.Y / 2 + boxSize.Y / 2, 0)
-	vis:PivotTo(placed * pivotFromBox)
+	vis:PivotTo(CFrame.new(0, -target.Y / 2 + boxSize.Y / 2, 0) * pivotFromBox)
 
 	-- the biggest part hangs off the hitbox on a Motor6D, so the client can
 	-- animate it (Transform) without touching the physics; the rest weld to it
@@ -215,7 +229,7 @@ local function attachVisual(body: BasePart, def): boolean
 			if not main or d.Size.Magnitude > main.Size.Magnitude then main = d end
 		end
 	end
-	if not main then return false end
+	if not main then return nil end
 	main.Name = "VisualRoot"
 	for _, d in vis:GetDescendants() do
 		if d:IsA("BasePart") and d ~= main then
@@ -225,6 +239,33 @@ local function attachVisual(body: BasePart, def): boolean
 			w.Parent = d
 		end
 	end
+	return vis
+end
+
+-- Fitted visuals by model and size: a room of foes spawns in one frame, so the
+-- measuring, scaling and welding is done once per kind and cloned after that.
+local fitted: { [string]: { template: Model, vis: Model } } = {}
+
+-- hang a generated model on the hitbox; returns false if none exists
+local function attachVisual(body: BasePart, def): boolean
+	local assets = ReplicatedStorage:FindFirstChild("Assets")
+	local folder = assets and assets:FindFirstChild("Enemies")
+	local name = def.Visual or def.Id
+	local template = folder and folder:FindFirstChild(name)
+	if not template or not template:IsA("Model") then return false end
+
+	local key = name .. "|" .. tostring(def.Size)
+	local fit = fitted[key]
+	if not fit or fit.template ~= template then
+		local made = fitVisual(template, def.Size)
+		if not made then return false end
+		fit = { template = template, vis = made }
+		fitted[key] = fit
+	end
+	local vis = fit.vis:Clone()
+	vis:PivotTo(body.CFrame * vis:GetPivot())
+	local main = vis:FindFirstChild("VisualRoot", true) :: BasePart
+
 	local joint = Instance.new("Motor6D")
 	joint.Name = "VisualJoint"
 	joint.Part0 = body
@@ -397,7 +438,7 @@ local function makeElite(model: Model, def, affixId: string)
 				model:SetAttribute("CooldownMult", 0.6)
 				model:SetAttribute("SpeedMult", 1.35)
 				hum.WalkSpeed = def.MoveSpeed * 1.35
-				Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "BossEnrage", cframe = body.CFrame })
+				EnemyService:EffectNear({ name = "BossEnrage", cframe = body.CFrame })
 				conn:Disconnect()
 			end
 		end)
@@ -523,7 +564,7 @@ function EnemyService:_onEnemyDied(model: Model, def)
 					services.CombatService:ApplyDamageToEnemy(other, boom, { attacker = killer })
 				end
 			end
-			services.RunManager:PlayEffectAll("Explosion", CFrame.new(root.Position))
+			EnemyService:EffectNear({ name = "Explosion", cframe = CFrame.new(root.Position) })
 		end
 	end
 
@@ -556,9 +597,9 @@ function EnemyService:_onEnemyDied(model: Model, def)
 		local center = root.Position - Vector3.new(0, def.Size.Y / 2, 0)
 		local radius = def.Size.X + 9
 		local dmg = ((model:GetAttribute("Damage") :: number?) or def.Damage) * 1.5
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "SlamWarn", cframe = CFrame.new(center), radius = radius, time = 0.9 })
+		EnemyService:EffectNear({ name = "SlamWarn", cframe = CFrame.new(center), radius = radius, time = 0.9 })
 		task.delay(0.9, function()
-			services.RunManager:PlayEffectAll("Explosion", CFrame.new(center + Vector3.new(0, 2, 0)))
+			EnemyService:EffectNear({ name = "Explosion", cframe = CFrame.new(center + Vector3.new(0, 2, 0)) })
 			for _, player in Players:GetPlayers() do
 				local proot = Util.getRoot(player.Character)
 				if proot and Util.flatDistance(proot.Position, center) <= radius
@@ -606,7 +647,7 @@ function EnemyService:LOSParams(): RaycastParams
 		for _, p in Players:GetPlayers() do
 			if p.Character then table.insert(list, p.Character) end
 		end
-		for _, e in CollectionService:GetTagged("Enemy") do table.insert(list, e) end
+		-- (every foe lives in the Enemies folder)
 		for _, n in { "Enemies", "Orbs" } do
 			local f = workspace:FindFirstChild(n)
 			if f then table.insert(list, f) end
@@ -706,25 +747,55 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		end
 		-- out of sight: walk a path around the walls instead of into them
 		local size = def.Size or Vector3.new(4, 5, 4)
-		local pathObj = PathfindingService:CreatePath({
-			AgentRadius = math.clamp(math.max(size.X, size.Z) * 0.5, 1.5, 6),
-			AgentHeight = math.clamp(size.Y, 3, 20),
-			AgentCanJump = true,
-		})
+		local pathObj: Path? = nil -- made when first needed: most foes never lose sight
 		local wps, wpi, repathAt = nil, 0, 0
+		-- where the last search that found no way ran from and to
+		local noWayFrom: Vector3?, noWayTo: Vector3? = nil, nil
+		-- where the foe was last told to stand
+		local stoodAt: Vector3? = nil
+		local function go(to: Vector3)
+			stoodAt = nil
+			hum:MoveTo(to)
+		end
+		-- stop here. Said again only once something has pushed the foe along, as
+		-- each new spot replicates to every player.
+		local function stand()
+			local here = root.Position
+			if stoodAt and (here - stoodAt).Magnitude < 0.5 then return end
+			stoodAt = here
+			hum:MoveTo(here)
+		end
 		local function chase(troot: BasePart, see: boolean)
 			if see then
 				wps = nil
-				hum:MoveTo(troot.Position)
+				go(troot.Position)
 				return
 			end
-			if not wps or os.clock() >= repathAt then
+			local due = os.clock() >= repathAt
+			-- no way there a moment ago and neither has moved: the answer is the
+			-- same, so don't search again on every thought
+			local hopeless = not due and noWayFrom ~= nil and noWayTo ~= nil
+				and (root.Position - noWayFrom).Magnitude < 2
+				and (troot.Position - noWayTo).Magnitude < 2
+			if due or (not wps and not hopeless) then
 				repathAt = os.clock() + 1
-				local ok = pcall(function() pathObj:ComputeAsync(root.Position, troot.Position) end)
-				if ok and pathObj.Status == Enum.PathStatus.Success then
-					wps, wpi = pathObj:GetWaypoints(), 2
+				local path = pathObj
+				if not path then
+					path = PathfindingService:CreatePath({
+						AgentRadius = math.clamp(math.max(size.X, size.Z) * 0.5, 1.5, 6),
+						AgentHeight = math.clamp(size.Y, 3, 20),
+						AgentCanJump = true,
+					})
+					pathObj = path
+				end
+				local from, to = root.Position, troot.Position
+				local ok = pcall(function() (path :: Path):ComputeAsync(from, to) end)
+				noWayFrom, noWayTo = nil, nil
+				if ok and (path :: Path).Status == Enum.PathStatus.Success then
+					wps, wpi = (path :: Path):GetWaypoints(), 2
 				else
 					wps = nil
+					if ok then noWayFrom, noWayTo = from, to end
 				end
 			end
 			local wp = wps and wps[wpi]
@@ -734,9 +805,9 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			end
 			if wp then
 				if wp.Action == Enum.PathWaypointAction.Jump then hum.Jump = true end
-				hum:MoveTo(wp.Position)
+				go(wp.Position)
 			else
-				hum:MoveTo(troot.Position)
+				go(troot.Position)
 			end
 		end
 		-- melee foes come in from different sides instead of queueing in one line:
@@ -769,7 +840,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			end
 			if flankTo then
 				wps = nil
-				hum:MoveTo(flankTo)
+				go(flankTo)
 			else
 				chase(troot, true)
 			end
@@ -784,7 +855,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			local now = os.clock()
 			if strafeTo then
 				if now < strafeUntil and Util.flatDistance(root.Position, strafeTo) > 2.5 then
-					hum:MoveTo(strafeTo)
+					go(strafeTo)
 					return true
 				end
 				strafeTo = nil
@@ -803,7 +874,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 				if openSpot(root.Position, spot)
 					and EnemyService:HasLineOfSight(spot + Vector3.new(0, eyeUp, 0), troot.Position + Vector3.new(0, 1, 0)) then
 					strafeTo, strafeUntil = spot, now + 2.5
-					hum:MoveTo(spot)
+					go(spot)
 					return true
 				end
 				strafeSide = -strafeSide
@@ -870,17 +941,39 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		while model.Parent and hum.Health > 0 do
 			-- while the owner is choosing a level-up upgrade, freeze in place
 			if EnemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId")) then
-				hum:MoveTo(root.Position)  -- stop moving
+				stand()
 				task.wait(0.1)
 				continue
 			end
 			-- staggered by a weapon: stand dazed
 			if os.clock() < ((model:GetAttribute("StunnedUntil") :: number?) or 0) then
-				hum:MoveTo(root.Position)
+				stand()
 				task.wait(0.1)
 				continue
 			end
-			local target, troot = EnemyService:_nearestPlayer(root.Position)
+			local target: Player?, troot: BasePart? = nil, nil
+			local fight = services.ArgusTargeting:FightOf(model) -- nil unless switched on, in co-op
+			local how = "legacy"
+			if fight then
+				noticeSniper()
+				local far = sniperRoot()
+				local lastSeen: Vector3? = nil
+				how, target, troot, lastSeen = services.ArgusTargeting:Choose(fight, model, sees, far and sniper or nil)
+				if how ~= "legacy" and not target then
+					if far then
+						target, troot = sniper, far
+					elseif lastSeen then
+						setPace(1)
+						unstick(true)
+						chase({ Position = lastSeen } :: any, false)
+					else
+						stand()
+					end
+				end
+			end
+			if how == "legacy" then
+				target, troot = EnemyService:_nearestPlayer(root.Position, model:GetAttribute("RunOwnerUserId"))
+			end
 			if target and troot then
 				local dist = Util.flatDistance(root.Position, troot.Position)
 				-- shot from afar: go for the shooter, unless another hero is in its face
@@ -903,6 +996,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					and EnemyMoves.try(behavior, model, def, root, hum, dmgNow(), troot, dist) then
 					nextSpecial = os.clock() + (EnemyMoves.COOLDOWN[behavior] or 6) * ((model:GetAttribute("CooldownMult") :: number?) or 1)
 					nextAttack = math.max(nextAttack, os.clock() + 0.5)
+					stoodAt = nil -- the move steered the body itself
 					task.wait(0.1)
 					continue
 				end
@@ -915,19 +1009,19 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					-- seconds; one that was sniped comes well into range
 					if dist > attackRange * (farRoot and 0.75 or 1) then
 						strafeTo = nil
-						hum:MoveTo(troot.Position)
+						go(troot.Position)
 					elseif strafe(troot, dist, pressed) then
 						-- on the way to a new angle
 					elseif dist < attackRange * 0.6 then
 						-- back away
 						local away = (root.Position - troot.Position)
-						hum:MoveTo(root.Position + Vector3.new(away.X, 0, away.Z).Unit * 6)
+						go(root.Position + Vector3.new(away.X, 0, away.Z).Unit * 6)
 					else
-						hum:MoveTo(root.Position) -- stop
+						stand()
 					end
 					if dist <= attackRange and os.clock() >= nextAttack then
 						nextAttack = os.clock() + cooldown() + windup
-						hum:MoveTo(root.Position) -- plant the feet: the wind-up reads better
+						stand() -- plant the feet: the wind-up reads better
 						if not telegraph() or not troot.Parent or not sees(troot) then continue end
 						local dir = (troot.Position - root.Position).Unit
 						services.ProjectileService:FireEnemyProjectile({
@@ -963,7 +1057,7 @@ end
 local SLAM_WARN = 1.1  -- seconds the ring shows before the slam lands
 
 local function effectAll(payload)
-	Net:Get(Net.Names.PlayEffect):FireAllClients(payload)
+	EnemyService:EffectNear(payload)
 end
 
 -- ground slam: a ring shows where it will land, then everyone inside is hit
@@ -1027,7 +1121,17 @@ function EnemyService:_runBoss(model: Model, def, damage: number)
 			end
 			-- a hero camping one spot gets the next special 1.5s sooner
 			if os.clock() < nextMove - 1.5 then continue end
-			local target, troot = EnemyService:_nearestPlayer(root.Position)
+			local target, troot = nil, nil
+			local fight = services.ArgusTargeting:FightOf(model)
+			local how = "legacy"
+			if fight then
+				how, target, troot = services.ArgusTargeting:Choose(fight, model, function(r: BasePart)
+					return EnemyService:HasLineOfSight(root.Position, r.Position + Vector3.new(0, 1, 0))
+				end, nil)
+			end
+			if how == "legacy" then
+				target, troot = EnemyService:_nearestPlayer(root.Position, model:GetAttribute("RunOwnerUserId"))
+			end
 			if os.clock() < nextMove and not (target and troot and isCamping(target, troot.Position)) then continue end
 			if not troot or Util.flatDistance(root.Position, troot.Position) > 90 then continue end
 			-- a ranged boss needs a clear shot; it tries again shortly
@@ -1046,9 +1150,10 @@ function EnemyService:_runBoss(model: Model, def, damage: number)
 	end)
 end
 
-function EnemyService:_nearestPlayer(pos: Vector3): (Player?, BasePart?)
+-- a run's foes only look at that run's heroes, however full the server is
+function EnemyService:_nearestPlayer(pos: Vector3, ownerUserId: number?): (Player?, BasePart?)
 	local best, bestRoot, bestDist = nil, nil, math.huge
-	for _, player in Players:GetPlayers() do
+	for _, player in ownerUserId and services.RunManager:MembersOf(ownerUserId) or Players:GetPlayers() do
 		local runState = services.RunManager:GetRunState(player)
 		if not runState or not runState.Alive then continue end
 		-- with friends still fighting, leave the fallen and the choosing be
@@ -1066,12 +1171,11 @@ end
 function EnemyService:GetEnemiesNear(pos: Vector3, radius: number): { Model }
 	local out = {}
 	for _, enemy in CollectionService:GetTagged("Enemy") do
+		-- distance first: most foes in the server belong to other runs
 		local root = enemy.PrimaryPart
-		local hum = enemy:FindFirstChildOfClass("Humanoid")
-		if root and hum and hum.Health > 0 then
-			if (root.Position - pos).Magnitude <= radius then
-				table.insert(out, enemy)
-			end
+		if root and (root.Position - pos).Magnitude <= radius then
+			local hum = enemy:FindFirstChildOfClass("Humanoid")
+			if hum and hum.Health > 0 then table.insert(out, enemy) end
 		end
 	end
 	return out

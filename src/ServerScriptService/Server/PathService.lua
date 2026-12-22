@@ -15,7 +15,6 @@ local PhysicsService = game:GetService("PhysicsService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
-local Net = require(ReplicatedStorage.Shared.Net)
 local Util = require(ReplicatedStorage.Shared.Util)
 
 local PathService = {}
@@ -48,8 +47,7 @@ local allies: { Ally } = {}
 
 local function fx(player: Player?, data: any)
 	data.name = "Path"
-	data.userId = data.userId or nil
-	Net:Get(Net.Names.PlayEffect):FireAllClients(data)
+	services.CombatService.PlayNear(data.cframe and data.cframe.Position, data)
 end
 
 local function running(player: Player, run: any): boolean
@@ -284,7 +282,16 @@ function PathService:Heal(player: Player, frac: number, healer: any?)
 	local hum = Util.getHumanoid(player.Character)
 	if not run or run.Downed or not hum or hum.Health <= 0 then return end
 	local by = healer and healer.Modifiers and healer.Modifiers.HealPower or 1
-	hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * frac * by)
+	local before = hum.Health
+	hum.Health = math.min(hum.MaxHealth, before + hum.MaxHealth * frac * by)
+	if healer and healer ~= run then
+		for _, p in services.RunManager:Members(player) do
+			if services.RunManager:GetRunState(p) == healer then
+				services.ArgusTargeting:Support(p, player, hum.Health - before)
+				break
+			end
+		end
+	end
 end
 
 -- a ward soaks damage before health does; a new one replaces a smaller one

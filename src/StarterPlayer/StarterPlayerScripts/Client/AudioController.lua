@@ -106,7 +106,7 @@ end
 
 -- ===== music and ambience =====
 
-type Bed = { player: AudioPlayer, target: number, base: number }
+type Bed = { player: AudioPlayer, target: number, base: number, cur: number } -- cur: the volume now
 local beds: { [string]: Bed } = {}
 local currentMusic: string? = nil
 local currentAmbience: string? = nil
@@ -115,7 +115,7 @@ local function makeBed(key: string, id: number, vol: number)
 	local p = newPlayer(id, key)
 	p.Looping = true
 	p.Volume = 0
-	beds[key] = { player = p, target = 0, base = vol }
+	beds[key] = { player = p, target = 0, base = vol, cur = 0 }
 end
 
 local function setLayer(prefix: string, key: string?)
@@ -274,12 +274,18 @@ function AudioController:Init(ctx)
 	-- fade beds toward their targets; recheck for bosses twice a second
 	local acc = 0
 	RunService.Heartbeat:Connect(function(dt)
+		local level = duck * ((player:GetAttribute("OptMusic") :: number?) or 1)
+		local most = dt * 0.35
 		for _, bed in beds do
 			local p = bed.player
-			local target = bed.target * duck * ((player:GetAttribute("OptMusic") :: number?) or 1)
-			local v = p.Volume + math.clamp(target - p.Volume, -dt * 0.35, dt * 0.35)
-			p.Volume = v
-			if bed.target == 0 and v <= 0.001 and p.IsPlaying then p:Stop() end
+			local target = bed.target * level
+			-- a bed that has reached its level is left alone
+			if bed.cur ~= target then
+				local gap = target - bed.cur
+				bed.cur = math.abs(gap) <= most and target or bed.cur + math.sign(gap) * most
+				p.Volume = bed.cur
+			end
+			if bed.target == 0 and bed.cur <= 0.001 and p.IsPlaying then p:Stop() end
 		end
 		acc += dt
 		if acc > 0.5 then

@@ -18,6 +18,8 @@ local BossBar = {}
 
 local COL = Theme.UI
 local RANGE = 160 -- studs: how close a boss must be to take the bar
+local LOOK_EVERY = 0.15 -- seconds between looks for a boss: it goes through every foe
+local ENRAGED = Color3.fromRGB(240, 110, 50)
 
 local player = Players.LocalPlayer
 local gui: ScreenGui
@@ -32,6 +34,11 @@ local cardSub: TextLabel
 
 local current: Model? = nil
 local chipRatio = 1
+local lookAt = 0 -- when to look for a boss again
+-- what the bar shows now, so a still bar isn't written every frame
+local shownFill, shownChip = -1, -1
+local shownEnraged: boolean? = nil
+local emptying: Tween? = nil
 local seen: { [Model]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 
 local function make(className: string, props: { [string]: any }, parent: Instance?): any
@@ -132,7 +139,9 @@ end
 
 local function onDeath(boss: Model)
 	showCard("Vanquished", boss.Name, COL.gold)
-	TweenService:Create(fill, TweenInfo.new(0.3), { Size = UDim2.new(0, 0, 1, 0) }):Play()
+	local t = TweenService:Create(fill, TweenInfo.new(0.3), { Size = UDim2.new(0, 0, 1, 0) })
+	emptying = t
+	t:Play()
 	task.delay(1.2, function()
 		if current == nil then frame.Visible = false end
 	end)
@@ -140,18 +149,23 @@ end
 
 local function step(dt: number)
 	-- this gui stands above the menus' one: get out of their way
-	gui.Enabled = not UIKit.anyOpen()
+	local clear = not UIKit.anyOpen()
+	if gui.Enabled ~= clear then gui.Enabled = clear end
 	-- keep the bar on the boss it shows until that boss dies
 	if current and (not current.Parent or current:GetAttribute("Dead")) then
 		local dead = current
 		current = nil
 		onDeath(dead)
 	end
-	if not current then
+	if not current and os.clock() >= lookAt then
+		lookAt = os.clock() + LOOK_EVERY
 		local b = nearestBoss()
 		if b then
 			current = b
 			chipRatio = 1
+			-- the bar still holds the last boss's end: write all of it anew
+			if emptying then emptying:Cancel(); emptying = nil end
+			shownFill, shownChip, shownEnraged = -1, -1, nil
 			frame.Visible = true
 			nameLabel.Text = b.Name
 			if not seen[b] then
@@ -166,17 +180,26 @@ local function step(dt: number)
 	local hum = boss:FindFirstChildOfClass("Humanoid")
 	if not hum or hum.MaxHealth <= 0 then return end
 	local ratio = math.clamp(hum.Health / hum.MaxHealth, 0, 1)
-	fill.Size = UDim2.new(ratio, 0, 1, 0)
+	if ratio ~= shownFill then
+		shownFill = ratio
+		fill.Size = UDim2.new(ratio, 0, 1, 0)
+	end
 	-- the chip trails the fill, catching up after a short pause
 	if chipRatio > ratio then
 		chipRatio = math.max(ratio, chipRatio - dt * 0.35)
 	else
 		chipRatio = ratio
 	end
-	chip.Size = UDim2.new(chipRatio, 0, 1, 0)
+	if chipRatio ~= shownChip then
+		shownChip = chipRatio
+		chip.Size = UDim2.new(chipRatio, 0, 1, 0)
+	end
 	local enraged = boss:GetAttribute("Enraged") == true
-	fill.BackgroundColor3 = enraged and Color3.fromRGB(240, 110, 50) or COL.hp
-	tagLabel.Text = enraged and "Enraged" or ""
+	if enraged ~= shownEnraged then
+		shownEnraged = enraged
+		fill.BackgroundColor3 = enraged and ENRAGED or COL.hp
+		tagLabel.Text = enraged and "Enraged" or ""
+	end
 end
 
 function BossBar:Init()

@@ -94,7 +94,10 @@ function PrestigeUI.Close()
 	if win then win:close() end
 end
 
+local build: () -> ()
+
 function PrestigeUI.Open(d: any, onChoice: (string) -> ())
+	if not win then build() end
 	info, send = d, onChoice
 	picked, confirming = nil, false
 	win:open()
@@ -115,6 +118,10 @@ end
 
 function PrestigeUI.Init(shared: any)
 	S = shared
+end
+
+-- few runs ever get here: built when the panel is first opened
+function build()
 	win = UIKit.window({ parent = S.gui, name = "PrestigeOverlay", title = "Prestige", w = 720, h = 480, z = 45 })
 	refs.pick = UIKit.create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 1, -64), Parent = win.body })
 	UIKit.text(refs.pick, ("The run ends here and pays its Echoes. Your gear, Echoes, Soul Shards and purchases stay. "

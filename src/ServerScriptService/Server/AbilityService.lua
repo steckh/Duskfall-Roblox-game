@@ -4,6 +4,7 @@
 -- building the context the ability closures need (damage helper, enemy queries,
 -- effect playback). Fires AbilityUsed so quests can track ability casts.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local Classes = require(ReplicatedStorage.Shared.Classes)
@@ -24,13 +25,18 @@ local services
 
 local nextCast: { [Player]: { [number]: number } } = {}
 
-function AbilityService:Init(s)
-	services = s
-end
-
 -- where each hero aims while an ability is still going (the client sends it
 -- for a moment after a cast), so later shots and lunges follow the aim
 local lastAim: { [Player]: { dir: Vector3, at: number } } = {}
+
+function AbilityService:Init(s)
+	services = s
+	-- an aim can arrive outside a run, which Clear never sees
+	Players.PlayerRemoving:Connect(function(player)
+		task.defer(function() AbilityService:Clear(player) end)
+	end)
+end
+
 function AbilityService:HandleAim(player: Player, dir: any)
 	if typeof(dir) ~= "Vector3" then return end
 	local flat = Vector3.new(dir.X, 0, dir.Z)
@@ -71,10 +77,10 @@ local function pathTools(ctx: any, player: Player, runState: any, ability: any, 
 	ctx.fx = function(kind: string, at: Vector3, opts: any?)
 		local d = table.clone(opts or {})
 		d.name, d.kind, d.cframe, d.color = "Path", kind, CFrame.new(at), color
-		Net:Get(Net.Names.PlayEffect):FireAllClients(d)
+		combat.PlayNear(at, d)
 	end
 	ctx.pose = function(name: string)
-		Net:Get(Net.Names.PlayEffect):FireAllClients({ name = "Path", kind = "pose", pose = name, cframe = ctx.root.CFrame, userId = player.UserId })
+		combat.PlayNear(ctx.root.Position, { name = "Path", kind = "pose", pose = name, cframe = ctx.root.CFrame, userId = player.UserId })
 	end
 	ctx.moveTo = function(spot: Vector3, dir: Vector3) ctx.root.CFrame = CFrame.lookAt(spot, spot + dir) end
 	ctx.canSee = function(enemy: Model): boolean
@@ -207,12 +213,12 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 		enemiesNear = function(pos, radius)
 			return services.EnemyService:GetEnemiesNear(pos, radius)
 		end,
-		-- every client animates the caster and draws the effect in the class colour
+		-- every client near animates the caster and draws the effect in the class colour
 		playEffect = function(name, cframe, extra)
 			local class = Classes[runState.ClassId]
 			local d = { name = name, cframe = cframe, userId = player.UserId, color = class and class.Color, classId = runState.ClassId }
 			if extra then for k, v in extra do d[k] = v end end
-			Net:Get(Net.Names.PlayEffect):FireAllClients(d)
+			services.CombatService.PlayNear(cframe and cframe.Position, d)
 		end,
 	}
 

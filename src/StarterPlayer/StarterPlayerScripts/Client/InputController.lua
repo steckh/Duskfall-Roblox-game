@@ -156,16 +156,21 @@ local function canAct(): boolean
 	return ctx.state.inRun and not ctx.state.choosingUpgrade and not menuUp
 end
 
+-- the weapon's attack interval has passed since the last request
+local function attackDue(): boolean
+	local char = player.Character
+	local interval = (char and char:GetAttribute("AttackInterval") :: number?) or 0.45
+	return os.clock() - lastAttackSend >= interval * 0.92
+end
+
 local function tryAttack()
 	if not canAct() then return end
 	-- pace requests (and the swing animation) by the weapon's real attack
 	-- interval, which the server publishes on the character; the server still
 	-- has the final say
-	local now = os.clock()
+	if not attackDue() then return end
+	lastAttackSend = os.clock()
 	local char = player.Character
-	local interval = (char and char:GetAttribute("AttackInterval") :: number?) or 0.45
-	if now - lastAttackSend < interval * 0.92 then return end
-	lastAttackSend = now
 	local dir, line = aimDirection()
 	-- face the swing so it reads on touch/gamepad too
 	local root = char and Util.getRoot(char)
@@ -493,9 +498,10 @@ local function buildActions()
 	use.Pressed:Connect(guarded(interact))
 
 
-	-- held attack keeps swinging
+	-- held attack keeps swinging. What is under the cursor is asked last: it
+	-- searches every screen, and only matters once a swing is due
 	RunService.Heartbeat:Connect(function()
-		if attack:GetState() == true and not mouseOverButton() then
+		if attack:GetState() == true and canAct() and attackDue() and not mouseOverButton() then
 			tryAttack()
 		end
 	end)
@@ -531,6 +537,7 @@ end
 
 -- world signs (hub labels, shrine hints) keep their keyboard text in an
 -- attribute and are rewritten whenever the device changes
+local hinted: { [TextLabel]: boolean } = setmetatable({}, { __mode = "k" }) :: any
 local function rewriteLabel(lbl: TextLabel)
 	local original = lbl:GetAttribute("KeyboardText")
 	if original == nil then
@@ -545,6 +552,9 @@ local function watchWorldLabels()
 	local function consider(d: Instance)
 		if d:IsA("TextLabel") and d:FindFirstAncestorWhichIsA("BillboardGui") then
 			rewriteLabel(d)
+			-- names, damage numbers and other signs without a key need no watching
+			if d:GetAttribute("KeyboardText") == nil or hinted[d] then return end
+			hinted[d] = true
 			d:GetPropertyChangedSignal("Text"):Connect(function()
 				-- the server changed it: take the new text as the keyboard one
 				local kb = d:GetAttribute("KeyboardText")
@@ -637,8 +647,8 @@ end
 
 local function refreshDevice()
 	refreshMenuState()
-	for _, d in workspace:GetDescendants() do
-		if d:IsA("TextLabel") and d:GetAttribute("KeyboardText") ~= nil then rewriteLabel(d) end
+	for d in hinted do
+		if d:GetAttribute("KeyboardText") ~= nil then rewriteLabel(d) end
 	end
 	if ctx.onDeviceChanged then ctx.onDeviceChanged() end
 end
@@ -664,29 +674,48 @@ function InputController:Init(c)
 		end
 	end)
 
-	-- touch buttons show combat only in a run, and their cooldowns
+	-- touch buttons show combat only in a run, and their cooldowns. This runs
+	-- every frame, on phones: write only what changed
+	local shown: { [string]: boolean } = {}
+	local function show(name: string, on: boolean)
+		if shown[name] == on then return end
+		shown[name] = on
+		touchButtons[name].Visible = on
+	end
+	local filled: { [string]: number } = {}
+	local function shade(name: string, left: number, total: number)
+		-- in steps smaller than a pixel of the button
+		local frac = left > 0 and math.ceil(math.clamp(left / total, 0, 1) * 128) / 128 or 0
+		if filled[name] == frac then return end
+		filled[name] = frac
+		cooldownFills[name].Size = UDim2.fromScale(1, frac)
+	end
+	local rollText = "Roll"
 	RunService.RenderStepped:Connect(function()
 		if not touchGui.Enabled then return end
 		local inRun = ctx.state.inRun == true
-		for _, n in { "Attack", "Dodge", "Ability" } do
-			touchButtons[n].Visible = inRun
-		end
+		show("Attack", inRun)
+		show("Dodge", inRun)
+		show("Ability", inRun)
+		local known = ctx.extraKnown
 		for slot = 2, 3 do
-			local b = touchButtons["Ability" .. slot]
-			if b then b.Visible = inRun and ctx.extraKnown ~= nil and ctx.extraKnown[slot] == true end
-			local fill = cooldownFills["Ability" .. slot]
-			if fill and ctx.slotRemaining then
+			local name = slot == 2 and "Ability2" or "Ability3"
+			show(name, inRun and known ~= nil and known[slot] == true)
+			if ctx.slotRemaining then
 				local r, t = ctx.slotRemaining(slot)
-				fill.Size = UDim2.fromScale(1, r > 0 and math.clamp(r / t, 0, 1) or 0)
+				shade(name, r, t)
 			end
 		end
-		local now = os.clock()
-		local dr = (ctx.dodgeReadyAt or 0) - now
-		cooldownFills.Dodge.Size = UDim2.fromScale(1, dr > 0 and math.clamp(dr / rollCooldown(), 0, 1) or 0)
-		touchButtons.Dodge.Text = dr > 0.05 and ("%.1f"):format(dr) or "Roll"
+		local dr = (ctx.dodgeReadyAt or 0) - os.clock()
+		shade("Dodge", dr, dr > 0 and rollCooldown() or 1)
+		local text = dr > 0.05 and ("%.1f"):format(dr) or "Roll"
+		if text ~= rollText then
+			rollText = text
+			touchButtons.Dodge.Text = text
+		end
 		local ar, at = 0, 1
 		if ctx.abilityRemaining then ar, at = ctx.abilityRemaining() end
-		cooldownFills.Ability.Size = UDim2.fromScale(1, ar > 0 and math.clamp(ar / at, 0, 1) or 0)
+		shade("Ability", ar, at)
 	end)
 end
 

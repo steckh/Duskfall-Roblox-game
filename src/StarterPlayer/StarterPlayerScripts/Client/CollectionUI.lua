@@ -31,15 +31,36 @@ local refs: { [string]: any } = {}
 -- ===== the Wardrobe =====
 
 local kind = "Slash"
+local EYE = CFrame.lookAt(Vector3.new(-1.8, 1, -14.5), Vector3.new(0, -0.2, 0)) -- the hero faces -Z: in front, a little to one side
+local LIGHT = Vector3.new(-0.6, -1, -0.8)
+local shownChar: Model? = nil -- the character the preview was copied from,
+local shownKey = "" -- and what they looked like then
+local spin: RBXScriptConnection? = nil -- runs only while the window is up
+
+-- Everything that changes how the hero looks: what the server says they wear,
+-- how much of it has loaded, and whether they were caught mid-stride.
+local function lookKey(char: Model): string
+	local parts = {}
+	for name, v in char:GetAttributes() do table.insert(parts, name .. "=" .. tostring(v)) end
+	table.sort(parts)
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	table.insert(parts, tostring(#char:GetDescendants()))
+	table.insert(parts, tostring(hum ~= nil and hum.MoveDirection.Magnitude > 0))
+	return table.concat(parts, ";")
+end
 
 -- copy the live hero (armour, weapon, aura shell) into the preview
 local function refreshPreview()
 	local char = player.Character
 	if not wardrobe.isOpen or not char then return end
+	-- another tab or a sync with nothing new keeps the copy there is
+	local key = lookKey(char)
+	if refs.model and shownChar == char and shownKey == key then return end
 	char.Archivable = true
 	local ok, m = pcall(function() return char:Clone() end)
 	if not ok or not m then return end
 	if refs.model then refs.model:Destroy() end
+	shownChar, shownKey = char, key
 	for _, d in m:GetDescendants() do
 		if d:IsA("BaseScript") or d:IsA("Sound") or d:IsA("ForceField") or d:IsA("BillboardGui") then d:Destroy() end
 	end
@@ -52,6 +73,25 @@ local function refreshPreview()
 	m:PivotTo(CFrame.new())
 	m.Parent = refs.vp
 	refs.model = m
+end
+
+-- The camera and the light go round the hero, which looks just like the hero
+-- turning and moves two things a frame instead of every part of the model.
+local function turn()
+	local back = CFrame.Angles(0, -math.sin(os.clock() * 0.6) * 0.7, 0)
+	refs.cam.CFrame = back * EYE
+	refs.vp.LightDirection = back * LIGHT
+end
+
+-- the copy lives only as long as the window can be seen
+local function wardrobeShown()
+	if wardrobe.overlay.Visible then
+		if not spin then spin = RunService.RenderStepped:Connect(turn) end
+		return
+	end
+	if spin then spin:Disconnect() end
+	if refs.model then refs.model:Destroy() end
+	spin, refs.model, shownChar = nil, nil, nil
 end
 
 local function lookCard(i: number, id: string, owned: { [string]: boolean }, worn: boolean, passes: { [string]: number })
@@ -111,13 +151,6 @@ local function drawLooks()
 	task.delay(0.8, refreshPreview)
 end
 
-function CollectionUI.ShowWardrobe(to: string?)
-	if not S.profile then return end
-	kind = to or kind
-	wardrobe:open()
-	drawLooks()
-end
-
 local function buildWardrobe()
 	wardrobe = UIKit.window({ parent = S.gui, name = "WardrobeOverlay", title = "Wardrobe", w = 1040, h = 640 })
 	local tabs = {}
@@ -129,21 +162,26 @@ local function buildWardrobe()
 	refs.looks = UIKit.grid(wardrobe.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, -330, 1, -UIKit.TOUCH - 4), 186, 156)
 	refs.vp = create("ViewportFrame", {
 		Name = "Preview", BackgroundTransparency = 1, Position = UDim2.new(1, -314, 0, 0), Size = UDim2.new(0, 314, 1, -26),
-		Ambient = Color3.fromRGB(170, 160, 168), LightColor = Color3.fromRGB(255, 238, 215), LightDirection = Vector3.new(-0.6, -1, -0.8), Parent = wardrobe.body,
+		Ambient = Color3.fromRGB(170, 160, 168), LightColor = Color3.fromRGB(255, 238, 215), LightDirection = LIGHT, Parent = wardrobe.body,
 	})
 	local cam = Instance.new("Camera")
 	cam.FieldOfView = 30
-	-- the hero faces -Z: stand the camera in front, a little to one side
-	cam.CFrame = CFrame.lookAt(Vector3.new(-1.8, 1, -14.5), Vector3.new(0, -0.2, 0))
+	cam.CFrame = EYE
 	cam.Parent = refs.vp
+	refs.cam = cam
 	refs.vp.CurrentCamera = cam
 	UIKit.text(wardrobe.body, "Looks only. They never change your power.", "small", {
 		TextXAlignment = Enum.TextXAlignment.Center, Position = UDim2.new(1, -314, 1, -22), Size = UDim2.fromOffset(314, 20),
 	})
-	RunService.RenderStepped:Connect(function()
-		local m = refs.model
-		if m and m.Parent and wardrobe.isOpen then m:PivotTo(CFrame.Angles(0, math.sin(os.clock() * 0.6) * 0.7, 0)) end
-	end)
+	wardrobe.overlay:GetPropertyChangedSignal("Visible"):Connect(wardrobeShown)
+end
+
+function CollectionUI.ShowWardrobe(to: string?)
+	if not S.profile then return end
+	if not wardrobe then buildWardrobe() end
+	kind = to or kind
+	wardrobe:open()
+	drawLooks()
 end
 
 -- ===== the Codex =====
@@ -303,7 +341,10 @@ local function read(i: number)
 	end
 end
 
+local buildCodex: () -> ()
+
 function CollectionUI.ShowCodex(to: string?)
+	if not codex then buildCodex() end
 	local changed = to ~= nil and to ~= tab
 	if to and LIST[to] then tab = to end
 	refs.setTab(tab)
@@ -327,30 +368,35 @@ function CollectionUI.ShowCodex(to: string?)
 	read(open)
 end
 
-local function buildCodex()
+function buildCodex()
 	codex = UIKit.window({ parent = S.gui, name = "CodexOverlay", title = "Codex", w = 1000, h = 640 })
 	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Boons", "Boons" }, { "Gear", "Gear" } },
 		function(id) CollectionUI.ShowCodex(id) end)
 	refs.entries = UIKit.grid(codex.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, -334, 1, -UIKit.TOUCH - 4), 250, 56, 8)
 	local page = UIKit.page(codex.body, { Position = UDim2.new(1, -320, 0, UIKit.TOUCH + 4), Size = UDim2.new(0, 320, 1, -UIKit.TOUCH - 4) })
 	refs.page = UIKit.scroll(page, UDim2.new(), UDim2.fromScale(1, 1), UIKit.list(12))
+	-- a hundred rows and more, made afresh by every ShowCodex: not kept for the run
+	codex.overlay:GetPropertyChangedSignal("Visible"):Connect(function()
+		if codex.overlay.Visible then return end
+		UIKit.clear(refs.entries)
+		cards = {}
+	end)
 end
 
 -- ===== both =====
+-- Each window is built the first time it is asked for.
 
 function CollectionUI.Refresh()
-	if wardrobe.isOpen then drawLooks() end
+	if wardrobe and wardrobe.isOpen then drawLooks() end
 end
 
 function CollectionUI.CloseAll()
-	wardrobe:close(true)
-	codex:close(true)
+	if wardrobe then wardrobe:close(true) end
+	if codex then codex:close(true) end
 end
 
 function CollectionUI.Init(shared: any)
 	S = shared
-	buildWardrobe()
-	buildCodex()
 end
 
 return CollectionUI

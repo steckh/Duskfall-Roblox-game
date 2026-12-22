@@ -4,6 +4,7 @@
 -- profile QuestProgress, grants Echoes / class unlocks on completion, advances to
 -- the next quest in the line, and syncs quest state to the client UI.
 
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Quests = require(ReplicatedStorage.Shared.Quests)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -11,6 +12,28 @@ local ServerEvents = require(script.Parent.ServerEvents)
 
 local QuestService = {}
 local services
+
+-- The quest list is sent when progress was made, at most this often: a fight
+-- moves the kill and gold quests many times a second. (A finished quest goes
+-- out at once, with the profile.)
+local SYNC_EVERY = 0.5
+local lastSync: { [Player]: number } = {}
+local syncDue: { [Player]: boolean } = {}
+
+local function syncSoon(player: Player)
+	if syncDue[player] then return end
+	local left = SYNC_EVERY - (os.clock() - (lastSync[player] or -math.huge))
+	if left <= 0 then
+		QuestService:Sync(player)
+		return
+	end
+	syncDue[player] = true
+	task.delay(left, function()
+		if not syncDue[player] then return end -- sent (or gone) meanwhile
+		syncDue[player] = nil
+		if player.Parent then QuestService:Sync(player) end
+	end)
+end
 
 function QuestService:Init(s)
 	services = s
@@ -42,6 +65,11 @@ function QuestService:Init(s)
 	ServerEvents.RunEnded:Connect(function(player)
 		QuestService:_bump(player, "CompleteRuns", 1)
 	end)
+
+	Players.PlayerRemoving:Connect(function(player)
+		lastSync[player] = nil
+		syncDue[player] = nil
+	end)
 end
 
 -- active quests for a player, by type, that aren't completed
@@ -59,23 +87,29 @@ end
 function QuestService:_bump(player: Player, qType: string, amount: number)
 	local profile = services.DataService:Get(player)
 	if not profile then return end
+	local moved = false
 	for _, id in activeQuestsOfType(profile, qType) do
 		local state = profile.QuestProgress[id]
 		state.progress += amount
+		moved = true
 		QuestService:_checkComplete(player, profile, id)
 	end
-	QuestService:Sync(player)
+	if moved then syncSoon(player) end
 end
 
 function QuestService:_setMax(player: Player, qType: string, value: number)
 	local profile = services.DataService:Get(player)
 	if not profile then return end
+	local moved = false
 	for _, id in activeQuestsOfType(profile, qType) do
 		local state = profile.QuestProgress[id]
-		if value > state.progress then state.progress = value end
+		if value > state.progress then
+			state.progress = value
+			moved = true
+		end
 		QuestService:_checkComplete(player, profile, id)
 	end
-	QuestService:Sync(player)
+	if moved then syncSoon(player) end
 end
 
 function QuestService:_checkComplete(player: Player, profile, id: string)
@@ -123,6 +157,8 @@ function QuestService:Sync(player: Player)
 			})
 		end
 	end
+	if player.Parent then lastSync[player] = os.clock() end
+	syncDue[player] = nil
 	Net:Get(Net.Names.QuestUpdate):FireClient(player, list)
 end
 

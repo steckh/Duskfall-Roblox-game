@@ -35,7 +35,9 @@ local slot: string? = nil -- only show pieces for this slot
 local selected: string? = nil -- the piece on the right
 local confirmSpares = false -- "Salvage spares" was tapped once
 local confirmSalvage: string? = nil -- the piece whose Salvage was tapped once
+local itemCards: { [string]: any } = {} -- the rows of the middle list, by piece
 local drawGear: () -> ()
+local drawPiece: (string) -> ()
 
 local function data(): any
 	return (S.profile and S.profile.gear) or {}
@@ -152,6 +154,7 @@ end
 
 local function drawList(classId: string)
 	UIKit.clear(refs.list)
+	itemCards = {}
 	local wares = mode == "wares"
 	local shown = {}
 	for _, it in (wares and data().wares or data().stash) or {} do
@@ -181,15 +184,19 @@ local function drawList(classId: string)
 			local c = S.class(who)
 			right, rightColor = who == classId and "Worn" or (c and c.name or who), who == classId and COL.gold or COL.dim
 		end
-		UIKit.row(refs.list, {
+		itemCards[it.id] = UIKit.row(refs.list, {
 			name = "Item_" .. it.id, order = i, h = 56, icon = IconFactory.SLOT[base.Slot] or "gem", iconColor = color, rarity = rarity, dim = it.sold,
 			title = Gear.nameOf(it), titleColor = it.sold and COL.dim or color:Lerp(COL.text, 0.35), sub = first and Gear.describe(first.s, first.v) or "",
 			right = not wares and right or nil, rightColor = rightColor, rightWidth = wares and 58 or right and 86 or 0,
 			rightSub = wares and right or nil, rightSubColor = rightColor, mark = selected == it.id and COL.gold or nil,
 			onClick = function()
+				-- only the ring and the page change: a full stash is 60 rows
+				local was = selected and itemCards[selected]
+				if was then UIKit.mark(was, nil) end
 				selected = it.id
 				confirmSalvage = nil
-				drawGear()
+				UIKit.mark(itemCards[it.id], COL.gold)
+				drawPiece(classId)
 			end,
 		})
 	end
@@ -216,7 +223,7 @@ local function drawList(classId: string)
 		or ("%d / %d"):format(#(data().stash or {}), Gear.STASH_CAP)
 end
 
-local function drawPiece(classId: string)
+function drawPiece(classId: string)
 	UIKit.clear(refs.detail)
 	local ware = mode == "wares" and find(data().wares, selected) or nil
 	local item = ware or (mode == "stash" and find(data().stash, selected)) or nil
@@ -287,14 +294,6 @@ function drawGear()
 		drawList(classId)
 		drawPiece(classId)
 	end)
-end
-
-function GearUI.ShowGear(to: string?)
-	if not S.profile then return end
-	if to then mode, selected = to, nil end
-	confirmSalvage, confirmSpares = nil, false
-	gear:open()
-	drawGear()
 end
 
 local function buildGear()
@@ -374,6 +373,15 @@ local function buildGear()
 	gear.layout()
 end
 
+function GearUI.ShowGear(to: string?)
+	if not S.profile then return end
+	if not gear then buildGear() end
+	if to then mode, selected = to, nil end
+	confirmSalvage, confirmSpares = nil, false
+	gear:open()
+	drawGear()
+end
+
 -- ===== the Armory =====
 
 local armoryClass: string? = nil
@@ -432,14 +440,6 @@ local function drawArmory()
 	end)
 end
 
-function GearUI.ShowArmory(classInfo: any)
-	if armoryClass ~= classInfo.id then pickedWeapon = nil end
-	armoryClass = classInfo.id
-	armory.title.Text = classInfo.name .. "'s Armory"
-	armory:open()
-	drawArmory()
-end
-
 local function buildArmory()
 	armory = UIKit.window({ parent = S.gui, name = "ArmoryOverlay", title = "Armory", w = 900, h = 600 })
 	UIKit.text(armory.body, "Weapons found in runs are kept here. Pick the one this hero starts with.", "small", { Size = UDim2.new(1, 0, 0, 20) })
@@ -452,23 +452,31 @@ local function buildArmory()
 	refs.equip.Name = "Equip"
 end
 
+function GearUI.ShowArmory(classInfo: any)
+	if not armory then buildArmory() end
+	if armoryClass ~= classInfo.id then pickedWeapon = nil end
+	armoryClass = classInfo.id
+	armory.title.Text = classInfo.name .. "'s Armory"
+	armory:open()
+	drawArmory()
+end
+
 -- ===== both =====
+-- Each window is built the first time it is asked for.
 
 -- the profile changed: show it in whichever window is open
 function GearUI.Refresh()
-	if gear.isOpen then drawGear() end
-	if armory.isOpen then drawArmory() end
+	if gear and gear.isOpen then drawGear() end
+	if armory and armory.isOpen then drawArmory() end
 end
 
 function GearUI.CloseAll()
-	gear:close(true)
-	armory:close(true)
+	if gear then gear:close(true) end
+	if armory then armory:close(true) end
 end
 
 function GearUI.Init(shared: any)
 	S = shared
-	buildGear()
-	buildArmory()
 end
 
 return GearUI

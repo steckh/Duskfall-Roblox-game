@@ -246,11 +246,8 @@ function DataService:Get(player: Player)
 	return profiles[player]
 end
 
--- returns true when the profile is safely written. `release` drops this
--- server's lock (the player is leaving).
-function DataService:Save(player: Player, release: boolean?): boolean
-	local profile = profiles[player]
-	if not profile or not profile._canSave then return false end
+local function write(player: Player, profile, release: boolean?): boolean
+	if not profile._canSave then return false end
 	local activeStore = getStore()
 	if not activeStore then return false end
 	local toSave = table.clone(profile)
@@ -278,6 +275,49 @@ function DataService:Save(player: Player, release: boolean?): boolean
 	return ok
 end
 
+-- One write per profile at a time. Saves asked for while one is on its way
+-- share the next one, instead of each joining Roblox's queue for the same key
+-- (which drops requests once it is full). That next write starts after they
+-- asked, so it holds everything they wanted saved.
+type Write = { done: boolean, ok: boolean }
+local queued: { [any]: Write } = {}
+local busy: { [any]: boolean } = {}
+
+local function send(player: Player, profile, w: Write, release: boolean)
+	local ran, ok = pcall(write, player, profile, release)
+	w.ok = ran and ok == true
+	w.done = true
+end
+
+-- returns true when the profile is safely written. `release` drops this
+-- server's lock (the player is leaving).
+function DataService:Save(player: Player, release: boolean?): boolean
+	local profile = profiles[player]
+	if not profile or not profile._canSave then return false end
+	local w: Write = queued[profile] or { done = false, ok = false }
+	if release then
+		-- never held back: it has to reach the store before a rejoin loads.
+		-- It also answers whoever was waiting for the next write
+		queued[profile] = nil
+		send(player, profile, w, true)
+		return w.ok
+	end
+	queued[profile] = w
+	if not busy[profile] then
+		busy[profile] = true
+		task.spawn(function()
+			while queued[profile] do
+				local due = queued[profile]
+				queued[profile] = nil
+				send(player, profile, due, false)
+			end
+			busy[profile] = nil
+		end)
+	end
+	while not w.done do task.wait() end
+	return w.ok
+end
+
 function DataService:Release(player: Player)
 	DataService:Save(player, true)
 	profiles[player] = nil
@@ -289,9 +329,10 @@ function DataService:Init(s)
 	task.spawn(function()
 		while true do
 			task.wait(GameConfig.DataStoreAutoSaveInterval)
-			for player in profiles do
-				DataService:Save(player)
-			end
+			-- (a list: heroes come and go while the saves run)
+			local list = {}
+			for player in profiles do table.insert(list, player) end
+			for _, player in list do DataService:Save(player) end
 		end
 	end)
 

@@ -17,6 +17,7 @@ local services
 
 local BOARD_TTL = 60
 local boardCache: { [number]: { at: number, rows: { any }, ok: boolean } } = {}
+local loading: { [number]: boolean } = {}
 local nameCache: { [number]: string } = {}
 
 local function store(day: number)
@@ -64,10 +65,13 @@ end
 
 -- top of the day's board: { ok, day, rows = { {rank, name, floor, me?} } }
 function DailyService:GetBoard(day: number)
+	-- one request at a time: whoever asks meanwhile gets its answer
+	while loading[day] do task.wait(0.1) end
 	local cached = boardCache[day]
 	if cached and os.clock() - cached.at < BOARD_TTL then
 		return { ok = cached.ok, day = day, rows = cached.rows }
 	end
+	loading[day] = true
 	local rows = {}
 	local ok = false
 	local s = store(day)
@@ -81,6 +85,7 @@ function DailyService:GetBoard(day: number)
 		end)
 	end
 	boardCache[day] = { at = os.clock(), rows = rows, ok = ok }
+	loading[day] = nil
 	return { ok = ok, day = day, rows = rows }
 end
 

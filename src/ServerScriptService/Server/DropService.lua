@@ -52,24 +52,39 @@ function DropService:Init(s)
 
 	-- one heartbeat loop checks every orb for pickup. The bob and spin run on
 	-- each client (Client/Bobber), so a moving orb costs no network traffic
+	-- where each run's heroes stand, looked up once a frame however many orbs
+	-- that run has lying about
+	local standing: { [number]: { { player: Player, at: Vector3 } } } = {}
+	local function heroesOf(id: number)
+		local list = {}
+		for _, p in ownersOf(id) do
+			local root = Util.getRoot(p.Character)
+			if root then table.insert(list, { player = p, at = root.Position }) end
+		end
+		standing[id] = list
+		return list
+	end
 	RunService.Heartbeat:Connect(function()
+		if next(activeOrbs) == nil then return end
+		table.clear(standing)
 		for orb, data in activeOrbs do
 			if not orb.Parent then
 				activeOrbs[orb] = nil
 				continue
 			end
-			-- pickup check vs the owning player
-			for _, owner in ownersOf(data.ownerId) do
-				local root = Util.getRoot(owner.Character)
-				local d = root and (root.Position - orb.Position).Magnitude
-				if d and d <= PICKUP_RADIUS then
+			-- pickup check vs the owning player (an orb only moves once it flies)
+			local at = data.flying and orb.Position or data.basePos
+			for _, hero in standing[data.ownerId] or heroesOf(data.ownerId) do
+				local owner = hero.player
+				local d = (hero.at - at).Magnitude
+				if d <= PICKUP_RADIUS then
 					local rs = services.RunManager:GetRunState(owner)
 					-- a downed hero can't take the heart they fell on
 					if not (rs and rs.Downed and data.kind ~= "gold") then
 						DropService:_collect(orb, data, owner)
 						break
 					end
-				elseif d and data.kind == "gold" and d <= MAGNET_RADIUS and not data.flying then
+				elseif data.kind == "gold" and d <= MAGNET_RADIUS and not data.flying then
 					DropService:_fly(orb, data, owner)
 					break
 				end
@@ -95,7 +110,7 @@ local function pickupMesh(name: string, size: number): BasePart?
 	return mesh
 end
 
-local function makeOrb(kind: string, position: Vector3, ownerId: number, amount: number): BasePart
+local function buildOrb(kind: string): BasePart
 	local gold = kind == "gold"
 	local color = gold and Color3.fromRGB(255, 205, 90) or Color3.fromRGB(240, 80, 90)
 	local orb = pickupMesh(gold and "Coin" or "Heart", gold and 1.7 or 2)
@@ -120,7 +135,6 @@ local function makeOrb(kind: string, position: Vector3, ownerId: number, amount:
 	o.CanCollide = false
 	o.CanQuery = false
 	o.CanTouch = false
-	o.Position = position
 	o.Name = gold and "GoldOrb" or "HealthOrb"
 
 	-- a faint glow (a boss drops ten at once, so keep each one dim), plus a few
@@ -141,7 +155,17 @@ local function makeOrb(kind: string, position: Vector3, ownerId: number, amount:
 	motes.SpreadAngle = Vector2.new(180, 180)
 	motes.Acceleration = Vector3.new(0, 1.5, 0)
 	motes.Parent = o
+	return o
+end
 
+-- every orb of a kind looks the same, so it is measured, scaled and dressed
+-- once and then copied (a foe dies every second or so)
+local orbOf: { [string]: BasePart } = {}
+local function makeOrb(kind: string, position: Vector3): BasePart
+	local first = orbOf[kind] or buildOrb(kind)
+	orbOf[kind] = first
+	local o = first:Clone()
+	o.Position = position
 	o.Parent = workspace.Orbs
 	return o
 end
@@ -150,7 +174,7 @@ function DropService:_spawnOrb(kind: string, position: Vector3, ownerId: number,
 	-- scatter slightly so multiple orbs don't stack perfectly
 	local jitter = Vector3.new(math.random(-3, 3), 0, math.random(-3, 3))
 	local pos = position + Vector3.new(0, 2.5, 0) + jitter
-	local orb = makeOrb(kind, pos, ownerId, amount)
+	local orb = makeOrb(kind, pos)
 	orb:SetAttribute("BobAmp", 0.6)
 	orb:SetAttribute("BobSpeed", 3)
 	orb:SetAttribute("BobSpin", kind == "gold" and 3 or 1.5)

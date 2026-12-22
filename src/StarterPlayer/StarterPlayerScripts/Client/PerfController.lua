@@ -1,7 +1,7 @@
 --!strict
 -- PerfController
 -- Keeps the Hub and dungeon floors cheap to draw, mostly for phones.
---  * Lights, particles and beams in every scene the server tagged "PerfScene"
+--  * Lights, particles, fires and beams in every scene the server tagged "PerfScene"
 --    (see SceneOptimizer) switch on only near the camera. On low graphics
 --    settings or touch devices the radius is smaller and at most
 --    MAX_LIGHTS_LOW lights are on at once (the nearest).
@@ -23,9 +23,12 @@ local FAR_FROM_HUB = 450      -- beyond this the Hub's effects all switch off
 local MARGIN_HIGH = 110       -- a light stays on within Range + margin
 local MARGIN_LOW = 45
 local MAX_LIGHTS_LOW = 18
-local FX_RADIUS = 140         -- particles and beams
+local FX_RADIUS = 140         -- particles, fires and beams
+local FX_RADIUS_LOW = 90
+local STAY_ON = 12            -- what's lit goes out only this much further away, so
+                              -- nothing blinks while the camera sits on the edge
 
-type Entry = { scene: Instance, wants: boolean, wrote: boolean? }
+type Entry = { scene: Instance, light: boolean, wants: boolean, wrote: boolean? }
 local tracked: { [any]: Entry } = {}
 
 local function isLow(): boolean
@@ -51,8 +54,8 @@ end
 
 local function track(scene: Instance, d: Instance)
 	if tracked[d] then return end
-	if not (d:IsA("Light") or d:IsA("ParticleEmitter") or d:IsA("Beam")) then return end
-	local e: Entry = { scene = scene, wants = (d :: any).Enabled }
+	if not (d:IsA("Light") or d:IsA("ParticleEmitter") or d:IsA("Beam") or d:IsA("Fire")) then return end
+	local e: Entry = { scene = scene, light = d:IsA("Light"), wants = (d :: any).Enabled }
 	tracked[d] = e
 	d:GetPropertyChangedSignal("Enabled"):Connect(function()
 		local v = (d :: any).Enabled
@@ -91,6 +94,7 @@ local function step()
 	local camPos = cam.CFrame.Position
 	local low = isLow()
 	local margin = low and MARGIN_LOW or MARGIN_HIGH
+	local fxRadius = low and FX_RADIUS_LOW or FX_RADIUS
 	local near = {}
 	local farCache: { [Instance]: boolean } = {}
 	for d, e in tracked do
@@ -102,18 +106,22 @@ local function step()
 			far = typeof(center) == "Vector3" and (camPos - center).Magnitude > FAR_FROM_HUB
 			farCache[e.scene] = far
 		end
+		-- a far scene that's already dark needs no more work
+		if far and not d.Enabled then continue end
 		local pos = posOf(d)
 		if not pos then continue end
+		if far then set(d, e, false); continue end
 		local dist = (pos - camPos).Magnitude
-		if d:IsA("Light") then
-			local want = not far and dist <= d.Range + margin
+		if d.Enabled then dist -= STAY_ON end
+		if e.light then
+			local want = dist <= d.Range + margin
 			if want and low then
 				table.insert(near, { d = d, e = e, dist = dist }) -- capped below
 			else
 				set(d, e, want)
 			end
 		else
-			set(d, e, not far and dist <= FX_RADIUS)
+			set(d, e, dist <= fxRadius)
 		end
 	end
 	if low then

@@ -38,6 +38,28 @@ local function assets(folder: string): Instance?
 	return a and a:FindFirstChild(folder)
 end
 
+-- ===== what the camera sees ================================================
+-- Shared by everything that is posed by code each step (heroes, foes, loot):
+-- what is out of sight does not need posing at full rate.
+
+export type View = { cf: CFrame, x: number, y: number, ex: number, ey: number }
+
+function HeroBody.view(): View?
+	local cam = workspace.CurrentCamera
+	if not cam then return nil end
+	local size = cam.ViewportSize
+	local y = math.tan(math.rad(cam.FieldOfView) / 2)
+	local x = y * size.X / math.max(size.Y, 1)
+	return { cf = cam.CFrame, x = x, y = y, ex = math.sqrt(1 + x * x), ey = math.sqrt(1 + y * y) }
+end
+
+-- whether a ball of radius r at `at` can be on screen
+function HeroBody.sees(view: View, at: Vector3, r: number): boolean
+	local p = view.cf:PointToObjectSpace(at)
+	local d = -p.Z
+	return d > -r and math.abs(p.X) <= d * view.x + r * view.ex and math.abs(p.Y) <= d * view.y + r * view.ey
+end
+
 -- ===== hiding the avatar ===================================================
 
 -- the avatar's own body, face, hair and hats (not what the hero wears or holds)
@@ -167,8 +189,7 @@ function HeroBody.wear(char: Model, classId: string?): Model?
 		-- parts of the avatar can still be loading: hide them as they come, and
 		-- pick up the new joints
 		local queued = false
-		char.DescendantAdded:Connect(function(d)
-			hide(char, d)
+		local function relink(d: Instance)
 			if queued or not (d:IsA("Motor6D") or d:IsA("AnimationConstraint")) then return end
 			if not JOINTS[d.Name] or d:FindFirstAncestor(NAME) then return end
 			queued = true
@@ -177,7 +198,13 @@ function HeroBody.wear(char: Model, classId: string?): Model?
 				local b = HeroBody.of(char)
 				if b then link(char, b) end
 			end)
+		end
+		char.DescendantAdded:Connect(function(d)
+			hide(char, d)
+			relink(d)
 		end)
+		-- a joint can also go after its replacement came: never follow a dead one
+		char.DescendantRemoving:Connect(relink)
 		local hum = char:FindFirstChildOfClass("Humanoid")
 		if hum then
 			hum:GetPropertyChangedSignal("HipHeight"):Connect(function()
@@ -196,6 +223,17 @@ function HeroBody.follow(char: Model)
 	local list = links[char]
 	if not list then return end
 	for _, l in list do l.to.Transform = l.from.Transform end
+end
+
+-- whether a body is following this character (without one the avatar itself shows)
+function HeroBody.follows(char: Model): boolean
+	local list = links[char]
+	return list ~= nil and #list > 0
+end
+
+-- the character is gone for good
+function HeroBody.forget(char: Model)
+	links[char] = nil
 end
 
 -- ===== gear on top =========================================================

@@ -8,7 +8,6 @@
 
 local Debris = game:GetService("Debris")
 local Players = game:GetService("Players")
-local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 local Perf = require(script.Parent.PerfController)
 
@@ -31,13 +30,13 @@ return function(kit: any): (any) -> ()
 	-- run `fn(a, t)` every frame for `time` seconds (a = 0..1), then `done`
 	local function animate(time: number, fn: (number, number) -> any, done: (() -> ())?)
 		local t0 = os.clock()
-		local conn: RBXScriptConnection
-		conn = RunService.RenderStepped:Connect(function()
+		kit.onFrame(function(): any
 			local t = os.clock() - t0
 			if t >= time or fn(t / time, t) == false then
-				conn:Disconnect()
 				if done then done() end
+				return false
 			end
+			return nil
 		end)
 	end
 
@@ -75,9 +74,10 @@ return function(kit: any): (any) -> ()
 		TweenService:Create(p, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CFrame = cf * CFrame.new(0, height * 0.3, 0) }):Play()
 		task.delay(wait, function()
 			if not p.Parent then return end
-			TweenService:Create(p, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = cf * CFrame.new(0, -height * 0.8, 0), Transparency = 1 }):Play()
+			local sink = TweenService:Create(p, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = cf * CFrame.new(0, -height * 0.8, 0), Transparency = 1 })
+			sink:Play()
+			kit.recycle(p, 0.4, sink)
 		end)
-		Debris:AddItem(p, wait + 0.4)
 	end
 
 	-- a flat disc of light with a bright rim; follows a hero when tied to one
@@ -91,15 +91,18 @@ return function(kit: any): (any) -> ()
 				CastShadow = false, CFrame = CFrame.new(ground) })
 		end
 		TweenService:Create(base, TweenInfo.new(0.25), { Size = Vector3.new(0.12, radius * 2, radius * 2) }):Play()
+		local spots: { CFrame } = table.create(n)
 		animate(time, function(a, t)
 			local r = userId and rootOf(userId)
 			if r then ground = groundBelow(r.Position) + Vector3.new(0, 0.12, 0) end
 			local grow = math.min(1, t / 0.25)
 			if userId then base.CFrame = CFrame.new(ground) * CFrame.Angles(0, 0, math.rad(90)) end
-			for i, p in rim do
+			for i = 1, n do
 				local ang = i / n * math.pi * 2 + t * 0.35
-				p.CFrame = CFrame.new(ground) * CFrame.Angles(0, ang, 0) * CFrame.new(radius * grow, 0.08, 0)
+				spots[i] = CFrame.new(ground) * CFrame.Angles(0, ang, 0) * CFrame.new(radius * grow, 0.08, 0)
 			end
+			-- one call for the whole rim
+			workspace:BulkMoveTo(rim, spots, Enum.BulkMoveMode.FireCFrameChanged)
 			return nil
 		end, function()
 			fade(base, 0.4)
@@ -325,7 +328,8 @@ return function(kit: any): (any) -> ()
 			local p = falling(spot, d.shape or "arrow", c, 0.22, 24)
 			task.delay(0.24, function()
 				if d.shape == "ice" then sparks(spot + Vector3.new(0, 0.4, 0), 2, c, 7) end
-				fade(p, 0.35)
+				-- same fade, but the part is used again: dozens fall a second
+				expandFade(p, p.Size, 0.35)
 			end)
 			return nil
 		end)

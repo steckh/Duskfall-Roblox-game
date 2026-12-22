@@ -8,22 +8,87 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local Debris = game:GetService("Debris")
+local RunService = game:GetService("RunService")
 
 local Effects = {}
 local Perf = require(script.Parent.PerfController)
 local FAR_FX = 260 -- effects further than this from the camera aren't drawn
 
-local function quickPart(props): BasePart
-	local p = Instance.new("Part")
-	p.Anchored = true
-	p.CanCollide = false
-	p.CanQuery = false
-	p.Material = Enum.Material.Neon
-	for k, v in props do
-		(p :: any)[k] = v
+-- Everything that moves by hand shares one RenderStepped connection, open only
+-- while something is moving. A job runs each frame until it returns false.
+local jobs: { () -> any } = {}
+local jobConn: RBXScriptConnection? = nil
+local function runJobs()
+	local i = 1
+	while i <= #jobs do
+		local ok, res = pcall(jobs[i])
+		if not ok then warn("[Effects] " .. tostring(res)) end
+		if not ok or res == false then
+			-- the last job takes its place
+			jobs[i] = jobs[#jobs]
+			jobs[#jobs] = nil
+		else
+			i += 1
+		end
 	end
-	p.Parent = Workspace
-	return p
+	if #jobs == 0 and jobConn then
+		jobConn:Disconnect()
+		jobConn = nil
+	end
+end
+local function onFrame(job: () -> any)
+	table.insert(jobs, job)
+	if not jobConn then jobConn = RunService.RenderStepped:Connect(runJobs) end
+end
+
+-- Parts that end in expandFade or recycle go back here for the next effect.
+-- They wait unseen, far above the world. Parts given to Debris never do.
+local POOL_MAX = 96
+local PARKED = CFrame.new(0, 6000, 0)
+local PART_COLOR = Color3.fromRGB(163, 162, 165)
+local PART_SIZE = Vector3.new(4, 1, 2)
+local pool: { Part } = {}
+
+local function quickPart(props): BasePart
+	local p = table.remove(pool)
+	while p and not p.Parent do p = table.remove(pool) end
+	if p then
+		-- forget the last effect: every property an effect may set
+		p.Shape = props.Shape or Enum.PartType.Block
+		p.Size = props.Size or PART_SIZE
+		p.CFrame = CFrame.identity
+		p.Color = PART_COLOR
+		p.Transparency = 0
+		p.CastShadow = true
+	else
+		p = Instance.new("Part")
+	end
+	local part = p :: Part
+	part.Anchored = true
+	part.CanCollide = false
+	part.CanQuery = false
+	part.CanTouch = false
+	part.Material = Enum.Material.Neon
+	for k, v in props do
+		(part :: any)[k] = v
+	end
+	if part.CastShadow and Perf.low() then part.CastShadow = false end
+	if not part.Parent then part.Parent = Workspace end
+	return part
+end
+
+-- after `time`, the part is free for another effect. The caller must let go
+-- of it by then; `tween` is stopped so it can't move the part's next life.
+local function recycle(part: BasePart, time: number, tween: Tween?)
+	task.delay(time, function()
+		if tween then tween:Cancel() end
+		if not part.Parent then return end
+		if #pool >= POOL_MAX then part:Destroy() return end
+		part:ClearAllChildren()
+		part.Transparency = 1
+		part.CFrame = PARKED
+		table.insert(pool, part :: Part)
+	end)
 end
 
 local function expandFade(part: BasePart, targetSize: Vector3, time: number)
@@ -31,7 +96,7 @@ local function expandFade(part: BasePart, targetSize: Vector3, time: number)
 		Size = targetSize, Transparency = 1,
 	})
 	tween:Play()
-	Debris:AddItem(part, time + 0.1)
+	recycle(part, time + 0.1, tween)
 end
 
 local ctx
@@ -66,22 +131,20 @@ local function shake(at: Vector3, strength: number, radius: number)
 	if Players.LocalPlayer:GetAttribute("OptShake") == false then return end
 	local k = math.clamp(1 - (root.Position - at).Magnitude / (radius * 2.5), 0, 1) * strength
 	if k <= 0 then return end
-	local RunService = game:GetService("RunService")
 	local t0 = os.clock()
-	local conn
-	conn = RunService.RenderStepped:Connect(function()
+	onFrame(function(): any
 		local a = (os.clock() - t0) / 0.4
-		if a >= 1 then conn:Disconnect() return end
+		if a >= 1 then return false end
 		local amp = k * (1 - a)
 		cam.CFrame = cam.CFrame * CFrame.Angles(
 			math.rad((math.random() - 0.5) * 2.4 * amp), math.rad((math.random() - 0.5) * 2.4 * amp), 0)
+		return nil
 	end)
 end
 
 -- ===== class abilities =====================================================
 -- Each ability plays a whole-body move on the caster (EquipmentController) and
 -- draws its effect in the caster's class colour.
-local RunService = game:GetService("RunService")
 local PlayersS = game:GetService("Players")
 
 local TEX_SPARK = "rbxasset://textures/particles/sparkles_main.dds"
@@ -103,9 +166,18 @@ local function tintOf(d, fallback: Color3): Color3
 	return c
 end
 
--- a one-shot particle burst from a hidden anchor part
+-- a point in the world to hang particles or a light on: cheaper than a part
+local function pointAt(at: Vector3): Attachment
+	local a = Instance.new("Attachment")
+	a.Name = "FxPoint"
+	a.Parent = Workspace.Terrain
+	a.WorldPosition = at
+	return a
+end
+
+-- a one-shot particle burst from a hidden point
 local function burst(at: Vector3, count: number, props)
-	local anchor = quickPart({ Size = Vector3.new(0.2, 0.2, 0.2), Position = at, Transparency = 1, CastShadow = false })
+	local anchor = pointAt(at)
 	local pe = Instance.new("ParticleEmitter")
 	pe.Rate = 0
 	pe.LightInfluence = 0
@@ -128,7 +200,7 @@ end
 
 local function flash(at: Vector3, color: Color3, range: number, time: number)
 	if Perf.low() then return end -- dynamic lights are the costliest thing on phones
-	local holder = quickPart({ Size = Vector3.new(0.2, 0.2, 0.2), Position = at, Transparency = 1, CastShadow = false })
+	local holder = pointAt(at)
 	local light = Instance.new("PointLight")
 	light.Color = color
 	light.Range = range
@@ -138,13 +210,20 @@ local function flash(at: Vector3, color: Color3, range: number, time: number)
 	Debris:AddItem(holder, time + 0.1)
 end
 
+-- the heroes are left out of the ground checks; the list is re-read ten times a
+-- second at most, as some effects ask for the ground every frame
+local groundParams = RaycastParams.new()
+groundParams.FilterType = Enum.RaycastFilterType.Exclude
+local groundListAt = -math.huge
 local function groundBelow(at: Vector3): Vector3
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Exclude
-	local chars = {}
-	for _, p in PlayersS:GetPlayers() do if p.Character then table.insert(chars, p.Character) end end
-	params.FilterDescendantsInstances = chars
-	local hit = Workspace:Raycast(at + Vector3.new(0, 4, 0), Vector3.new(0, -30, 0), params)
+	local now = os.clock()
+	if now - groundListAt > 0.1 then
+		groundListAt = now
+		local chars = {}
+		for _, p in PlayersS:GetPlayers() do if p.Character then table.insert(chars, p.Character) end end
+		groundParams.FilterDescendantsInstances = chars
+	end
+	local hit = Workspace:Raycast(at + Vector3.new(0, 4, 0), Vector3.new(0, -30, 0), groundParams)
 	return hit and hit.Position or (at - Vector3.new(0, 3, 0))
 end
 
@@ -166,20 +245,19 @@ local function whirlwind(d)
 	end
 	-- wind streaks orbiting outward
 	local streaks = {}
-	for i = 1, 12 do
+	local count = Perf.low() and 6 or 12
+	for i = 1, count do
 		local s = quickPart({ Size = Vector3.new(0.25, 0.25, 2.6 + (i % 3)), Color = i % 2 == 0 and color or Color3.new(1, 1, 1),
 			Transparency = 0.35, CastShadow = false, Position = origin })
-		streaks[i] = { part = s, a0 = i / 12 * math.pi * 2, h = -1.8 + (i % 4) * 1.1, r0 = 2.5 + (i % 3) * 0.6 }
+		streaks[i] = { part = s, a0 = i / count * math.pi * 2, h = -1.8 + (i % 4) * 1.1, r0 = 2.5 + (i % 3) * 0.6 }
 	end
 	local t0 = os.clock()
-	local conn
-	conn = RunService.RenderStepped:Connect(function()
+	onFrame(function(): any
 		local a = (os.clock() - t0) / 0.75
 		local center = root and root.Parent and root.Position or origin
 		if a >= 1 then
-			conn:Disconnect()
-			for _, s in streaks do s.part:Destroy() end
-			return
+			for _, s in streaks do recycle(s.part, 0) end
+			return false
 		end
 		for _, s in streaks do
 			local ang = s.a0 - a * math.pi * 5
@@ -190,6 +268,7 @@ local function whirlwind(d)
 			s.part.CFrame = CFrame.lookAt(pos, pos - tangent)
 			s.part.Transparency = 0.35 + 0.65 * a
 		end
+		return nil
 	end)
 	-- the two hits: a ground ring and kicked-up dust
 	for pulse = 0, 1 do
@@ -248,21 +327,25 @@ local function meteor(d)
 	if root then
 		local orb = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.4, 0.4, 0.4), Color = color,
 			Transparency = 0.1, CastShadow = false, Position = root.Position + Vector3.new(0, 4.2, 0) })
-		local light = Instance.new("PointLight"); light.Color = color; light.Range = 14; light.Brightness = 3; light.Parent = orb
+		if not Perf.low() then
+			local light = Instance.new("PointLight"); light.Color = color; light.Range = 14; light.Brightness = 3; light.Parent = orb
+		end
 		TweenService:Create(orb, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = Vector3.new(2.4, 2.4, 2.4) }):Play()
+		-- whatever happens to the caster, the orb goes
+		Debris:AddItem(orb, 1)
 		local t0 = os.clock()
-		local conn
-		conn = RunService.RenderStepped:Connect(function()
-			if not root.Parent or not orb.Parent then conn:Disconnect() return end
+		onFrame(function(): any
+			if not root.Parent or not orb.Parent then return false end
 			local a = os.clock() - t0
 			if a < 0.42 then
 				orb.Position = root.Position + Vector3.new(0, 4.2 + math.sin(a * 30) * 0.08, 0)
+				return nil
 			else
-				conn:Disconnect()
 				TweenService:Create(orb, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
 					Position = orb.Position + Vector3.new(0, 26, 0), Size = Vector3.new(0.8, 3.5, 0.8), Transparency = 1,
 				}):Play()
 				Debris:AddItem(orb, 0.25)
+				return false
 			end
 		end)
 	end
@@ -291,7 +374,7 @@ local function meteor(d)
 		pe.LightEmission = 1; pe.LightInfluence = 0
 		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.5), NumberSequenceKeypoint.new(1, 0.5) })
 		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
-		pe.Lifetime = NumberRange.new(0.25, 0.4); pe.Rate = 120; pe.Speed = NumberRange.new(2, 5)
+		pe.Lifetime = NumberRange.new(0.25, 0.4); pe.Rate = Perf.low() and 60 or 120; pe.Speed = NumberRange.new(2, 5)
 		pe.Parent = core
 		local dest = ground + Vector3.new(0, 1.5, 0)
 		for _, part in { rock, core } do
@@ -324,8 +407,9 @@ local function meteor(d)
 				Lifetime = NumberRange.new(1, 1.6), Speed = NumberRange.new(6, 14), Acceleration = Vector3.new(0, 5, 0),
 			})
 			-- rock chunks thrown out in arcs
-			for i = 1, 9 do
-				local ang = i / 9 * math.pi * 2 + math.random() * 0.4
+			local chunks = Perf.low() and 5 or 9
+			for i = 1, chunks do
+				local ang = i / chunks * math.pi * 2 + math.random() * 0.4
 				local out = Vector3.new(math.cos(ang), 0, math.sin(ang)) * (8 + math.random() * 6)
 				local chunk = quickPart({ Size = Vector3.new(1, 0.8, 1.1) * (0.6 + math.random() * 0.7), Color = Color3.fromRGB(60, 48, 42),
 					Material = Enum.Material.Slate, Position = dest, CastShadow = false })
@@ -391,7 +475,8 @@ local function dash(d)
 			end
 		end
 		local facing = CFrame.lookAt(Vector3.zero, Vector3.new(path.X, 0, path.Z))
-		for i = 1, 4 do
+		-- each is a whole body of parts: low devices draw every other one
+		for i = 1, 4, Perf.low() and 2 or 1 do
 			local at = from + path * (i / 5)
 			local base = CFrame.new(at) * facing
 			local parts = {}
@@ -534,6 +619,7 @@ local function frostNova(d)
 		-- spikes in two rings, rising fast and sinking slowly
 		for r = 1, 2 do
 			local count = r == 1 and 10 or 16
+			if Perf.low() then count = r == 1 and 6 or 10 end
 			local radius = r == 1 and 7 or 13
 			for i = 1, count do
 				local ang = (i + r * 0.5) / count * math.pi * 2 + math.random() * 0.2
@@ -736,18 +822,18 @@ local function souls(d)
 			local start = wisp.Position
 			local side = Vector3.new(math.random() - 0.5, 0.6, math.random() - 0.5) * 8
 			local t0 = os.clock() + i * 0.03
-			local conn
-			conn = RunService.RenderStepped:Connect(function()
+			onFrame(function(): any
 				local a = (os.clock() - t0) / 0.5
-				if a < 0 then return end
+				if a < 0 then return nil end
 				if a >= 1 or not root.Parent then
-					conn:Disconnect(); wisp:Destroy()
-					return
+					wisp:Destroy()
+					return false
 				end
 				local target = root.Position + Vector3.new(0, 1, 0)
 				local mid = (start + target) / 2 + side
 				local s = a * a
 				wisp.Position = (start:Lerp(mid, s)):Lerp(mid:Lerp(target, s), s)
+				return nil
 			end)
 			Debris:AddItem(wisp, 1)
 		end
@@ -856,15 +942,15 @@ local function geodeMined(d)
 		local side = Vector3.new(math.random() - 0.5, 0.8, math.random() - 0.5) * 7
 		local start = shard.Position
 		local t0 = os.clock() + i * 0.04
-		local conn
-		conn = RunService.RenderStepped:Connect(function()
+		onFrame(function(): any
 			local a = (os.clock() - t0) / 0.7
-			if a < 0 then return end
+			if a < 0 then return nil end
 			local target = root and root.Parent and (root.Position + Vector3.new(0, 1, 0)) or start
-			if a >= 1 then conn:Disconnect(); shard:Destroy(); return end
+			if a >= 1 then shard:Destroy(); return false end
 			local mid = (start + target) / 2 + side
 			local s = a * a
 			shard.CFrame = CFrame.new((start:Lerp(mid, s)):Lerp(mid:Lerp(target, s), s)) * CFrame.Angles(a * 9, a * 7, 0)
+			return nil
 		end)
 		Debris:AddItem(shard, 1.2)
 	end
@@ -941,6 +1027,22 @@ local STATUS_LOOK = {
 	mark = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 120, 230), c1 = Color3.fromRGB(150, 30, 160), rate = 12, accel = Vector3.new(0, 7, 0), size = 0.55, speed = 1.5 },
 	stun = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 240, 150), c1 = Color3.fromRGB(255, 200, 60), rate = 0, size = 0.6, speed = 0 },
 }
+-- the emitter each foe wears now, by status: hitting it again only extends it
+type Worn = { pe: ParticleEmitter, light: PointLight?, token: number }
+local worn: { [Instance]: { [string]: Worn } } = {}
+
+local function endStatus(root: Instance, kind: string, w: Worn, token: number)
+	if w.token ~= token then return end -- it was put on again since
+	local byKind = worn[root]
+	if byKind and byKind[kind] == w then
+		byKind[kind] = nil
+		if next(byKind) == nil then worn[root] = nil end
+	end
+	if w.light then w.light:Destroy() end
+	w.pe.Enabled = false
+	Debris:AddItem(w.pe, 1)
+end
+
 local function status(d)
 	local enemy = d.target
 	local root = enemy and enemy:IsA("Model") and enemy.PrimaryPart
@@ -948,6 +1050,13 @@ local function status(d)
 	if not root or not look then return end
 	local dur = math.clamp(d.time or 1, 0.3, 4)
 	local name = "Status_" .. d.kind
+	local byKind = worn[root]
+	local w = byKind and byKind[d.kind]
+	if w and w.pe.Parent == root then
+		w.token += 1
+		task.delay(dur, endStatus, root, d.kind, w, w.token)
+		return
+	end
 	local old = root:FindFirstChild(name)
 	if old then old:Destroy() end
 	if d.kind == "stun" then
@@ -960,17 +1069,18 @@ local function status(d)
 			stars[i] = s
 		end
 		local t0 = os.clock()
-		local conn
-		conn = RunService.RenderStepped:Connect(function()
+		onFrame(function(): any
 			local a = os.clock() - t0
 			if a > dur or not root.Parent or not holder.Parent then
-				conn:Disconnect(); holder:Destroy(); return
+				holder:Destroy()
+				return false
 			end
 			local top = root.Position + Vector3.new(0, (root.Size.Y / 2) + 2.6, 0)
 			for i, s in stars do
 				local ang = a * 7 + i * math.pi * 2 / 3
 				s.Position = top + Vector3.new(math.cos(ang) * 1.1, math.sin(a * 9 + i) * 0.12, math.sin(ang) * 1.1)
 			end
+			return nil
 		end)
 		return
 	end
@@ -983,18 +1093,22 @@ local function status(d)
 	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, look.size), NumberSequenceKeypoint.new(1, look.size * 0.2) })
 	pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
 	pe.Lifetime = NumberRange.new(0.4, 0.8)
-	pe.Rate = look.rate
+	pe.Rate = Perf.low() and look.rate * 0.5 or look.rate
 	pe.Speed = NumberRange.new(look.speed * 0.5, look.speed)
 	pe.SpreadAngle = Vector2.new(180, 180)
 	pe.Acceleration = look.accel
 	pe.Shape = Enum.ParticleEmitterShape.Box
 	pe.Parent = root
-	if look.light then
+	local light: PointLight? = nil
+	if look.light and not Perf.low() then
 		local l = Instance.new("PointLight"); l.Name = name .. "Light"; l.Color = look.c1; l.Range = 8; l.Brightness = 1.2; l.Parent = root
-		Debris:AddItem(l, dur)
+		light = l
 	end
-	task.delay(dur, function() if pe.Parent then pe.Enabled = false end end)
-	Debris:AddItem(pe, dur + 1)
+	local new: Worn = { pe = pe, light = light, token = 0 }
+	local kinds = worn[root] or {}
+	kinds[d.kind] = new
+	worn[root] = kinds
+	task.delay(dur, endStatus, root, d.kind, new, 0)
 end
 
 -- chain lightning: jagged bolts between the struck enemies
@@ -1123,6 +1237,7 @@ local function setBonus(d)
 			expandFade(ring, Vector3.new(0.2, 16, 16), 0.7)
 		end)
 	end
+	if Perf.low() then return end
 	local glow = Instance.new("PointLight")
 	glow.Color = color
 	glow.Brightness = 3
@@ -1222,6 +1337,7 @@ local function pulse(d)
 	local orb = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(1.5, 1.5, 1.5),
 		CFrame = cf * CFrame.new(0, 1, -1.5), Color = col, Material = Enum.Material.Neon, Transparency = 0.1, CastShadow = false })
 	expandFade(orb, Vector3.new(6, 6, 6), 0.25)
+	if Perf.low() then return end
 	local light = Instance.new("PointLight")
 	light.Color = col; light.Range = r; light.Brightness = 3; light.Parent = orb
 end
@@ -1230,6 +1346,7 @@ end
 local pathFx = require(script.Parent.PathEffects)({
 	quickPart = quickPart, expandFade = expandFade, flatRing = flatRing, burst = burst, sparks = sparks,
 	smokePuff = smokePuff, bolt = bolt, flash = flash, shake = shake, groundBelow = groundBelow, traps = {},
+	onFrame = onFrame, recycle = recycle,
 	playAbility = function(char: Model, name: string)
 		if ctx and ctx.playAbilityFor then ctx.playAbilityFor(char, name) end
 	end,
@@ -1272,8 +1389,9 @@ local handlers: { [string]: (any) -> () } = {
 }
 
 -- where an effect happens, from whichever field it carries
+local PLACES = { "cframe", "position", "at", "origin", "from", "pos" }
 local function whereOf(d): Vector3?
-	for _, k in { "cframe", "position", "at", "origin", "from", "pos" } do
+	for _, k in PLACES do
 		local v = d[k]
 		if typeof(v) == "CFrame" then return v.Position end
 		if typeof(v) == "Vector3" then return v end
