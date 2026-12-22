@@ -70,6 +70,17 @@ function HeroBody.grip(hand: BasePart): CFrame
 	return a and a.CFrame or CFrame.new()
 end
 
+-- Close or open a hand: each has a second mesh, bent round a handle
+-- (tools/fist_hands.lua), and one of the two shows.
+function HeroBody.closeHand(char: Model, side: string, closed: boolean)
+	local body = HeroBody.of(char)
+	local open = body and body:FindFirstChild(side .. "Hand") :: BasePart?
+	local fist = body and body:FindFirstChild(side .. "Fist") :: BasePart?
+	if not open or not fist then return end
+	open.Transparency = closed and 1 or 0
+	fist.Transparency = closed and 0 or 1
+end
+
 local function link(char: Model, body: Model)
 	local list: { Link } = {}
 	for name, partName in JOINTS do

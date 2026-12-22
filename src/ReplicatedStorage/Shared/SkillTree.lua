@@ -54,7 +54,6 @@ local STARTING: { [string]: { [string]: number } } = {
 	Assassin    = { AttackDamage = 45, AttackSpeed = 40, Health = 15 },
 	Frostweaver = { MagicDamage = 35, Mana = 30, Health = 20, Armor = 15 },
 	Berserker   = { AttackDamage = 50, Health = 35, Armor = 15 },
-	Duelist     = { AttackSpeed = 45, AttackDamage = 35, Health = 20 },
 	Gunslinger  = { AttackSpeed = 40, AttackDamage = 40, Health = 20 },
 	Reaper      = { AttackDamage = 45, Health = 30, AttackSpeed = 25 },
 	Tempest     = { MagicDamage = 45, Mana = 30, AttackSpeed = 25 },

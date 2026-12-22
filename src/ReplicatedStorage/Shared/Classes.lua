@@ -87,16 +87,6 @@ local Classes: { [string]: Class } = {
 		StartingWeapon = "ChippedAxe", Ability = "Leap",
 		UnlockCost = 0, Color = Color3.fromRGB(210, 90, 50),
 	},
-	Duelist = {
-		Id = "Duelist", Name = "Duelist",
-		Description = "Elegant and quick. A spear with deadly reach and crits.",
-		BaseStats = {
-			MaxHealth = 110, Damage = 4, MoveSpeed = 24, AttackSpeed = 1.3,
-			CritChance = 0.16, CritMult = 1.9, Armor = 1,
-		},
-		StartingWeapon = "BentSpear", Ability = "ThousandCuts",
-		UnlockCost = 0, Color = Color3.fromRGB(220, 210, 230),
-	},
 	Gunslinger = {
 		Id = "Gunslinger", Name = "Gunslinger",
 		Description = "Trigger-happy ranged duelist. Fast flintlock shots.",
@@ -130,7 +120,7 @@ local Classes: { [string]: Class } = {
 }
 
 -- Stable, ordered list for UIs (dictionaries have no guaranteed order).
-local Order = { "Warrior", "Mage", "Ranger", "Assassin", "Frostweaver", "Berserker", "Duelist", "Gunslinger", "Reaper", "Tempest" }
+local Order = { "Warrior", "Mage", "Ranger", "Assassin", "Frostweaver", "Berserker", "Gunslinger", "Reaper", "Tempest" }
 
 function Classes.getOrdered(): { Class }
 	local list = {}

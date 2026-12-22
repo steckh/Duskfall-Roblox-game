@@ -822,8 +822,8 @@ local LOOKS: { [string]: any } = {
 	CodexOfAsh = { shape = "tome", cover = rgb(54, 44, 44), mat = MAT.CrackedLava, trim = GOLD, pages = rgb(255, 176, 90), glow = rgb(255, 150, 60), sigil = "flame", loose = rgb(255, 170, 90), len = 1.18 },
 
 	-- ---- bows ----
-	FrayedBow = { shape = "bow", mesh = true, tint = rgb(180, 152, 126), limb = rgb(110, 84, 60) },
-	Bow = { shape = "bow", mesh = true, limb = rgb(120, 84, 52), riser = LEATHER },
+	FrayedBow = { shape = "bow", limb = rgb(110, 84, 60) },
+	Bow = { shape = "bow", limb = rgb(120, 84, 52), riser = LEATHER },
 	Gen_Bow_2 = { shape = "bow", limb = ASH, riser = rgb(80, 58, 42), tip = BRASS, tipMat = MAT.Metal, thick = 0.044, len = 1.06 },
 	Thornbow = { shape = "bow", limb = rgb(82, 98, 54), riser = rgb(64, 70, 44), tips = "thorns", tip = rgb(206, 190, 130), grip = rgb(58, 70, 40) },
 	Gen_Bow_3 = { shape = "bow", style = "recurve", limb = rgb(70, 78, 104), mat = MAT.Metal, riser = DARK, glow = rgb(120, 186, 255), len = 1.04 },

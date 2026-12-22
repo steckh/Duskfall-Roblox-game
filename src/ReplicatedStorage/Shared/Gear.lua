@@ -429,7 +429,6 @@ Gear.OUTFITS = {
 	Assassin = { Helm = "Cloth", Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
 	Frostweaver = { Chest = "Cloth", Boots = "Cloth" },
 	Berserker = { Helm = "Bone", Gloves = "Leather", Boots = "Leather" },
-	Duelist = { Chest = "Gilded", Gloves = "Leather", Boots = "Iron" },
 	Gunslinger = { Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
 	Reaper = { Helm = "Cloth", Chest = "Cloth", Boots = "Cloth" },
 	Tempest = { Chest = "Cloth", Boots = "Cloth" },

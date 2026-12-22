@@ -4,18 +4,21 @@
 -- and use it. All of it is cosmetic and built on each client; combat is
 -- server-authoritative.
 --
--- Gear: the weapon sits in the right fist; daggers come in pairs, one in each
--- hand. Which one follows the character's WeaponId attribute (its look comes
+-- Gear: the weapon sits in the closed right fist (a bow in the left, a book at
+-- the belt); daggers come in pairs, one in each hand. Which one follows the character's WeaponId attribute (its look comes
 -- from Shared/WeaponModels, its aura from Shared/WeaponAuraFX); how it is held
 -- follows WeaponFamily, or HeroFamily in the castle.
 --
 -- Poses are layered over the default walk and idle every PreSimulation step
--- (after the Animator has written the joints):
---   stance   the weapon held ready, the off hand up in a fighting guard
---   swing    a three-hit melee combo: forehand, backhand, overhead chop
---   cast     ranged and magic weapons thrust the weapon toward the target
---   ability  whole-body moves for class abilities: a two-turn spin
---            (Whirlwind), a two-handed overhead call (Meteor), a low lunge (Dash)
+-- (after the Animator has written the joints). The moves themselves are data, in
+-- HeroMoves:
+--   carry    how a big weapon is carried in the castle
+--   stance   the weapon held ready in a run
+--   aim      shooters keep their weapon up while the shots keep coming
+--   swing    the attack, two or three in turn for most weapons
+--   ability  whole-body moves for class abilities
+-- When a weapon has a second grip the free arm is worked out from it, so the
+-- hand stays on the haft or the string whatever the other arm does.
 -- Swing length follows the weapon's real attack interval (the server publishes
 -- AttackInterval on the character), and the slash arc follows the blade's path.
 
@@ -36,6 +39,7 @@ local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local WeaponAuraFX = require(ReplicatedStorage.Shared.WeaponAuraFX)
 local PerfController = require(script.Parent.PerfController)
 local HeroBody = require(script.Parent.HeroBody)
+local HeroMoves = require(script.Parent.HeroMoves)
 
 local function makePart(name, size, color, material): BasePart
 	local p = Instance.new("Part")
@@ -60,29 +64,24 @@ local function weld(a: BasePart, b: BasePart, c0: CFrame): Motor6D
 	return m
 end
 
--- How each weapon family is held. The models stand upright with the
--- grip at the bottom, except guns (barrel along -Z). `hold`:
---   blade   - out of the thumb side of the fist (swords, axes, maces, daggers, wands)
---   upright - stood straight up through the fist: polearms, staves, bows
---   gun     - barrel pointing out of the fist, top side up
---   belt    - not held at all: hung at the hip (tomes; the hand casts bare)
--- `len` is the longest side in studs, `grip` how far along it the hand sits,
--- `dual` whether the off hand carries a second one, `anim` the attack animation.
-type Grip = { len: number, grip: number, hold: string, dual: boolean?, anim: string }
+-- Per weapon family: how long it is in studs, the way it is held and used (see
+-- HeroMoves.STYLES), and whether the other hand carries a second one.
+type Grip = { len: number, style: string, dual: boolean? }
 local GRIPS: { [string]: Grip } = {
-	Sword = { len = 4.2, grip = 0.12, hold = "blade", anim = "slash" },
-	Axe = { len = 3.6, grip = 0.1, hold = "blade", anim = "heavy" },
-	Mace = { len = 3.2, grip = 0.1, hold = "blade", anim = "heavy" },
-	Dagger = { len = 2.0, grip = 0.16, hold = "blade", dual = true, anim = "slash" },
-	Wand = { len = 2.0, grip = 0.14, hold = "blade", anim = "cast" },
-	Spear = { len = 7, grip = 0.32, hold = "upright", anim = "slash" },
-	Scythe = { len = 6, grip = 0.34, hold = "upright", anim = "heavy" },
-	Staff = { len = 6, grip = 0.34, hold = "upright", anim = "staff" },
-	Bow = { len = 4.6, grip = 0.4, hold = "upright", anim = "draw" },
-	Crossbow = { len = 3, grip = 0.3, hold = "gun", anim = "aim" },
-	Gun = { len = 2.2, grip = 0.22, hold = "gun", anim = "cast" },
-	Tome = { len = 1.35, grip = 0.5, hold = "belt", anim = "raise" },
+	Sword = { len = 4.2, style = "blade" },
+	Mace = { len = 3.2, style = "club" },
+	Axe = { len = 3.6, style = "axe" },
+	Dagger = { len = 2.0, style = "twin", dual = true },
+	Spear = { len = 6.6, style = "spear" },
+	Scythe = { len = 5.6, style = "scythe" },
+	Staff = { len = 5.6, style = "staff" },
+	Wand = { len = 2.0, style = "wand" },
+	Bow = { len = 4.4, style = "bow" },
+	Crossbow = { len = 3, style = "crossbow" },
+	Gun = { len = 2.0, style = "gun" },
+	Tome = { len = 0.72, style = "tome" },
 }
+local STYLES = HeroMoves.STYLES
 
 -- a run's weapon wins; in the Hub the selected hero's weapon is shown
 local function familyOf(char: Model): string
@@ -99,61 +98,52 @@ end
 
 -- ===== gear ================================================================
 
--- The handle frame: +Y runs along the weapon toward its head. For a blade hold
--- that is out of the thumb side of the fist, leaning a little toward the
--- fingers, so a relaxed arm carries the blade forward and a bent arm holds it
--- up. Other holds keep the hand-aligned frame they were tuned in (-Z up the arm).
-local BLADE_GRIP = CFrame.new(0, -0.3, -0.05) * CFrame.Angles(rad(-105), 0, 0)
-local HAND_GRIP = CFrame.new(0, -1, 0) * CFrame.Angles(rad(90), 0, 0)
+-- where a hand holds things: +Y out of the thumb side of the fist, -Z on along
+-- the forearm. A body without closed hands holds them in the palm.
+local function fistOf(hand: BasePart): CFrame
+	local a = hand:FindFirstChild("Grip")
+	if a and a:IsA("Attachment") then return a.CFrame end
+	return HeroBody.grip(hand) * CFrame.new(0, -0.3, 0) * CFrame.Angles(rad(-90), 0, 0)
+end
 
 local function buildWeapon(char: Model, hand: BasePart, family: string, weaponId: string?, name: string?): Model
 	local model = Instance.new("Model")
 	model.Name = name or "EquippedWeapon"
 	local g = GRIPS[family] or GRIPS.Sword
-	if g.hold == "belt" then
+	if g.style == "tome" then
 		-- a book in a leather sling at the left hip, spine forward, cover out
 		local hips = (HeroBody.part(char, "LowerTorso") or hand) :: BasePart
 		local built = WeaponModels.build(weaponId, g.len, family)
 		local body = built.PrimaryPart :: BasePart
 		local s = body.Size
-		local at = CFrame.new(-(hips.Size.X / 2 + 0.12), hips.Size.Y / 2 - s.Y * 0.5 - 0.1, -0.12)
+		local at = CFrame.new(-(hips.Size.X / 2 + 0.07), hips.Size.Y / 2 - s.Y * 0.5 - 0.16, -0.12)
 			* CFrame.Angles(rad(6), 0, rad(-7)) * CFrame.Angles(0, rad(-90), 0)
 		weld(hips, body, at)
 		built.Parent = model
 		local hide = Color3.fromRGB(82, 54, 36)
 		for _, x in { -0.22, 0.22 } do
-			local strap = makePart("Strap", Vector3.new(0.13, s.Y * 1.04 + 0.1, 0.3), hide, Enum.Material.Leather)
+			local strap = makePart("Strap", Vector3.new(0.1, s.Y * 1.04 + 0.08, s.Z * 1.08 + 0.02), hide, Enum.Material.Leather)
 			strap.Parent = model
 			weld(body, strap, CFrame.new(x * s.X / 0.72, 0.03, 0))
 			-- the loop up to the belt
-			local loop = makePart("Loop", Vector3.new(0.13, 0.4, 0.09), hide, Enum.Material.Leather)
+			local loop = makePart("Loop", Vector3.new(0.1, 0.3, 0.07), hide, Enum.Material.Leather)
 			loop.Parent = model
-			weld(body, loop, CFrame.new(x * s.X / 0.72, s.Y / 2 + 0.2, 0.1))
+			weld(body, loop, CFrame.new(x * s.X / 0.72, s.Y / 2 + 0.15, 0.07))
 		end
 		model.Parent = char
 		return model
 	end
 
-	local handle = makePart("Handle", Vector3.new(0.3, 1, 0.3), Color3.fromRGB(80, 55, 35), Enum.Material.Wood)
-	handle.Transparency = 1
-	handle.Parent = model
-	weld(hand, handle, HeroBody.grip(hand) * (g.hold == "blade" and BLADE_GRIP or HAND_GRIP))
-
+	local style = STYLES[g.style]
 	local built = WeaponModels.build(weaponId, g.len, family)
 	local body = built.PrimaryPart :: BasePart
-	local offset
-	if g.hold == "upright" then
-		local l = body.Size.Y
-		offset = CFrame.new(0, 0.15, -(l * (0.5 - g.grip) + 1.1)) * CFrame.Angles(rad(-90), 0, 0)
-	elseif g.hold == "gun" then
-		-- body +Y (top) up and body -Z (barrel) forward, along the handle's -Y
-		local l = body.Size.Z
-		offset = CFrame.new(0, -l * (0.5 - g.grip), -0.9) * CFrame.Angles(rad(-90), 0, 0)
-	else
-		-- blade: the grip point of the body sits in the fist
-		offset = CFrame.new(0, body.Size.Y * (0.5 - g.grip), 0)
-	end
-	weld(handle, body, offset)
+	local long = math.max(body.Size.Y, body.Size.Z)
+	local held = (style.at or Vector3.zero) * long
+	local grip = style.part and built:FindFirstChild(style.part)
+	if grip and grip:IsA("BasePart") then held = body.CFrame:PointToObjectSpace(grip.Position) end
+	-- a blade's edge faces the knuckles, and it leans a little out of the fist
+	local turned = style.flat and CFrame.new() or CFrame.Angles(rad(-(style.tilt or 0)), rad(90), 0)
+	weld(hand, body, fistOf(hand) * turned * CFrame.new(-held))
 	built.Parent = model
 
 	model.Parent = char
@@ -161,334 +151,22 @@ local function buildWeapon(char: Model, hand: BasePart, family: string, weaponId
 end
 
 -- ===== poses ===============================================================
--- A joint rotation is { pitch, yaw, twist } in degrees: twist about the limb's
--- own axis first, then pitch (raise forward), then yaw (swing toward the
--- body's left, + , or right, -). Elbows and wrists only bend (pitch).
-type Rot = { number }
-type Pose = { [string]: Rot }
 
-local function rotOf(v: Rot): CFrame
-	return CFrame.Angles(0, rad(v[2] or 0), 0) * CFrame.Angles(rad(v[1] or 0), 0, 0) * CFrame.Angles(0, rad(v[3] or 0), 0)
-end
-
-local function lerpRot(a: Rot, b: Rot, t: number): Rot
-	return {
-		(a[1] or 0) + ((b[1] or 0) - (a[1] or 0)) * t,
-		(a[2] or 0) + ((b[2] or 0) - (a[2] or 0)) * t,
-		(a[3] or 0) + ((b[3] or 0) - (a[3] or 0)) * t,
-	}
-end
-
-local ZERO: Rot = { 0, 0, 0 }
-
--- weapon held ready: sword arm bent with the blade up, the off hand raised in
--- a loose fist in front of the chest
-local STANCE: Pose = {
-	rs = { 18, -8, 0 }, re = { 62, 0, 0 }, rw = { -8, 0, 0 },
-	ls = { 30, 22, 0 }, le = { 78, 0, 0 },
-}
--- twin daggers: both blades held up and forward, mirrored
-local STANCE_DUAL: Pose = {
-	rs = { 22, -10, 0 }, re = { 66, 0, 0 }, rw = { -8, 0, 0 },
-	ls = { 22, 10, 0 }, le = { 66, 0, 0 }, lw = { -8, 0, 0 },
-}
--- ranged/magic stance: weapon hand lower, off hand relaxed
-local STANCE_RANGED: Pose = {
-	rs = { 12, -6, 0 }, re = { 40, 0, 0 },
-}
-
--- a caster with their book at the belt: both hands free and loose
-local STANCE_BARE: Pose = {
-	rs = { 14, -8, 0 }, re = { 34, 0, 0 }, ls = { 8, 10, 0 }, le = { 22, 0, 0 },
-}
-
--- Swing keyframes: { t, pose }, t from 0 to 1 across the attack; the first and
--- last frames blend from and back to the stance. Through a cut the wrist cocks
--- (rw about -80) so the blade runs on from the forearm and sweeps flat.
-type Key = { t: number, p: Pose }
-local OFF_ARM_BACK = { -14, 10, -30 }
-local SWINGS: { [string]: { Key } } = {
-	-- forehand: blade raised over the right shoulder, cut down across to the left
-	slashR = {
-		{ t = 0.0, p = {} },
-		{ t = 0.22, p = { rs = { 115, -72, -10 }, re = { 72, 0, 0 }, rw = { -45, 0, 0 },
-			ls = { 30, 30, -20 }, le = { 40, 0, 0 }, waist = { 0, -28, 0 }, neck = { 0, 10, 0 } } },
-		{ t = 0.48, p = { rs = { 92, 48, 0 }, re = { 12, 0, 0 }, rw = { -80, 0, 0 },
-			ls = OFF_ARM_BACK, le = { 25, 0, 0 }, waist = { 0, 26, 0 }, neck = { 0, -10, 0 } } },
-		{ t = 0.62, p = { rs = { 80, 75, 0 }, re = { 20, 0, 0 }, rw = { -80, 0, 0 },
-			ls = { -16, 10, -30 }, le = { 25, 0, 0 }, waist = { 0, 30, 0 }, neck = { 0, -12, 0 } } },
-		{ t = 1.0, p = {} },
-	},
-	-- backhand: wound up over the left shoulder, cut back out to the right
-	slashL = {
-		{ t = 0.0, p = {} },
-		{ t = 0.22, p = { rs = { 95, 62, 0 }, re = { 75, 0, 0 }, rw = { -45, 0, 0 },
-			ls = OFF_ARM_BACK, le = { 25, 0, 0 }, waist = { 0, 30, 0 }, neck = { 0, -10, 0 } } },
-		{ t = 0.48, p = { rs = { 90, -58, 0 }, re = { 10, 0, 0 }, rw = { -80, 0, 0 },
-			ls = { 26, 20, -20 }, le = { 40, 0, 0 }, waist = { 0, -26, 0 }, neck = { 0, 10, 0 } } },
-		{ t = 0.62, p = { rs = { 82, -78, 0 }, re = { 20, 0, 0 }, rw = { -80, 0, 0 },
-			ls = { 26, 24, -20 }, le = { 40, 0, 0 }, waist = { 0, -30, 0 }, neck = { 0, 12, 0 } } },
-		{ t = 1.0, p = {} },
-	},
-	-- overhead chop: cocked behind the head, brought straight down in front
-	chop = {
-		{ t = 0.0, p = {} },
-		{ t = 0.26, p = { rs = { 168, -10, 0 }, re = { 70, 0, 0 }, rw = { -35, 0, 0 },
-			ls = { 40, 10, -20 }, le = { 50, 0, 0 }, waist = { -10, -6, 0 }, neck = { -8, 0, 0 } } },
-		{ t = 0.5, p = { rs = { 62, 4, 0 }, re = { 6, 0, 0 }, rw = { -70, 0, 0 },
-			ls = { 18, 0, -24 }, le = { 40, 0, 0 }, waist = { 14, 4, 0 }, neck = { 8, 0, 0 } } },
-		{ t = 0.64, p = { rs = { 34, 4, 0 }, re = { 10, 0, 0 }, rw = { -60, 0, 0 },
-			ls = { 18, 0, -24 }, le = { 40, 0, 0 }, waist = { 18, 4, 0 }, neck = { 8, 0, 0 } } },
-		{ t = 1.0, p = {} },
-	},
-	-- staff: raised high in both hands, then driven down and forward at the target
-	staff = {
-		{ t = 0.0, p = {} },
-		{ t = 0.3, p = { rs = { 160, -8, 0 }, re = { 20, 0, 0 }, ls = { 150, 12, 0 }, le = { 30, 0, 0 },
-			waist = { -10, 0, 0 }, neck = { -12, 0, 0 } } },
-		{ t = 0.5, p = { rs = { 70, -6, 0 }, re = { 10, 0, 0 }, ls = { 80, 20, 0 }, le = { 20, 0, 0 },
-			waist = { 18, 0, 0 }, neck = { 10, 0, 0 } } },
-		{ t = 0.7, p = { rs = { 66, -6, 0 }, re = { 12, 0, 0 }, ls = { 70, 20, 0 }, le = { 24, 0, 0 },
-			waist = { 14, 0, 0 }, neck = { 8, 0, 0 } } },
-		{ t = 1.0, p = {} },
-	},
-	-- bow: turned side-on, bow arm out, the string hand drawn back to the chest
-	-- and loosed
-	draw = {
-		{ t = 0.0, p = {} },
-		{ t = 0.22, p = { rs = { 88, -6, 0 }, re = { 6, 0, 0 }, ls = { 84, 34, 0 }, le = { 70, 0, 0 },
-			waist = { 0, -16, 0 }, neck = { 0, 16, 0 } } },
-		{ t = 0.5, p = { rs = { 90, -4, 0 }, re = { 2, 0, 0 }, ls = { 90, 52, 0 }, le = { 128, 0, 0 },
-			waist = { 0, -20, 0 }, neck = { 0, 20, 0 } } },
-		{ t = 0.58, p = { rs = { 92, -4, 0 }, re = { 4, 0, 0 }, ls = { 74, 72, -10 }, le = { 30, 0, 0 },
-			waist = { 0, -18, 0 }, neck = { 0, 18, 0 } } },
-		{ t = 1.0, p = {} },
-	},
-	-- crossbow: braced at the shoulder, both hands on it, a kick on the shot
-	aim = {
-		{ t = 0.0, p = {} },
-		{ t = 0.25, p = { rs = { 88, -12, 0 }, re = { 18, 0, 0 }, ls = { 80, 36, 0 }, le = { 62, 0, 0 },
-			waist = { 0, -8, 0 }, neck = { 4, 8, 0 } } },
-		{ t = 0.42, p = { rs = { 104, -12, 0 }, re = { 30, 0, 0 }, ls = { 92, 36, 0 }, le = { 70, 0, 0 },
-			waist = { -6, -8, 0 }, neck = { -4, 8, 0 } } },
-		{ t = 0.6, p = { rs = { 90, -12, 0 }, re = { 20, 0, 0 }, ls = { 82, 36, 0 }, le = { 64, 0, 0 },
-			waist = { 0, -8, 0 }, neck = { 2, 8, 0 } } },
-		{ t = 1.0, p = {} },
-	},
-	-- raise: the open hand lifted toward the target, held a moment, lowered
-	raise = {
-		{ t = 0.0, p = {} },
-		{ t = 0.26, p = { rs = { 138, -8, 0 }, re = { 24, 0, 0 }, rw = { 34, 0, 0 }, waist = { -4, 8, 0 }, neck = { -3, -4, 0 } } },
-		{ t = 0.62, p = { rs = { 132, -6, 0 }, re = { 16, 0, 0 }, rw = { 42, 0, 0 }, waist = { 0, 10, 0 }, neck = { 0, -4, 0 } } },
-		{ t = 1.0, p = {} },
-	},
-	-- cast / shoot: the weapon thrust out toward the target, then drawn back
-	cast = {
-		{ t = 0.0, p = {} },
-		{ t = 0.2, p = { rs = { 60, -10, 0 }, re = { 80, 0, 0 }, waist = { 0, -12, 0 } } },
-		{ t = 0.42, p = { rs = { 92, 6, 0 }, re = { 4, 0, 0 }, rw = { 0, 0, 0 }, waist = { 0, 10, 0 } } },
-		{ t = 0.6, p = { rs = { 90, 6, 0 }, re = { 8, 0, 0 }, waist = { 0, 10, 0 } } },
-		{ t = 1.0, p = {} },
-	},
-}
--- Ability moves: keyframes like the swings, plus `spin` (turns of the whole
--- body over [from, to] of the move) and `dip` (how far the hips drop).
--- `leap` carries the body from where it took off (the server has already moved
--- the hero) up through an arc of `lift` studs, landing at `land` of the move.
-type AbilityAnim = { time: number, keys: { Key }, spin: { turns: number, from: number, to: number }?, dip: number?,
-	leap: { lift: number, land: number }? }
-
--- quick repeated motions (thrusts, fanning) as keyframes
-local function repeatKeys(count: number, from: number, to: number, a: Pose, b: Pose, finish: { Key }?): { Key }
-	local keys: { Key } = { { t = 0, p = {} } }
-	local step = (to - from) / (count * 2)
-	for i = 0, count * 2 - 1 do
-		table.insert(keys, { t = from + step * (i + 1), p = (i % 2 == 0) and a or b })
-	end
-	for _, k in finish or {} do table.insert(keys, k) end
-	table.insert(keys, { t = 1, p = {} })
-	return keys
-end
-local ABILITY_ANIMS: { [string]: AbilityAnim } = {
-	-- both arms flung out, weapon flat, two full turns
-	Whirlwind = {
-		time = 0.68, dip = 0.55,
-		spin = { turns = 2, from = 0.1, to = 0.86 },
-		keys = {
-			{ t = 0.0, p = {} },
-			{ t = 0.1, p = { rs = { 70, 70, 0 }, re = { 60, 0, 0 }, rw = { -40, 0, 0 },
-				ls = { 40, -30, 0 }, le = { 70, 0, 0 }, waist = { 6, 40, 0 }, neck = { 0, -20, 0 } } },
-			{ t = 0.2, p = { rs = { 88, -88, 0 }, re = { 4, 0, 0 }, rw = { -80, 0, 0 },
-				ls = { 80, 88, 0 }, le = { 8, 0, 0 }, waist = { 10, -10, 0 }, neck = { 0, 0, 0 } } },
-			{ t = 0.82, p = { rs = { 88, -88, 0 }, re = { 4, 0, 0 }, rw = { -80, 0, 0 },
-				ls = { 80, 88, 0 }, le = { 8, 0, 0 }, waist = { 10, -10, 0 } } },
-			{ t = 1.0, p = {} },
-		},
-	},
-	-- both hands raised to the sky, then hurled forward
-	Meteor = {
-		time = 0.75, dip = 0.25,
-		keys = {
-			{ t = 0.0, p = {} },
-			{ t = 0.34, p = { rs = { 168, -18, 0 }, re = { 22, 0, 0 }, rw = { 10, 0, 0 },
-				ls = { 168, 18, 0 }, le = { 22, 0, 0 }, lw = { 10, 0, 0 }, waist = { -14, 0, 0 }, neck = { -22, 0, 0 } } },
-			{ t = 0.46, p = { rs = { 172, -14, 0 }, re = { 16, 0, 0 },
-				ls = { 172, 14, 0 }, le = { 16, 0, 0 }, waist = { -16, 0, 0 }, neck = { -24, 0, 0 } } },
-			{ t = 0.6, p = { rs = { 96, -6, 0 }, re = { 0, 0, 0 }, rw = { -20, 0, 0 },
-				ls = { 96, 6, 0 }, le = { 0, 0, 0 }, lw = { -20, 0, 0 }, waist = { 20, 0, 0 }, neck = { 10, 0, 0 } } },
-			{ t = 1.0, p = {} },
-		},
-	},
-	-- a low lunge, weapon driven forward, off arm swept back
-	Dash = {
-		time = 0.42, dip = 0.7,
-		keys = {
-			{ t = 0.0, p = {} },
-			{ t = 0.14, p = { rs = { 40, -20, 0 }, re = { 100, 0, 0 }, ls = { -10, 10, -20 }, le = { 30, 0, 0 },
-				waist = { 18, 10, 0 } } },
-			{ t = 0.34, p = { rs = { 96, 4, 0 }, re = { 0, 0, 0 }, rw = { -70, 0, 0 },
-				ls = { -40, 14, -30 }, le = { 20, 0, 0 }, waist = { 32, -6, 0 }, neck = { -20, 0, 0 } } },
-			{ t = 0.7, p = { rs = { 90, 4, 0 }, re = { 6, 0, 0 }, rw = { -70, 0, 0 },
-				ls = { -36, 14, -30 }, le = { 20, 0, 0 }, waist = { 26, -6, 0 }, neck = { -16, 0, 0 } } },
-			{ t = 1.0, p = {} },
-		},
-	},
-	-- out of the shadow, low, blade driven into the back
-	Shadowstep = {
-		time = 0.5, dip = 0.9,
-		keys = {
-			{ t = 0.0, p = {} },
-			{ t = 0.14, p = { rs = { 60, -30, 0 }, re = { 115, 0, 0 }, ls = { 20, 20, 0 }, le = { 80, 0, 0 },
-				waist = { 22, 18, 0 }, neck = { -10, -10, 0 } } },
-			{ t = 0.32, p = { rs = { 75, 10, 0 }, re = { 0, 0, 0 }, rw = { -85, 0, 0 }, ls = { 60, 12, 0 }, le = { 10, 0, 0 }, lw = { -80, 0, 0 },
-				waist = { 36, -12, 0 }, neck = { -25, 0, 0 } } },
-			{ t = 0.62, p = { rs = { 70, 10, 0 }, re = { 6, 0, 0 }, rw = { -85, 0, 0 }, ls = { 55, 12, 0 }, le = { 14, 0, 0 }, lw = { -80, 0, 0 },
-				waist = { 32, -12, 0 }, neck = { -22, 0, 0 } } },
-			{ t = 1.0, p = {} },
-		},
-	},
-	-- both hands raised, then slammed down on the ground
-	FrostNova = {
-		time = 0.65, dip = 0.9,
-		keys = {
-			{ t = 0.0, p = {} },
-			{ t = 0.3, p = { rs = { 160, -25, 0 }, re = { 30, 0, 0 }, ls = { 160, 25, 0 }, le = { 30, 0, 0 },
-				waist = { -14, 0, 0 }, neck = { -18, 0, 0 } } },
-			{ t = 0.45, p = { rs = { 38, -32, 0 }, re = { 0, 0, 0 }, rw = { 30, 0, 0 }, ls = { 38, 32, 0 }, le = { 0, 0, 0 }, lw = { 30, 0, 0 },
-				waist = { 38, 0, 0 }, neck = { 14, 0, 0 } } },
-			{ t = 0.72, p = { rs = { 36, -32, 0 }, re = { 4, 0, 0 }, ls = { 36, 32, 0 }, le = { 4, 0, 0 },
-				waist = { 34, 0, 0 }, neck = { 12, 0, 0 } } },
-			{ t = 1.0, p = {} },
-		},
-	},
-	-- a crouch, a leap with the axe overhead, a crushing landing
-	Leap = {
-		time = 0.72, dip = 0.4, leap = { lift = 7, land = 0.6 },
-		keys = {
-			{ t = 0.0, p = {} },
-			{ t = 0.1, p = { rs = { -25, -10, 0 }, re = { 30, 0, 0 }, ls = { -25, 10, 0 }, le = { 30, 0, 0 }, waist = { 26, 0, 0 } } },
-			{ t = 0.34, p = { rs = { 172, -8, 0 }, re = { 45, 0, 0 }, rw = { -20, 0, 0 }, ls = { 165, 12, 0 }, le = { 45, 0, 0 },
-				waist = { -18, 0, 0 }, neck = { -12, 0, 0 } } },
-			{ t = 0.6, p = { rs = { 50, 0, 0 }, re = { 0, 0, 0 }, rw = { -60, 0, 0 }, ls = { 40, 12, 0 }, le = { 20, 0, 0 },
-				waist = { 42, 0, 0 }, neck = { 20, 0, 0 } } },
-			{ t = 0.82, p = { rs = { 46, 0, 0 }, re = { 4, 0, 0 }, rw = { -60, 0, 0 }, ls = { 36, 12, 0 }, le = { 20, 0, 0 },
-				waist = { 38, 0, 0 }, neck = { 16, 0, 0 } } },
-			{ t = 1.0, p = {} },
-		},
-	},
-	-- five fast spear thrusts, then a full lunge
-	Flurry = {
-		time = 0.68, dip = 0.5,
-		keys = repeatKeys(5, 0.02, 0.62,
-			{ rs = { 50, -8, 0 }, re = { 105, 0, 0 }, ls = { 40, 20, 0 }, le = { 70, 0, 0 }, waist = { 10, 14, 0 } },
-			{ rs = { 92, 2, 0 }, re = { 0, 0, 0 }, rw = { -75, 0, 0 }, ls = { 30, 18, 0 }, le = { 60, 0, 0 }, waist = { 16, -10, 0 } },
-			{ { t = 0.78, p = { rs = { 95, 2, 0 }, re = { 0, 0, 0 }, rw = { -75, 0, 0 }, ls = { -40, 14, -30 }, le = { 20, 0, 0 },
-				waist = { 32, -10, 0 }, neck = { -18, 0, 0 } } } }),
-	},
-	-- the gun held out level, the off hand fanning the hammer six times
-	Fan = {
-		time = 0.5, dip = 0.3,
-		keys = repeatKeys(6, 0.05, 0.42,
-			{ rs = { 90, 0, 0 }, re = { 0, 0, 0 }, rw = { 0, 0, 0 }, ls = { 82, -22, 0 }, le = { 55, 0, 0 }, waist = { 0, -12, 0 } },
-			{ rs = { 96, 0, 0 }, re = { 0, 0, 0 }, rw = { 0, 0, 0 }, ls = { 72, -4, 0 }, le = { 25, 0, 0 }, waist = { 0, -12, 0 } },
-			{ { t = 0.6, p = { rs = { 90, 0, 0 }, re = { 0, 0, 0 }, ls = { 70, -10, 0 }, le = { 40, 0, 0 }, waist = { 0, -12, 0 } } } }),
-	},
-	-- one great low sweep of the scythe, all the way round
-	SoulHarvest = {
-		time = 0.7, dip = 0.8,
-		spin = { turns = 1, from = 0.18, to = 0.72 },
-		keys = {
-			{ t = 0.0, p = {} },
-			{ t = 0.16, p = { rs = { 40, 70, 0 }, re = { 30, 0, 0 }, ls = { 40, 40, 0 }, le = { 40, 0, 0 }, waist = { 12, 45, 0 } } },
-			{ t = 0.3, p = { rs = { 65, -85, 0 }, re = { 5, 0, 0 }, rw = { -80, 0, 0 }, ls = { 60, 80, 0 }, le = { 20, 0, 0 },
-				waist = { 22, -12, 0 } } },
-			{ t = 0.76, p = { rs = { 65, -85, 0 }, re = { 5, 0, 0 }, rw = { -80, 0, 0 }, ls = { 60, 80, 0 }, le = { 20, 0, 0 },
-				waist = { 22, -12, 0 } } },
-			{ t = 1.0, p = {} },
-		},
-	},
-	-- arms flung up to the sky and held while the storm breaks
-	Storm = {
-		time = 1.3, dip = 0.2,
-		keys = {
-			{ t = 0.0, p = {} },
-			{ t = 0.15, p = { rs = { 168, -38, 0 }, re = { 10, 0, 0 }, rw = { 20, 0, 0 }, ls = { 168, 38, 0 }, le = { 10, 0, 0 }, lw = { 20, 0, 0 },
-				waist = { -16, 0, 0 }, neck = { -32, 0, 0 } } },
-			{ t = 0.85, p = { rs = { 172, -34, 0 }, re = { 14, 0, 0 }, ls = { 172, 34, 0 }, le = { 14, 0, 0 },
-				waist = { -18, 0, 0 }, neck = { -34, 0, 0 } } },
-			{ t = 1.0, p = {} },
-		},
-	},
-}
-
--- each attack animation's combo order
-local COMBOS: { [string]: { string } } = {
-	slash = { "slashR", "slashL", "chop" },
-	heavy = { "chop", "slashR" },
-	cast = { "cast" },
-	raise = { "raise" },
-	staff = { "staff" },
-	draw = { "draw" },
-	aim = { "aim" },
-}
--- the slash arc for each swing: start and end angles across the front (+ is
--- the hero's left), tilt of the plane, and the moment in the swing it plays
-local ARCS: { [string]: { from: number, to: number, tilt: number, at: number, span: number } } = {
-	slashR = { from = -95, to = 95, tilt = 24, at = 0.24, span = 0.3 },
-	slashL = { from = 95, to = -95, tilt = -20, at = 0.24, span = 0.3 },
-	chop = { from = -80, to = 80, tilt = 90, at = 0.28, span = 0.28 },
-}
+type Pose = HeroMoves.Pose
+local rotOf, sample, blend = HeroMoves.rot, HeroMoves.sample, HeroMoves.blend
+local SWINGS, ARCS, ABILITY_ANIMS = HeroMoves.SWINGS, HeroMoves.ARCS, HeroMoves.ABILITIES
+local ZERO: HeroMoves.Rot = { 0, 0, 0 }
 
 local JOINTS = {
 	rs = { "RightUpperArm", "RightShoulder" }, re = { "RightLowerArm", "RightElbow" }, rw = { "RightHand", "RightWrist" },
 	ls = { "LeftUpperArm", "LeftShoulder" }, le = { "LeftLowerArm", "LeftElbow" }, lw = { "LeftHand", "LeftWrist" },
-	waist = { "UpperTorso", "Waist" }, neck = { "Head", "Neck" },
+	waist = { "UpperTorso", "Waist" }, neck = { "Head", "Neck" }, root = { "LowerTorso", "Root" },
+	rh = { "RightUpperLeg", "RightHip" }, lh = { "LeftUpperLeg", "LeftHip" },
+	rk = { "RightLowerLeg", "RightKnee" }, lk = { "LeftLowerLeg", "LeftKnee" },
 }
--- arm joints take the pose over the walk (weight); the torso adds onto it
-local ARM = { rs = true, re = true, rw = true, ls = true, le = true, lw = true }
 
 local function smooth(t: number): number
 	return t * t * (3 - 2 * t)
-end
-
--- the swing's pose at time a (0..1), blended from and to `base`
-local function sample(keys: { Key }, a: number, base: Pose): Pose
-	local out: Pose = {}
-	local k0, k1 = keys[1], keys[#keys]
-	for i = 1, #keys - 1 do
-		if a >= keys[i].t and a <= keys[i + 1].t then
-			k0, k1 = keys[i], keys[i + 1]
-			break
-		end
-	end
-	local span = k1.t - k0.t
-	local w = span > 0 and smooth((a - k0.t) / span) or 1
-	for key in JOINTS do
-		local r0 = k0.p[key] or base[key] or ZERO
-		local r1 = k1.p[key] or base[key] or ZERO
-		out[key] = lerpRot(r0, r1, w)
-	end
-	return out
 end
 
 -- ===== slash arc ===========================================================
@@ -561,6 +239,11 @@ end
 
 -- ===== per-character rig ===================================================
 
+-- the second grip of the weapon in hand: `at` in the weapon's own frame, `main`
+-- where the holding hand is on it, `weapon` from that hand to the weapon
+type Second = { left: boolean, weapon: CFrame, at: Vector3, main: Vector3, axis: Vector3, pull: Vector3,
+	string: { nock: Attachment, rest: Vector3 }?, arrow: { Motor6D }?, arrowAt: CFrame? }
+
 type Rig = {
 	char: Model,
 	family: string,
@@ -578,6 +261,9 @@ type Rig = {
 	rollAt: number,
 	freezeUntil: number,
 	hurtAt: number,
+	aimUntil: number,   -- a shooter keeps aiming until then
+	aim: number,
+	second: Second?,    -- the weapon's second grip, for the free hand
 }
 local rigs: { [Model]: Rig } = {}
 local stepRoll: (Rig, number) -> boolean
@@ -737,6 +423,62 @@ local function addGlow(model: Model, glow: string?)
 	pe.Parent = best
 end
 
+-- Where the free hand goes on the weapon. A bow gets a string that can be drawn
+-- and an arrow to put on it.
+local function secondGrip(model: Model, hand: BasePart, g: Grip, left: boolean): Second?
+	local off = STYLES[g.style].off
+	local built = model:FindFirstChild("Weapon")
+	local body = built and (built :: Model).PrimaryPart
+	local w = body and body:FindFirstChildOfClass("Motor6D")
+	if not off or not body or not w then return nil end
+	local long = math.max(body.Size.Y, body.Size.Z)
+	local toWeapon = (w :: Motor6D).C0 * (w :: Motor6D).C1:Inverse()
+	local out: Second = { left = not left, weapon = toWeapon, at = off.at * long, axis = off.axis, pull = (off.pull or Vector3.zero) * long,
+		main = (toWeapon:Inverse() * fistOf(hand)).Position }
+	local cord = g.style == "bow" and (built :: Model):FindFirstChild("String")
+	if cord and cord:IsA("BasePart") then
+		-- the string's two ends, along its longest side
+		local size = cord.Size
+		local along = size.X >= size.Y and size.X >= size.Z and Vector3.new(size.X / 2, 0, 0)
+			or (size.Y >= size.Z and Vector3.new(0, size.Y / 2, 0) or Vector3.new(0, 0, size.Z / 2))
+		local function point(at: Vector3): Attachment
+			local a = Instance.new("Attachment")
+			a.Position = at
+			a.Parent = body
+			return a
+		end
+		local top, bottom = body.CFrame:PointToObjectSpace(cord.CFrame * along), body.CFrame:PointToObjectSpace(cord.CFrame * -along)
+		out.at = Vector3.new(0, out.main.Y, (top.Z + bottom.Z) / 2)
+		local nock = point(out.at)
+		for _, at in { top, bottom } do
+			local b = Instance.new("Beam")
+			b.Attachment0, b.Attachment1 = point(at), nock
+			b.Width0, b.Width1, b.FaceCamera, b.Segments = 0.045, 0.045, true, 1
+			b.Color = ColorSequence.new(cord.Color)
+			b.LightEmission, b.LightInfluence = cord.Material == Enum.Material.Neon and 1 or 0, cord.Material == Enum.Material.Neon and 0 or 1
+			b.Transparency = NumberSequence.new(0)
+			b.Parent = body
+		end
+		cord.Transparency = 1
+		out.string = { nock = nock, rest = out.at }
+		out.arrow = {}
+		local reach = out.at.Z + 0.95 -- nock to head
+		for _, p in {
+			{ Vector3.new(0.06, 0.06, reach), Color3.fromRGB(150, 116, 80), Enum.Material.Wood, 0 },
+			{ Vector3.new(0.13, 0.05, 0.26), Color3.fromRGB(200, 204, 214), Enum.Material.Metal, -reach / 2 - 0.08 },
+			{ Vector3.new(0.03, 0.22, 0.34), Color3.fromRGB(196, 70, 60), Enum.Material.Fabric, reach / 2 - 0.24 },
+		} do
+			local part = makePart("Arrow", p[1] :: Vector3, p[2] :: Color3, p[3] :: Enum.Material)
+			part.Transparency = 1
+			part.Parent = model
+			local m = weld(body, part, CFrame.new())
+			m:SetAttribute("Ahead", (p[4] :: number) - reach / 2)
+			table.insert(out.arrow :: any, m)
+		end
+	end
+	return out
+end
+
 local function equip(rig: Rig)
 	local char = rig.char
 	for _, name in { "EquippedWeapon", "EquippedOffhand", "EquippedShield" } do
@@ -756,8 +498,19 @@ local function equip(rig: Rig)
 	local function finish(model: Model)
 		if aura then WeaponAuraFX.onWeapon(model, aura, low) else addGlow(model, glow) end
 	end
+	local style = STYLES[g.style]
+	local left = style.hand == "Left"
+	if left and offHand then hand, offHand = offHand, hand end
+	for _, side in { "Right", "Left" } do HeroBody.closeHand(char, side, not style.open) end
+	rig.second = nil
 	local ok, main = pcall(buildWeapon, char, hand, rig.family, id)
-	if ok and main then pcall(finish, main) else warn("[Equipment] " .. tostring(main)) end
+	if ok and main then
+		pcall(finish, main)
+		local ok3, second = pcall(secondGrip, main, hand, g, left)
+		if ok3 then rig.second = second else warn("[Equipment] " .. tostring(second)) end
+	else
+		warn("[Equipment] " .. tostring(main))
+	end
 	if g.dual and offHand then
 		local ok2, off = pcall(buildWeapon, char, offHand, rig.family, id, "EquippedOffhand")
 		if ok2 and off then pcall(finish, off) end
@@ -808,7 +561,8 @@ end
 local function playSwing(rig: Rig)
 	local now = os.clock()
 	local g = GRIPS[rig.family] or GRIPS.Sword
-	local order = COMBOS[g.anim] or COMBOS.slash
+	local style = STYLES[g.style]
+	local order = style.combo
 	local interval = (rig.char:GetAttribute("AttackInterval") :: number?) or 0.45
 	-- the combo carries on while attacks keep coming, and starts over after a pause
 	if now - rig.lastSwing > interval + 0.6 then rig.combo = 0 end
@@ -818,17 +572,13 @@ local function playSwing(rig: Rig)
 	rig.swingAt = now
 	rig.swingTime = math.clamp(interval * 0.9, 0.24, 0.6)
 	rig.arcDone = false
-	if g.anim == "raise" then palmGlow(rig.char, rig.swingTime) end
+	if style.aim then rig.aimUntil = now + interval + 0.55 end
+	if g.style == "tome" then palmGlow(rig.char, rig.swingTime) end
 end
 
 -- ===== dodge roll: a forward somersault around the hips =====
 local ROLL_TIME = 0.36
-local ROLL_JOINTS = {
-	root = { "LowerTorso", "Root" },
-	rh = { "RightUpperLeg", "RightHip" }, lh = { "LeftUpperLeg", "LeftHip" },
-	rk = { "RightLowerLeg", "RightKnee" }, lk = { "LeftLowerLeg", "LeftKnee" },
-}
-local ROLL_TUCK: { [string]: Rot } = {
+local ROLL_TUCK: { [string]: HeroMoves.Rot } = {
 	rh = { 85, 0, 0 }, lh = { 85, 0, 0 }, rk = { -115, 0, 0 }, lk = { -115, 0, 0 },
 	rs = { 70, -20, 0 }, ls = { 70, 20, 0 }, re = { 95, 0, 0 }, le = { 95, 0, 0 },
 	neck = { -30, 0, 0 },
@@ -843,89 +593,113 @@ stepRoll = function(rig: Rig, now: number): boolean
 	-- tuck in over the first fifth, open out over the last fifth
 	local w = math.min(1, a / 0.2, (1 - a) / 0.2)
 	for key, r in ROLL_TUCK do
-		local spec = ROLL_JOINTS[key] or JOINTS[key]
-		local part = char:FindFirstChild(spec[1])
-		local j = part and part:FindFirstChild(spec[2])
-		if j and (j:IsA("Motor6D") or j:IsA("AnimationConstraint")) then
-			(j :: any).Transform = (j :: any).Transform:Lerp(rotOf(r), w)
-		end
+		local j = joint(char, key)
+		if j then j.Transform = j.Transform:Lerp(rotOf(r), w) end
 	end
-	local lt = char:FindFirstChild("LowerTorso")
-	local root = lt and lt:FindFirstChild("Root")
-	if root and (root:IsA("Motor6D") or root:IsA("AnimationConstraint")) then
-		(root :: any).Transform = CFrame.new(0, -1.3 * math.sin(math.pi * a), 0)
-			* CFrame.Angles(-2 * math.pi * e, 0, 0) * (root :: any).Transform
+	local root = joint(char, "root")
+	if root then
+		root.Transform = CFrame.new(0, -1.3 * math.sin(math.pi * a), 0) * CFrame.Angles(-2 * math.pi * e, 0, 0) * root.Transform
 	end
 	return true
 end
 
-local function stepRig(rig: Rig, dt: number)
+-- The free arm, worked out from where the weapon's second grip has ended up.
+local function reachSecond(rig: Rig, pose: Pose, w: number)
+	local sec = rig.second
+	if not sec then return end
+	local char = rig.char
+	local draw = (pose.draw or 0) * w
+	if sec.string then
+		(sec.string :: any).nock.Position = (sec.string :: any).rest + sec.pull * draw
+		local shown = (pose.arrow or 0) * w > 0.5
+		for _, m in sec.arrow :: any do
+			local part = m.Part1
+			if part then
+				part.Transparency = shown and 0 or 1
+				m.C0 = CFrame.new(sec.at + sec.pull * draw + Vector3.new(0, 0, m:GetAttribute("Ahead")))
+			end
+		end
+	end
+	local hold = (pose.grip or 0) * w
+	if hold < 0.01 then return end
+	local model = HeroBody.of(char) or char
+	-- one arm of the hero's body: its joints as offsets, with the pose in between
+	local function arm(side: string): (any, any, any, BasePart?)
+		local a, b, c = model:FindFirstChild(side .. "UpperArm"), model:FindFirstChild(side .. "LowerArm"), model:FindFirstChild(side .. "Hand")
+		return a and a:FindFirstChild(side .. "Shoulder"), b and b:FindFirstChild(side .. "Elbow"), c and c:FindFirstChild(side .. "Wrist"), c :: BasePart?
+	end
+	local free, busy = sec.left and "Left" or "Right", sec.left and "Right" or "Left"
+	local s0, e0, w0 = arm(busy)
+	local s1, e1, w1, hand = arm(free)
+	local grip = hand and hand:FindFirstChild("Grip")
+	if not (s0 and e0 and w0 and s1 and e1 and w1 and grip) then return end
+	local b0, f0 = sec.left and "r" or "l", sec.left and "l" or "r"
+	local js, je, jw = joint(char, b0 .. "s"), joint(char, b0 .. "e"), joint(char, b0 .. "w")
+	local ks, ke, kw = joint(char, f0 .. "s"), joint(char, f0 .. "e"), joint(char, f0 .. "w")
+	if not (js and je and jw and ks and ke and kw) then return end
+	local weapon = s0.C0 * js.Transform * s0.C1:Inverse() * e0.C0 * je.Transform * e0.C1:Inverse()
+		* w0.C0 * jw.Transform * w0.C1:Inverse() * sec.weapon
+	local upper, lower, fist = s1.C1:Inverse() * e1.C0, e1.C1:Inverse() * w1.C0, w1.C1:Inverse() * (grip :: Attachment).CFrame
+	-- slide along the haft toward the other hand when it is out of reach
+	local far = (upper.Position.Magnitude + lower.Position.Magnitude) * 0.98 + fist.Position.Magnitude * 0.6
+	local at = sec.at + sec.pull * draw
+	local target = weapon * at
+	if not sec.string then
+		for i = 1, 6 do
+			if (target - s1.C0.Position).Magnitude <= far then break end
+			target = weapon * at:Lerp(sec.main, i / 8)
+		end
+	end
+	local ts, te, tw = HeroMoves.reach(s1.C0, upper, lower, fist, target, weapon:VectorToWorldSpace(sec.axis), ks.Transform.Rotation)
+	ks.Transform = ks.Transform:Lerp(ts, hold)
+	ke.Transform = ke.Transform:Lerp(te, hold)
+	kw.Transform = kw.Transform:Lerp(tw, hold)
+end
+
+local function stepRig(rig: Rig, dt: number, now: number)
 	local char = rig.char
 	local g = GRIPS[rig.family] or GRIPS.Sword
-	local melee = g.anim ~= "cast" and g.anim ~= "raise" and g.anim ~= "staff" and g.anim ~= "draw" and g.anim ~= "aim"
-	local now = os.clock()
+	local style = STYLES[g.style]
 
 	-- armed stance fades in while in a run (Hub heroes walk relaxed)
 	local armed = char:GetAttribute("WeaponFamily") ~= nil
 	rig.stance += ((armed and 1 or 0) - rig.stance) * math.min(1, dt * 6)
-	-- base pose: the stance for this kind of weapon
-	local stance = g.dual and STANCE_DUAL or (melee and STANCE or (g.hold == "belt" and STANCE_BARE or STANCE_RANGED))
-	local base: Pose = {}
-	for key in JOINTS do
-		base[key] = stance[key] or ZERO
-	end
+	local aiming = style.aim ~= nil and now < rig.aimUntil
+	rig.aim += ((aiming and 1 or 0) - rig.aim) * math.min(1, dt * (aiming and 24 or 7))
+	-- base pose: how this kind of weapon is carried, held ready, or aimed
+	local ready = style.aim and blend(style.stance, style.aim :: Pose, rig.aim) or style.stance
+	local base = style.carry and blend(style.carry :: Pose, ready, rig.stance) or blend(ready, ready, 0)
 
-	-- a class ability owns the whole body while it plays
+	local pose: Pose = base
+	local full = 0    -- how much a move owns the arms
+	local spin, carry = 0, CFrame.new()
 	if rig.abilityKind then
+		-- a class ability owns the whole body while it plays
 		local anim = ABILITY_ANIMS[rig.abilityKind]
 		local a = anim and (now - rig.abilityAt) / anim.time or 1
-		if a >= 1 then
+		if a >= 1 or a < 0 then
 			rig.abilityKind = nil
 		elseif anim then
-			local pose = sample(anim.keys, a, base)
-			for key in JOINTS do
-				local j = joint(char, key)
-				local r = pose[key]
-				if not j or not r then continue end
-				local cf = rotOf(r)
-				if ARM[key] then
-					j.Transform = cf
-				else
-					j.Transform = cf * j.Transform
-				end
+			pose = sample(anim.keys, a, base)
+			full = 1
+			if style.flat then pose.rw, pose.lw = ZERO, ZERO end -- a barrel follows the forearm
+			if anim.spin then
+				local s = math.clamp((a - anim.spin.from) / (anim.spin.to - anim.spin.from), 0, 1)
+				spin = 2 * math.pi * anim.spin.turns * smooth(s)
 			end
-			local lt = char:FindFirstChild("LowerTorso")
-			local rootJ = lt and lt:FindFirstChild("Root")
-			if rootJ and (rootJ:IsA("Motor6D") or rootJ:IsA("AnimationConstraint")) then
-				local w = math.min(1, a / 0.15, (1 - a) / 0.15)
-				local turn = 0
-				if anim.spin then
-					local s = math.clamp((a - anim.spin.from) / (anim.spin.to - anim.spin.from), 0, 1)
-					turn = -2 * math.pi * anim.spin.turns * smooth(s)
-				end
-				-- the leap: from the take-off spot behind (+Z) up and over to here
-				local carry = CFrame.new()
-				if anim.leap and rig.abilityDist > 0 then
-					local s = math.clamp(a / anim.leap.land, 0, 1)
-					carry = CFrame.new(0, anim.leap.lift * math.sin(math.pi * s), rig.abilityDist * (1 - smooth(s)))
-				end
-				(rootJ :: any).Transform = carry * CFrame.new(0, -(anim.dip or 0) * w, 0) * CFrame.Angles(0, turn, 0) * (rootJ :: any).Transform
+			-- the leap: from the take-off spot behind (+Z) up and over to here
+			if anim.leap and rig.abilityDist > 0 then
+				local s = math.clamp(a / anim.leap.land, 0, 1)
+				carry = CFrame.new(0, anim.leap.lift * math.sin(math.pi * s), rig.abilityDist * (1 - smooth(s)))
 			end
-			return
 		end
-	end
-
-	-- the swing, if one is playing
-	local pose = base
-	local swingW = 0
-	if rig.swingKind then
+	elseif rig.swingKind then
 		local a = (math.max(now, rig.freezeUntil) - rig.swingAt) / rig.swingTime
 		if a >= 1 then
 			rig.swingKind = nil
 		else
-			local keys = SWINGS[rig.swingKind]
-			pose = sample(keys, a, base)
-			swingW = 1
+			pose = sample(SWINGS[rig.swingKind], math.max(a, 0), base)
+			full = 1
 			local arc = ARCS[rig.swingKind]
 			if arc and not rig.arcDone and a >= arc.at then
 				rig.arcDone = true
@@ -941,50 +715,69 @@ local function stepRig(rig: Rig, dt: number)
 		end
 	end
 
-	local rolling = stepRoll(rig, now)
-	local armW = math.max(rig.stance * 0.85, swingW)
-	if armW < 0.01 or rolling then return end
-	-- life on top of the pose: breathing in the stance, a lean into a run,
-	-- and a recoil when hit
-	do
-		local layered: Pose = table.clone(pose)
-		local function add(key: string, dx: number, dy: number?, dz: number?)
-			local r = layered[key] or ZERO
-			layered[key] = { (r[1] or 0) + dx, (r[2] or 0) + (dy or 0), (r[3] or 0) + (dz or 0) }
-		end
-		local idle = rig.stance * (1 - swingW)
-		if idle > 0.01 then
-			local b = math.sin(now * 2.2) * idle
-			add("rs", 2.5 * b); add("ls", 2 * b); add("neck", -1.2 * b)
-		end
-		local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root then
-			local v = root.AssemblyLinearVelocity
-			local speed = Vector3.new(v.X, 0, v.Z).Magnitude
-			local lean = math.clamp(speed / 26, 0, 1) * 7 * rig.stance
-			if lean > 0.2 then add("waist", lean); add("neck", -lean * 0.5) end
-		end
+	if not rig.abilityKind and stepRoll(rig, now) then return end
+
+	-- life on top of the pose: breathing in the stance, a lean into a run, and a
+	-- recoil when hit
+	local function add(key: string, dx: number, dy: number?, dz: number?)
+		local r = pose[key] or ZERO
+		pose[key] = { r[1] + dx, r[2] + (dy or 0), r[3] + (dz or 0) }
+	end
+	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	local v = root and root.AssemblyLinearVelocity or Vector3.zero
+	local speed = Vector3.new(v.X, 0, v.Z).Magnitude
+	local idle = rig.stance * (1 - full)
+	if idle > 0.01 then
+		local b = math.sin(now * 2.2) * idle
+		add("rs", 2 * b); add("ls", 2 * b); add("neck", -1.2 * b); add("waist", 0.8 * b)
+	end
+	if full < 1 or rig.swingKind then
+		local lean = math.clamp(speed / 26, 0, 1) * 7 * rig.stance
+		if lean > 0.2 then add("waist", lean); add("neck", -lean * 0.5) end
 		local h = 1 - (now - rig.hurtAt) / 0.28
 		if h > 0 then
 			local k = math.sin(h * math.pi * 0.5)
 			add("waist", -13 * k, 0, 4 * k); add("neck", -10 * k)
 			add("rs", -10 * k); add("ls", -8 * k)
 		end
-		pose = layered
 	end
-	for key in JOINTS do
-		local j = joint(char, key)
-		if not j then continue end
-		local r = pose[key]
-		if not r then continue end
-		local cf = rotOf(r)
-		if ARM[key] then
-			j.Transform = j.Transform:Lerp(cf, armW)
-		elseif r[1] ~= 0 or r[2] ~= 0 or r[3] ~= 0 then
-			-- torso and head: add the lean and twist on top of the walk
-			j.Transform = CFrame.new():Lerp(cf, armW) * j.Transform
+	-- half of a wrist's turn is the forearm's
+	for _, side in { "r", "l" } do
+		local wrist, fore = pose[side .. "w"], pose[side .. "e"]
+		if wrist[2] ~= 0 then
+			pose[side .. "e"] = { fore[1], fore[2], fore[3] + wrist[2] / 2 }
+			pose[side .. "w"] = { wrist[1], wrist[2] / 2, wrist[3] }
 		end
 	end
+
+	local bodyW = math.max(rig.stance, full)
+	local holds = style.hand == "Left" and "l" or "r"
+	for _, key in HeroMoves.ARMS do
+		local j = joint(char, key)
+		-- in the castle only the arm with a big weapon in it is posed
+		local w = math.max(rig.stance * 0.92, full, style.carry and key:sub(1, 1) == holds and 0.92 or 0)
+		if j and w > 0.01 then j.Transform = j.Transform:Lerp(rotOf(pose[key]), w) end
+	end
+	if bodyW > 0.01 then
+		for _, key in HeroMoves.TORSO do
+			local j = joint(char, key)
+			if j then j.Transform = CFrame.new():Lerp(rotOf(pose[key]), bodyW) * j.Transform end
+		end
+		-- the step in a blow: on the spot only, a running hero's legs keep running
+		local still = math.clamp(1 - speed / 7, 0, 1) * bodyW
+		if rig.abilityKind and ABILITY_ANIMS[rig.abilityKind].leap then still = bodyW end
+		if still > 0.01 then
+			for _, key in HeroMoves.LEGS do
+				local j = joint(char, key)
+				if j then j.Transform = CFrame.new():Lerp(rotOf(pose[key]), still) * j.Transform end
+			end
+		end
+		local lower = joint(char, "root")
+		if lower then
+			lower.Transform = carry * CFrame.new(0, -pose.dip * still, 0) * CFrame.Angles(0, spin + rad(pose.turn) * bodyW, 0) * lower.Transform
+		end
+	end
+	reachSecond(rig, pose, bodyW)
 end
 
 local function setup(char: Model)
@@ -997,7 +790,7 @@ local function setup(char: Model)
 	local rig: Rig = {
 		char = char, family = "Sword", swingAt = -math.huge, swingKind = nil, swingTime = 0.4,
 		combo = 0, lastSwing = -math.huge, stance = 0, arcDone = true, abilityKind = nil, abilityAt = -math.huge, abilityDist = 0,
-		rollAt = -math.huge, freezeUntil = -math.huge, hurtAt = -math.huge,
+		rollAt = -math.huge, freezeUntil = -math.huge, hurtAt = -math.huge, aimUntil = -math.huge, aim = 0,
 	}
 	rigs[char] = rig
 	-- a flinch whenever the hero is hurt
@@ -1081,9 +874,10 @@ function EquipmentController:Init(c)
 	Players.PlayerAdded:Connect(watchPlayer)
 
 	RunService.PreSimulation:Connect(function(dt)
+		local now = os.clock()
 		for _, rig in rigs do
 			if rig.char.Parent then
-				stepRig(rig, dt)
+				stepRig(rig, dt, now)
 				HeroBody.follow(rig.char)
 			end
 		end

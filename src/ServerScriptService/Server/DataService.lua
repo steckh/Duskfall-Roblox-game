@@ -18,6 +18,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Quests = require(ReplicatedStorage.Shared.Quests)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local SkillTree = require(ReplicatedStorage.Shared.SkillTree)
+local RetiredHeroes = require(script.Parent.RetiredHeroes)
 
 local DataService = {}
 DataService.__index = DataService
@@ -211,6 +212,8 @@ function DataService:Load(player: Player)
 			profile.QuestProgress[startId] = { progress = 0, completed = false, active = true }
 		end
 	end
+
+	RetiredHeroes.migrate(profile)
 
 	-- heroes that became free later are free for existing profiles too
 	profile.UnlockedClasses = profile.UnlockedClasses or {}

@@ -124,6 +124,9 @@ local function payload(player: Player)
 		local a = Abilities[c.Ability]
 		if a then table.insert(abilities, { id = c.Ability, name = a.Name, from = c.Name, desc = a.Description }) end
 	end
+	-- the old Duelist's own ability, now only learned here
+	local cuts = Abilities.ThousandCuts
+	table.insert(abilities, { id = cuts.Id, name = cuts.Name, from = "Duelist", desc = cuts.Description })
 	return {
 		shards = soul and soul.Shards or 0,
 		echoes = profile.Echoes or 0,

@@ -920,13 +920,12 @@ end
 -- ===== class loot =====
 -- Each hero only finds weapons it can use.
 Weapons.CLASS_FAMILIES = {
-	Warrior = { "Sword", "Mace" },
+	Warrior = { "Sword", "Spear", "Mace" },
 	Mage = { "Tome", "Wand", "Staff" },
 	Ranger = { "Bow", "Crossbow" },
 	Assassin = { "Dagger" },
 	Frostweaver = { "Staff", "Wand" },
 	Berserker = { "Axe", "Mace" },
-	Duelist = { "Spear", "Sword" },
 	Gunslinger = { "Gun", "Crossbow" },
 	Reaper = { "Scythe" },
 	Tempest = { "Wand", "Staff", "Tome" },

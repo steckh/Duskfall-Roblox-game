@@ -42,6 +42,11 @@ local function close(body: any)
 		w.Part0, w.Part1, w.C0, w.Parent = to, b, CFrame.new(at), b
 		b.Parent = body
 	end
+	local hips = body.LowerTorso
+	local waist = hips.WaistRigAttachment.Position
+	for _, x in { -0.13, 0, 0.13 } do
+		fold(hips, waist + Vector3.new(x * hips.Size.X, 0, 0), math.min(hips.Size.X, hips.Size.Z, body.UpperTorso.Size.Z) * 0.5)
+	end
 	for _, s in { "Left", "Right" } do
 		local arm, fore = body[s .. "UpperArm"], body[s .. "LowerArm"]
 		local joint = arm[s .. "Shoulder"]
@@ -52,8 +57,10 @@ local function close(body: any)
 		local d = (to - from).Unit
 		local top = (Vector3.yAxis - d * d.Y).Unit * math.min(arm.Size.Y, arm.Size.Z) * 0.55
 		joint.C0 = CFrame.new(top - down * top) * CFrame.new((s == "Left" and 1 or -1) * 0.04, 0, 0) * made
-		fold(arm, from - d * 0.04 - top * 0.12, arm.Size.Z * 0.56)
+		fold(arm, from - d * 0.04 - top * 0.12, arm.Size.Z * 0.68)
 		fold(fore, fore[s .. "ElbowRigAttachment"].Position, fore.Size.Z * 0.42)
+		local shin = body[s .. "LowerLeg"]
+		fold(shin, shin[s .. "KneeRigAttachment"].Position, math.min(shin.Size.X * 0.6, shin.Size.Z * 0.6, 0.36))
 	end
 end
 

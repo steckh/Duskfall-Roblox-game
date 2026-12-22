@@ -139,7 +139,6 @@ nearest your aim.
 | Assassin | Shadowstep | vanish into smoke and reappear behind the nearest enemy, stabbing for a sure crit that bleeds |
 | Frostweaver | Frost Nova | a slam that bursts rings of ice spikes: enemies freeze for 0.7s and slow 60% |
 | Berserker | Skullsplitter Leap | leap in and crash down, smashing everything nearby; each enemy hit heals 4% (up to 20%) |
-| Duelist | Thousand Cuts | five fast spear thrusts, then a lunge that throws enemies back |
 | Gunslinger | Fan the Hammer | six quick shots fanned across 60°, each passing through one enemy |
 | Reaper | Soul Harvest | a full sweep that pulls enemies in; each soul reaped flies back and heals 3% (up to 18%) |
 | Tempest | Thunderstorm | a storm overhead drops six lightning strikes on nearby enemies, each arcing to another |
@@ -159,7 +158,17 @@ player's gender, so the player chooses. A body without a female model yet wears
 its male one. The bodies are made in Studio and prepared with two tools:
 `tools/bake_hero.lua` fits a generated avatar to the hero skeleton, and
 `tools/dye_hero.lua` marks which pixels are cloth, so one texture takes every
-colour and skin, hair, leather and metal keep theirs.
+colour and skin, hair, leather and metal keep theirs. A third,
+`tools/fist_hands.lua`, bends a copy of each hand round a handle, because the
+generated hands are flat: `HeroBody` shows the fist when something is in it.
+
+**Holding and swinging.** `Client/HeroMoves` has one style for each kind of
+weapon: how it is carried in the castle, held ready in a run, and used. Swords
+cut from both sides and overhead, daggers strike with each hand in turn, axes and
+scythes swing with both hands, spears thrust, bows are drawn and loosed, pistols
+kick, and a Mage raises a hand while the book hangs at the belt. On a weapon
+with a second grip the free arm is worked out from where that grip is, so the
+hand stays on the haft or the string.
 
 **Level-up boons.** Every 2nd level offers three boons (more with the Midas set
 or Avarice), and every 4th offer guarantees one Rare or better. **Every boon
@@ -413,7 +422,7 @@ every hero.
   | Thunderstorm | 10 strikes |
 
 **Paths.** The tree's second page holds each hero's specialisations: three
-each, four for the Mage. A path is walked in three steps for 2, 4 and 6 shards:
+each, four for the Warrior, the Mage and the Assassin. A path is walked in three steps for 2, 4 and 6 shards:
 its **calling** (always on), its **skill** (key R) and its **mastery** (key T).
 A hero can open several paths and change between them for free in the castle;
 one is walked at a time.
@@ -423,6 +432,7 @@ one is walked at a time.
 | Warrior | **Paladin** | Healing and wards are 25% stronger, and you slowly mend wounds in a run. | Holy Light | Consecration |
 | Warrior | **Knight** | +8 armor and 6% less damage taken. | Shield Charge | Bulwark Banner |
 | Warrior | **Warlord** | +10% damage and +6% attack speed. | War Cry | Rain of Swords |
+| Warrior | **Duelist** | +5% critical chance, +4% dodge chance and +6% attack speed. | Riposte | Perfect Lunge |
 | Mage | **Arcanist** | +30 mana, and mana returns 25% faster. | Arcane Barrage | Singularity |
 | Mage | **Necromancer** | Each foe you kill has a 12% chance to rise as a skeleton that fights for you. | Raise Dead | Bone Colossus |
 | Mage | **Warlock** | 10% chance to burn foes on hit, and burning foes take 12% more damage. | Hex of Ruin | Hellgate |
@@ -433,15 +443,13 @@ one is walked at a time.
 | Assassin | **Shadowdancer** | +6% dodge chance, and your roll returns 10% sooner. | Smoke Veil | Shadow Clones |
 | Assassin | **Venomblade** | 15% chance to poison foes on hit. | Poison Flask | Toxic Bloom |
 | Assassin | **Nightblade** | +20% damage to foes below 35% health. | Death Mark | Execution |
+| Assassin | **Bladedancer** | +6% attack speed and +5% move speed. | Blade Dance | Phantom Blades |
 | Frostweaver | **Cryomancer** | +10% ability damage and a 10% chance to chill foes on hit. | Ice Lance | Blizzard |
 | Frostweaver | **Glacier Warden** | +10% health and +5 armor. | Ice Armor | Avalanche |
 | Frostweaver | **Wintercaller** | Your allies hit 25% harder. | Frost Wisps | Heart of Winter |
 | Berserker | **Ravager** | +3% lifesteal and a 10% chance to make foes bleed on hit. | Blood Rage | Carnage |
 | Berserker | **Jarl** | +8% health, and your allies hit 15% harder. | Horn of the North | Hall of Ancestors |
 | Berserker | **Earthshaker** | +12% ability damage. | Fissure | Worldbreaker |
-| Duelist | **Fencer** | +5% critical chance and +4% dodge chance. | Riposte | Perfect Lunge |
-| Duelist | **Bladedancer** | +6% attack speed and +5% move speed. | Blade Dance | Halo of Spears |
-| Duelist | **Spellblade** | 8% chance for hits to arc to nearby foes. | Arcane Edge | Phantom Blades |
 | Gunslinger | **Outlaw** | +8% attack speed and +3% critical chance. | Dead Man's Hand | High Noon |
 | Gunslinger | **Engineer** | Your turrets hit 25% harder. | Sentry Turret | Tesla Tower |
 | Gunslinger | **Demolitionist** | 8% chance for foes you kill to explode. | Dynamite | Carpet Bomb |
@@ -463,8 +471,10 @@ A Soul Rewind (see the store) returns every shard, paths included. Code: `Shared
 (definitions and costs), `Server/SoulService.lua` (shards, geodes, applying
 ranks at run start) and `Client/SoulTreeUI.lua`.
 
-**Heroes.** Five heroes are free from the start: Warrior (sword),
-Mage (tome), Ranger (bow), Berserker (axe) and Duelist (spear). A new player
+**Heroes.** Four heroes are free from the start: Warrior (sword or
+spear), Mage (tome), Ranger (bow) and Berserker (axe). The Duelist, once a hero
+of their own, is now a Warrior path; `Server/RetiredHeroes` moves an old
+profile's Duelist weapons, points and prestige to the Warrior. A new player
 picks one on a full-screen hero select right after the intro; after that, the
 Hub's hero list switches heroes at any time, and the choice is saved. In the
 castle the hero carries the selected class's weapon. Assassin and Frostweaver
@@ -525,7 +535,8 @@ src/
       CollectionUI, HudUI, RunUI, PrestigeUI, PartyUI, RestUI, WeaponBagUI
     InputController              -- attack / roll / interact / ability input
     HeroBody                     -- each hero's modelled body, helm, shoulders
-    EquipmentController          -- held weapon (by family), hero pose
+    EquipmentController          -- held weapon (by family), plays the moves
+    HeroMoves                    -- the moves: stances, attacks, ability poses
                                  -- (swing / guard), slash VFX, carried light
     EnemyAnimator                -- procedural enemy gaits, attack windups,
                                  -- flinch, emerge and death animations

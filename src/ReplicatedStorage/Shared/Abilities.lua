@@ -276,7 +276,7 @@ local Abilities: { [string]: Ability } = {
 			end)
 		end,
 	},
-	-- ===== Duelist =====
+	-- ===== from the Duelist, now a Warrior path; a Grimoire can still teach it =====
 	ThousandCuts = {
 		Id = "ThousandCuts", Name = "Thousand Cuts", Cooldown = 6, ManaCost = 25,
 		Description = "A blur of five spear thrusts where you aim, then a final lunge that throws enemies back.",

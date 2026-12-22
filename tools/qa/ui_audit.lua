@@ -1,0 +1,81 @@
+-- Duskfall QA: finds text that is cut off, things outside the screen and text
+-- that lies over other text, without anyone looking (Studio only; not part of
+-- the game). Returns a function: audit(gui) -> report. Run it on the client
+-- with a screen open:
+--   return require(thisModule)(game.Players.LocalPlayer.PlayerGui.SoulTreeGui)
+type Box = { x0: number, y0: number, x1: number, y1: number }
+
+local function boxOf(o: GuiObject): Box
+	local p, s = o.AbsolutePosition, o.AbsoluteSize
+	return { x0 = p.X, y0 = p.Y, x1 = p.X + s.X, y1 = p.Y + s.Y }
+end
+local function cut(a: Box, b: Box): Box
+	return { x0 = math.max(a.x0, b.x0), y0 = math.max(a.y0, b.y0), x1 = math.min(a.x1, b.x1), y1 = math.min(a.y1, b.y1) }
+end
+local function area(b: Box): number
+	return math.max(0, b.x1 - b.x0) * math.max(0, b.y1 - b.y0)
+end
+
+return function(gui: any): string
+	local out = {}
+	local screen: Box = { x0 = 0, y0 = 0, x1 = gui.AbsoluteSize.X, y1 = gui.AbsoluteSize.Y }
+	if gui.IgnoreGuiInset then
+		local inset = game:GetService("GuiService"):GetGuiInset()
+		screen.y0, screen.y1 = -inset.Y, gui.AbsoluteSize.Y - inset.Y
+	end
+	local function path(o: Instance): string
+		local names = {}
+		while o and o ~= gui and #names < 4 do table.insert(names, 1, o.Name) o = o.Parent :: Instance end
+		return table.concat(names, ".")
+	end
+	local texts = {}
+	-- `clip` is what can be seen of the parent, `scrolls` whether the rest can be
+	-- scrolled to
+	local function walk(o: Instance, clip: Box, scrolls: boolean)
+		for _, c in o:GetChildren() do
+			if not c:IsA("GuiObject") then
+				if c:IsA("Folder") then walk(c, clip, scrolls) end
+				continue
+			end
+			if not c.Visible then continue end
+			local b = boxOf(c)
+			local seen = cut(b, clip)
+			local isText = (c:IsA("TextLabel") or c:IsA("TextButton") or c:IsA("TextBox")) and c.Text ~= "" and c.TextTransparency < 0.9
+			if isText then
+				local t = c :: any
+				if not t.TextFits and t.TextTruncate == Enum.TextTruncate.None then
+					table.insert(out, ("CUT     %s \"%s\" box %dx%d text %dx%d"):format(path(c), t.ContentText:sub(1, 40), c.AbsoluteSize.X, c.AbsoluteSize.Y, t.TextBounds.X, t.TextBounds.Y))
+				elseif not t.TextFits then
+					table.insert(out, ("SHORTENED %s \"%s\""):format(path(c), t.ContentText:sub(1, 40)))
+				end
+				if area(b) > 0 and area(seen) < area(b) * 0.98 and not scrolls then
+					table.insert(out, ("OUTSIDE %s \"%s\" %d%% seen"):format(path(c), t.ContentText:sub(1, 40), area(seen) / area(b) * 100))
+				end
+				-- where the letters themselves are
+				local tb, w, h = t.TextBounds, c.AbsoluteSize.X, c.AbsoluteSize.Y
+				local x = t.TextXAlignment == Enum.TextXAlignment.Left and 0 or (t.TextXAlignment == Enum.TextXAlignment.Right and w - tb.X or (w - tb.X) / 2)
+				local y = t.TextYAlignment == Enum.TextYAlignment.Top and 0 or (t.TextYAlignment == Enum.TextYAlignment.Bottom and h - tb.Y or (h - tb.Y) / 2)
+				local ink = cut({ x0 = b.x0 + x, y0 = b.y0 + y, x1 = b.x0 + x + tb.X, y1 = b.y0 + y + tb.Y }, clip)
+				if area(ink) > 0 then table.insert(texts, { o = c, b = ink, text = t.ContentText }) end
+			elseif c:IsA("GuiButton") and not scrolls and area(b) > 0 and area(cut(b, screen)) < area(b) * 0.98 then
+				table.insert(out, ("OUTSIDE button %s"):format(path(c)))
+			end
+			if c:IsA("GuiButton") and c.Active ~= false and game:GetService("UserInputService").TouchEnabled and area(seen) > 0 and math.min(c.AbsoluteSize.X, c.AbsoluteSize.Y) < 34 then
+				table.insert(out, ("SMALL   %s %dx%d"):format(path(c), c.AbsoluteSize.X, c.AbsoluteSize.Y))
+			end
+			local inside = c.ClipsDescendants and seen or clip
+			walk(c, inside, scrolls or c:IsA("ScrollingFrame"))
+		end
+	end
+	walk(gui, screen, false)
+	for i, a in texts do
+		for j = i + 1, #texts do
+			local b = texts[j]
+			local over = area(cut(a.b, b.b))
+			if over > 0.12 * math.min(area(a.b), area(b.b)) then
+				table.insert(out, ("OVERLAP \"%s\" and \"%s\" (%s, %s)"):format(a.text:sub(1, 30), b.text:sub(1, 30), path(a.o), path(b.o)))
+			end
+		end
+	end
+	return ("%s %dx%d, %d texts, %d remarks\n%s"):format(gui.Name, gui.AbsoluteSize.X, gui.AbsoluteSize.Y, #texts, #out, table.concat(out, "\n", 1, math.min(#out, 60)))
+end

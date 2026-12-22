@@ -537,7 +537,7 @@ return function(kit: any): { [string]: any }
 		end
 	end)
 
-	-- ===== Duelist: Fencer =====
+	-- ===== Warrior: Duelist =====
 	add("Riposte", "Riposte", "shield", 8, 20,
 		"Raise your guard for 1.2s. The next hit does nothing to you, and you answer with a wide critical thrust.", function(ctx)
 		ctx.fx("aura", ctx.root.Position, { time = 1.2, userId = ctx.player.UserId })
@@ -568,31 +568,13 @@ return function(kit: any): { [string]: any }
 			end)
 		end
 	end)
-	-- ===== Duelist: Bladedancer =====
+	-- ===== Assassin: Bladedancer =====
 	add("BladeDance", "Blade Dance", "wing", 14, 35,
-		"Dance for 5s: you move 20% faster, dodge 20% more often, and your spear cuts everything beside you.", function(ctx)
+		"Dance for 5s: you move 20% faster, dodge 20% more often, and your blades cut everything beside you.", function(ctx)
 		ctx.pose("Whirlwind")
 		ctx.buffHero(ctx.me, "BladeDance", { MoveSpeedMult = { mult = 1.2 }, DodgeChance = { add = 0.2 } }, 5)
 		ctx.fx("spin", ctx.root.Position, { radius = 10, time = 5, userId = ctx.player.UserId })
 		ctx.every(5, 0.5, function() hit(ctx, ctx.root.Position, 10, power(ctx) * 0.6, { kb = 4 }) end)
-	end)
-	add("OrbitingSpears", "Halo of Spears", "spikes", 26, 55,
-		"Six spears of light circle you for 6s, then fly outward in every direction.", function(ctx)
-		ctx.pose("Storm")
-		ctx.fx("orbit", ctx.root.Position, { radius = 9, time = 6, count = 6, userId = ctx.player.UserId })
-		ctx.every(6, 0.4, function() hit(ctx, ctx.root.Position, 11, power(ctx) * 0.5, { kb = 6 }) end)
-		ctx.after(6, function()
-			for i = 1, 12 do
-				ctx.shoot(turned(Vector3.zAxis, i * 30), power(ctx) * 1.2, { pierce = 3, speed = 130, range = 45, color = ctx.color })
-			end
-		end)
-	end)
-	-- ===== Duelist: Spellblade =====
-	add("ArcaneEdge", "Arcane Edge", "rune", 14, 35,
-		"Light your spear with magic for 7s: hits deal 20% more, burn, and often arc to other foes.", function(ctx)
-		ctx.pose("Storm")
-		ctx.fx("aura", ctx.root.Position, { time = 7, userId = ctx.player.UserId })
-		ctx.buffHero(ctx.me, "ArcaneEdge", { DamageMult = { mult = 1.2 }, BurnChance = { add = 0.5 }, ChainChance = { add = 0.35 } }, 7)
 	end)
 	add("PhantomBlades", "Phantom Blades", "twin", 20, 50,
 		"Two waves of seven spectral blades fan out ahead of you, passing through everything.", function(ctx)
