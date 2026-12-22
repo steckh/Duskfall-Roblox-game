@@ -1598,10 +1598,37 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	local exitRoom = rooms[exitRoomId]
 	local doorPos = exitRoom.center + Vector3.new(0, 8, 0)
 	local door = part({
-		Name = "ExitDoor", Size = Vector3.new(10, 16, 2), Position = doorPos,
+		Name = "ExitDoor", Size = Vector3.new(10, 16, 0.4), Position = doorPos,
 		Color = CRYSTAL_CORE, Material = Enum.Material.Slate, Transparency = 1, CanCollide = false,
 	})
 	door:SetAttribute("IsExitDoor", true)
+	door.CastShadow = false
+	-- the stone it hangs in. Nothing to bump into: this is the middle of the
+	-- room, and on boss floors the fight goes right through it
+	local function frame(size: Vector3, at: Vector3)
+		part({ Name = "ExitFrame", Size = size, Position = doorPos + at, Color = Color3.fromRGB(74, 68, 70),
+			Material = Enum.Material.Slate, Transparency = 0, CanCollide = false, CanQuery = false, Parent = door })
+	end
+	for _, x in { -6.1, 6.1 } do
+		frame(Vector3.new(2.4, 16.4, 2.8), Vector3.new(x, 0.2, 0))
+		frame(Vector3.new(3.6, 2, 4), Vector3.new(x, -7, 0))
+		frame(Vector3.new(3.2, 1.2, 3.6), Vector3.new(x, 7.8, 0))
+	end
+	frame(Vector3.new(16.4, 2.4, 3.2), Vector3.new(0, 9.6, 0))
+	frame(Vector3.new(3, 3.4, 3.8), Vector3.new(0, 9.8, 0))
+	for _, f in door:GetChildren() do (f :: BasePart).Transparency = 1 end
+	local motes = Instance.new("ParticleEmitter")
+	motes.Name = "Motes"
+	motes.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	motes.Color = ColorSequence.new(CRYSTAL_CORE)
+	motes.LightEmission = 0.8
+	motes.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.35), NumberSequenceKeypoint.new(1, 0) })
+	motes.Lifetime = NumberRange.new(1.6, 2.6)
+	motes.Speed = NumberRange.new(0.6, 1.6)
+	motes.SpreadAngle = Vector2.new(30, 30)
+	motes.Rate = 14
+	motes.Enabled = false
+	motes.Parent = door
 	local dl = Instance.new("PointLight"); dl.Color = CRYSTAL_CORE; dl.Brightness = 4; dl.Range = 40; dl.Enabled = false; dl.Parent = door
 	door.Parent = model
 	exitRoom.exitDoor = door

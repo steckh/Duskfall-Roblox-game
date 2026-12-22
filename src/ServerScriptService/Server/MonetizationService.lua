@@ -291,7 +291,8 @@ local function processReceipt(info): Enum.ProductPurchaseDecision
 		return Enum.ProductPurchaseDecision.NotProcessedYet
 	end
 	-- a profile that can't save would lose the purchase: let Roblox retry later
-	local studio = RunService:IsStudio()
+	-- (Studio plays without saving, unless it runs on a test save)
+	local studio = RunService:IsStudio() and workspace:GetAttribute("QAStore") == nil
 	if not profile._canSave and not studio then return Enum.ProductPurchaseDecision.NotProcessedYet end
 	if not s.Receipts[pid] then
 		unsaved[pid] = true

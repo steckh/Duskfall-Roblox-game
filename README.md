@@ -300,7 +300,7 @@ item is a specific thing at a shown price; nothing is random.
 
 | Item | Kind | Suggested price | What it does |
 |---|---|---|---|
-| Soul Shards 5 / 15 / 40 | Developer Product | 149 / 399 / 899 | Soul Tree currency; bosses and geodes still give shards free |
+| Soul Shards 5 / 15 / 40 | Developer Product | 149 / 399 / 1499 | Soul Tree currency; bosses and geodes still give shards free |
 | Echoes 1,000 / 3,000 / 8,000 | Developer Product | 49 / 129 / 299 | Castle currency |
 | Phoenix Feather ×1 / ×5 | Developer Product | 25 / 99 | On a killing blow, rise at half health; at most one per run; auto-use can be switched off |
 | Descent Key ×1 / ×5 | Developer Product | 49 / 199 | Start a run on the floor after a boss you've already reached (6, 11, 16…), with matching levels, boons and gold; not in the Daily Descent |
@@ -359,7 +359,9 @@ never re-lights anything the server switched off.
 hide. In a run on touch the HUD drops the quest list and the keyboard skill
 bar (the touch buttons show the skill, roll and their cooldowns).
 
-**QA.** `tools/qa/soak.lua` plays real runs on the server through every room
+**QA.** `tools/qa/receipts.lua` checks Robux purchases with pretend receipts
+(failed saves, repeats), `tools/qa/bot_server.lua` plays unprotected runs to
+judge the balance, and `tools/qa/soak.lua` plays real runs on the server through every room
 type, boss and descent, and reports errors and instance leaks. Run it before
 publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 `bot_client.lua` are a bot that really fights, to see how hard floors are.

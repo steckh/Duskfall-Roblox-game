@@ -132,7 +132,11 @@ for _, classId in CLASSES do
 	for f = 1, FLOORS do
 		st = RM:GetRunState(p)
 		if not st or not st.Alive then log(classId .. " f" .. f .. ": run gone"); stuck = true; break end
+		-- a floor is built over several frames: wait for it
+		local tBuild = os.clock()
+		while not st.Floor_ and os.clock() - tBuild < 15 do task.wait(0.1) end
 		local fd = st.Floor_
+		if not fd then log(classId .. " f" .. f .. ": FLOOR NEVER BUILT"); stuck = true; break end
 		local floorNow = st.Floor
 		local specials = {}
 		-- visit every room in order, nearest unvisited first

@@ -5,7 +5,7 @@
 --
 -- Use: set the workspace attribute QAStore (test saves), paste this into a
 -- Script in ServerScriptService and bot_client.lua into a LocalScript in
--- PlayerGui while playing. Read the workspace attribute "BotLog".
+-- PlayerScripts while playing (PlayerGui is emptied when the hero respawns). Read the workspace attribute "BotLog".
 -- BotClasses "Warrior,Mage" and BotFloors 6 narrow it.
 local SSS = game.ServerScriptService.Server
 local RM = require(SSS.RunManager)
@@ -24,6 +24,22 @@ local p = game.Players:GetPlayers()[1]
 local prof = DS:Get(p)
 for _, id in CLASSES do prof.UnlockedClasses[id] = true end
 prof.TutorialDone = true; prof.HeroPicked = true; prof.SeenIntro = true
+-- BotXP "40,54,1.4" tries another level curve; BotMeta 0.5 plays an account
+-- with half of every permanent upgrade
+local xp = workspace:GetAttribute("BotXP")
+if xp then
+	local G = require(game.ReplicatedStorage.Shared.GameConfig)
+	local v = xp:split(",")
+	G.BaseXPToLevel, G.XPCurveScale, G.XPCurvePower = tonumber(v[1]), tonumber(v[2]), tonumber(v[3])
+	log("xp curve " .. xp .. ", level 5 takes " .. G.GetXPToLevel(5))
+end
+local meta = workspace:GetAttribute("BotMeta")
+if meta then
+	prof.MetaLevels = prof.MetaLevels or {}
+	for _, up in require(game.ReplicatedStorage.Shared.MetaShop).getOrdered() do
+		prof.MetaLevels[up.Id] = math.floor(up.MaxLevel * meta)
+	end
+end
 -- BotPath 1, 2, 3 (4): every hero walks that path of theirs to mastery
 local Paths = require(game.ReplicatedStorage.Shared.Paths)
 local pathNo = workspace:GetAttribute("BotPath")
@@ -69,7 +85,10 @@ for _, classId in CLASSES do
 	for _ = 1, FLOORS do
 		local st = RM:GetRunState(p)
 		if not st then over = "no run" break end
+		local tBuild = os.clock()
+		while not st.Floor_ and os.clock() - tBuild < 15 do task.wait(0.1) end
 		local floor, fd, t0 = st.Floor, st.Floor_, os.clock()
+		if not fd then over = "floor never built" break end
 		lost = 0
 		local slowest = 0
 		while not over do

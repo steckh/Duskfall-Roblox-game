@@ -29,6 +29,17 @@ local services
 local active: { [Player]: any } = {}
 
 -- the heroes on this floor right now
+-- the exit gate appears with its room: a dim veil until the way is open
+local function lightExit(door: BasePart, open: boolean)
+	door.Material = Enum.Material.Neon
+	door.Transparency = open and 0.45 or 0.8
+	for _, d in door:GetChildren() do
+		if d:IsA("BasePart") then d.Transparency = 0
+		elseif d:IsA("PointLight") then d.Enabled = true
+		elseif d:IsA("ParticleEmitter") then d.Enabled = open end
+	end
+end
+
 local function folks(st): { Player }
 	local out = {}
 	for p, s in active do
@@ -187,7 +198,7 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 			-- the prize says it all
 		elseif room.isExit then
 			-- light the exit door fully + tell client it's usable
-			if room.exitDoor then room.exitDoor.Transparency = 0 end
+			if room.exitDoor then lightExit(room.exitDoor, true) end
 			tellAll(st, { text = "The exit is open. Step through the door.", rarity = "Rare" })
 		else
 			tellAll(st, { text = "Room cleared!", rarity = "Uncommon" })
@@ -382,10 +393,7 @@ local function enterRoom(player: Player, st, room)
 	-- combat room: seal + spawn enemies
 	-- if this is the exit room, reveal its door now (player has discovered it)
 	if room.isExit and room.exitDoor then
-		room.exitDoor.Transparency = 0.25
-		room.exitDoor.Material = Enum.Material.Neon
-		local dl = room.exitDoor:FindFirstChildOfClass("PointLight")
-		if dl then dl.Enabled = true end
+		lightExit(room.exitDoor, false)
 	end
 	gather(player, st, room)
 	sealRoom(room)
