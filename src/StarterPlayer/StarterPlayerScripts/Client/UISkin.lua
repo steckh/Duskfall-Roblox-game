@@ -58,10 +58,10 @@ function UISkin.Init()
 			local open = menuOpen(pg) or UIKit.anyOpen()
 			local rogue = pg:FindFirstChild("RogueUI")
 			local hud = rogue and rogue:FindFirstChild("HUD") :: GuiObject?
-			local list = not open and not (hud ~= nil and hud.Visible)
-			if list ~= listShown then
+			-- Roblox's player list also lies over the intro's Skip button and takes its clicks
+			local list = not open and not (hud ~= nil and hud.Visible) and not pg:FindFirstChild("IntroGui")
+			if list ~= listShown and pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, list) end) then
 				listShown = list
-				pcall(function() StarterGui:SetCoreGuiEnabled(Enum.CoreGuiType.PlayerList, list) end)
 			end
 			local size = open and BLUR or 0
 			if size ~= want then
