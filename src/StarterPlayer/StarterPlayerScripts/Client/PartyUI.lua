@@ -331,7 +331,7 @@ local function updateRows()
 		local class = classOf(r.id)
 		r.class.Text = class and class.Name or ""
 		r.class.TextColor3 = class and class.Color or COL.dim
-		r.status.Text = down and "Down" or floor == nil and "in the castle" or not here and ("Floor " .. tostring(floor)) or ""
+		r.status.Text = down and "Down" or floor == nil and "between runs" or not here and ("Floor " .. tostring(floor)) or ""
 		r.status.TextColor3 = down and COL.bad or COL.dim
 		r.track.Visible = here and not down
 		if here then

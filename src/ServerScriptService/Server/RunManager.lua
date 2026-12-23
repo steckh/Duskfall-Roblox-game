@@ -917,6 +917,8 @@ function RunManager:EndRun(player: Player, reason: string)
 	runState.Alive = false
 	if runState._diedConn then runState._diedConn:Disconnect() end
 	local profile = services.DataService:Get(player)
+	-- the last foe to land a blow slew the hero only if they died of it
+	local killer = reason == "death" and runState.LastHitBy or nil
 	local echoes = 0
 	if profile then
 		echoes = echoesFor(runState)
@@ -943,7 +945,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		profile.TotalRuns = (profile.TotalRuns or 0) + 1
 		profile.LastRun = {
 			floor = runState.Floor, class = runState.ClassId, reason = reason,
-			killedBy = runState.LastHitBy, byBoss = runState.LastHitBoss,
+			killedBy = killer, byBoss = killer ~= nil and runState.LastHitBoss,
 			newBest = runState.Floor > (runState.StartBest or 0) and (profile.TotalRuns or 0) > 1,
 			kills = runState.Kills or 0, gear = runState.GearFound or 0, heat = runState.Heat or 0,
 		}
@@ -958,12 +960,14 @@ function RunManager:EndRun(player: Player, reason: string)
 		gold = runState.Gold, echoes = echoes, seed = runState.Seed,
 		reason = reason, gearFound = runState.GearFound or 0, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
 		boons = runState.UpgradeStacks, classId = runState.ClassId,
-		killedBy = reason ~= "victory" and runState.LastHitBy or nil,
+		killedBy = killer,
 		won = runState.Won == true,
 		kills = runState.Kills or 0, seconds = playedFor(runState),
 		newBest = runState.Floor > (runState.StartBest or 0) and (runState.StartBest or 0) > 0,
 		prevBest = runState.StartBest or 0,
 		prestige = reason == "prestige" and runState.NewPrestige or nil,
+		-- where the way out leads: a lair once floor 10 is cleared, else the castle
+		home = profile and services.SanctuaryService and services.SanctuaryService.NAMES[services.SanctuaryService.homeBand(profile)] or nil,
 	})
 	runs[player] = nil
 	services.DataService:Save(player)

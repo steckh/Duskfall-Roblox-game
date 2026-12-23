@@ -64,7 +64,8 @@ local function watchCharacter(char: Model)
 	zoomed = false
 	local last = hum.Health
 	hum.HealthChanged:Connect(function(h)
-		if h < last - 0.5 and h > 0 then
+		-- (at most two a second, so a swarm can't make the screen strobe)
+		if h < last - 0.5 and h > 0 and os.clock() - flashStart > 0.5 then
 			flashStart = os.clock()
 			flashUntil = flashStart + 0.3
 		end

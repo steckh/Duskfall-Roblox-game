@@ -98,8 +98,13 @@ local function cameraKick(strength: number)
 	kick = r.Unit * strength
 end
 
+-- Never more than two a second, however fast the blows land: a strobing screen
+-- hides the fight and is unsafe for some eyes.
+local FLASH_GAP = 0.5
+local nextFlash = 0
 local function flashScreen(color: Color3, transparency: number)
-	if not ctx.flashFrame then return end
+	if not ctx.flashFrame or os.clock() < nextFlash then return end
+	nextFlash = os.clock() + FLASH_GAP
 	ctx.flashFrame.BackgroundColor3 = color
 	ctx.flashFrame.BackgroundTransparency = transparency
 	TweenService:Create(ctx.flashFrame, TweenInfo.new(0.35), { BackgroundTransparency = 1 }):Play()
@@ -124,7 +129,7 @@ function CombatFeedback:Handle(d)
 			floatingNumber(d.position, "EVADE", Color3.fromRGB(170, 230, 255), false)
 		end
 	elseif d.kind == "hurt" then
-		flashScreen(Color3.fromRGB(180, 30, 30), 0.55)
+		flashScreen(Color3.fromRGB(180, 30, 30), 0.86) -- a tint: the edges (VitalsFX) say the rest
 		cameraKick(0.45)
 	elseif d.kind == "dodge" then
 		if d.position then
@@ -135,7 +140,7 @@ function CombatFeedback:Handle(d)
 			floatingNumber(d.position, d.text or "WARDED", Color3.fromRGB(190, 220, 255), false)
 		end
 	elseif d.kind == "critflash" then
-		flashScreen(Color3.fromRGB(255, 220, 90), 0.75)
+		flashScreen(Color3.fromRGB(255, 220, 90), 0.92)
 	elseif d.kind == "pickup" then
 		if d.position then
 			-- a little ring of light where it was collected

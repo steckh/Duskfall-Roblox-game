@@ -341,6 +341,9 @@ function RunUI.ShowEnding(d: any)
 		sub = ("%s gives up this descent and rises for good.%s"):format(name, d.won and " The Nightmare is slain." or "")
 	elseif d.reason == "victory" then
 		title, color, sub = "Victory", COL.good, name .. " walks out into the light."
+	elseif d.reason == "abandoned" then
+		title, color = "Run given up", COL.gold
+		sub = name .. " turns back." .. (d.won and " The victory still counts." or "")
 	elseif d.won then
 		title, color = "Fallen beyond the Dusk", COL.good
 		sub = name .. (d.killedBy and ", slain by " .. d.killedBy or "") .. ". The victory still counts."
@@ -350,6 +353,7 @@ function RunUI.ShowEnding(d: any)
 	end
 	ending.title.Text = title
 	ending.title.TextColor3 = color
+	refs.endOut.Text = "To " .. (d.home or "the castle"):gsub("^The ", "the ")
 	refs.endSub.Text = sub
 	refs.endRecord.Text = d.newBest and ("New record: deeper than floor %d."):format(d.prevBest or 0) or ""
 	refs.tile_floor.Text = tostring(d.floor or 0)
@@ -497,11 +501,12 @@ function RunUI.Init(shared: any)
 	refs.endBoons = UIKit.scroll(ending.body, UDim2.fromOffset(0, 178), UDim2.new(1, 0, 1, -178 - 64), create("UIGridLayout", {
 		CellSize = UDim2.fromOffset(40, 40), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder,
 	}))
-	-- after a run the way out is the castle only (no straight-back-in restart)
+	-- after a run the way out is home only (no straight-back-in restart)
 	local out = UIKit.button(ending.body, "To the castle", "primary", UDim2.new(0.6, 0, 0, 52), UDim2.new(0.2, 0, 1, -52), function()
 		ending:close()
 		Net:Get(Net.Names.RespawnChoice):FireServer("castle")
 	end)
+	refs.endOut = out
 	ending.first = function() return out end
 end
 

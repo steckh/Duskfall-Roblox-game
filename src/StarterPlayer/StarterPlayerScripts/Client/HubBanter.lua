@@ -48,13 +48,19 @@ local function runKey(r): string?
 end
 
 local function aboutRun(r): string
+	if r.reason == "victory" then
+		return pick({
+			"You put the Nightmare down? Then the dark owes us both a drink.",
+			"I saw the light come up the stairs before you did. Well fought, hero.",
+		})
+	end
 	if r.newBest then
 		return pick({
 			("Floor %d! Deeper than you've ever been. The anvil's been ringing for you."):format(r.floor),
 			("Floor %d. They'll be telling that one at the tables tonight."):format(r.floor),
 		})
 	end
-	if r.reason == "leave" then
+	if r.reason == "leave" or r.reason == "abandoned" then
 		return "Back early? Knowing when to turn around is its own kind of courage."
 	end
 	if r.killedBy and r.byBoss then
