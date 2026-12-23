@@ -514,6 +514,11 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	-- workspace, so moving only the root would leave the visual mesh behind
 	model:PivotTo(CFrame.new(position + Vector3.new(0, def.Size.Y, 0)))
 	model.Parent = workspace.Enemies
+	-- the server moves every foe. Left to itself Roblox hands one to the hero
+	-- beside it, whose device could then hold it still or throw it about
+	if model.PrimaryPart and model.PrimaryPart:CanSetNetworkOwnership() then
+		model.PrimaryPart:SetNetworkOwner(nil)
+	end
 	CollectionService:AddTag(model, "Enemy")
 	aliveCount += 1
 

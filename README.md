@@ -357,6 +357,11 @@ in those scenes on only near the camera (fewer, and at most 18 lights, on low
 graphics or phones), turns the Hub's off while you're in the dungeon, and
 never re-lights anything the server switched off.
 
+- `tools/thin_mesh.lua` cut the generated props, castle pieces and foes from
+  6,000-10,000 triangles each to 300-5,000, so a floor holds about 50,000 to
+  180,000 instead of 0.7 to 2.4 million. The full ones are kept in
+  `ServerStorage.FullMeshes`. Run new generated props through it too.
+- `tools/rocks.lua` makes the cave's stone (Spike 56 triangles, Rock 80).
 - A floor is built in slices of about 8 ms a frame, and the old one stays under
   the heroes' feet until the new one is whole.
 - Effects and shots are only sent to heroes within 450 studs (each run stands on

@@ -323,8 +323,10 @@ function RunUI.CloseEnding()
 end
 
 function RunUI.ShowEnding(d: any)
-	-- a run can end mid level-up: drop the unanswered choice
+	-- a run can end mid level-up: drop the unanswered choice, at once, so it
+	-- doesn't show behind the summary
 	RunUI.CloseBoons()
+	boons.overlay.Visible = false
 	RunUI.CloseDawn()
 	PrestigeUI.Close()
 	shop:close()

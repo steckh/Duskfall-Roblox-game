@@ -11,9 +11,11 @@
 -- rooms). RunManager owns the floorData and calls StartFloor / Stop / Leave;
 -- this controller drives the per-room state machine.
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
 
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -40,7 +42,10 @@ local function lightExit(door: BasePart, open: boolean)
 	end
 	door.Material = open and Enum.Material.Neon or Enum.Material.Rock
 	door.Color = open and glow :: Color3 or Color3.fromRGB(54, 60, 72)
-	door.Transparency = open and 0.45 or 0
+	door.Transparency = 0
+	if open then -- the stone flares up, then thins to a veil
+		TweenService:Create(door, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 0.45 }):Play()
+	end
 	for _, d in door:GetChildren() do
 		if d:IsA("BasePart") then d.Transparency = 0
 		elseif d:IsA("PointLight") then d.Enabled = open
@@ -88,6 +93,9 @@ end
 local BARRIER_HEIGHT = 38
 local DOOR_WIDTH = 16
 local LOOK_EVERY = 1 / 20 -- seconds between checks of where a run's heroes stand
+local TEND_EVERY = 1      -- seconds between checks of where a fight's foes are
+local GONE_AFTER = 4      -- a fight with no foe left alive this long is over
+local STRAY = 10          -- studs outside its room before a foe is fetched back
 
 function RoomController:Init(s)
 	services = s
@@ -103,7 +111,6 @@ local GATE_RISE_TIME = 0.5
 local showPreviews: (Player, any, any) -> () -- defined with the door previews below
 
 local function sealRoom(room)
-	local TweenService = game:GetService("TweenService")
 	for _, dw in room.doorways do
 		local c = room.doorCenters[dw.dir]
 		if not c then continue end
@@ -130,7 +137,6 @@ local function sealRoom(room)
 end
 
 local function unsealRoom(room)
-	local TweenService = game:GetService("TweenService")
 	for _, g in room.barriers do
 		if g and g.Parent then
 			local downPos = g.Position - Vector3.new(0, BARRIER_HEIGHT, 0)
@@ -201,6 +207,35 @@ function RoomController:AddToRoom(player: Player, roomId: number, n: number)
 	room.enemyCount = (room.enemyCount or 0) + n
 end
 
+-- a room's fight is won: open its doors, pay out, and say what is left
+local function clearRoom(player: Player, st, room)
+	room.cleared = true
+	services.ArgusTargeting:Finish(st.runId, room.id)
+	unsealRoom(room)
+	showPreviews(player, st, room)
+	task.delay(0.6, function()
+		for _, p in folks(st) do services.DropService:CollectGold(p) end
+	end)
+	local trial = room.trial
+	room.trial = nil
+	for _, p in folks(st) do
+		if services.Analytics then services.Analytics:RoomCleared(p) end
+		if trial then services.SpecialRooms:TrialReward(p, room) end
+	end
+	if room.isExit then
+		-- the rooms still to do show on the map, so nobody hunts for them
+		for _, other in st.floorData.rooms do other.known = true end
+	end
+	if openWayDown(st) or trial then
+		-- that, or the trial's prize, says it all
+	elseif room.isExit then
+		tellAll(st, { text = ("The way down stays sealed. %s left to clear."):format(roomsText(roomsLeft(st))), rarity = "Rare" })
+	else
+		tellAll(st, { text = ("Room cleared! %s to go."):format(roomsText(roomsLeft(st))), rarity = "Uncommon" })
+	end
+	pushAll(st)
+end
+
 -- called when an enemy assigned to a room dies (RunManager forwards this)
 function RoomController:OnEnemyDied(player: Player, enemy: Model)
 	local st = active[player]
@@ -211,32 +246,40 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 	if not room or room.cleared then return end
 
 	room.enemyCount = math.max(0, (room.enemyCount or 1) - 1)
-	if room.enemyCount <= 0 then
-		room.cleared = true
-		services.ArgusTargeting:Finish(st.runId, room.id)
-		unsealRoom(room)
-		showPreviews(player, st, room)
-		task.delay(0.6, function()
-			for _, p in folks(st) do services.DropService:CollectGold(p) end
-		end)
-		local trial = room.trial
-		room.trial = nil
-		for _, p in folks(st) do
-			if services.Analytics then services.Analytics:RoomCleared(p) end
-			if trial then services.SpecialRooms:TrialReward(p, room) end
+	if room.enemyCount <= 0 then clearRoom(player, st, room) end
+end
+
+-- Every room has to be cleared, so no foe may be lost where nobody can reach it:
+-- one that fell through the floor or was knocked through a wall comes back, and a
+-- fight whose foes have all vanished without dying ends by itself.
+local function tendFoes(player: Player, st, room)
+	local now = os.clock()
+	if now < (room.tendAt or 0) then return end
+	room.tendAt = now + TEND_EVERY
+	local alive = 0
+	for _, foe in CollectionService:GetTagged("Enemy") do
+		if foe:GetAttribute("RunOwnerUserId") ~= st.runId or foe:GetAttribute("RoomId") ~= room.id then continue end
+		local hum, body = foe:FindFirstChildOfClass("Humanoid"), foe.PrimaryPart
+		if not hum or hum.Health <= 0 or not body then continue end
+		alive += 1
+		local at = body.Position
+		if at.Y < room.center.Y - 12
+			or at.X < room.triggerMin.X - STRAY or at.X > room.triggerMax.X + STRAY
+			or at.Z < room.triggerMin.Z - STRAY or at.Z > room.triggerMax.Z + STRAY then
+			local spot = room.spawnPoints[math.random(1, #room.spawnPoints)] or room.center
+			foe:PivotTo(CFrame.new(spot + Vector3.new(0, body.Size.Y / 2 + 4, 0)))
+			body.AssemblyLinearVelocity = Vector3.zero
 		end
-		if room.isExit then
-			-- the rooms still to do show on the map, so nobody hunts for them
-			for _, other in st.floorData.rooms do other.known = true end
-		end
-		if openWayDown(st) or trial then
-			-- that, or the trial's prize, says it all
-		elseif room.isExit then
-			tellAll(st, { text = ("The way down stays sealed. %s left to clear."):format(roomsText(roomsLeft(st))), rarity = "Rare" })
-		else
-			tellAll(st, { text = ("Room cleared! %s to go."):format(roomsText(roomsLeft(st))), rarity = "Uncommon" })
-		end
-		pushAll(st)
+	end
+	if alive > 0 or (room.enemyCount or 0) <= 0 then
+		room.goneSince = nil
+	elseif not room.goneSince then
+		room.goneSince = now
+	elseif now - room.goneSince > GONE_AFTER then
+		warn(("[RoomController] floor %d room %s: %d foes vanished; room cleared"):format(st.floor, tostring(room.id), room.enemyCount))
+		room.goneSince = nil
+		room.enemyCount = 0
+		clearRoom(player, st, room)
 	end
 end
 
@@ -470,14 +513,18 @@ end
 -- main tick: room entry and the exit door, for each hero on the floor
 local function tick(st)
 	local exitRoom = st.floorData.rooms[st.floorData.exitRoomId]
-	local fight, left = false, 0
+	local fight, left = nil, 0
 	for _, room in st.floorData.rooms do
 		if room.cleared then continue end
 		left += 1
-		if room.entered then fight = true end
+		if room.entered then fight = room end
+	end
+	if fight then
+		local one = folks(st)[1]
+		if one then tendFoes(one, st, fight) end
 	end
 	for _, player in folks(st) do
-		services.RunManager:SetTravelling(player, not fight)
+		services.RunManager:SetTravelling(player, fight == nil)
 		if active[player] ~= st then return end -- the floor changed under us
 		local root = Util.getRoot(player.Character)
 		if not root then continue end

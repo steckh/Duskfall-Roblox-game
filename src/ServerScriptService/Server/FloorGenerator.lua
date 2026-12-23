@@ -181,6 +181,22 @@ local function beam(model: Model, a: Vector3, b: Vector3, thick: number, color: 
 	return p
 end
 
+-- a stone of the cave: the Spike or Rock mesh (see tools/rocks.lua) where it is
+-- there, else the plain part it stands in for. `turn` tips the mesh over.
+local function stone(kind: string, props: any, turn: CFrame?): BasePart
+	local t = propTemplate(kind)
+	if not (t and t:IsA("MeshPart")) then return part(props) end
+	local m = t:Clone()
+	m.Anchored = true
+	m.CanCollide = true
+	for k, v in props do
+		if k ~= "Shape" then (m :: any)[k] = v end
+	end
+	stoneVariant(m)
+	if turn then m.CFrame *= turn end
+	return m
+end
+
 -- a small iron lantern; lit ones carry a flame core and a warm light
 local function buildLantern(model: Model, pos: Vector3, lit: boolean)
 	local mesh = propMesh("Lantern", CFrame.new(pos - Vector3.new(0, 0.9, 0)), 1.8)
@@ -381,10 +397,10 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 	-- stalactites: cleared out of the worked mine, thick in the wild caves
 	for _ = 1, math.floor((10 + floor) * (0.3 + 0.7 * W)) do
 		local len = rng:Int(6, 14)
-		part({ Name = "Stalactite", Size = Vector3.new(rng:Int(2, 5), len, rng:Int(2, 5)),
+		stone("Spike", { Name = "Stalactite", Size = Vector3.new(rng:Int(2, 5), len, rng:Int(2, 5)),
 			Position = center + Vector3.new(rng:Int(-half + 8, half - 8), CEIL_HEIGHT - len / 2 - 1, rng:Int(-half + 8, half - 8)),
 			Color = STONE_MID, Material = Enum.Material.Rock, CanCollide = false,
-			Orientation = Vector3.new(rng:Int(-6, 6), 0, rng:Int(-6, 6)) }).Parent = model
+			Orientation = Vector3.new(rng:Int(-6, 6), 0, rng:Int(-6, 6)) }, CFrame.Angles(math.pi, len, 0)).Parent = model
 	end
 
 	-- stalagmites + boulders
@@ -393,15 +409,15 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 		if math.abs(px) < 10 and math.abs(pz) < 10 then continue end
 		if rng:Chance(0.5) then
 			local h = rng:Int(8, 18)
-			part({ Name = "Stalagmite", Size = Vector3.new(rng:Int(3, 6), h, rng:Int(3, 6)),
+			stone("Spike", { Name = "Stalagmite", Size = Vector3.new(rng:Int(3, 6), h, rng:Int(3, 6)),
 				Position = center + Vector3.new(px, h / 2 + 1.5, pz), Color = STONE_LIGHT,
 				Material = Enum.Material.Rock, Orientation = Vector3.new(rng:Int(-5,5), rng:Int(0,360), rng:Int(-5,5)) }).Parent = model
 		else
 			for _ = 1, rng:Int(2, 3) do
 				local r = rng:Int(3, 6)
-				part({ Name = "Boulder", Shape = Enum.PartType.Ball, Size = Vector3.new(r, r, r),
+				stone("Rock", { Name = "Boulder", Shape = Enum.PartType.Ball, Size = Vector3.new(r, r, r),
 					Position = center + Vector3.new(px + rng:Int(-4,4), r/2 + 1.5, pz + rng:Int(-4,4)),
-					Color = rng:Chance(0.5) and STONE_DARK or STONE_MID, Material = Enum.Material.Slate }).Parent = model
+					Color = rng:Chance(0.5) and STONE_DARK or STONE_MID, Material = Enum.Material.Slate }, CFrame.Angles(0, px + r, 0)).Parent = model
 			end
 		end
 	end
@@ -1637,6 +1653,13 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	-- on flagstones and rubble. Whatever lies low on the floor lets them through;
 	-- heroes still step on it (see EnemyService:Init).
 	local ground = origin.Y + 1.5
+	-- nothing hangs or stands in front of the way out
+	for _, d in model:GetChildren() do
+		if (d.Name == "Stalactite" or d.Name == "Stalagmite" or d.Name == "Boulder") and d:IsA("BasePart")
+			and ((d.Position - doorPos) * Vector3.new(1, 0, 1)).Magnitude < 13 then
+			d:Destroy()
+		end
+	end
 	for i, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			if d.CanCollide then
