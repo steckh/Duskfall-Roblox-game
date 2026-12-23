@@ -7,7 +7,8 @@ local CS = game:GetService("CollectionService")
 local Remotes = RS:WaitForChild("Remotes")
 local player = game.Players.LocalPlayer
 local UI = require(player.PlayerScripts.Client.RunUI)
-local RANGED = { Mage = true, Ranger = true, Frostweaver = true, Tempest = true }
+-- (the Frostweaver's staff bursts around the hero, 14 studs: it fights up close)
+local RANGED = { Mage = true, Ranger = true, Tempest = true, Gunslinger = true }
 
 Remotes.ShowUpgradeChoices.OnClientEvent:Connect(function(d)
 	task.wait(1)

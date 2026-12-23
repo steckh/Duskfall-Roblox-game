@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
+local ProximityPromptService = game:GetService("ProximityPromptService")
 local SoundService = game:GetService("SoundService")
 local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
@@ -125,6 +126,8 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 	local mainUI = pgui:FindFirstChild("RogueUI") :: ScreenGui?
 	local wasEnabled = mainUI and mainUI.Enabled
 	if mainUI then mainUI.Enabled = false end
+	-- no "Use" prompts from the castle floating over the film
+	ProximityPromptService.Enabled = false
 	if ctx and ctx.audio then ctx.audio:SetDuck(0.35) end
 
 	-- letterbox, subtitles, fade and skip
@@ -276,6 +279,7 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 	tween(fade, 0.8, { BackgroundTransparency = 1 })
 	task.delay(0.9, function() gui:Destroy() end)
 	if mainUI then mainUI.Enabled = wasEnabled == true end
+	ProximityPromptService.Enabled = true
 	if ctx and ctx.audio then ctx.audio:SetDuck(1) end
 	playing = false
 	if onDone then onDone() end

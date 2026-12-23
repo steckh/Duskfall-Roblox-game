@@ -108,7 +108,7 @@ local function payload(runState, shelf)
 			for k, v in d do item[k] = v end
 		elseif e.kind == "weapon" then
 			local w = Weapons[e.id]
-			local diff = math.floor(Weapons.dps(e.id) - Weapons.dps(runState.WeaponId) + 0.5)
+			local diff = math.floor(Weapons.dps(e.id) + 0.5) - math.floor(Weapons.dps(runState.WeaponId) + 0.5) -- as the card counts it
 			item.id = e.id
 			item.name = w.Name
 			item.rarity = w.Rarity

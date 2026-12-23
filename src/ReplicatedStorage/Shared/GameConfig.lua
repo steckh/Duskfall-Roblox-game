@@ -120,6 +120,13 @@ function GameConfig.RoomRewardScale(floor: number): number
 	return 7 / ((lo + hi) / 2)
 end
 
+-- the fewest foes in a fight (up to 3 more turn up): 3 on floor 1, 5 on floor 4,
+-- 7 on floor 7, 11 on floor 10. It was a straight line, which with new and
+-- harder foes on the same floors made floor 4 a wall no upgrade got past.
+function GameConfig.RoomFoes(floor: number): number
+	return 3 + math.floor(0.45 * floor + 0.035 * floor * floor)
+end
+
 -- ===== stat ceilings (RunManager:DeriveStats) =====
 GameConfig.MoveSpeedCap = 1.4     -- x base move speed
 -- with no fight on, heroes jog: rooms are a walk apart, and that walk should be short
