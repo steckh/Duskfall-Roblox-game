@@ -193,7 +193,7 @@ function MonetizationService:HandleAction(player: Player, action)
 	elseif op == "ability" then
 		if not MonetizationService:OwnsPass(player, "Grimoire") then return end
 		if services.RunManager:GetRunState(player) then
-			notify(player, "Choose abilities in the castle, between runs.", "Common")
+			notify(player, "Choose abilities between runs.", "Common")
 			return
 		end
 		local classId = services.RunManager:GetSelectedClass(player)

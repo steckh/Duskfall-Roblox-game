@@ -249,7 +249,7 @@ local function showDetail(d)
 		local got = d.abilityRank >= i
 		detailHead(({ "burst", "rune", "crown" })[i] or "star", hc, r.name, ("%s  ·  rank %d of 3"):format(d.abilityName, i))
 		detailBody(r.text ~= "" and r.text or "Awakens this ability.")
-		detailBody("Ranks belong to this hero. Switch heroes in the castle to rank theirs.", COL.dim, "small")
+		detailBody("Ranks belong to this hero. Switch heroes to rank theirs.", COL.dim, "small")
 		if got then
 			detailButton("Ranked", false)
 		elseif d.abilityRank + 1 == i then
@@ -294,7 +294,7 @@ local function showDetail(d)
 			detailHead("star", hc, "Paths", ("What %s becomes"):format(d.className))
 		end
 		detailBody("Each path is its own way to play this hero: a calling that is always on, then two abilities no one else has.")
-		detailBody(("%d paths for %s. Paths you open are kept, and you can change between them in the castle."):format(#d.paths, d.className), COL.dim, "small")
+		detailBody(("%d paths for %s. Paths you open are kept, and you can switch paths between runs."):format(#d.paths, d.className), COL.dim, "small")
 		if page == "tree" then
 			detailButton("See the paths", true, function() SoulTreeUI:_page("paths") end)
 		end

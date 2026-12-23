@@ -53,7 +53,7 @@ function RestUI:ShowRest(d)
 	local up = d.prestige and UIKit.TOUCH + 8 or 0
 	local words = UIKit.scroll(win.body, UDim2.new(), UDim2.new(1, 0, 1, -64 - up), UIKit.list(10))
 	UIKit.para(words, ("Floor %d is behind you, and the fire has mended you a little."):format(d.floor or 10), "body", 1)
-	UIKit.para(words, ("Keep descending, or save the run and return to <b>%s</b>. It waits for you there, even after you leave the game. Castle upgrades stay locked while it's saved.")
+	UIKit.para(words, ("Keep descending, or save the run and return to <b>%s</b>. It waits for you there, even after you leave the game. Upgrades stay locked while it's saved.")
 		:format(d.lobby or "the lobby"), "body", 2, COL.dim)
 	local go = UIKit.button(win.body, "Keep descending", "primary", UDim2.new(0.5, -6, 0, 52), UDim2.new(0, 0, 1, -52 - up), function()
 		choose("continue")

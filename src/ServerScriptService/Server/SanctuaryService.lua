@@ -347,6 +347,33 @@ local function storeStation(m: Model, f: CFrame, col: Color3): BasePart
 	return chest
 end
 
+-- the smith himself behind the counter: the castle's, without his hammer. He
+-- is built a moment after the server starts, so this waits for him.
+local function smithKeeper(m: Model, f: CFrame)
+	local hub = workspace:FindFirstChild("Hub")
+	local smith = hub and hub:WaitForChild("Smith", 30)
+	if not smith then return end
+	local npc = smith:Clone()
+	local CollectionService = game:GetService("CollectionService")
+	CollectionService:RemoveTag(npc, "SmithNPC")
+	for _, n in { "HammerHead", "HammerHaft" } do
+		local p = npc:FindFirstChild(n)
+		if p then p:Destroy() end
+	end
+	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart
+	local hum = npc:FindFirstChildOfClass("Humanoid") :: Humanoid
+	root:SetAttribute("HubInteract", nil) -- the counter answers for the stall
+	local own = npc:FindFirstChild("Head") and npc.Head:FindFirstChildOfClass("BillboardGui")
+	if own then own:Destroy() end -- and the stall has its own sign
+	npc:SetAttribute("BubbleHeight", 7)
+	-- a little smaller than at his anvil, so his face clears the awning
+	local FIT = 0.88
+	local hip = (hum.HipHeight + root.Size.Y / 2) * FIT
+	npc:ScaleTo(FIT)
+	npc:PivotTo(f * CFrame.new(0, hip, 1.3))
+	npc.Parent = m
+end
+
 local STATION_BUILD = { hero = heroStation, forge = forgeStation, soultree = soulTreeStation, smith = smithStation, store = storeStation }
 local SIGN_HEIGHT = { hero = 8.2, forge = 9.4, soultree = 9.2, smith = 8.2, store = 10.2 }
 
@@ -364,6 +391,7 @@ local function stations(m: Model, o: CFrame, spots: { [string]: CFrame })
 		else
 			main:SetAttribute("HubInteract", k.kind)
 			table.insert(stationParts, main)
+			if k.kind == "smith" then task.spawn(smithKeeper, m, f) end
 		end
 		-- the sign floats over the station on an invisible anchor
 		local anchor = part(m, "StationSign", Vector3.new(0.2, 0.2, 0.2), f * CFrame.new(0, SIGN_HEIGHT[k.kind], 0),
@@ -405,7 +433,7 @@ local function build(band: number)
 	local shrine = P(m, { Name = "Shrine", Size = Vector3.new(4, 5, 4), CFrame = shrineAt * CFrame.new(0, 2.5, 0), Material = Enum.Material.Marble, Color = Color3.fromRGB(120, 112, 120) })
 	P(m, { Name = "ShrineFlame", Size = Vector3.new(1.2, 1.2, 1.2), CFrame = shrineAt * CFrame.new(0, 5.8, 0), Material = Enum.Material.Neon,
 		Color = Color3.fromRGB(200, 200, 220), CanCollide = false, Light = { Color3.fromRGB(220, 220, 240), 12, 1 } })
-	prompt(shrine, "Abandon run", "Return to the castle (Echoes paid out)", "abandon")
+	prompt(shrine, "Abandon run", "End it here and take its Echoes", "abandon")
 	-- lights and particles only near the camera, no touch checks: a lair is as
 	-- big as a dungeon floor and phones feel it
 	-- a camp has far more lamps to the yard than a dungeon room: at full strength
@@ -483,7 +511,12 @@ function SanctuaryService:HandleAction(player: Player, kind: string)
 		end
 		return
 	end
-	if not services.RunManager:GetSavedRun(player) then return end
+	if not services.RunManager:GetSavedRun(player) then
+		if kind == "abandon" then
+			Net:Get(Net.Names.Notify):FireClient(player, { text = "You have no saved run to give up.", rarity = "Common" })
+		end
+		return
+	end
 	if kind == "resume" then
 		services.RunManager:ResumeRun(player)
 	elseif kind == "abandon" then

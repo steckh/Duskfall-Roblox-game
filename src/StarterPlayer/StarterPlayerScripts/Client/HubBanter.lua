@@ -8,6 +8,9 @@ local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
+local CollectionService = game:GetService("CollectionService")
+local Util = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Util"))
+
 local HubBanter = {}
 
 local player = Players.LocalPlayer
@@ -44,7 +47,7 @@ end
 
 local function runKey(r): string?
 	if type(r) ~= "table" then return nil end
-	return ("%s:%s:%s:%s"):format(tostring(r.floor), tostring(r.class), tostring(r.killedBy), tostring(r.kills))
+	return ("%s:%s:%s:%s:%s"):format(tostring(profile and profile.totalRuns), tostring(r.floor), tostring(r.class), tostring(r.killedBy), tostring(r.kills))
 end
 
 local function aboutRun(r): string
@@ -52,6 +55,12 @@ local function aboutRun(r): string
 		return pick({
 			"You put the Nightmare down? Then the dark owes us both a drink.",
 			"I saw the light come up the stairs before you did. Well fought, hero.",
+		})
+	end
+	if r.reason == "prestige" then
+		return pick({
+			"You gave it all up to start again? I know that look. The iron has it too, before it hardens.",
+			"There's a new mark on you. It suits you. So will the next one.",
 		})
 	end
 	if r.newBest then
@@ -65,8 +74,8 @@ local function aboutRun(r): string
 	end
 	if r.killedBy and r.byBoss then
 		return pick({
-			("So the %s got you. Tough hide. Bring something heavier next time."):format(r.killedBy),
-			("The %s again? Watch for its tell. Everything down there has one."):format(r.killedBy),
+			("So %s got you. Tough hide. Bring something heavier next time."):format(Util.foe(r.killedBy)),
+			("%s, was it? Watch for the tell. Everything down there has one."):format(r.killedBy),
 		})
 	end
 	if (r.floor or 1) <= 1 then
@@ -80,8 +89,8 @@ local function aboutRun(r): string
 	end
 	if r.killedBy then
 		return pick({
-			("Done in by a %s? Keep your guard up."):format(r.killedBy),
-			("A %s, eh? Next time, dodge first and swing second."):format(r.killedBy),
+			("Done in by %s? Keep your guard up."):format(Util.foe(r.killedBy)),
+			("%s, eh? Next time, dodge first and swing second."):format((Util.foe(r.killedBy):gsub("^%l", string.upper))),
 		})
 	end
 	return ("Floor %d. Not bad. Not done, either."):format(r.floor or 1)
@@ -103,13 +112,25 @@ local function nextLine(): string
 	return IDLE[idleIndex]
 end
 
+-- the smith nearest the hero: the castle's, or the one keeping a lair's stall
+local function nearestSmith(at: Vector3): (BasePart?, number)
+	local best, bestD = nil, math.huge
+	for _, npc in CollectionService:GetTagged("SmithTalks") do
+		local head = npc:IsDescendantOf(workspace) and npc:FindFirstChild("Head") :: BasePart?
+		local d = head and (head.Position - at).Magnitude or math.huge
+		if d < bestD then best, bestD = head, d end
+	end
+	return best, bestD
+end
+
 local function ensureBubble(head: BasePart)
 	if bubble and bubble.Adornee == head and bubble.Parent then return end
 	if bubble then bubble:Destroy() end
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "SmithBubble"
 	bb.Size = UDim2.new(0, 300, 0, 80)
-	bb.StudsOffset = Vector3.new(0, 4.6, 0)
+	-- clear of the stall's own sign where he keeps one
+	bb.StudsOffset = Vector3.new(0, head.Parent and head.Parent:GetAttribute("BubbleHeight") or 4.6, 0)
 	bb.MaxDistance = 60
 	bb.Adornee = head
 	bb.Enabled = false
@@ -170,13 +191,11 @@ function HubBanter:Init(c)
 			if bubble then bubble.Enabled = false end
 			return
 		end
-		local hub = workspace:FindFirstChild("Hub")
-		local smith = hub and hub:FindFirstChild("Smith")
-		local head = smith and smith:FindFirstChild("Head") :: BasePart?
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if not head or not root then return end
-		local d = (root.Position - head.Position).Magnitude
+		if not root then return end
+		local head, d = nearestSmith(root.Position)
+		if not head then return end
 		if not near and d <= TALK_RANGE then
 			near = true
 			say(head, nextLine())

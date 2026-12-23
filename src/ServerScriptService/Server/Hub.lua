@@ -1681,7 +1681,8 @@ function Hub.buildSmith()
 	sparks.LightEmission = 1; sparks.Size = NumberSequence.new(0.25, 0)
 	sparks.Lifetime = NumberRange.new(0.3, 0.6); sparks.Speed = NumberRange.new(8, 16); sparks.SpreadAngle = Vector2.new(70, 70)
 	sparks.Acceleration = Vector3.new(0, -40, 0); sparks.Rate = 0; sparks.Parent = sparkAt
-	game:GetService("CollectionService"):AddTag(npc, "SmithNPC")
+	game:GetService("CollectionService"):AddTag(npc, "SmithNPC") -- works the anvil (Client/HubLife)
+	game:GetService("CollectionService"):AddTag(npc, "SmithTalks") -- Client/HubBanter
 end
 
 local services

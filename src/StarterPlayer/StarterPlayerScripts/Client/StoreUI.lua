@@ -143,7 +143,7 @@ local function passes(d)
 	end
 	-- the Grimoire's ability picker, for the hero in hand
 	if d.owned.Grimoire then
-		heading(3, ("Grimoire: %s's ability"):format(d.className), d.inRun and "change it in the castle" or "pick one, then start a run")
+		heading(3, ("Grimoire: %s's ability"):format(d.className), d.inRun and "change it between runs" or "pick one, then start a run")
 		local g2 = grid(4, 60)
 		for i, a in d.abilities do
 			local chosen = (d.abilityChoice or d.classAbility) == a.id
@@ -183,7 +183,7 @@ function render()
 	win:redraw(function()
 		UIKit.clear(body)
 		if current == "Shards" then
-			heading(1, "Soul Shards", "for the Soul Tree in the castle")
+			heading(1, "Soul Shards", "for the Soul Tree")
 			productCards("Shards", 2)
 			UIKit.para(body, "Bosses (first defeat) and Soul Geodes still give shards free. These just get you there sooner.", "small", 3, COL.dim)
 		elseif current == "Echoes" then

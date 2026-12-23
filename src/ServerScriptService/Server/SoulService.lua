@@ -145,7 +145,7 @@ function SoulService:HandleAction(player: Player, action)
 	if typeof(action) ~= "table" then return end
 	-- the tree is tended in the castle, not mid-run
 	if services.RunManager:GetRunState(player) then
-		notify(player, "The Soul Tree can only be tended in the castle.", "Common")
+		notify(player, "The Soul Tree can only be tended between runs.", "Common")
 		return
 	end
 	local profile = services.DataService:Get(player)
@@ -252,7 +252,7 @@ function SoulService:OnBossKilled(player: Player, bossId: string?)
 	soul.Bosses[bossId] = true
 	grant(player, SoulTree.BOSS_SHARDS)
 	local def = Enemies[bossId]
-	notify(player, ("First victory over %s: <b>+%d Soul Shards</b>. Spend them at the Soul Tree in the castle.")
+	notify(player, ("First victory over %s: <b>+%d Soul Shards</b>. Spend them at the Soul Tree after this run.")
 		:format(def and def.Name or "a boss", SoulTree.BOSS_SHARDS), "Legendary")
 end
 

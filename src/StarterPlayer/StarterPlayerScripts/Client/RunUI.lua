@@ -346,10 +346,10 @@ function RunUI.ShowEnding(d: any)
 		sub = name .. " turns back." .. (d.won and " The victory still counts." or "")
 	elseif d.won then
 		title, color = "Fallen beyond the Dusk", COL.good
-		sub = name .. (d.killedBy and ", slain by " .. d.killedBy or "") .. ". The victory still counts."
+		sub = name .. (d.killedBy and ", slain by " .. Util.foe(d.killedBy) or "") .. ". The victory still counts."
 	else
 		title, color = "You fell", COL.bad
-		sub = name .. (d.killedBy and ", slain by " .. d.killedBy or "")
+		sub = name .. (d.killedBy and ", slain by " .. Util.foe(d.killedBy) or "")
 	end
 	ending.title.Text = title
 	ending.title.TextColor3 = color
