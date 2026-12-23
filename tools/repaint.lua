@@ -15,7 +15,7 @@ return function(part: MeshPart, to: Color3, bright: number?): string
 		local c = Color3.fromRGB(buffer.readu8(px, o), buffer.readu8(px, o + 1), buffer.readu8(px, o + 2))
 		local h, s, v = c:ToHSV()
 		-- how purple: full from blue-violet to magenta, fading out toward red and grey
-		local w = math.clamp((h - 0.52) / 0.06, 0, 1) * math.clamp((0.97 - h) / 0.05, 0, 1) * math.clamp((s - 0.08) / 0.15, 0, 1)
+		local w = math.clamp((h - 0.52) / 0.06, 0, 1) * math.clamp((0.99 - h) / 0.03, 0, 1) * math.clamp((s - 0.08) / 0.15, 0, 1)
 		if w > 0 then
 			changed += 1
 			local n = c:Lerp(Color3.fromHSV(th, ts, math.clamp(v * (bright or 1) * tv / 0.7, 0, 1)), w)

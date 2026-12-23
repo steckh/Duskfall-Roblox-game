@@ -308,7 +308,8 @@ local function brazier(pos: Vector3, scale: number?)
 	local topY
 	if m then
 		local cf, size = m:GetBoundingBox()
-		topY = cf.Position.Y + size.Y / 2
+		-- the mesh has its own carved flame: the fire and light sit inside it
+		topY = cf.Position.Y + size.Y * 0.25
 	else
 		box("BrazierStand", Vector3.new(1.4 * s, 5 * s, 1.4 * s), CFrame.new(pos + Vector3.new(0, 2.5 * s, 0)), { Color = STONE_DARK, Material = Enum.Material.Metal })
 		cylinder("BrazierBowl", pos + Vector3.new(0, 5.2 * s, 0), Vector3.yAxis, 2 * s, 4 * s, { Color = STONE_DARKER, Material = Enum.Material.Metal })
@@ -316,7 +317,7 @@ local function brazier(pos: Vector3, scale: number?)
 	end
 	local fl = P({ Name = "BrazierFire", Shape = Enum.PartType.Ball, Size = Vector3.new(2.6 * s, 2.6 * s, 2.6 * s),
 		Position = Vector3.new(pos.X, topY + 0.6 * s, pos.Z), Color = Color3.fromRGB(255, 140, 50),
-		Material = Enum.Material.Neon, Transparency = 0.25, CanCollide = false, CanQuery = false, CastShadow = false })
+		Material = Enum.Material.Neon, Transparency = m and 1 or 0.25, CanCollide = false, CanQuery = false, CastShadow = false })
 	local fire = Instance.new("Fire"); fire.Heat = 12; fire.Size = 8 * s
 	fire.Color = Color3.fromRGB(255, 165, 55); fire.SecondaryColor = Color3.fromRGB(255, 70, 15); fire.Parent = fl
 	local pl = Instance.new("PointLight"); pl.Color = Color3.fromRGB(255, 150, 60); pl.Brightness = 4; pl.Range = 34 * s; pl.Parent = fl
@@ -1568,8 +1569,7 @@ function Hub.optimize()
 	if not hub then return end
 	hub:SetAttribute("Center", Hub.points.spawn + Vector3.new(0, 0, 100))
 	-- the look of the lamps. The saved place holds the hub as first built, with
-	-- lamps so strong and orange that stone and marble burnt out to one colour;
-	-- and the brazier mesh came with a purple texture.
+	-- lamps so strong and orange that stone and marble burnt out to one colour.
 	if not hub:GetAttribute("Relit") then
 		hub:SetAttribute("Relit", true)
 		local candle = Color3.fromRGB(255, 224, 190)
@@ -1577,18 +1577,6 @@ function Hub.optimize()
 			if d:IsA("PointLight") then
 				d.Brightness *= 0.45
 				if d.Color:ToHSV() < 0.14 then d.Color = d.Color:Lerp(candle, 0.55) end
-			end
-		end
-		for name, color in { Brazier = Color3.fromRGB(62, 56, 60) } do
-			for _, m in hub:GetChildren() do
-				if m.Name ~= name then continue end
-				for _, d in m:GetDescendants() do
-					if d:IsA("MeshPart") then
-						d.TextureID = ""
-						d.Color = color
-						d.Material = Enum.Material.SmoothPlastic
-					end
-				end
 			end
 		end
 	end

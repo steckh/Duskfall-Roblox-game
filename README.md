@@ -363,7 +363,7 @@ never re-lights anything the server switched off.
   `ServerStorage.FullMeshes`. Run new generated props through it too.
 - `tools/rocks.lua` makes the cave's stone (Spike 56 triangles, Rock 80).
 - `tools/repaint.lua` turns the purple some generated props came with into another
-  colour and leaves the rest of the picture alone (the chandelier uses it).
+  colour and leaves the rest of the picture alone (the chandeliers and fire bowls use it).
 - A floor is built in slices of about 8 ms a frame, and the old one stays under
   the heroes' feet until the new one is whole.
 - Effects and shots are only sent to heroes within 450 studs (each run stands on
