@@ -1569,7 +1569,7 @@ function Hub.optimize()
 	hub:SetAttribute("Center", Hub.points.spawn + Vector3.new(0, 0, 100))
 	-- the look of the lamps. The saved place holds the hub as first built, with
 	-- lamps so strong and orange that stone and marble burnt out to one colour;
-	-- and the chandelier and brazier meshes came with a purple texture.
+	-- and the brazier mesh came with a purple texture.
 	if not hub:GetAttribute("Relit") then
 		hub:SetAttribute("Relit", true)
 		local candle = Color3.fromRGB(255, 224, 190)
@@ -1579,7 +1579,7 @@ function Hub.optimize()
 				if d.Color:ToHSV() < 0.14 then d.Color = d.Color:Lerp(candle, 0.55) end
 			end
 		end
-		for name, color in { Chandelier = Color3.fromRGB(176, 132, 64), Brazier = Color3.fromRGB(62, 56, 60) } do
+		for name, color in { Brazier = Color3.fromRGB(62, 56, 60) } do
 			for _, m in hub:GetChildren() do
 				if m.Name ~= name then continue end
 				for _, d in m:GetDescendants() do
