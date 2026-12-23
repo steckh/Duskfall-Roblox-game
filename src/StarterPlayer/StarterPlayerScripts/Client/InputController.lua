@@ -368,18 +368,19 @@ local function buildTouchGui()
 	end
 	rescale()
 	workspace.CurrentCamera:GetPropertyChangedSignal("ViewportSize"):Connect(rescale)
-	-- laid out around the default jump button in the bottom-right corner
+	-- laid out around the default jump button in the bottom-right corner. On a
+	-- phone the map and the weapon bag end about 310 above the bottom edge
 	touchButton("Attack", "Strike", 104, -205, -95, Color3.fromRGB(255, 120, 80))
-	touchButton("Dodge", "Roll", 68, -100, -200)
+	touchButton("Dodge", "Roll", 68, -100, -214)
 	touchButton("Ability", "Skill", 72, -300, -175, Color3.fromRGB(150, 120, 255))
 	-- learned abilities: shown once the hero knows them (see AbilityBar)
-	touchButton("Ability2", "Skill 2", 58, -330, -260, Color3.fromRGB(150, 120, 255)).Visible = false
-	touchButton("Ability3", "Skill 3", 58, -255, -290, Color3.fromRGB(150, 120, 255)).Visible = false
+	touchButton("Ability2", "Skill 2", 58, -335, -255, Color3.fromRGB(150, 120, 255)).Visible = false
+	touchButton("Ability3", "Skill 3", 58, -259, -269, Color3.fromRGB(150, 120, 255)).Visible = false
 	touchButton("Interact", "Use", 58, -200, -215, Color3.fromRGB(120, 220, 140))
 
 	-- shift lock for touch: the hero faces where the camera looks and the
 	-- camera sits over the right shoulder, like Shift Lock on a computer
-	local lockBtn = touchButton("ShiftLock", "Lock", 50, -95, -272, Color3.fromRGB(150, 200, 255))
+	local lockBtn = touchButton("ShiftLock", "Lock", 50, -45, -250, Color3.fromRGB(150, 200, 255))
 	local locked = false
 	local function paint()
 		lockBtn.Text = locked and "Locked" or "Lock"
@@ -577,6 +578,8 @@ local NOT_MENUS = { HUD = true, HitFlash = true, Toasts = true }
 local function menuOpen(): boolean
 	local pg = Players.LocalPlayer:FindFirstChildOfClass("PlayerGui")
 	if not pg then return false end
+	-- nothing to press during the opening film but its own Skip
+	if pg:FindFirstChild("IntroGui") then return true end
 	local main = pg:FindFirstChild("RogueUI")
 	if main then
 		for _, c in main:GetChildren() do

@@ -95,7 +95,9 @@ local function build()
 	local toggle = Instance.new("TextButton")
 	toggle.Name = "AdminToggle"
 	toggle.Size = UDim2.new(0, 34, 0, 34)
-	toggle.Position = UDim2.new(0, 16, 1, -100)
+	-- the thumbstick owns the bottom left on touch
+	local touch = UIKit.touch()
+	toggle.Position = touch and UDim2.new(0.5, -17, 1, -42) or UDim2.new(0, 16, 1, -100)
 	toggle.BackgroundColor3 = COL.bg
 	toggle.BackgroundTransparency = 0.2
 	toggle.Text = "⚙"
@@ -108,7 +110,7 @@ local function build()
 	task.spawn(function()
 		while true do
 			task.wait(0.2)
-			toggle.Visible = (panel ~= nil and panel.Visible) or not (UISkin.MenuOpen() or UIKit.anyOpen())
+			toggle.Visible = (panel ~= nil and panel.Visible) or not (UISkin.MenuOpen() or UIKit.anyOpen() or player.PlayerGui:FindFirstChild("IntroGui"))
 		end
 	end)
 
@@ -116,6 +118,16 @@ local function build()
 	p.Name = "AdminPanel"
 	p.Size = UDim2.new(0, 340, 0, 404)
 	p.Position = UDim2.new(0, 16, 1, -512)
+	if touch then
+		-- a phone is shorter than the panel
+		p.AnchorPoint, p.Position = Vector2.new(0.5, 0.5), UDim2.new(0.5, 0, 0.5, -20)
+		local fit = Instance.new("UIScale")
+		fit.Parent = p
+		-- measured as it opens: the screen has no size yet while the game loads
+		p:GetPropertyChangedSignal("Visible"):Connect(function()
+			fit.Scale = math.clamp((workspace.CurrentCamera.ViewportSize.Y - 64) / 404, 0.4, 1)
+		end)
+	end
 	p.BackgroundColor3 = COL.bg
 	p.BackgroundTransparency = 0.05
 	p.Visible = false

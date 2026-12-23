@@ -1,5 +1,6 @@
--- Duskfall QA: finds text that is cut off, things outside the screen and text
--- that lies over other text, without anyone looking (Studio only; not part of
+-- Duskfall QA: finds text that is cut off, things outside the screen, text that
+-- lies over other text and buttons something else takes the clicks of (Roblox's
+-- own screens too, if ui_cover.lua is running), without anyone looking (Studio only; not part of
 -- the game). Returns a function: audit(gui) -> report. Run it on the client
 -- with a screen open:
 --   return require(thisModule)(game.Players.LocalPlayer.PlayerGui.SoulTreeGui)
@@ -18,6 +19,13 @@ end
 
 return function(gui: any): string
 	local out = {}
+	local pg = gui.Parent
+	-- Roblox's own clickable things, as ui_cover.lua lists them: "x0 y0 x1 y1 name"
+	local core = {}
+	for line in tostring(pg:GetAttribute("CoreRects") or ""):gmatch("[^\n]+") do
+		local x0, y0, x1, y1, name = line:match("^(%S+) (%S+) (%S+) (%S+) (.*)$")
+		if x0 then table.insert(core, { x0 = tonumber(x0), y0 = tonumber(y0), x1 = tonumber(x1), y1 = tonumber(y1), name = name }) end
+	end
 	local screen: Box = { x0 = 0, y0 = 0, x1 = gui.AbsoluteSize.X, y1 = gui.AbsoluteSize.Y }
 	if gui.IgnoreGuiInset then
 		local inset = game:GetService("GuiService"):GetGuiInset()
@@ -66,6 +74,24 @@ return function(gui: any): string
 			end
 			if c:IsA("GuiButton") and c.Active ~= false and game:GetService("UserInputService").TouchEnabled and area(seen) > 0 and math.min(c.AbsoluteSize.X, c.AbsoluteSize.Y) < 34 then
 				table.insert(out, ("SMALL   %s %dx%d"):format(path(c), c.AbsoluteSize.X, c.AbsoluteSize.Y))
+			end
+			if c:IsA("GuiButton") and c.Active and area(seen) > 0.6 * area(b) and area(b) < 0.4 * area(screen) then
+				for _, r in core do
+					if area(cut(seen, r :: any)) > 0.2 * area(seen) then
+						table.insert(out, ("COVERED %s by Roblox's %s (%d%%)"):format(path(c), r.name, area(cut(seen, r :: any)) / area(seen) * 100))
+					end
+				end
+				for _, top in pg:GetGuiObjectsAtPosition((seen.x0 + seen.x1) / 2, (seen.y0 + seen.y1) / 2) do
+					if not top.Active then continue end
+					-- under an open window is where the rest belongs
+					local over: any = top
+					while over.Parent and not over.Parent:IsA("ScreenGui") do over = over.Parent end
+					local window = over ~= rootOf(c) and area(boxOf(over)) > 0.9 * area(screen)
+					if not window and top ~= c and not top:IsDescendantOf(c) and not c:IsDescendantOf(top) then
+						table.insert(out, ("COVERED %s by %s"):format(path(c), top:GetFullName():gsub("^.*PlayerGui%.", "")))
+					end
+					break
+				end
 			end
 			local inside = c.ClipsDescendants and seen or clip
 			walk(c, inside, scrolls or c:IsA("ScrollingFrame"))

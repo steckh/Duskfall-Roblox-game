@@ -392,6 +392,20 @@ local function layout()
 	refs.info.Size = UDim2.new(0, infoW, 1, -top - m)
 	refs.middle.Position = UDim2.fromOffset(m + navW + 16, top)
 	refs.middle.Size = UDim2.new(1, -(m + navW + 16) - (m + infoW + 16), 1, -top - m)
+	-- the colours: a row beside Male and Female, or on a phone, where one
+	-- swatch would fit there, a column at the hero's side
+	local list = refs.dyes:FindFirstChildOfClass("UIListLayout")
+	list.FillDirection = small and Enum.FillDirection.Vertical or Enum.FillDirection.Horizontal
+	refs.dyes.Parent = small and refs.middle or refs.looks
+	refs.dyes.ScrollingDirection = small and Enum.ScrollingDirection.Y or Enum.ScrollingDirection.X
+	refs.dyes.AutomaticCanvasSize = small and Enum.AutomaticSize.Y or Enum.AutomaticSize.X
+	refs.dyes.Position = small and UDim2.new(1, -UIKit.TOUCH, 0, 0) or UDim2.fromOffset(168, 0)
+	refs.dyes.Size = small and UDim2.new(0, UIKit.TOUCH, 1, -132) or UDim2.new(1, -168, 1, 0)
+	for _, b in refs.dyes:GetChildren() do
+		if b:IsA("GuiButton") then b.Size = UDim2.fromOffset(small and UIKit.TOUCH or 38, UIKit.TOUCH) end
+	end
+	refs.dyeName.Position = small and UDim2.new(0, 0, 1, -76 - UIKit.TOUCH) or UDim2.new(0, 168, 1, -76 - UIKit.TOUCH)
+	refs.dyeName.Size = small and UDim2.new(1, -UIKit.TOUCH, 0, 18) or UDim2.new(1, -168, 0, 18)
 end
 
 local function build()

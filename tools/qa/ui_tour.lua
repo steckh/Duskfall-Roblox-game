@@ -72,6 +72,14 @@ gui:GetAttributeChangedSignal("UiShow"):Connect(function()
 		gui:SetAttribute("UiShown", ok and "ok" or tostring(err))
 	end
 end)
+-- to check what is on screen now: set the attribute UiLook on PlayerGui to a name
+gui:GetAttributeChangedSignal("UiLook"):Connect(function()
+	local name = gui:GetAttribute("UiLook")
+	if not name then return end
+	gui:SetAttribute("UiLooked", nil)
+	look(name)
+	gui:SetAttribute("UiLooked", name)
+end)
 if gui:GetAttribute("UiOnlyShow") then return end
 
 local v = workspace.CurrentCamera.ViewportSize

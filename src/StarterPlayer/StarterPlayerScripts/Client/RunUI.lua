@@ -282,7 +282,8 @@ local function drawSheet()
 		end
 	end)
 	refs.sheetLine.Text = taken == 0 and ("No boons yet: one is offered every %d levels."):format(GameConfig.LevelsPerBoon)
-		or ("%d boons, %d full sets. A boon is offered every %d levels. Tap a piece to read it."):format(taken, done, GameConfig.LevelsPerBoon)
+		or ("%d boon%s, %d full set%s. A boon is offered every %d levels. Tap a piece to read it."):format(
+			taken, taken == 1 and "" or "s", done, done == 1 and "" or "s", GameConfig.LevelsPerBoon)
 end
 
 function RunUI.ToggleBuild()

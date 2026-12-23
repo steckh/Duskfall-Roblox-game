@@ -187,7 +187,7 @@ local function drawList(classId: string)
 		itemCards[it.id] = UIKit.row(refs.list, {
 			name = "Item_" .. it.id, order = i, h = 56, icon = IconFactory.SLOT[base.Slot] or "gem", iconColor = color, rarity = rarity, dim = it.sold,
 			title = Gear.nameOf(it), titleColor = it.sold and COL.dim or color:Lerp(COL.text, 0.35), sub = first and Gear.describe(first.s, first.v) or "",
-			right = not wares and right or nil, rightColor = rightColor, rightWidth = wares and 58 or right and 86 or 0,
+			right = not wares and right or nil, rightColor = rightColor, rightWidth = wares and (gear.small and 46 or 58) or right and 86 or 0,
 			rightSub = wares and right or nil, rightSubColor = rightColor, mark = selected == it.id and COL.gold or nil,
 			onClick = function()
 				-- only the ring and the page change: a full stash is 60 rows
@@ -219,7 +219,8 @@ local function drawList(classId: string)
 		on = n > 0, kind = confirmSpares and "danger" or "quiet",
 	})
 	local reset = data().waresReset or 0
-	refs.count.Text = wares and ("New stock in %dh %02dm"):format(math.floor(reset / 3600), math.floor(reset % 3600 / 60))
+	local h, m = math.floor(reset / 3600), math.floor(reset % 3600 / 60)
+	refs.count.Text = wares and (gear.small and ("New in " .. (h > 0 and h .. "h" or m .. "m")) or ("New stock in %dh %02dm"):format(h, m))
 		or ("%d / %d"):format(#(data().stash or {}), Gear.STASH_CAP)
 end
 
@@ -301,7 +302,7 @@ local function buildGear()
 	local body = gear.body
 	refs.slots = UIKit.scroll(body, UDim2.new(), UDim2.new(), UIKit.list(6))
 	local mid = create("Frame", { Name = "Mid", BackgroundTransparency = 1, Parent = body })
-	refs.setMode = UIKit.tabs(mid, UDim2.new(), UDim2.new(1, -130, 0, UIKit.TOUCH), { { "stash", "Stash" }, { "wares", UIKit.compact() and "Smith" or "Smith's wares" } }, function(id)
+	refs.setMode = UIKit.tabs(mid, UDim2.new(), UDim2.new(1, UIKit.compact() and -80 or -130, 0, UIKit.TOUCH), { { "stash", "Stash" }, { "wares", UIKit.compact() and "Smith" or "Smith's wares" } }, function(id)
 		mode, selected, confirmSalvage, confirmSpares = id, nil, nil, false
 		drawGear()
 	end)
@@ -365,7 +366,7 @@ local function buildGear()
 	refs.salvage.Name = "Salvage"
 	for _, b in { refs.upgrade, refs.reforge } do b.TextSize = 14 end
 	gear.onLayout = function(small: boolean)
-		local l, r, top = small and 236 or 276, small and 300 or 330, UIKit.TOUCH + 6
+		local l, r, top = small and 186 or 276, small and 284 or 330, UIKit.TOUCH + 6
 		refs.slots.Position, refs.slots.Size = UDim2.fromOffset(0, top), UDim2.new(0, l, 1, -top)
 		mid.Position, mid.Size = UDim2.fromOffset(l + 10, top), UDim2.new(1, -l - r - 22, 1, -top)
 		sheet.Position, sheet.Size = UDim2.new(1, -r, 0, top), UDim2.new(0, r, 1, -top)

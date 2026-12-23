@@ -129,12 +129,13 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 
 	-- letterbox, subtitles, fade and skip
 	local gui = make("ScreenGui", {
-		Name = "IntroGui", DisplayOrder = 50, IgnoreGuiInset = true, ResetOnSpawn = false,
+		Name = "IntroGui", DisplayOrder = 50, IgnoreGuiInset = true, ResetOnSpawn = false, ClipToDeviceSafeArea = false,
 	}, pgui) :: ScreenGui
+	-- the bars run on past a phone's notch, to the real edges of the screen
 	for _, top in { true, false } do
 		make("Frame", {
 			BackgroundColor3 = Color3.new(0, 0, 0), BorderSizePixel = 0,
-			Size = UDim2.new(1, 0, 0.12, 0), Position = top and UDim2.new() or UDim2.new(0, 0, 0.88, 0),
+			Size = UDim2.new(1, 400, 0.12, 100), Position = top and UDim2.fromOffset(-200, -100) or UDim2.new(0, -200, 0.88, 0),
 		}, gui)
 	end
 	local sub = make("TextLabel", {
