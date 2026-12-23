@@ -44,6 +44,7 @@ local p = game.Players:GetPlayers()[1] or game.Players.PlayerAdded:Wait()
 while not DS:Get(p) or not p.Character do task.wait(0.2) end
 local prof = DS:Get(p)
 for _, id in CLASSES do prof.UnlockedClasses[id] = true end
+if RM:GetRunState(p) then RM:EndRun(p, "Quit") task.wait(3) end
 prof.TutorialDone = true; prof.HeroPicked = true; prof.SeenIntro = true
 -- SoakPath 1, 2, 3 (4): every hero walks that path of theirs to mastery
 local Paths = require(game.ReplicatedStorage.Shared.Paths)
