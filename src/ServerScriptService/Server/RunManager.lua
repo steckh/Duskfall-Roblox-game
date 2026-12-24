@@ -703,8 +703,10 @@ local function clearFoes(id: number)
 	services.DropService:ClearForOwner(id)
 end
 
--- Take the whole group to the next floor.
-function RunManager:AdvanceFloor(player: Player)
+-- Take the whole group to the next floor. Going down mends some health;
+-- `noHeal` when a hero is only put back on the floor they left (leaving the
+-- game and coming back must not be a free heal)
+function RunManager:AdvanceFloor(player: Player, noHeal: boolean?)
 	local lead = runs[player]
 	if not lead or not lead.Alive then return end
 	local g = lead.Group
@@ -783,6 +785,13 @@ function RunManager:AdvanceFloor(player: Player)
 			rs.SafeCFrame = spot
 			task.delay(6, function() RunManager:FloorReady(p, token) end)
 		end
+		local healed = 0
+		local hum = Util.getHumanoid(p.Character)
+		if not noHeal and hum and hum.Health > 0 then
+			local before = hum.Health
+			hum.Health = math.min(hum.MaxHealth, before + hum.MaxHealth * GameConfig.FloorHeal)
+			healed = math.floor((hum.Health - before) / hum.MaxHealth * 100 + 0.5)
+		end
 		p:SetAttribute("RunFloor", floor)
 		ServerEvents.FloorReached:Fire(p, floor)
 		local profile = services.DataService:Get(p)
@@ -790,7 +799,7 @@ function RunManager:AdvanceFloor(player: Player)
 			profile.BestFloor = floor
 		end
 		Net:Get(Net.Names.FloorChanged):FireClient(p, {
-			floor = floor, isBoss = GameConfig.IsBossFloor(floor), rooms = floorData.roomCount,
+			floor = floor, isBoss = GameConfig.IsBossFloor(floor), rooms = floorData.roomCount, healed = healed,
 		})
 	end
 	task.wait(0.4)
@@ -1464,7 +1473,7 @@ function RunManager:ResumeRun(player: Player)
 	end
 	local first = living(g)[1]
 	if not first then dropGroup(g) return end
-	RunManager:AdvanceFloor(first)
+	RunManager:AdvanceFloor(first, saved.Disconnected)
 	for _, p in living(g) do
 		RunManager:_startHUDLoop(p)
 		offerOwed(p, runs[p], owed[p] or 0)

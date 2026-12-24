@@ -238,6 +238,7 @@ bonus is worth about an Epic. Hard caps keep builds sane: dodge 35%,
 lifesteal 8%, damage reduction 35%, and armor blocks at most 45% of any hit.
 Lifesteal, heal on kill and weapon siphons share one pool that refills 1% of
 max health a second, and no single hit takes more than 60% of max health.
+Going down a floor gives back 30% of max health (`GameConfig.FloorHeal`).
 
 **Icons.** `Client/IconFactory.lua` draws every icon from UI shapes, so nothing
 is uploaded: 52 glyphs (blades, shields, drops, runes, coins...) on a badge

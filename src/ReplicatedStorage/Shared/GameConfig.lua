@@ -145,6 +145,7 @@ GameConfig.DamageReductionCap = 0.35
 GameConfig.DodgeCap = 0.35
 GameConfig.HealthMultSoft = 2.5         -- max health bonuses past this count half
 GameConfig.HitCap = 0.6                 -- no single hit takes more of max health than this
+GameConfig.FloorHeal = 0.3              -- going down a floor gives back this much of max health
 -- lifesteal, heal on kill and weapon siphons share one pool (of max health)
 GameConfig.SustainPerSecond = 0.01
 GameConfig.SustainBurst = 0.04          -- how much the pool holds when full

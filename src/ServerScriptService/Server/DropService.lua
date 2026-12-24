@@ -3,8 +3,8 @@
 -- Spawns collectible orbs when enemies die: gold coins (always) and heart
 -- crystals (sometimes), using the generated pickups in Assets/Pickups when the
 -- place has them. Orbs bob/spin, and are collected by walking over them (touch).
--- Gold orbs award gold (the only gold source now); health orbs heal (the only
--- in-run healing now, since passive regen has been removed).
+-- Gold orbs award gold (the only gold source now); health orbs heal (there is
+-- no passive regen; see also GameConfig.FloorHeal).
 --
 -- Each orb carries the run it belongs to (RunManager's group Id) or one hero's
 -- UserId. A run's orb can be picked up by anyone in the party; its gold is paid

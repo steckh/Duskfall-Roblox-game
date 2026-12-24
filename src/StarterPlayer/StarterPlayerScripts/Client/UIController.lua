@@ -151,6 +151,7 @@ end
 
 function UIController:OnFloorChanged(d: any)
 	RunUI.NewFloor()
+	if (d.healed or 0) > 0 then UIController:Toast(("The way down mends you: +%d%% health."):format(d.healed), "Uncommon", "heartplus") end
 	if d.isBoss then UIController:Toast(("Floor %d: a boss waits here."):format(d.floor), "Epic", "crown") end
 end
 

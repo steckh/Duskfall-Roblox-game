@@ -1516,7 +1516,10 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 		table.insert(pool, "trial")
 	end
 	for i = 1, maxSpecials do
-		specialType[candidates[i]] = rng:Pick(pool)
+		local pick = rng:Pick(pool)
+		specialType[candidates[i]] = pick
+		-- one merchant a floor
+		if pick == "shop" then table.remove(pool, table.find(pool, "shop")) end
 	end
 
 	-- 4) build geometry
