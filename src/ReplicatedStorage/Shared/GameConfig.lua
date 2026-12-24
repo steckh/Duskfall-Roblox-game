@@ -76,7 +76,16 @@ GameConfig.FloorDamageGrowth = 0.07
 GameConfig.FloorDamageQuad = 0.001
 function GameConfig.GetFloorDamageScale(floor: number): number
 	local f = math.max(floor - 1, 0)
-	return 1 + GameConfig.FloorDamageGrowth * f + GameConfig.FloorDamageQuad * f * f
+	return (1 + GameConfig.FloorDamageGrowth * f + GameConfig.FloorDamageQuad * f * f) * (GameConfig.EarlyDamage[floor] or 1)
+end
+-- The first floors teach the game. Every room has to be cleared and little
+-- heals, so floor 2 used to cost a new hero more health than they had.
+GameConfig.EarlyDamage = { 0.7, 0.7, 0.75, 0.75, 0.85, 0.92 }
+-- seconds of warning before a normal foe's blow lands (bosses have their own);
+-- 0.28 is about as fast as people react, so the first floors give more
+GameConfig.EarlyWindup = { 0.45, 0.45, 0.4, 0.4, 0.35, 0.35 }
+function GameConfig.FoeWindup(floor: number): number
+	return GameConfig.EarlyWindup[floor] or 0.28
 end
 
 function GameConfig.GetXPToLevel(level: number): number
@@ -97,8 +106,10 @@ GameConfig.ShopPriceGrowth = 0.18   -- shop prices rise this much a floor
 -- bosses take minutes. Aim: ~25s at floor 5 up to ~55s for the Nightmare.
 GameConfig.BossHealthMult = 2.7
 GameConfig.BossFloorGrowth = 0.03
+GameConfig.FirstBossHealth = 0.75       -- the first boss is met with next to no build
 function GameConfig.GetBossHealthScale(floor: number): number
 	return GameConfig.BossHealthMult * (1 + GameConfig.BossFloorGrowth * math.max(floor - 1, 0))
+		* (floor <= 5 and GameConfig.FirstBossHealth or 1)
 end
 
 -- ===== DataStore =====
@@ -117,14 +128,21 @@ function GameConfig.RoomRange(floor: number): (number, number)
 end
 function GameConfig.RoomRewardScale(floor: number): number
 	local lo, hi = GameConfig.RoomRange(floor)
-	return 7 / ((lo + hi) / 2)
+	return 7 / ((lo + hi) / 2) * (GameConfig.EarlyReward[floor] or 1)
 end
 
--- the fewest foes in a fight (up to 3 more turn up): 3 on floor 1, 5 on floor 4,
--- 7 on floor 7, 11 on floor 10. It was a straight line, which with new and
--- harder foes on the same floors made floor 4 a wall no upgrade got past.
-function GameConfig.RoomFoes(floor: number): number
-	return 3 + math.floor(0.45 * floor + 0.035 * floor * floor)
+-- the fewest and most foes in a fight: 3-5 on floors 1 and 2, 4-6 on floor 3,
+-- 4-7 on floor 4, 5-8 on floor 5, 7-10 on floor 7, 11-14 on floor 10. It was a straight line,
+-- which with new and harder foes on the same floors made floor 4 a wall no
+-- upgrade got past.
+GameConfig.EarlyFoes = { { 3, 5 }, { 3, 5 }, { 4, 6 }, { 4, 7 }, { 5, 8 } }
+-- fewer foes there, so each pays more: a floor is worth what it was
+GameConfig.EarlyReward = { 1.125, 1.375, 1.1, 1.18, 1.15 }
+function GameConfig.RoomFoes(floor: number): (number, number)
+	local early = GameConfig.EarlyFoes[floor]
+	if early then return early[1], early[2] end
+	local base = 3 + math.floor(0.45 * floor + 0.035 * floor * floor)
+	return base, base + 3
 end
 
 -- ===== stat ceilings (RunManager:DeriveStats) =====

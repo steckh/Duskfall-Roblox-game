@@ -14,6 +14,7 @@
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 
+local GameConfig = require(game:GetService("ReplicatedStorage").Shared.GameConfig)
 local HeroBody = require(script.Parent.HeroBody) -- for what the camera sees
 
 local EnemyAnimator = {}
@@ -28,7 +29,7 @@ local GAIT: { [string]: string } = {
 	Boss_Titan = "heavy", Boss_BruteChieftain = "heavy",
 }
 
-local WINDUP, BOSS_WINDUP = 0.28, 0.45 -- must match EnemyService
+local BOSS_WINDUP = 0.45 -- must match EnemyService (other foes: GameConfig.FoeWindup)
 local STRIKE, RECOVER = 0.1, 0.25
 local FLINCH = 0.2
 local EMERGE = 0.45
@@ -50,6 +51,7 @@ type State = {
 	gait: string,
 	ranged: boolean,
 	boss: boolean,
+	windup: number,        -- seconds from the start of an attack to its blow
 	seed: number,
 	phase: number,
 	move: number,          -- 0..1 smoothed movement amount
@@ -88,6 +90,7 @@ local function register(model: Model)
 		gait = GAIT[id] or "walk",
 		ranged = model:GetAttribute("Ranged") == true,
 		boss = model:GetAttribute("IsBoss") == true,
+		windup = model:GetAttribute("IsBoss") and BOSS_WINDUP or GameConfig.FoeWindup((model:GetAttribute("Floor") :: number?) or 1),
 		seed = math.random() * 100,
 		phase = 0, move = 0,
 		lastPos = root.Position, lastLook = root.CFrame.LookVector, bank = 0,
@@ -189,7 +192,7 @@ local function pose(st: State, now: number, dt: number): CFrame
 
 	-- attack: lean back through the wind-up, snap forward, settle
 	if st.attackAt then
-		local w = st.boss and BOSS_WINDUP or WINDUP
+		local w = st.windup
 		local a = now - st.attackAt
 		local back, fwd = 0, 0
 		if a < w then
@@ -413,7 +416,7 @@ local function step(dt: number)
 			readAttributes(st, now, seen)
 		end
 		-- outline the enemy while it winds up, so attacks can be read and dodged
-		local w = st.boss and BOSS_WINDUP or WINDUP
+		local w = st.windup
 		setTelegraph(st, st.attackAt ~= nil and now - st.attackAt < w and not st.deadAt)
 		if (frame + st.slot) % every ~= 0 then continue end
 

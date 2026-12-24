@@ -17,6 +17,7 @@ local Abilities = require(ReplicatedStorage.Shared.Abilities)
 local Pacts = require(ReplicatedStorage.Shared.Pacts)
 local Gear = require(ReplicatedStorage.Shared.Gear)
 local HeroLooks = require(ReplicatedStorage.Shared.HeroLooks)
+local HeroStats = require(ReplicatedStorage.Shared.HeroStats)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local IconFactory = require(script.Parent.IconFactory)
@@ -115,6 +116,33 @@ end
 local function colorOf(classId: string): Color3
 	local def = Classes[classId]
 	return def and def.Color or COL.accent
+end
+
+local STAT_COLOR = {
+	Health = Color3.fromRGB(214, 72, 72), Hit = Color3.fromRGB(236, 138, 52), Rate = Color3.fromRGB(240, 204, 92),
+	Speed = Color3.fromRGB(110, 200, 130), Armor = Color3.fromRGB(130, 160, 205),
+}
+local STAT_H = 22
+
+-- how a hero compares with the others: a bar a stat, with its real number
+local function statBars(parent: Instance, classId: string)
+	UIKit.clear(parent)
+	for i, r in HeroStats.of(classId) do
+		local row = create("Frame", { Name = r.Id, BackgroundTransparency = 1, Position = UDim2.fromOffset(0, (i - 1) * STAT_H), Size = UDim2.new(1, 0, 0, STAT_H), Parent = parent })
+		UIKit.glyph(row, r.Icon, STAT_COLOR[r.Id], 16, UDim2.new(0, 0, 0.5, 0), Vector2.new(0, 0.5))
+		UIKit.text(row, r.Name, "small", { Position = UDim2.fromOffset(22, 0), Size = UDim2.new(0, 92, 1, 0) })
+		UIKit.bar(row, UDim2.new(0, 118, 0.5, -4), UDim2.new(1, -172, 0, 8), STAT_COLOR[r.Id], r.Rank)
+		UIKit.text(row, r.Text, "tag", { TextColor3 = COL.text, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -48, 0, 0), Size = UDim2.new(0, 48, 1, 0) })
+	end
+end
+
+-- the same on a hero's card, where there is only room for signs
+local function cardBars(card: Instance, classId: string, bottom: number, h: number)
+	for i, r in HeroStats.of(classId) do
+		local y = -bottom - (#HeroStats.ROWS - i + 1) * h
+		UIKit.glyph(card, r.Icon, STAT_COLOR[r.Id], 13, UDim2.new(0, 14, 1, y + math.floor((h - 13) / 2)))
+		UIKit.bar(card, UDim2.new(0, 34, 1, y + math.floor(h / 2) - 3), UDim2.new(1, -50, 0, 6), STAT_COLOR[r.Id], r.Rank)
+	end
 end
 
 -- ===== the screen =====
@@ -279,6 +307,7 @@ local function drawHero()
 	refs.marks.Text = PrestigeUI.marksLine(c.id)
 	refs.marks.Visible = refs.marks.Text ~= ""
 	refs.blurb.Text = c.description or ""
+	statBars(refs.stats, c.id)
 	refs.weapon.Text = ('<font color="#%s">Weapon</font>   <font color="#%s">%s</font>'):format(
 		COL.dim:ToHex(), Util.rarityColor(w and w.Rarity or "Common"):ToHex(), w and w.Name or "?")
 	refs.skill.Text = ('<font color="#%s">Skill</font>   <b>%s</b>\n%s'):format(COL.dim:ToHex(), ability and ability.Name or "?", ability and ability.Description or "")
@@ -498,9 +527,10 @@ local function build()
 	refs.name = UIKit.text(page, "", "title", { RichText = true, TextSize = 34, TextColor3 = COL.gold, Size = UDim2.new(1, 0, 0, 38) })
 	local words = UIKit.scroll(page, UDim2.fromOffset(0, 42), UDim2.new(1, 0, 1, -42), UIKit.list(10))
 	refs.blurb = UIKit.para(words, "", "body", 1)
-	refs.marks = UIKit.para(words, "", "small", 2, COL.gold)
-	refs.weapon = UIKit.para(words, "", "small", 3)
-	refs.skill = UIKit.para(words, "", "small", 4)
+	refs.stats = create("Frame", { Name = "Stats", BackgroundTransparency = 1, LayoutOrder = 2, Size = UDim2.new(1, -8, 0, #HeroStats.ROWS * STAT_H), Parent = words })
+	refs.marks = UIKit.para(words, "", "small", 3, COL.gold)
+	refs.weapon = UIKit.para(words, "", "small", 4)
+	refs.skill = UIKit.para(words, "", "small", 5)
 	refs.options = UIKit.button(refs.info, "Run options", "quiet", UDim2.new(1, 0, 0, UIKit.TOUCH), UDim2.new(0, 0, 1, -120), function() S.ui:ShowPacts() end)
 	refs.options.Name = "Options"
 	refs.go = UIKit.button(refs.info, "DESCEND", "primary", UDim2.new(1, 0, 0, 64), UDim2.new(0, 0, 1, -64), act)
@@ -600,14 +630,16 @@ function HubUI.ShowPick(profile: any, onDone: (() -> ())?)
 			models[i] = dress(base, worlds[h.id], h.id, familyOf(h), { Body = body })
 		end
 	end
+	local barH = small and 14 or 18
 	for i, h in heroes do
 		local color = colorOf(h.id)
 		local card = UIKit.card(row, { Name = "Hero_" .. h.id, Size = UDim2.fromOffset(cardW, cardH), LayoutOrder = i }, true)
 		if base then
-			local vp, world = stage(card, { Size = UDim2.new(1, 0, 1, -64), BackgroundTransparency = 1 }, 11.5)
+			local vp, world = stage(card, { Size = UDim2.new(1, 0, 1, -64 - #HeroStats.ROWS * barH), BackgroundTransparency = 1 }, 12.4)
 			vp.Name = "Portrait"
 			worlds[h.id] = world
 		end
+		cardBars(card, h.id, 64, barH)
 		local star = PrestigeUI.star(h.id)
 		UIKit.text(card, h.name .. (star ~= "" and "  " .. star or ""), "title", {
 			TextSize = 28, TextColor3 = color:Lerp(COL.text, 0.4), TextXAlignment = Enum.TextXAlignment.Center,

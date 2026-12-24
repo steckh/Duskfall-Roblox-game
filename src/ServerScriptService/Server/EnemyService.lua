@@ -734,7 +734,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		local attackRange = def.AttackRange
 		-- every attack is telegraphed: AttackSeq tells the client to play the
 		-- wind-up, and the hit lands after it (if the target is still in reach)
-		local windup = def.IsBoss and 0.45 or 0.28
+		local windup = def.IsBoss and 0.45 or GameConfig.FoeWindup((model:GetAttribute("Floor") :: number?) or 1)
 		local behavior = def.Behavior
 		-- gap closers (charge, leap) open with their move on the approach
 		local opener = behavior == "charge" or behavior == "leap"

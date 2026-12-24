@@ -239,6 +239,14 @@ lifesteal 8%, damage reduction 35%, and armor blocks at most 45% of any hit.
 Lifesteal, heal on kill and weapon siphons share one pool that refills 1% of
 max health a second, and no single hit takes more than 60% of max health.
 Going down a floor gives back 30% of max health (`GameConfig.FloorHeal`).
+Floors 1 to 6 go easier: smaller fights, softer hits and a longer warning
+before each blow (`EarlyFoes`, `EarlyDamage`, `EarlyWindup`).
+
+**Hero stats.** Heroes differ in health, damage, attack speed, move speed and
+armor (`Shared/Classes`); the hero screens show them as bars
+(`Shared/HeroStats`). The Warrior is the toughest and among the slowest, the
+Ranger the fastest on their feet, the Assassin the fastest to strike, the
+Berserker the hardest hitter up close and the Mage trades health for reach.
 
 **Icons.** `Client/IconFactory.lua` draws every icon from UI shapes, so nothing
 is uploaded: 52 glyphs (blades, shields, drops, runes, coins...) on a badge

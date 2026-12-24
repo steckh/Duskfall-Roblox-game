@@ -240,16 +240,18 @@ end
 -- Pools used by the dungeon generator, keyed loosely by floor band.
 function Enemies.poolForFloor(floor: number): { string }
 	local pool = { "Slime", "Skeleton", "Bat" }
-	if floor >= 2 then table.insert(pool, "Spider"); table.insert(pool, "Imp") end
-	if floor >= 3 then table.insert(pool, "Archer"); table.insert(pool, "Ghoul") end
-	-- one hard newcomer at a time: three at once made floor 4 a wall
-	if floor >= 4 then table.insert(pool, "Cultist") end
-	if floor >= 5 then table.insert(pool, "Hellhound") end
-	if floor >= 6 then table.insert(pool, "Crystalback"); table.insert(pool, "Wisp") end
-	if floor >= 7 then table.insert(pool, "Brute"); table.insert(pool, "Golem") end
-	if floor >= 8 then table.insert(pool, "Troll"); table.insert(pool, "Necromancer") end
-	if floor >= 9 then table.insert(pool, "Wraith"); table.insert(pool, "Banshee") end
-	if floor >= 10 then table.insert(pool, "Sorcerer"); table.insert(pool, "Wendigo") end
+	if floor >= 2 then table.insert(pool, "Spider") end
+	-- the first foes that shoot come one kind a floor, and never on floor 2;
+	-- two or more hard newcomers at once made floor 4 a wall
+	if floor >= 3 then table.insert(pool, "Imp"); table.insert(pool, "Ghoul") end
+	if floor >= 4 then table.insert(pool, "Archer") end
+	if floor >= 5 then table.insert(pool, "Cultist") end
+	if floor >= 6 then table.insert(pool, "Hellhound"); table.insert(pool, "Crystalback") end
+	if floor >= 7 then table.insert(pool, "Wisp"); table.insert(pool, "Brute") end
+	if floor >= 8 then table.insert(pool, "Golem"); table.insert(pool, "Troll") end
+	if floor >= 9 then table.insert(pool, "Necromancer"); table.insert(pool, "Wraith") end
+	if floor >= 10 then table.insert(pool, "Banshee"); table.insert(pool, "Sorcerer") end
+	if floor >= 11 then table.insert(pool, "Wendigo") end
 	if floor >= 12 then table.insert(pool, "Revenant"); table.insert(pool, "Abomination") end
 	return pool
 end

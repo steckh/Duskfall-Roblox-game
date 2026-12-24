@@ -178,8 +178,8 @@ local function spawnRoomEnemies(player: Player, st, room)
 			rarity = floor == GameConfig.FinalFloor and "Legendary" or "Epic",
 		})
 	else
-		local base = GameConfig.RoomFoes(floor)
-		local count = rng:Int(base, base + 3)
+		local fewest, most = GameConfig.RoomFoes(floor)
+		local count = rng:Int(fewest, most)
 		count = math.min(count, 14)
 		local pool = Enemies.poolForFloor(floor)
 		for _ = 1, count do

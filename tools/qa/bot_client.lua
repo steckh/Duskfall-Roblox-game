@@ -40,7 +40,7 @@ while task.wait(0.08) do
 			local s = e:GetAttribute("AttackSeq")
 			if s and s ~= seq[e] then
 				seq[e] = s
-				if d < 16 and os.clock() - lastRoll > 2.1 and math.random() < 0.35 then
+				if d < 16 and os.clock() - lastRoll > 2.1 and math.random() < (workspace:GetAttribute("BotRoll") or 0.35) then
 					lastRoll = os.clock()
 					local away = (root.Position - r.Position) * Vector3.new(1, 0, 1)
 					local dir = away.Magnitude > 0.1 and away.Unit:Cross(Vector3.yAxis) * side or Vector3.zAxis
