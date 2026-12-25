@@ -7,9 +7,9 @@
 --
 -- The floor's biome (Theme.biomeFor) sets the palette and how WILD it is. Near
 -- the surface the caves are a worked mine: timber shoring, lanterns, rails,
--- flagstone paths, supplies and a camp at spawn. Further down the works are
+-- flagstone paths and supplies. Further down the works are
 -- abandoned and broken, and below that there is no trace of people at all:
--- more stalactites and crystal, fewer lights.
+-- more stalactites and crystal, fewer lights. Every spawn room has a camp.
 --
 -- Returns a `floorData` table consumed by RunManager:
 --   {
@@ -299,8 +299,21 @@ local function buildSupplies(model: Model, rng, base: Vector3, out: Vector3)
 	end
 end
 
--- the spawn room's camp: a fire ring, logs to sit on and a bedroll
-local function buildCamp(model: Model, rng, pos: Vector3)
+-- nothing that stands or grows is left within `radius` of a spot heroes must reach
+local IN_THE_WAY = { Boulder = true, Stalagmite = true, Crystal = true, CrystalCore = true, CrystalTip = true,
+	CrystalBase = true, CrystalBlocker = true, CrystalLight = true }
+local function clearAround(model: Model, spot: Vector3, radius: number)
+	for _, d in model:GetChildren() do
+		if IN_THE_WAY[d.Name] and d:IsA("BasePart") and ((d.Position - spot) * Vector3.new(1, 0, 1)).Magnitude < radius then
+			d:Destroy()
+		end
+	end
+end
+
+-- a camp: a fire ring, logs to sit on and a bedroll. Says where the fire burns,
+-- where the bedroll lies and which part holds the flames (CampService)
+local function buildCamp(model: Model, rng, pos: Vector3): any
+	clearAround(model, pos, 14)
 	local pit = propMesh("Campfire", CFrame.new(pos) * CFrame.Angles(0, rng:Float(0, 6.28), 0), 5, "X")
 	if pit then
 		pit.Name = "FirePit"
@@ -343,9 +356,30 @@ local function buildCamp(model: Model, rng, pos: Vector3)
 			CFrame = CFrame.new(pos + Vector3.new(math.cos(a) * 5, 0.7, math.sin(a) * 5)) * CFrame.Angles(0, -a + math.rad(90), 0),
 			Color = woodColor(rng), Material = Enum.Material.Wood }).Parent = model
 	end
-	part({ Name = "Bedroll", Size = Vector3.new(3, 0.5, 6.5),
-		CFrame = CFrame.new(pos + Vector3.new(6.5, 0.25, -3)) * CFrame.Angles(0, math.rad(25), 0),
+	local bed = CFrame.new(pos + Vector3.new(6.5, 0.25, -3)) * CFrame.Angles(0, math.rad(25), 0)
+	part({ Name = "Bedroll", Size = Vector3.new(3, 0.5, 6.5), CFrame = bed,
 		Color = Color3.fromRGB(110, 52, 44), Material = Enum.Material.Fabric, CanCollide = false }).Parent = model
+	return { fire = pos, bed = bed, ember = ember }
+end
+
+-- says the fire can be used (the client rewrites "[E]" for each device)
+local function campSign(ember: BasePart)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "CampSign"
+	bb.Size = UDim2.fromOffset(150, 24)
+	bb.StudsOffsetWorldSpace = Vector3.new(0, 5, 0)
+	bb.MaxDistance = 34
+	bb.LightInfluence = 0
+	local words = Instance.new("TextLabel")
+	words.BackgroundTransparency = 1
+	words.Size = UDim2.fromScale(1, 1)
+	words.Font = Enum.Font.GothamBold
+	words.TextSize = 16
+	words.TextColor3 = Color3.fromRGB(255, 214, 150)
+	words.TextStrokeTransparency = 0.3
+	words.Text = "[E] Campfire"
+	words.Parent = bb
+	bb.Parent = ember
 end
 
 -- worn flagstone paths from the room centre out to each doorway
@@ -1429,6 +1463,32 @@ local function buildShopStall(model: Model, center: Vector3, roomId: number)
 	return counter
 end
 
+-- The last pass over a finished scene, before it is shown.
+local function settle(model: Model, ground: number, floor: number)
+	-- foes walk on square bodies that catch on any raised edge, and stood stuck
+	-- on flagstones and rubble. Whatever lies low on the floor lets them through;
+	-- heroes still step on it (see EnemyService:Init).
+	for i, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			if d.CanCollide then
+				local top = d.Position.Y + d.Size.Y / 2 - ground
+				if top > 0.02 and top < 3.2 then d.CollisionGroup = "LowDecor" end
+			end
+			-- there is no sun down here and no lamp casts shadows, so rocks, timber
+			-- and crates only cost the shadow pass; the shell still shuts out the sky
+			if d.CastShadow and not SHELL[d.Name] then d.CastShadow = false end
+		elseif d:IsA("PointLight") then
+			-- one level for every lamp: softer and a little wider, so whatever stands
+			-- under one keeps its own colours (the stone itself is lighter, see Theme)
+			d.Brightness *= 0.6
+			d.Range = math.min(d.Range * 1.15, 60)
+			d.Color = d.Color:Lerp(Color3.fromRGB(255, 226, 200), 0.3)
+		end
+		if i % 500 == 0 then breathe(floor) end
+	end
+	SceneOptimizer.optimize(model, 2000)
+end
+
 -- Yields while it builds (see breathe); the floor enters the world whole, at the end.
 function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	applyBiome(floor)
@@ -1546,9 +1606,11 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 		end
 		local doorCenters = buildWalls(model, roomRng, center, size, openDirs)
 		buildPaths(model, roomRng, center, half, openDirs)
-		-- a camp at the start of the floor while there are still people about
-		if r.id == spawnRoomId and civ() > 0.5 then
-			buildCamp(model, roomRng, center + Vector3.new(15, 1.5, 12))
+		-- a camp at the start of every floor: heroes sleep there (CampService)
+		local camp = nil
+		if r.id == spawnRoomId then
+			camp = buildCamp(model, roomRng, center + Vector3.new(15, 1.5, 12))
+			if floor >= 2 then campSign(camp.ember) end
 		end
 
 		-- room-enter trigger bounds (a bit inside the walls)
@@ -1571,7 +1633,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 			roomType = rType,
 			doorways = doorways, doorCenters = doorCenters,
 			triggerMin = triggerMin, triggerMax = triggerMax,
-			spawnPoints = spawnPoints,
+			spawnPoints = spawnPoints, camp = camp,
 			cleared = false, entered = false, barriers = {}, gates = {},
 			used = false,  -- for one-time special rooms (treasure/altar)
 		}
@@ -1652,10 +1714,6 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 	door.Parent = model
 	exitRoom.exitDoor = door
 
-	-- foes walk on square bodies that catch on any raised edge, and stood stuck
-	-- on flagstones and rubble. Whatever lies low on the floor lets them through;
-	-- heroes still step on it (see EnemyService:Init).
-	local ground = origin.Y + 1.5
 	-- nothing hangs or stands in front of the way out
 	for _, d in model:GetChildren() do
 		if (d.Name == "Stalactite" or d.Name == "Stalagmite" or d.Name == "Boulder") and d:IsA("BasePart")
@@ -1663,25 +1721,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 			d:Destroy()
 		end
 	end
-	for i, d in model:GetDescendants() do
-		if d:IsA("BasePart") then
-			if d.CanCollide then
-				local top = d.Position.Y + d.Size.Y / 2 - ground
-				if top > 0.02 and top < 3.2 then d.CollisionGroup = "LowDecor" end
-			end
-			-- there is no sun down here and no lamp casts shadows, so rocks, timber
-			-- and crates only cost the shadow pass; the shell still shuts out the sky
-			if d.CastShadow and not SHELL[d.Name] then d.CastShadow = false end
-		elseif d:IsA("PointLight") then
-			-- one level for every lamp: softer and a little wider, so whatever stands
-			-- under one keeps its own colours (the stone itself is lighter, see Theme)
-			d.Brightness *= 0.6
-			d.Range = math.min(d.Range * 1.15, 60)
-			d.Color = d.Color:Lerp(Color3.fromRGB(255, 226, 200), 0.3)
-		end
-		if i % 500 == 0 then breathe(floor) end
-	end
-	SceneOptimizer.optimize(model, 2000)
+	settle(model, origin.Y + 1.5, floor)
 	model.Parent = workspace
 
 	return {
@@ -1691,6 +1731,32 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 		origin = origin,
 		roomCount = #roomList,
 	}
+end
+
+-- One closed cave room with a camp in it, for raids on saved camps (CampRaids).
+-- `way` is where raiders come in and leave: a doorway, shut with stone.
+function FloorGenerator:BuildCampsite(floor: number, seed: number, origin: Vector3): any
+	applyBiome(floor)
+	sliceEnd = os.clock() + SLICE
+	local rng = RNG.new(seed)
+	local model = Instance.new("Model")
+	model.Name = "Campsite"
+	local half = buildRoom(model, rng, origin, 96, floor)
+	breathe(floor)
+	local doors = buildWalls(model, rng, origin, 96, { S = true })
+	local door = doors.S
+	part({ Name = "RoomGate", Size = Vector3.new(DOOR_WIDTH + 2, WALL_HEIGHT, 4), Position = door,
+		Color = Color3.fromRGB(54, 60, 72), Material = Enum.Material.Rock }).Parent = model
+	local fire = origin + Vector3.new(0, 1.5, 18)
+	local way = origin + Vector3.new(0, 1.5, 12 - half)
+	clearAround(model, way, 12)
+	local camp = buildCamp(model, rng, fire)
+	part({ Name = "WayBack", Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.3, 11, 11),
+		CFrame = CFrame.new(way + UP * 0.15) * CFrame.Angles(0, 0, math.rad(90)),
+		Color = CRYSTAL_CORE, Material = Enum.Material.Neon, Transparency = 0.55, CanCollide = false }).Parent = model
+	settle(model, origin.Y + 1.5, floor)
+	model.Parent = workspace
+	return { model = model, center = origin, half = half, camp = camp, way = way }
 end
 
 return FloorGenerator

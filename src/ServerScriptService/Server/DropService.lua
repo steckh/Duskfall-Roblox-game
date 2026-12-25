@@ -372,6 +372,27 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 	CollectionService:AddTag(body, "Bob")
 end
 
+-- Clear what lies near a spot that is about to go (a raided camp). Gold that
+-- was earned there is paid to `owner`'s run first.
+function DropService:ClearNear(at: Vector3, radius: number, owner: Player?)
+	for orb, data in table.clone(activeOrbs) do
+		if (data.basePos - at).Magnitude <= radius then
+			if owner and data.kind == "gold" and orb.Parent then
+				DropService:_collect(orb, data, owner)
+			else
+				activeOrbs[orb] = nil
+				orb:Destroy()
+			end
+		end
+	end
+	for model in weaponLoot do
+		if (model:GetPivot().Position - at).Magnitude <= radius then
+			weaponLoot[model] = nil
+			model:Destroy()
+		end
+	end
+end
+
 -- clear a player's orbs when their run ends
 function DropService:ClearForOwner(ownerId: number)
 	for orb, data in activeOrbs do

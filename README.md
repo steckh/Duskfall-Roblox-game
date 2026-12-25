@@ -409,7 +409,8 @@ publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
 `QAStore` name each time). `elites.lua` checks that one seed gives everyone the
 same foes and elites. `bounties.lua` checks how bounties are picked, counted,
-paid and saved, and the change of day. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
+paid and saved, and the change of day. `camps.lua` checks sleeping, monster raids,
+camp records and raids on camps. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
 every menu and lists text that is cut or buttons that are too small.
 Playtests in Studio write to the live DataStores: first set the workspace
 attribute `QAStore` to a name of your own to use separate test saves, and clear
@@ -458,6 +459,24 @@ no shade of your own waits, a friend's may turn up within two floors of where th
 fell; each fall of a friend can be beaten once. One shade a run, none in the Daily
 Descent, and a shade's room never has a goal as well. The drawn body is made on
 each client (`Client/ShadeBody`). Test: `tools/qa/shades.lua`.
+
+**Camps and raids.** Every floor starts at a campfire (E, or Use on a phone).
+- *Sleep* from floor 2, once a floor for each hero: ten seconds that mend up to 40%
+  of max health. Monsters may come: 25%, rising to 50% by floor 20, and 10% more for
+  each further sleeper. Then the gates shut on an ordinary fight in two waves, which is
+  over after two minutes at the latest. Win it for gold, and finish the sleep in peace.
+- *Raid a camp* from floor 4, once a floor for each group, on the leader's word: hold on
+  at the fire for 8 seconds to take its ember, and get back to where you came in.
+  A saved camp is guarded by its owner's shade and some foes; the owner loses nothing,
+  hears of it when next online, and gets a few Echoes if the shade held. A live camp
+  belongs to another run in the server: its ember is worth a tenth of the gold its heroes
+  carry, within a cap.
+Nobody dies on a raid, and it costs no feather. Heroes can hit each other only in a live
+raid, by rules of their own (`Camps.hitShare`): 9 to 12 seconds of steady hits fell anyone,
+and gear changes a hit by 7% at most. "Camp raids" in Settings turns off live raids, and
+keeping your camp for others. Rules and numbers are in `Shared/Camps.lua`; `CampService`
+runs the panel, sleep and records, `CampRaids` the raids, `CampUI` shows them.
+None of it is in the Daily Descent except sleeping. Test: `tools/qa/camps.lua`.
 
 **Bounties.** Three small goals a day (40, 50 and 60 Echoes) and one a week
 (450), under Bounties in the menu. Everyone gets the same ones, picked from the

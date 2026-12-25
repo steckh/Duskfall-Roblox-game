@@ -43,6 +43,23 @@ local groups: { [number]: any } = {}
 local partyRuns = 0
 local starting: { [Player]: boolean } = {}
 
+-- plots lent out for a camp under raid (CampRaids)
+local borrowed: { [number]: boolean } = {}
+local function plotOrigin(plot: number): Vector3
+	return Vector3.new((1 + plot % PLOTS_ACROSS) * PLOT, 200, plot // PLOTS_ACROSS * PLOT)
+end
+function RunManager:TakePlot(): (number, Vector3)
+	local taken = table.clone(borrowed)
+	for _, g in groups do taken[g.Plot] = true end
+	local plot = 0
+	while taken[plot] do plot += 1 end
+	borrowed[plot] = true
+	return plot, plotOrigin(plot)
+end
+function RunManager:GivePlot(plot: number)
+	borrowed[plot] = nil
+end
+
 local function newGroup(leader: Player, coop: boolean)
 	local id = leader.UserId
 	if coop then
@@ -51,11 +68,12 @@ local function newGroup(leader: Player, coop: boolean)
 	end
 	local taken = {}
 	for _, other in groups do taken[other.Plot] = true end
+	for plot in borrowed do taken[plot] = true end
 	local plot = 0
 	while taken[plot] do plot += 1 end
 	local g = {
 		Id = id, Coop = coop, Members = {} :: { Player },
-		Plot = plot, Origin = Vector3.new((1 + plot % PLOTS_ACROSS) * PLOT, 200, plot // PLOTS_ACROSS * PLOT),
+		Plot = plot, Origin = plotOrigin(plot),
 		Vote = nil :: any, AdvancingUntil = 0,
 	}
 	groups[id] = g
@@ -80,6 +98,18 @@ end
 function RunManager:MembersOf(id: number?): { Player }
 	local g = id and groups[id]
 	return g and living(g) or {}
+end
+-- the id of every run in this server
+function RunManager:RunIds(): { number }
+	local out = {}
+	for id in groups do table.insert(out, id) end
+	return out
+end
+-- is this run between two floors, or voting to leave one?
+function RunManager:IsMoving(player: Player): boolean
+	local rs = runs[player]
+	local g = rs and rs.Group
+	return g == nil or g.Vote ~= nil or os.clock() < g.AdvancingUntil
 end
 function RunManager:OwnerOf(id: number?): Player?
 	return RunManager:MembersOf(id)[1]
@@ -713,6 +743,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?)
 	local g = lead.Group
 	-- building a floor takes a moment; a second call must not skip one
 	if os.clock() < g.AdvancingUntil then return end
+	services.CampService:Settle(living(g), true) -- before anyone is held or moved
 	g.AdvancingUntil = os.clock() + 12
 	g.Vote = nil
 	local floor = lead.Floor + 1
@@ -926,6 +957,7 @@ end
 function RunManager:EndRun(player: Player, reason: string)
 	local runState = runs[player]
 	if not runState then return end
+	services.CampService:Settle({ player })
 	runState.Alive = false
 	if runState._diedConn then runState._diedConn:Disconnect() end
 	local profile = services.DataService:Get(player)
@@ -1354,6 +1386,7 @@ function RunManager:SuspendRun(player: Player)
 	local runState = runs[player]
 	local profile = services.DataService:Get(player)
 	if not runState or not profile then return end
+	services.CampService:Settle({ player })
 	-- resting at a camp means the floor was cleared
 	RunManager:_noteCleared(player, runState.Floor)
 	profile.SavedRun = snapshot(runState, player)
@@ -1531,6 +1564,7 @@ end
 function RunManager:SaveRunOnLeave(player: Player): boolean
 	local runState = runs[player]
 	local profile = services.DataService:Get(player)
+	if runState then pcall(services.CampService.Settle, services.CampService, { player }) end -- (a hero knocked out on a raid isn't lost)
 	if not runState or not profile or not runState.Alive or runState.Downed or runState.Won then return false end
 	local saved = snapshot(runState, player)
 	saved.Floor = math.max(0, (runState.Floor or 1) - 1)
