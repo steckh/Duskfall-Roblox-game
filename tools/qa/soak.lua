@@ -108,8 +108,18 @@ local function goalOn(): boolean
 	local g = require(SSS.RoomGoals):Active(p)
 	return g ~= nil and not g.room.cleared
 end
+-- a boon on offer stops the foes and a goal's clock until it is picked
+local US, Upgrades = require(SSS.UpgradeService), require(game.ReplicatedStorage.Shared.Upgrades)
+local function pickBoon()
+	if US:OwedCount(p) == 0 then return end
+	for id, up in Upgrades do
+		if type(up) == "table" and up.Id then US:HandleSelect(p, id) end
+	end
+end
 local function killAll()
-	for _ = 1, 30 do
+	local since = os.clock()
+	while os.clock() - since < (goalOn() and 90 or 11) do
+		pickBoon()
 		local es = myEnemies()
 		if #es == 0 and not goalOn() then return true end
 		for _, e in es do
@@ -136,7 +146,16 @@ for _, classId in CLASSES do
 	local st = RM:GetRunState(p)
 	if not st then log(classId .. ": RUN DID NOT START"); continue end
 	local stuck = false
-	for f = 1, FLOORS do
+	-- SoakFrom 8 goes straight to floor 8
+	local from = workspace:GetAttribute("SoakFrom") or 1
+	if from > 1 then
+		while not st.Floor_ do task.wait(0.1) end
+		st.Floor = from - 1
+		RM:AdvanceFloor(p)
+		task.wait(2)
+		shield()
+	end
+	for f = from, FLOORS do
 		st = RM:GetRunState(p)
 		if not st or not st.Alive then log(classId .. " f" .. f .. ": run gone"); stuck = true; break end
 		-- a floor is built over several frames: wait for it
@@ -208,9 +227,16 @@ for _, classId in CLASSES do
 		local r = root()
 		if not r then log(classId .. ": NO CHARACTER at exit"); stuck = true; break end
 		local missed = 0
-		for _, room in fd.rooms do if not room.cleared then missed += 1 end end
+		local which = {}
+		for _, room in fd.rooms do
+			if not room.cleared then
+				missed += 1
+				table.insert(which, ("room %d %s goal=%s shade=%s entered=%s foes=%s holds=%s"):format(room.id, tostring(room.roomType), tostring(room.goal),
+					tostring(room.shade ~= nil), tostring(room.entered), tostring(room.enemyCount), tostring(room.goalHolds)))
+			end
+		end
 		if missed > 0 or exitRoom.exitDoor.Material ~= Enum.Material.Neon then
-			table.insert(errors, ("E: %s f%d: rooms done but the door is shut (%d not clear)"):format(classId, floorNow, missed))
+			table.insert(errors, ("E: %s f%d: rooms done but the door is shut (%d not clear: %s)"):format(classId, floorNow, missed, table.concat(which, "; ")))
 		end
 		tp(exitRoom.exitDoor.Position + Vector3.new(0, 1, 0))
 		local w = 0
