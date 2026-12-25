@@ -7,7 +7,7 @@
 -- StarterPlayerScripts (both in Edit), then from a plugin or the MCP:
 --   StudioTestService:ExecuteMultiplayerTestAsync(2, "coop")
 -- which returns the report. Delete both scripts before saving. It does nothing
--- in any other session. CoopCases "party,camp,raid,leave" narrows it.
+-- in any other session. CoopCases "party,bonds,camp,raid,leave" narrows it.
 local STS = game:GetService("StudioTestService")
 if not game:GetService("RunService"):IsStudio() then return end
 local okArgs, args = pcall(function() return STS:GetTestArgs() end)
@@ -150,6 +150,17 @@ end) then
 	finish("THE CLIENTS NEVER GOT READY (" .. #Players:GetPlayers() .. " players)")
 	return
 end
+-- until both answer promptly
+untilTrue(40, function()
+	local fast = true
+	for p in ready do
+		local t = os.clock()
+		looks[p] = nil
+		order:FireClient(p, "look")
+		if not untilTrue(3, function() return looks[p] end) or os.clock() - t > 0.4 then fast = false end
+	end
+	return fast
+end)
 local list = Players:GetPlayers()
 table.sort(list, function(x, y) return x.Name < y.Name end)
 local a, b = list[1], list[2]
@@ -167,9 +178,13 @@ task.wait(4)
 -- ===== party and a shared run =====
 local function party()
 	order:FireClient(a, "fire", "PartyAction", "invite", b.UserId)
-	task.wait(0.6)
-	order:FireClient(b, "fire", "PartyAction", "accept", a.UserId)
-	return untilTrue(4, function() return #PS:Members(a) == 2 and PS:Leader(b) == a end)
+	-- (a client that has just loaded answers slowly: say yes until it is heard)
+	return untilTrue(15, function()
+		if #PS:Members(a) == 2 and PS:Leader(b) == a then return true end
+		task.wait(0.8)
+		order:FireClient(b, "fire", "PartyAction", "accept", a.UserId)
+		return false
+	end)
 end
 local function goDown(): boolean
 	order:FireClient(a, "fire", "StartRun", "Warrior", 4242)
@@ -277,6 +292,76 @@ if wanted("party") then
 		check(untilTrue(10, function() return rs(b).Floor == 5 and not root(b).Anchored and look(b).ground end), "the friend fell behind")
 	end)
 end
+-- ===== bonds, combined abilities, signals =====
+if wanted("bonds") then
+	case("bonds between two real heroes", function()
+		if not rs(a) then
+			if #PS:Members(a) < 2 then check(party(), "no party") end
+			if not check(goDown(), "no shared run") then return end
+		end
+		local BS, AS = require(SSS.BondService), require(SSS.AbilityService)
+		local ES = require(SSS.EnemyService)
+		toFloor({ a, b }, 2)
+		local spot = rs(a).Floor_.spawnCFrame.Position
+		tp(a, spot + Vector3.new(0, 1, 0))
+		tp(b, spot + Vector3.new(6, 1, 0))
+		task.wait(1)
+		for _, p in { a, b } do rs(p).Level = 6 end
+		US:Grant(a, rs(a), "Tether")
+		check(BS:PartnerOf(a) == b, "bound to nobody")
+		task.wait(1)
+		check(BS:Guard(a) > 0 and BS:Guard(b) > 0, "Tether guards only one")
+		check(look(b).cord, "the friend's client sees no cord")
+		check(not BS:Pick(a, rs(a), nil, { Float = function() return 0 end, Pick = function(_, l) return l[1] end }), "offered a second bond")
+		check(BS:Pick(b, rs(b), nil, { Float = function() return 0 end, Pick = function(_, l) return l[1] end }) ~= nil, "the friend is offered none")
+		-- lightning through three foes
+		local foe = {}
+		for i = 1, 3 do
+			local e = ES:Spawn("Skeleton", spot + Vector3.new(4 + i * 5, 2, 10), 2, RM:RunId(a), { noElite = true })
+			local h = e:FindFirstChildOfClass("Humanoid")
+			h.MaxHealth, h.Health = 1e5, 1e5
+			e.PrimaryPart.Anchored = true
+			foe[i] = e
+		end
+		task.wait(0.5)
+		BS:Landed(a, "FrostNova", foe[1], 200)
+		BS:Landed(b, "Thunderstorm", foe[1], 200)
+		task.wait(1)
+		local struck = 0
+		for i = 2, 3 do if foe[i]:FindFirstChildOfClass("Humanoid").Health < 1e5 - 1 then struck += 1 end end
+		check(struck >= 1, "Conduct jumps to nobody")
+		log("  Conduct struck " .. struck .. " others")
+		for _, two in { { "FrostNova", "Meteor" }, { "Meteor", "Thunderstorm" }, { "PoisonFlask", "Meteor" }, { "Meteor", "Leap" }, { "HolyLight", "Hex" } } do
+			task.wait(3.2)
+			BS:Landed(a, two[1], foe[1], 50)
+			BS:Landed(b, two[2], foe[1], 50)
+		end
+		task.wait(1)
+		check((look(a).combos or 0) >= 5 and (looks[a].words or 0) >= 1, "client a saw " .. tostring(looks[a].combos) .. " combos")
+		for _, e in foe do e:Destroy() end
+		-- a word and a gesture
+		order:FireClient(a, "fire", "Signal", "look", root(a).Position + Vector3.new(8, -2, 0))
+		check(untilTrue(3, function() return look(b).signal == "look" end), "the friend gets no signal")
+		task.wait(1)
+		order:FireClient(b, "fire", "Signal", "wave")
+		check(untilTrue(3, function() return look(a).signal == "wave" end), "the friend gets no wave")
+		check((look(a).button) == true, "no signal button")
+		rs(a).UpgradeStacks.Tether = nil
+	end)
+	case("Last Breath when a friend falls", function()
+		US:Grant(a, rs(a), "LastBreath")
+		local was = rs(a).Modifiers.DamageMult
+		check(fell(b), "never fell")
+		check(rs(a).Modifiers.DamageMult > was * 1.2, "no more damage")
+		task.wait(1)
+		tp(a, root(b).Position + Vector3.new(3, 0, 0))
+		task.wait(0.6)
+		order:FireClient(a, "revive", b)
+		check(untilTrue(6, function() return not rs(b).Downed end), "can't raise them")
+	end)
+	if want then quit({ a, b }) end
+end
+
 if wanted("camp") then
 	if not rs(a) then case("party again", function() check(#PS:Members(a) == 2 or party(), "no party") check(goDown(), "no run") end) end
 	local roll = CSV.Roll
@@ -348,6 +433,9 @@ if wanted("raid") then
 		toFloor({ b }, 6)
 	end
 	local function call(): any
+		-- (only from beside the own fire)
+		tp(a, rs(a).Floor_.rooms[rs(a).Floor_.spawnRoomId].camp.fire + Vector3.new(-6, 4, 0))
+		task.wait(1)
 		order:FireClient(a, "fire", "CampAction", "camps")
 		local n = nil
 		untilTrue(12, function()
@@ -355,6 +443,14 @@ if wanted("raid") then
 			for i, v in c and c.camps or {} do if v.tag == "live" then n = i end end
 			return n
 		end)
+		if not n then
+			local c, r0 = looks[a] and looks[a].camps, rs(a).Floor_.rooms[rs(a).Floor_.spawnRoomId]
+			local tags = {}
+			for _, v in c and c.camps or {} do table.insert(tags, v.name .. ":" .. tostring(v.tag)) end
+			log(("  camps: %s, why %s, now %s; a is %.0f from the fire; b: fight %s, choosing %s, raids on %s, floor %s"):format(table.concat(tags, ","),
+				tostring(c and c.why), tostring(CR:WhyNot(a)), r0.camp and (root(a).Position - r0.camp.fire).Magnitude or -1, tostring(RC:FightOn(b)),
+				tostring(US:IsChoosing(b)), tostring(CSV:RaidsOn(b)), tostring(rs(b).Floor)))
+		end
 		if not check(n, "the other camp isn't on the list") then return nil end
 		order:FireClient(a, "fire", "CampAction", "raid", n)
 		check(untilTrue(25, function() return CR:Of(a) and CR:Of(b) == CR:Of(a) end), "no raid")
@@ -418,7 +514,7 @@ if wanted("leave") then
 		order:FireClient(a, "fire", "CampAction", "camps")
 		untilTrue(12, function() local c = look(a).camps return c and #c.camps >= 1 end)
 		order:FireClient(a, "fire", "CampAction", "raid", 1)
-		check(untilTrue(25, function() return CR:Of(a) and CR:Of(b) end), "no raid")
+		check(untilTrue(25, function() return CR:Of(a) and CR:Of(b) end), "no raid: " .. tostring(CR:WhyNot(a)) .. ", camps " .. tostring(looks[a].camps and #looks[a].camps.camps))
 		task.wait(2)
 		order:FireClient(b, "leave")
 		check(untilTrue(15, function() return b.Parent == nil end), "never left")
