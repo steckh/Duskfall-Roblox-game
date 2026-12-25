@@ -10,6 +10,7 @@ local Workspace = game:GetService("Workspace")
 
 local Util = require(ReplicatedStorage.Shared.Util)
 local Perf = require(script.Parent.PerfController)
+local FxKit = require(script.Parent.FxKit)
 
 local player = Players.LocalPlayer
 local CombatFeedback = {}
@@ -151,16 +152,11 @@ function CombatFeedback:Handle(d)
 		if d.position then
 			-- a little ring of light where it was collected
 			local col = d.orbKind == "gold" and Color3.fromRGB(255, 210, 90) or Color3.fromRGB(110, 240, 150)
-			local ring = Instance.new("Part")
-			ring.Anchored = true; ring.CanCollide = false; ring.CanQuery = false; ring.CanTouch = false
-			ring.Shape = Enum.PartType.Cylinder; ring.Material = Enum.Material.Neon; ring.Color = col
-			ring.Size = Vector3.new(0.1, 1, 1); ring.CastShadow = false
-			ring.CFrame = CFrame.new(d.position) * CFrame.Angles(0, 0, math.rad(90))
-			ring.Transparency = 0.2
-			ring.Parent = Workspace
-			TweenService:Create(ring, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ Size = Vector3.new(0.1, 4, 4), Transparency = 1 }):Play()
-			game:GetService("Debris"):AddItem(ring, 0.4)
+			local ring = FxKit.plate("shock", d.position, 1, col, 0)
+			local out = TweenService:Create(ring, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ Size = Vector3.new(0.05, 4.5, 4.5), Transparency = 1 })
+			out:Play()
+			FxKit.put(ring, 0.4, out)
 			if d.orbKind == "gold" then
 				floatingNumber(d.position, "+" .. Util.abbreviate(d.amount), Color3.fromRGB(255, 205, 90), false)
 			else

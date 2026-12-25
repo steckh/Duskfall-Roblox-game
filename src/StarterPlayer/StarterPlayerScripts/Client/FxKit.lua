@@ -27,6 +27,7 @@ Kit.Tex = {
 	swirl = id("109946975770129"), slash = id("93789478935582"), glow = id("138938141883732"),
 	bolt = id("99598556890054"), streak = id("106509683976369"),
 	ember = id("95576164778723"), wisp = id("120868976567996"),
+	danger = id("110918862977670"), lane = id("79033500177383"), puddle = id("83290366435423"), wedge = id("128265413794183"),
 }
 local Tex = Kit.Tex
 
@@ -65,6 +66,25 @@ function Kit.dress(pe: ParticleEmitter)
 			keys[i] = NumberSequenceKeypoint.new(k.Time, math.min(10, k.Value * film.scale), math.min(k.Envelope, 1))
 		end
 		pe.Size = NumberSequence.new(keys)
+	end
+end
+
+-- auras made by shared code ask for Roblox's own smoke and fire: give them ours.
+-- Our fire is painted orange, so only warm auras can burn with it
+function Kit.repaint(root: Instance?)
+	if not root then return end
+	for _, pe in root:GetDescendants() do
+		if not pe:IsA("ParticleEmitter") then continue end
+		if pe.Texture:find("smoke_main", 1, true) then
+			pe.Texture = Tex.smoke
+			Kit.dress(pe)
+		elseif pe.Texture:find("fire_main", 1, true) then
+			local c = pe.Color.Keypoints[#pe.Color.Keypoints].Value
+			if c.R > 0.8 and c.R > c.B * 1.6 then
+				pe.Texture, pe.Color, pe.LightEmission = Tex.flame, ColorSequence.new(c:Lerp(Color3.new(1, 1, 1), 0.7)), 0.6
+				Kit.dress(pe)
+			end
+		end
 	end
 end
 
@@ -107,7 +127,8 @@ end
 -- ===== plates ===============================================================
 -- pictures that give light; the rest are marks on the ground, lit like it
 -- (how much of the room's own light tints it: frost a little, fire none)
-local GLOWS: { [string]: number } = { magma = 0, rune = 0, shock = 0, swirl = 0, slash = 0, glow = 0, frost = 0.45 }
+local GLOWS: { [string]: number } = { magma = 0, rune = 0, shock = 0, swirl = 0, slash = 0, glow = 0, frost = 0.45,
+	danger = 0, lane = 0, wedge = 0, puddle = 0.3 }
 
 -- `size` across, lying flat at `at`; its top is the part's right side, as with
 -- the discs these took the place of
@@ -147,7 +168,7 @@ function Kit.plate(pic: string, at: Vector3, size: number, color: Color3?, trans
 	local holder = part:FindFirstChild("Pic") :: any
 	if glows then
 		local img = holder:FindFirstChildOfClass("ImageLabel") :: ImageLabel
-		holder.LightInfluence, holder.Brightness = GLOWS[pic], pic == "frost" and 1 or 1.6
+		holder.LightInfluence, holder.Brightness = GLOWS[pic], (pic == "frost" or pic == "puddle") and 1 or 1.6
 		img.Image = Tex[pic]
 		img.ImageColor3 = color or Color3.new(1, 1, 1)
 		img.ImageTransparency = transparency or 0
@@ -161,6 +182,16 @@ function Kit.plate(pic: string, at: Vector3, size: number, color: Color3?, trans
 	part.CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.rad(90)) * CFrame.Angles(math.random() * math.pi * 2, 0, 0)
 	if not part.Parent then part.Parent = Workspace end
 	return part
+end
+
+-- a marked lane: `wide` across, `len` long, lying flat round `at`, which looks
+-- along it. Kit.ALONG turns a frame to the plate's own; its Size is (thin, len, wide)
+Kit.ALONG = CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, math.rad(90))
+function Kit.lane(at: CFrame, wide: number, len: number, color: Color3, transparency: number): BasePart
+	local p = Kit.plate("lane", at.Position, 1, color, transparency)
+	p.Size = Vector3.new(0.05, len, wide)
+	p.CFrame = at * Kit.ALONG
+	return p
 end
 
 -- ===== shapes ===============================================================

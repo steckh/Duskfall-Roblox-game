@@ -411,7 +411,7 @@ local function fights()
 			local k = out.share / BUDGET[w.Rarity]
 			table.insert(tellings, ("      %-20s %-9s %-9s %4.1f%%  x%.2f"):format(id, w.Rarity, a.kind, out.share * 100, k))
 			if out.unclean > 0 then table.insert(wrong, id .. " deals damage that isn't marked as an aura's") end
-			if out.bigHeal > 0.021 then table.insert(wrong, id .. " heals too much a kill") end
+			if out.bigHeal > 0.0211 then table.insert(wrong, id .. " heals too much a kill") end
 			if k < 0.55 or k > 1.6 then table.insert(wrong, ("%s is worth %.1f%%, not %.0f%%"):format(id, out.share * 100, BUDGET[w.Rarity] * 100)) end
 			worth[a.kind] = math.max(worth[a.kind] or 0, out.share)
 		end

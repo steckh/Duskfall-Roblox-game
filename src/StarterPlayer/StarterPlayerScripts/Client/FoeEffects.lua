@@ -22,15 +22,15 @@ local DIRT = Color3.fromRGB(104, 86, 70)
 -- what a thrown thing is made of
 local THROWN = {
 	rock = { color = Color3.fromRGB(110, 100, 92), mat = Enum.Material.Slate },
-	ice = { color = Color3.fromRGB(176, 226, 255), mat = Enum.Material.Ice },
-	lava = { color = Color3.fromRGB(255, 110, 40), mat = Enum.Material.Neon },
+	ice = { color = Color3.fromRGB(96, 168, 228), mat = Enum.Material.Ice },
+	lava = { color = Color3.fromRGB(255, 110, 40), mat = Enum.Material.CrackedLava },
 }
 -- patches: the pool's colour and what rises from it
 local PATCH = {
-	poison = { color = Color3.fromRGB(120, 200, 60), tex = TEX_SMOKE, size = 1.4, rate = 5, light = 0.2 },
-	spore = { color = Color3.fromRGB(190, 200, 90), tex = TEX_SPARK, size = 0.5, rate = 16, light = 0.6 },
-	frost = { color = Color3.fromRGB(160, 220, 255), tex = TEX_SPARK, size = 0.45, rate = 8, light = 1 },
-	fire = { color = Color3.fromRGB(255, 110, 40), tex = TEX_FIRE, size = 2, rate = 14, light = 1 },
+	poison = { pic = "puddle", color = Color3.fromRGB(120, 200, 60), tex = TEX_SMOKE, size = 1.4, rate = 5, light = 0.2 },
+	spore = { pic = "puddle", color = Color3.fromRGB(190, 200, 90), tex = TEX_SPARK, size = 0.5, rate = 16, light = 0.6 },
+	frost = { pic = "frost", color = Color3.fromRGB(160, 220, 255), tex = TEX_SPARK, size = 0.45, rate = 8, light = 1 },
+	fire = { pic = "magma", color = Color3.fromRGB(255, 110, 40), tex = TEX_FIRE, size = 2, rate = 14, light = 1 },
 }
 
 return function(kit: any): { [string]: (any) -> () }
@@ -70,8 +70,11 @@ return function(kit: any): { [string]: (any) -> () }
 		if typeof(goal) ~= "Vector3" then return end
 		local look = THROWN[d.look or "rock"] or THROWN.rock
 		local size = math.clamp(d.size or 3, 1.5, 5)
-		local rock = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * size, Color = look.color, Material = look.mat,
-			CastShadow = false, CFrame = CFrame.new(from) })
+		local lava = d.look == "lava"
+		local rock = (lava and FxKit.shape("LavaBall", size) or FxKit.shape("Rock", Vector3.new(1, 0.85, 0.95) * size, { Color = look.color, Material = look.mat, MaterialVariant = "" }))
+			or quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * size, Color = look.color, Material = look.mat, CastShadow = false })
+		rock.CFrame = CFrame.new(from)
+		local tail = 0
 		local high = 9 + (goal - from).Magnitude * 0.25
 		local time = math.max(0.2, d.time or 1)
 		local t0 = os.clock()
@@ -79,8 +82,20 @@ return function(kit: any): { [string]: (any) -> () }
 			local a = (os.clock() - t0) / time
 			if a >= 1 then
 				recycle(rock, 0)
-				smokePuff(goal + Vector3.new(0, 0.5, 0), 6, look.color:Lerp(DIRT, 0.5), size * 0.5)
+				smokePuff(goal + Vector3.new(0, 0.5, 0), 6, lava and DIRT or look.color:Lerp(DIRT, 0.5), size * 0.5)
+				if lava then
+					kit.mark("magma", goal, size * 2.6, 0.5, 1.2)
+					kit.embers(goal + Vector3.new(0, 0.5, 0), 10, 22)
+				else
+					kit.mark("cracks", goal, size * 2.4, 0.5, 0.8)
+					kit.chunks(goal, 4, 14, size * 0.3, { Color = look.color, Material = look.mat, MaterialVariant = "" })
+				end
 				return false
+			end
+			if lava and a >= tail then
+				tail = a + (Perf.low() and 0.12 or 0.06)
+				kit.burst(rock.Position, 2, { Texture = TEX_FIRE, LightEmission = 0.6, Brightness = 1.4, Size = grow(size * 0.7, size * 0.2),
+					Lifetime = NumberRange.new(0.25, 0.4), Speed = NumberRange.new(0, 2) })
 			end
 			rock.CFrame = CFrame.new(from:Lerp(goal, a) + Vector3.new(0, 4 * high * a * (1 - a), 0)) * CFrame.Angles(a * 9, a * 5, 0)
 			return nil
@@ -99,8 +114,9 @@ return function(kit: any): { [string]: (any) -> () }
 			local ang = a * math.pi * 2
 			local at = goal and from:Lerp(goal, a) or from + Vector3.new(math.cos(ang) * r * 0.5, 0, math.sin(ang) * r * 0.5)
 			task.delay(goal and a * (d.time or 0.8) * 0.85 or 0, function()
-				local lump = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * r * 0.55, Color = DIRT,
-					Material = Enum.Material.Slate, CastShadow = false, Position = at - Vector3.new(0, r * 0.3, 0) })
+				local lump = FxKit.shape("Rock", Vector3.new(0.6, 0.5, 0.55) * r, { Color = DIRT, Material = Enum.Material.Slate, MaterialVariant = "" })
+					or quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * r * 0.55, Color = DIRT, Material = Enum.Material.Slate, CastShadow = false })
+				lump.CFrame = CFrame.new(at - Vector3.new(0, r * 0.3, 0)) * CFrame.Angles(0, ang * 3, 0)
 				local up = TweenService:Create(lump, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true, 0.12),
 					{ Position = at + Vector3.new(0, r * 0.12, 0) })
 				up:Play()
@@ -203,16 +219,18 @@ return function(kit: any): { [string]: (any) -> () }
 	-- the ground a breath will cover, lit row by row from the mouth outward
 	function FX.ConeWarn(d)
 		local r, half, time = d.radius or 20, d.half or 0.5, d.time or 0.9
-		local rows = 8
-		for i = 1, rows do
-			local far = r * (i - 0.5) / rows
-			local wide = math.min(far * math.tan(half), math.sqrt(math.max(0, r * r - far * far))) * 2
-			local row = quickPart({ Size = Vector3.new(math.max(1, wide), 0.12, r / rows), CFrame = d.cframe * CFrame.new(0, 0.12, -far),
-				Color = WARN, Transparency = 0.78, CastShadow = false })
-			local fill = TweenService:Create(row, TweenInfo.new(time / rows, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, time * (i - 1) / rows),
-				{ Transparency = 0.42, Color = Color3.fromRGB(255, 130, 70) })
-			fill:Play()
-			recycle(row, time + 0.05, fill)
+		-- its outline at once, and the same shape filling it from the mouth out
+		local wide = 2 * math.sin(half) -- (for each stud of length)
+		local function slice(len: number, lift: number): CFrame
+			return d.cframe * CFrame.new(0, lift, -len / 2) * FxKit.ALONG
+		end
+		for i, c in { WARN, Color3.fromRGB(255, 150, 80) } do
+			local len = i == 1 and r or 1
+			local p = FxKit.plate("wedge", d.cframe.Position, 1, c, 0.2 + i * 0.05)
+			p.Size, p.CFrame = Vector3.new(0.05, len, len * wide), slice(len, 0.06 + i * 0.06)
+			local grow = i == 2 and TweenService:Create(p, TweenInfo.new(time, Enum.EasingStyle.Linear), { Size = Vector3.new(0.05, r, r * wide), CFrame = slice(r, 0.18) }) or nil
+			if grow then grow:Play() end
+			recycle(p, time + 0.05, grow)
 		end
 	end
 
@@ -243,7 +261,13 @@ return function(kit: any): { [string]: (any) -> () }
 		local len, w, time = d.length or 30, d.width or 7, math.max(0.1, d.time or 0.7)
 		local from = d.cframe
 		local rock = quickPart({ Size = Vector3.new(w, 4, 2.2), Color = Color3.fromRGB(70, 50, 46), Material = Enum.Material.Slate, CFrame = from, CastShadow = false })
-		local glow = quickPart({ Size = Vector3.new(w * 0.92, 2.6, 2.6), Color = Color3.fromRGB(255, 110, 40), Transparency = 0.15, CFrame = from, CastShadow = false })
+		local flames = Instance.new("ParticleEmitter")
+		flames.Texture, flames.LightEmission, flames.LightInfluence, flames.Brightness = TEX_FIRE, 0.6, 0, 1.4
+		flames.Size, flames.Lifetime, flames.Rate = grow(3, 1), NumberRange.new(0.3, 0.5), Perf.low() and 14 or 32
+		flames.Speed, flames.EmissionDirection = NumberRange.new(3, 7), Enum.NormalId.Top
+		FxKit.dress(flames)
+		flames.Parent = rock
+		local glow = quickPart({ Material = Enum.Material.CrackedLava, Size = Vector3.new(w * 0.92, 2.6, 2.6), Color = Color3.fromRGB(255, 110, 40), Transparency = 0.15, CFrame = from, CastShadow = false })
 		local t0, dust = os.clock(), 0
 		onFrame(function(): any
 			local a = (os.clock() - t0) / time
@@ -270,8 +294,10 @@ return function(kit: any): { [string]: (any) -> () }
 		for i = 1, Perf.low() and 5 or 9 do
 			local ang = i * 2.4
 			local out = Vector3.new(math.cos(ang), 0.2 + 0.3 * (i % 3), math.sin(ang))
-			local shard = quickPart({ Size = Vector3.new(0.5, 1.6, 0.4) * (0.7 + (i % 3) * 0.3), Color = color, Material = Enum.Material.Ice,
-				Transparency = 0.2, CastShadow = false, CFrame = CFrame.new(at + out * r * 0.6) * CFrame.Angles(ang, ang * 2, 0) })
+			local size = Vector3.new(0.6, 1.9, 0.6) * (0.7 + (i % 3) * 0.3)
+			local shard = FxKit.shape("Spike", size, { Color = color:Lerp(Color3.fromRGB(70, 145, 220), 0.4), Material = Enum.Material.Ice, MaterialVariant = "", Transparency = 0.1 })
+				or quickPart({ Size = size, Color = color, Material = Enum.Material.Ice, Transparency = 0.2, CastShadow = false })
+			shard.CFrame = CFrame.new(at + out * r * 0.6) * CFrame.Angles(ang, ang * 2, 0)
 			local fly = TweenService:Create(shard, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
 				{ CFrame = CFrame.new(at + out * r * 2 - Vector3.new(0, r * 0.4, 0)) * CFrame.Angles(ang * 3, ang, 0), Transparency = 1 })
 			fly:Play()
@@ -289,10 +315,9 @@ return function(kit: any): { [string]: (any) -> () }
 		local r, arm, time = d.radius or 4, d.arm or 0.5, d.time or 4
 		-- (a hair apart in height, or overlapping pools flicker)
 		local at = d.cframe.Position + Vector3.new(0, 0.1 + math.random() * 0.06, 0)
-		local pool = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, r * 0.4, r * 0.4), Color = look.color,
-			Transparency = 0.85, CastShadow = false, CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.rad(90)) })
+		local pool = FxKit.plate(look.pic, at, r * 0.4, look.pic == "puddle" and look.color or nil, 0.8)
 		local open = TweenService:Create(pool, TweenInfo.new(arm, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-			{ Size = Vector3.new(0.12, r * 2, r * 2), Transparency = 0.55 })
+			{ Size = Vector3.new(0.05, r * 2.1, r * 2.1), Transparency = 0.1 })
 		open:Play()
 		local pe = Instance.new("ParticleEmitter")
 		pe.Texture = look.tex
@@ -313,6 +338,7 @@ return function(kit: any): { [string]: (any) -> () }
 			pe.Enabled = false
 			TweenService:Create(pool, TweenInfo.new(0.4), { Transparency = 1 }):Play()
 		end)
+		task.delay(time + 0.45, function() pe:Destroy() end) -- (the plate is used again)
 		recycle(pool, time + 0.5, open)
 	end
 

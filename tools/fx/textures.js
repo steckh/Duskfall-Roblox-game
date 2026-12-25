@@ -285,6 +285,55 @@ const make = {
 			return [1, 1, 1, clamp(Math.exp(-v * v * 160) * (0.45 + 0.6 * k) + body * hair) * smooth(0.85, 0.4, Math.abs(v))]
 		})
 	},
+	// ground about to be struck: a burning rim, scratches running in from it, and
+	// a dull heat over the rest, so its edge is plain to see. White: any colour
+	danger() {
+		disc("danger", 512, (dx, dy, r, a) => {
+			const ray = (n, s) => { const u = (a / 6.2832 + 0.5) * n, i = Math.floor(u), t = 1 - Math.abs(u - i - 0.5) * 2; return [t, hash(i, 5, s)] }
+			const [t1, h1] = ray(90, 3), [t2, h2] = ray(210, 7), n = fbm(dx * 11 + 9, dy * 11 + 9, 141), f = fbm(dx * 34 + 9, dy * 34 + 9, 143, 3)
+			const rim = smooth(0.02, 0.006, Math.abs(r - 0.965)) * (0.7 + 0.4 * n) + Math.exp(-Math.abs(r - 0.955) * 26) * 0.5
+			const hair = Math.max(smooth(0.45, 0.9, t1) * smooth(0.95 - 0.4 * h1, 0.97, r), smooth(0.4, 0.9, t2) * smooth(0.95 - 0.2 * h2, 0.97, r) * 0.7) * (0.4 + 0.7 * f)
+			const heat = (0.15 + 0.4 * smooth(0.38, 0.75, n)) * (0.5 + 0.7 * f)
+			return [1, 1, 1, clamp(rim + hair * 0.75 + heat) * smooth(1, 0.985, r)]
+		})
+	},
+	// the same for a lane: hot rails and the ground between them
+	lane() {
+		save("lane", 256, 512, (x, y) => {
+			const u = Math.abs((x + 0.5) / 128 - 1), n = fbm(x / 26, y / 46 + 9, 151), f = fbm(x / 7, y / 9 + 9, 153, 3), cut = hash(Math.floor(y / 7), x < 128 ? 1 : 2, 155)
+			const rail = smooth(0.04, 0.012, Math.abs(u - 0.945)) * (0.7 + 0.4 * n) + Math.exp(-Math.abs(u - 0.93) * 18) * 0.45, hair = smooth(0.94 - 0.4 * cut, 0.96, u) * smooth(3.5, 1.5, Math.abs(y % 7 - 3)) * 0.5 * (0.4 + f)
+			return [1, 1, 1, clamp(rail + hair + (0.15 + 0.4 * smooth(0.38, 0.75, n)) * (0.5 + 0.7 * f)) * smooth(1, 0.98, u)]
+		})
+	},
+	// and for a breath: a slice of the circle, 30 degrees each side, its point at the top
+	wedge() {
+		save("wedge", 512, 512, (x, y) => {
+			const X = (x + 0.5) / 512 - 0.5, Y = (y + 0.5) / 512, r = Math.hypot(X, Y), side = Y * 0.5 - Math.abs(X) * 0.866 // how far inside its straight edge
+			const inn = Math.min(side, 0.985 - r), n = fbm(X * 9 + 9, Y * 9 + 9, 211), f = fbm(X * 30 + 9, Y * 30 + 9, 213, 3)
+			if (inn < 0) return [1, 1, 1, 0]
+			const rim = smooth(0.014, 0.005, Math.abs(inn - 0.012)) * (0.7 + 0.4 * n) + Math.exp(-inn * 30) * 0.4
+			return [1, 1, 1, clamp(rim + (0.15 + 0.4 * smooth(0.38, 0.75, n)) * (0.5 + 0.7 * f)) * smooth(0, 0.006, inn)]
+		})
+	},
+	// something foul on the floor: a skin of liquid, thick at its rim, bubbles
+	// rising and burst ones. Grey: it takes any colour
+	puddle() {
+		disc("puddle", 512, (dx, dy, r, a) => {
+			const lobe = fbm(Math.cos(a) * 2.6 + 9, Math.sin(a) * 2.6 + 9, 161, 4), edge = 0.86 + 0.12 * lobe, inn = edge - r
+			if (inn < -0.02) return [1, 1, 1, 0]
+			const h = (x, y) => { // height of the skin
+				let v = fbm(x * 5 + 9, y * 5 + 9, 163, 4) * 0.35
+				for (const [q, s, big] of [[4.2, 1, 0.5], [9, 2, 0.45], [17, 3, 0.4]]) {
+					const X = x * q + 40, Y = y * q + 40, i = Math.floor(X), j = Math.floor(Y)
+					for (let m = -1; m <= 1; m++) for (let k = -1; k <= 1; k++) { const u = i + k, w = j + m; if (hash(u, w, 170 + s) > 0.42) continue; const R = big * (0.4 + 0.6 * hash(u, w, 180 + s)), d = Math.hypot(u + 0.2 + 0.6 * hash(u, w, 190 + s) - X, w + 0.2 + 0.6 * hash(u, w, 200 + s) - Y) / R; if (d < 1) v = Math.max(v, 0.3 + Math.sqrt(1 - d * d) * R / q * 7) }
+				}
+				return v
+			}
+			const e = 0.006, H = h(dx, dy), gx = (h(dx + e, dy) - H) / e, gy = (h(dx, dy + e) - H) / e, l = Math.hypot(gx * 0.35, gy * 0.35, 1), nx = -gx * 0.35 / l, ny = -gy * 0.35 / l
+			const lit = clamp(0.5 - nx * 0.35 - ny * 0.45), shine = Math.pow(clamp(-nx * 0.55 - ny * 0.65 + 0.52 / l), 14) * 1.4, lip = smooth(0.09, 0.015, inn) * smooth(-0.01, 0.02, inn)
+			const v = clamp(0.2 + lit * 0.5 + lip * 0.35); return [clamp(v + shine), clamp(v + shine), clamp(v + shine), smooth(-0.012, 0.012, inn) * clamp(0.74 + lip * 0.3 + shine)]
+		})
+	},
 	// light with no edge
 	glow() { disc("glow", 128, (dx, dy, r) => [1, 1, 1, clamp(Math.exp(-r * r * 5.5) * 0.75 + Math.exp(-r * r * 40) * 0.6) * smooth(1, 0.7, r)]) },
 	// a flying ember: drawn along its path

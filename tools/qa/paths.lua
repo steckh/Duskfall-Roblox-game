@@ -86,6 +86,7 @@ local function run(path)
 			best - hum.MaxHealth * 0.5, ward, moved, harm / blow, a.Cooldown, harm / blow / a.Cooldown))
 		task.wait(0.3)
 	end
+	ff:Destroy() -- (or the next test finds a hero nothing can hurt)
 	RM:EndRun(p, "Quit")
 	task.wait(0.5)
 end

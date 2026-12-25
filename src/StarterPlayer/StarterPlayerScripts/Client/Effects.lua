@@ -1160,14 +1160,13 @@ local Players = game:GetService("Players")
 local function slamWarn(d)
 	local cf, r, t = d.cframe, d.radius or 16, d.time or 1
 	if not cf then return end
-	local flat = cf * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90))
-	local edge = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, r * 2, r * 2),
-		CFrame = flat, Color = Color3.fromRGB(255, 80, 50), Transparency = 0.75, CastShadow = false })
-	local fill = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.16, 1, 1),
-		CFrame = flat, Color = Color3.fromRGB(255, 130, 70), Transparency = 0.45, CastShadow = false })
-	TweenService:Create(fill, TweenInfo.new(t, Enum.EasingStyle.Linear), { Size = Vector3.new(0.16, r * 2, r * 2) }):Play()
-	Debris:AddItem(edge, t)
-	Debris:AddItem(fill, t)
+	local at = cf.Position
+	local edge = FxKit.plate("danger", at + Vector3.new(0, 0.12, 0), r * 2, Color3.fromRGB(255, 80, 50), 0.3)
+	local fill = FxKit.plate("danger", at + Vector3.new(0, 0.18, 0), 1, Color3.fromRGB(255, 150, 80), 0.35)
+	local grow = TweenService:Create(fill, TweenInfo.new(t, Enum.EasingStyle.Linear), { Size = Vector3.new(0.05, r * 2, r * 2) })
+	grow:Play()
+	recycle(edge, t)
+	recycle(fill, t, grow)
 end
 
 local function slamImpact(d)
@@ -1202,10 +1201,7 @@ local function setBonus(d)
 	local ground = root.Position - Vector3.new(0, 2.8, 0)
 	for i = 0, 2 do
 		task.delay(i * 0.12, function()
-			local ring = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 3, 3),
-				CFrame = CFrame.new(ground + Vector3.new(0, i * 0.8, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-				Color = color, Transparency = 0.25, CastShadow = false })
-			expandFade(ring, Vector3.new(0.2, 16, 16), 0.7)
+			expandFade(flatRing(ground + Vector3.new(0, i * 0.8, 0), 3, color, 0, i == 0 and "rune" or "shock"), Vector3.new(0.05, 16, 16), 0.7)
 		end)
 	end
 	if Perf.low() then return end
@@ -1223,15 +1219,14 @@ local function lineWarn(d)
 	local cf, len, w, t = d.cframe, d.length or 20, d.width or 5, d.time or 0.6
 	if not cf then return end
 	local base = cf * CFrame.new(0, 0.12, 0)
-	local edge = quickPart({ Size = Vector3.new(w, 0.12, len), CFrame = base,
-		Color = Color3.fromRGB(255, 80, 50), Transparency = 0.75, CastShadow = false })
-	local fill = quickPart({ Size = Vector3.new(w * 0.9, 0.16, 0.2), CFrame = base * CFrame.new(0, 0, len / 2),
-		Color = Color3.fromRGB(255, 130, 70), Transparency = 0.45, CastShadow = false })
-	TweenService:Create(fill, TweenInfo.new(t, Enum.EasingStyle.Linear), {
-		Size = Vector3.new(w * 0.9, 0.16, len), CFrame = base,
-	}):Play()
-	Debris:AddItem(edge, t + 0.05)
-	Debris:AddItem(fill, t + 0.05)
+	local edge = FxKit.lane(base, w, len, Color3.fromRGB(255, 80, 50), 0.3)
+	local fill = FxKit.lane(base * CFrame.new(0, 0.06, len / 2), w * 0.9, 0.2, Color3.fromRGB(255, 150, 80), 0.35)
+	local grow = TweenService:Create(fill, TweenInfo.new(t, Enum.EasingStyle.Linear), {
+		Size = Vector3.new(0.05, len, w * 0.9), CFrame = base * CFrame.new(0, 0.06, 0) * FxKit.ALONG,
+	})
+	grow:Play()
+	recycle(edge, t + 0.05)
+	recycle(fill, t + 0.05, grow)
 end
 
 -- a blink: a burst of shadowy motes where it vanished or reappeared
@@ -1364,7 +1359,7 @@ local handlers: { [string]: (any) -> () } = {
 -- and the moves of the depths' own foes, in another
 for name, fn in require(script.Parent.FoeEffects)({
 	quickPart = quickPart, expandFade = expandFade, recycle = recycle, onFrame = onFrame,
-	sparks = sparks, smokePuff = smokePuff, flash = flash,
+	sparks = sparks, smokePuff = smokePuff, flash = flash, chunks = chunks, mark = mark, embers = embers, burst = burst,
 }) do
 	handlers[name] = fn
 end
@@ -1372,6 +1367,7 @@ end
 for name, fn in require(script.Parent.HazardEffects)({
 	quickPart = quickPart, expandFade = expandFade, recycle = recycle, onFrame = onFrame,
 	sparks = sparks, smokePuff = smokePuff, flash = flash, shake = shake,
+	boom = boom, chunks = chunks, mark = mark, embers = embers, burst = burst,
 	sound = function(sfx: string, at: Vector3, vol: number, speed: number)
 		if ctx and ctx.audio then ctx.audio:Play(sfx, at, vol, speed) end
 	end,

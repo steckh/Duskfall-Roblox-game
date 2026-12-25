@@ -568,7 +568,7 @@ local function equip(rig: Rig)
 	local glow = char:GetAttribute("WeaponGlow")
 	local low = PerfController.low()
 	local function finish(model: Model)
-		if aura then WeaponAuraFX.onWeapon(model, aura, low) else addGlow(model, glow) end
+		if aura then WeaponAuraFX.onWeapon(model, aura, low) FxKit.repaint(model) else addGlow(model, glow) end
 	end
 	local style = STYLES[g.style]
 	local left = style.hand == "Left"
@@ -593,6 +593,7 @@ local function equip(rig: Rig)
 	WeaponAuraFX.clearBody(char)
 	if aura and plr and char:GetAttribute("WeaponFamily") and not plr:GetAttribute("Downed") then
 		pcall(WeaponAuraFX.onBody, char, aura, low)
+		FxKit.repaint(char:FindFirstChild("WeaponAuraBody"))
 	end
 end
 

@@ -7,10 +7,11 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
-local TweenService = game:GetService("TweenService")
 
 local Net = require(ReplicatedStorage.Shared.Net)
 local Perf = require(script.Parent.PerfController)
+local FxKit = require(script.Parent.FxKit)
+local Tex = FxKit.Tex
 
 local ProjectileController = {}
 
@@ -86,10 +87,13 @@ end
 
 -- a trail between two attachments `len` apart along the shot's back axis
 local function trail(host: BasePart, color: Color3, width: number, life: number, len: number?)
+	width *= 1.7 -- (the streak is thin at its edges)
 	local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, width / 2, 0); a0.Parent = host
 	local a1 = Instance.new("Attachment"); a1.Position = Vector3.new(0, -width / 2, 0); a1.Parent = host
 	local tr = Instance.new("Trail")
 	tr.Attachment0 = a0; tr.Attachment1 = a1
+	tr.Texture, tr.TextureMode = Tex.streak, Enum.TextureMode.Stretch
+	tr.LightInfluence, tr.Brightness = 0, 1.6
 	tr.Color = ColorSequence.new(color)
 	tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.15), NumberSequenceKeypoint.new(1, 1) })
 	tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0) })
@@ -111,7 +115,8 @@ end
 
 local function sparks(host: BasePart, color: Color3, rate: number, size: number)
 	local e = Instance.new("ParticleEmitter")
-	e.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	e.Texture = Tex.glow
+	e.LightInfluence = 0
 	e.Color = ColorSequence.new(color)
 	e.LightEmission = 1
 	e.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, size), NumberSequenceKeypoint.new(1, 0) })
@@ -123,6 +128,35 @@ local function sparks(host: BasePart, color: Color3, rate: number, size: number)
 	e.LockedToPart = false
 	e.Parent = host
 	return e
+end
+
+local function ramp(a: number, b: number): NumberSequence
+	return NumberSequence.new({ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, b) })
+end
+local function warm(c: Color3): boolean
+	return c.R > 0.8 and c.R > c.B * 1.6 and c.G < 0.75
+end
+
+-- what burns round a bolt: a steady light, and fire or coloured vapour left
+-- behind. The light keeps its rate on weak devices, or shots would blink
+local function burning(host: BasePart, color: Color3, scale: number, dim: number)
+	local light = Instance.new("ParticleEmitter")
+	light.Texture, light.Color = Tex.glow, ColorSequence.new(color)
+	light.LightEmission, light.LightInfluence, light.Brightness = 1, 0, 1.6
+	light.Size, light.Transparency = ramp(3 * scale, 3 * scale), ramp(0.1, 0.6)
+	light.Lifetime, light.Rate, light.Speed = NumberRange.new(0.16), 18, NumberRange.new(0)
+	light.LockedToPart = true
+	light.Parent = host
+	local fire = warm(color)
+	local v = Instance.new("ParticleEmitter")
+	v.Texture = fire and Tex.flame or Tex.smoke
+	if not fire then v.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.25), color:Lerp(Color3.new(), dim)) end
+	v.LightEmission, v.LightInfluence, v.Brightness = fire and 0.6 or 0.45, 0, 1.5
+	v.Size, v.Transparency = ramp(1.3 * scale, 0.4 * scale), ramp(0.05, 0.8)
+	v.Lifetime, v.Rate, v.Speed = NumberRange.new(0.18, 0.3), Perf.low() and 14 or 32, NumberRange.new(0, 0.8)
+	v.SpreadAngle = Vector2.new(180, 180)
+	FxKit.dress(v)
+	v.Parent = host
 end
 
 -- build the look for a style; the returned part is moved, the rest welded-free
@@ -167,11 +201,12 @@ local function build(style: string, color: Color3, size: number?): (BasePart, nu
 	elseif style == "cannon" then
 		local p = ball(1.2 * scale, Color3.fromRGB(40, 38, 36), Enum.Material.Metal)
 		local smoke = Instance.new("ParticleEmitter")
-		smoke.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		smoke.Texture = Tex.smoke
 		smoke.Color = ColorSequence.new(Color3.fromRGB(90, 85, 80))
 		smoke.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 1.8) })
 		smoke.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) })
 		smoke.Lifetime = NumberRange.new(0.4, 0.7); smoke.Rate = Perf.low() and 20 or 40; smoke.Speed = NumberRange.new(0, 0.5)
+		FxKit.dress(smoke)
 		smoke.Parent = p
 		trail(p, Color3.fromRGB(255, 150, 60), 0.6, 0.12)
 		return p, 0
@@ -190,23 +225,22 @@ local function build(style: string, color: Color3, size: number?): (BasePart, nu
 		trail(p, color, 1.6 * scale, 0.12)
 		return p, 22
 	elseif style == "stone" then
-		local p = ball(1.1 * scale, color, Enum.Material.Slate)
+		local p = FxKit.shape("Rock", Vector3.new(1.25, 1, 1.15) * scale, { Color = color, Material = Enum.Material.Slate, MaterialVariant = "" })
+			or ball(1.1 * scale, color, Enum.Material.Slate)
 		trail(p, color, 0.5, 0.12)
 		return p, 0
 	elseif style == "enemy" then
 		local core = ball(0.7 * scale, Color3.fromRGB(25, 12, 20), Enum.Material.SmoothPlastic)
-		local halo = ball(1.4 * scale, color, Enum.Material.Neon, 0.35)
-		halo.Parent = core
+		burning(core, color, scale, 0.6)
 		trail(core, color, 0.9 * scale, 0.22)
-		sparks(core, color, 18, 0.35)
 		return core, 0
 	end
-	-- orb: bright core, soft halo, sparks and a tail
-	local core = ball(0.75 * scale, color:Lerp(Color3.new(1, 1, 1), 0.55), Enum.Material.Neon)
-	local halo = ball(1.5 * scale, color, Enum.Material.Neon, 0.6)
-	halo.Parent = core
+	-- orb: a bright core in its own fire or vapour, sparks and a tail; warm
+	-- colours throw a little ball of lava
+	local core: BasePart = warm(color) and FxKit.shape("LavaBall", 1 * scale) or ball(0.6 * scale, color:Lerp(Color3.new(1, 1, 1), 0.55), Enum.Material.Neon)
+	burning(core, color, scale, 0.3)
 	trail(core, color, 1 * scale, 0.25)
-	sparks(core, color, 24, 0.4)
+	sparks(core, color:Lerp(Color3.new(1, 1, 1), 0.3), 12, 0.35)
 	return core, 0
 end
 
@@ -243,23 +277,35 @@ local function impact(at: Vector3, color: Color3, style: string)
 	local key = `hit|{color:ToHex()}|{cannon and "cannon" or ""}`
 	local item = take(key)
 	if not item then
-		local flash = ball(1, color:Lerp(Color3.new(1, 1, 1), 0.3), Enum.Material.Neon, 0.2)
+		local flash = ball(1, color, Enum.Material.SmoothPlastic, 1)
+		local puff = Instance.new("ParticleEmitter")
+		local fire = cannon or warm(color)
+		puff.Texture = fire and Tex.fireball or Tex.smoke
+		if not fire then puff.Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.35), color:Lerp(Color3.new(), 0.3)) end
+		puff.LightEmission, puff.LightInfluence, puff.Brightness = 0.35, 0, 1.5
+		local big = cannon and 5 or 2
+		puff.Size, puff.Transparency = ramp(big * 0.6, big * 1.2), ramp(0.05, 0.8)
+		puff.Lifetime, puff.Speed, puff.Rate = NumberRange.new(0.25, 0.4), NumberRange.new(1, 4), 0
+		puff.SpreadAngle, puff.Rotation = Vector2.new(180, 180), NumberRange.new(0, 360)
+		FxKit.dress(puff)
+		puff.Parent = flash
+		local light = Instance.new("ParticleEmitter")
+		light.Texture, light.Color, light.LightEmission, light.LightInfluence, light.Brightness = Tex.glow, ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.3)), 1, 0, 1.6
+		light.Size, light.Transparency = ramp(big * 1.6, big * 0.4), ramp(0, 1)
+		light.Lifetime, light.Speed, light.Rate = NumberRange.new(0.16), NumberRange.new(0), 0
+		light.Parent = flash
 		local e = sparks(flash, color, 0, cannon and 0.7 or 0.45)
 		e.Speed = NumberRange.new(6, 14)
-		item = { model = flash, e = e }
+		item = { model = flash, e = e, puff = puff, light = light }
 	end
 	local flash: BasePart = item.model
-	flash.Size = Vector3.one * (cannon and 3 or 1.6)
-	flash.Transparency = 0.2
 	flash.CFrame = CFrame.new(at)
 	flash.Parent = folder
-	local tween = TweenService:Create(flash, TweenInfo.new(0.18, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.one * (cannon and 6 or 3.2), Transparency = 1 })
-	tween:Play()
+	item.light:Emit(1)
+	item.puff:Emit(cannon and 5 or Perf.low() and 1 or 2)
 	local count = cannon and 22 or 10
 	item.e:Emit(Perf.low() and count // 2 or count)
 	task.delay(0.6, function()
-		tween:Cancel()
 		park(key, item)
 	end)
 end

@@ -625,7 +625,7 @@ local ROWS: { [string]: any } = {
 		Damage = 86, Range = 12, Cooldown = 0.96, Knockback = 64, ConeAngle = 84, Color = rgb(255, 170, 70),
 		Description = "Seven crowns were melted down for the edge.",
 		Aura = { Name = "Fall of Kings", kind = "corpse", Icon = "crown", Fx = "Flare", Color = rgb(255, 150, 30), Color2 = rgb(255, 238, 170),
-			radius = 15, share = 0.85, Text = "Foes you fell crash down, breaking everything within {radius} studs for {share%} of your DPS." },
+			radius = 15, share = 0.66, Text = "Foes you fell crash down, breaking everything within {radius} studs for {share%} of your DPS." },
 	},
 
 	-- ===== guns =====

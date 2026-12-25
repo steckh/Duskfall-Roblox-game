@@ -196,6 +196,18 @@ for _, classId in CLASSES do
 			if not best then break end
 			tp(best.center + Vector3.new(0, 4, 0))
 			task.wait(0.5)
+			-- (a room lets nobody in while another is still fought in)
+			local tIn, busy = os.clock(), {}
+			while not best.entered and os.clock() - tIn < 8 do
+				for _, room in fd.rooms do if room.entered and not room.cleared then busy[room.id] = ("%s goal=%s foes=%s"):format(tostring(room.roomType), tostring(room.goal), tostring(room.enemyCount)) end end
+				killAll()
+				if (root() and (root().Position - best.center) * Vector3.new(1, 0, 1) or Vector3.zero).Magnitude > 20 then tp(best.center + Vector3.new(0, 4, 0)) end
+				task.wait(0.25)
+			end
+			if os.clock() - tIn > 1 then
+				local why = {} for id, s in busy do table.insert(why, id .. ": " .. s) end
+				log(("  %s f%d room %d opened after %.1fs, busy {%s}"):format(classId, floorNow, best.id, os.clock() - tIn, table.concat(why, "; ")))
+			end
 			if not best.entered then
 				local rp = root() and root().Position
 				log(("  NOT ENTERED %s id=%d center=%s min=%s max=%s pos=%s"):format(tostring(best.roomType), best.id,

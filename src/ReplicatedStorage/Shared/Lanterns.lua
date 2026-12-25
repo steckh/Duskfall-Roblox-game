@@ -76,10 +76,10 @@ local Lanterns: { [string]: any } = {
 	},
 	LastHouse = {
 		Name = "The Last House Lit", Type = "Melee", Family = "Lantern", Rarity = "Legendary",
-		Damage = 58, Range = 13, Cooldown = 0.80, Knockback = 38, ConeAngle = 86, Color = rgb(206, 126, 84),
+		Damage = 61, Range = 13, Cooldown = 0.80, Knockback = 38, ConeAngle = 86, Color = rgb(206, 126, 84),
 		Description = "The whole street went dark but one. You can hear them laying the table.",
 		Aura = { Name = "Come In, Come In", kind = "siphon", Icon = "heart", Fx = "Bloom", Color = rgb(255, 170, 104), Color2 = rgb(255, 240, 200),
-			share = 0.036, Text = "Each kill warms you through: {share%} of your max health." },
+			share = 0.021, Text = "Each kill warms you through: {share%} of your max health." },
 	},
 }
 
