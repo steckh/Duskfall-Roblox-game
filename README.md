@@ -511,6 +511,8 @@ raid, by rules of their own (`Camps.hitShare`): 9 to 12 seconds of steady hits f
 and gear changes a hit by 7% at most. "Camp raids" in Settings turns off live raids, and
 keeping your camp for others. Rules and numbers are in `Shared/Camps.lua`; `CampService`
 runs the panel, sleep and records, `CampRaids` the raids, `CampUI` shows them.
+With too few heroes' camps near, outlaws' camps (`Camps.outlaw`, no owner) fill
+the list, marked as such.
 None of it is in the Daily Descent except sleeping. Test: `tools/qa/camps.lua`.
 
 **Bounties.** Three small goals a day (40, 50 and 60 Echoes) and one a week
