@@ -912,7 +912,10 @@ local function stepRig(rig: Rig, dt: number, now: number, inWorld: boolean)
 	if bodyW > 0.01 then
 		for _, key in HeroMoves.TORSO do
 			local j = joint(rig, key)
-			if j then j.Transform = CFrame.new():Lerp(rotOf(pose[key]), bodyW) * j.Transform end
+			-- a pose leans the body forward with a plus, as it lifts an arm; the
+			-- joints of the back and neck turn the other way
+			local r = pose[key]
+			if j then j.Transform = CFrame.new():Lerp(rotOf({ -r[1], r[2], r[3] }), bodyW) * j.Transform end
 		end
 		-- the step in a blow: on the spot only, a running hero's legs keep running
 		local still = math.clamp(1 - speed / 7, 0, 1) * bodyW

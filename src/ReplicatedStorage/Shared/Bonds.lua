@@ -103,6 +103,35 @@ function Bonds.combine(a: string, b: string): Combo?
 	return id and Bonds.COMBOS[id] or nil
 end
 
+-- ===== friends =====
+
+-- What two heroes have done in one run together is counted for both (saved with
+-- the profile, by the friend's id): bosses beaten and descents won. The highest
+-- title stands by both names while they are in a party.
+export type Title = { Id: string, Name: string, Bosses: number?, Wins: number? }
+Bonds.TITLES = { -- the lowest first
+	{ Id = "Sworn", Name = "Sworn", Bosses = 10 },
+	{ Id = "Oathbound", Name = "Oathbound", Bosses = 30 },
+	{ Id = "Inseparable", Name = "Inseparable", Wins = 10 },
+} :: { Title }
+Bonds.FRIENDS_KEPT = 40
+export type Friend = { B: number?, W: number?, T: number? } -- bosses, wins, when last
+function Bonds.titleOf(f: Friend?): (Title?, number)
+	local best, rank = nil, 0
+	for i, t in Bonds.TITLES do
+		if f and ((t.Bosses and (f.B or 0) >= t.Bosses) or (t.Wins and (f.W or 0) >= t.Wins)) then best, rank = t, i end
+	end
+	return best, rank
+end
+-- "7 of 10 bosses to Sworn"
+function Bonds.nextTitle(f: Friend?): string?
+	local _, rank = Bonds.titleOf(f)
+	local t = Bonds.TITLES[rank + 1]
+	if not t then return nil end
+	if t.Bosses then return ("%d of %d bosses to %s"):format(f and f.B or 0, t.Bosses, t.Name) end
+	return ("%d of %d wins to %s"):format(f and f.W or 0, t.Wins or 0, t.Name)
+end
+
 -- ===== signals =====
 
 export type Signal = { Id: string, Name: string, Icon: string, Color: Color3, Say: string?, Move: string? }

@@ -36,6 +36,7 @@ task.delay(4, function()
 	local list = {}
 	for _, t in Tex do table.insert(list, t) end
 	pcall(function() ContentProvider:PreloadAsync(list) end)
+	Kit.warm()
 end)
 
 -- ===== films ================================================================
@@ -299,6 +300,54 @@ function Kit.strip(pic: string, from: Vector3, to: Vector3, color: Color3, width
 	beam.Enabled = true
 	table.insert(live, strip)
 	if not conn then conn = RunService.RenderStepped:Connect(runStrips) end
+end
+
+-- A picture that is fetched still isn't ready until it has been drawn once: the
+-- first of each effect showed nothing. So each is drawn, a speck nobody can see,
+-- in front of the camera for a second, the way the effects will use it
+-- (a particle, a beam, a plate).
+function Kit.warm()
+	local FAINT = 0.985
+	local specks: { Instance } = {}
+	local holder = Instance.new("Part")
+	holder.Name, holder.Anchored, holder.CanCollide, holder.CanQuery, holder.CanTouch = "FxWarm", true, false, false, false
+	holder.Size, holder.Transparency = Vector3.one * 0.05, 1
+	local a, b = Instance.new("Attachment"), Instance.new("Attachment")
+	b.Position = Vector3.new(0.1, 0, 0)
+	a.Parent, b.Parent = holder, holder
+	local plates: { BasePart } = {}
+	for pic, texture in Tex do
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = texture
+		pe.Rate, pe.Speed, pe.Lifetime = 8, NumberRange.new(0), NumberRange.new(0.6)
+		pe.LightInfluence = 0
+		Kit.dress(pe)
+		pe.Size, pe.Transparency = NumberSequence.new(0.08), NumberSequence.new(FAINT)
+		pe.Parent = a
+		local beam = Instance.new("Beam")
+		beam.Texture, beam.Width0, beam.Width1, beam.FaceCamera = texture, 0.08, 0.08, true
+		beam.Transparency = NumberSequence.new(FAINT)
+		beam.Attachment0, beam.Attachment1 = a, b
+		beam.Parent = holder
+		if GLOWS[pic] or pic == "scorch" or pic == "cracks" then
+			local p = Kit.plate(pic, Vector3.zero, 0.1, nil, FAINT)
+			table.insert(plates, p)
+		end
+	end
+	holder.Parent = Workspace
+	table.insert(specks, holder)
+	local t = os.clock()
+	while os.clock() - t < 1.2 do
+		local cam = Workspace.CurrentCamera
+		if cam then
+			holder.CFrame = cam.CFrame * CFrame.new(0, 0, -4)
+			-- (their tops towards the eye)
+			for i, p in plates do p.CFrame = cam.CFrame * CFrame.new(i * 0.05 - 0.4, -0.3, -4) * CFrame.Angles(0, -math.pi / 2, 0) end
+		end
+		RunService.RenderStepped:Wait()
+	end
+	for _, s in specks do s:Destroy() end
+	for _, p in plates do Kit.put(p, 0) end
 end
 
 return Kit

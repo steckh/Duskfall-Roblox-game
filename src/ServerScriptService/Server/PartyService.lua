@@ -30,8 +30,11 @@ local function tell(player: Player, text: string, rarity: string?)
 	Net:Get(Net.Names.Notify):FireClient(player, { text = text, rarity = rarity or "Common" })
 end
 
-local function entry(p: Player)
-	return { id = p.UserId, name = p.DisplayName }
+-- (`to`: who is told, for what the two of them have done together)
+local function entry(p: Player, to: Player?)
+	local e: any = { id = p.UserId, name = p.DisplayName }
+	if to and to ~= p then e.title, e.next = services.BondService:FriendInfo(to, p) end
+	return e
 end
 
 function PartyService:Push(player: Player)
@@ -39,7 +42,7 @@ function PartyService:Push(player: Player)
 	local party = partyOf[player]
 	local members, asks = {}, {}
 	if party then
-		for _, p in party.Members do table.insert(members, entry(p)) end
+		for _, p in party.Members do table.insert(members, entry(p, player)) end
 	end
 	for from, at in invites[player] or {} do
 		if os.clock() - at < INVITE_TIME and from.Parent == Players then table.insert(asks, entry(from)) end
@@ -50,6 +53,7 @@ function PartyService:Push(player: Player)
 		members = members,
 		invites = asks,
 	})
+	services.PrestigeService:Badge(player)
 end
 
 local function pushAll(party: Party)

@@ -38,6 +38,10 @@ Remotes:WaitForChild("PlayEffect").OnClientEvent:Connect(function(d)
 		end
 	end
 end)
+local title = nil
+Remotes:WaitForChild("PartyState").OnClientEvent:Connect(function(d)
+	for _, m in d.members or {} do title = m.title or title end
+end)
 Remotes:WaitForChild("Signal").OnClientEvent:Connect(function(d) signal = d.id end)
 local swing: thread? = nil
 local ops = {}
@@ -98,7 +102,7 @@ function ops.look()
 	local cord = false
 	for _, p in game.Players:GetPlayers() do cord = cord or (root(p) and (root(p) :: BasePart):FindFirstChildWhichIsA("Beam") ~= nil) or false end
 	order:FireServer("look", {
-		combos = combos, words = words, signal = signal, cord = cord, button = button and (button :: any).Visible,
+		title = title, combos = combos, words = words, signal = signal, cord = cord, button = button and (button :: any).Visible,
 		ground = floor == 1, foes = foes, guis = up, offered = offered, camps = camps,
 		held = hero and hero.Anchored, camera = hero and (cam.CFrame.Position - hero.Position).Magnitude,
 		others = (function() local n = 0 for _, p in game.Players:GetPlayers() do if p ~= player and root(p) then n += 1 end end return n end)(),

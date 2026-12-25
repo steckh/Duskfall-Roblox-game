@@ -165,7 +165,10 @@ local function fill()
 		local you = m.id == player.UserId
 		local lead = m.id == state.leader
 		local kick = leading and not you
-		local row = heroRow(nextOrder(), m.name .. (you and "  (you)" or ""), (lead and "Leader  ·  " or "") .. text, color, kick and 92 or 0)
+		-- what the two of you are to each other, and what is next
+		local title = m.title and (", " .. m.title) or ""
+		if m.next then text ..= "  ·  " .. m.next end
+		local row = heroRow(nextOrder(), m.name .. title .. (you and "  (you)" or ""), (lead and "Leader  ·  " or "") .. text, color, kick and 92 or 0)
 		if kick then rowButton(row, "Kick_" .. m.id, "Kick", 8, 80, function() send("kick", m.id) end, COL.bad) end
 	end
 	if #state.members > 0 then

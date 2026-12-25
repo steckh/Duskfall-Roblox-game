@@ -73,7 +73,8 @@ function PrestigeService:Badge(player: Player)
 	if not profile or not hum then return end
 	local rank = Prestige.of(profile.Prestige, services.RunManager:GetSelectedClass(player))
 	player:SetAttribute("Prestige", rank > 0 and rank or nil)
-	hum.DisplayName = rank > 0 and ("★%d %s"):format(rank, player.DisplayName) or player.DisplayName
+	local title = services.BondService:TitleFor(player) -- with a friend of the party
+	hum.DisplayName = (rank > 0 and ("★%d "):format(rank) or "") .. player.DisplayName .. (title and ", " .. title or "")
 end
 
 function PrestigeService:Init(s)

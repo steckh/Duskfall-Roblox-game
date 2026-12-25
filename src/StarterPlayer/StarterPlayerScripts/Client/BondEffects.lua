@@ -22,11 +22,11 @@ return function(kit: any): { [string]: (any) -> () }
 		p.Anchored, p.CanCollide, p.CanQuery, p.CanTouch, p.Transparency = true, false, false, false, 1
 		p.Size, p.Position = Vector3.one * 0.2, at + Vector3.new(0, 5, 0)
 		local gui = Instance.new("BillboardGui")
-		gui.Size, gui.AlwaysOnTop, gui.LightInfluence, gui.MaxDistance = UDim2.fromOffset(260, 50), true, 0, 160
+		gui.Size, gui.AlwaysOnTop, gui.LightInfluence, gui.MaxDistance = UDim2.fromOffset(340, 64), true, 0, 160
 		local l = Instance.new("TextLabel")
 		l.BackgroundTransparency, l.Size = 1, UDim2.fromScale(1, 1)
-		l.Font, l.TextSize, l.Text, l.TextColor3 = Theme.Fonts.Title or Enum.Font.Merriweather, 30, text, color:Lerp(WHITE, 0.25)
-		l.TextStrokeColor3, l.TextStrokeTransparency = Color3.new(), 0.2
+		l.Font, l.TextSize, l.Text, l.TextColor3 = Theme.Fonts.Title, 44, text, color:Lerp(WHITE, 0.25)
+		l.TextStrokeColor3, l.TextStrokeTransparency = Color3.new(), 0
 		l.Parent = gui
 		gui.Parent = p
 		p.Parent = Workspace

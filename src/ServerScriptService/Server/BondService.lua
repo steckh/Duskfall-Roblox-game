@@ -302,6 +302,74 @@ function BondService:Landed(player: Player, abilityId: string, enemy: Model, amo
 	end)
 end
 
+-- ===== friends =====
+
+local function friendOf(player: Player, other: Player): Bonds.Friend?
+	local profile = services.DataService:Get(player)
+	local list = profile and profile.Friends
+	return type(list) == "table" and list[tostring(other.UserId)] or nil
+end
+
+-- one more boss ("B") or win ("W") that `player` and `other` share, on the player's side
+local function count(player: Player, other: Player, what: string)
+	local profile = services.DataService:Get(player)
+	if not profile then return end
+	if type(profile.Friends) ~= "table" then profile.Friends = {} end
+	local list = profile.Friends
+	local id = tostring(other.UserId)
+	local f = list[id]
+	if not f then
+		-- the one not seen for longest makes room
+		local n, oldest = 0, nil
+		for k, v in list do
+			n += 1
+			if not oldest or (v.T or 0) < (list[oldest].T or 0) then oldest = k end
+		end
+		if n >= Bonds.FRIENDS_KEPT and oldest then list[oldest] = nil end
+		f = {}
+		list[id] = f
+	end
+	local _, was = Bonds.titleOf(f)
+	f[what] = (f[what] or 0) + 1
+	f.T = os.time()
+	local title, rank = Bonds.titleOf(f)
+	if title and rank > was then
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = ("You and <b>%s</b> are <b>%s</b> now. The title stands by your name while you are in a party."):format(other.DisplayName, title.Name), rarity = "Legendary", icon = "heart",
+		})
+		Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "SetBonus", color = Bonds.COLOR })
+	end
+	services.PartyService:Push(player)
+end
+
+-- a run's heroes, on the count they share
+function BondService:Together(folk: { Player }, what: string)
+	for _, a in folk do
+		for _, b in folk do
+			if a ~= b then count(a, b, what) end
+		end
+	end
+end
+
+-- what the party window says of a friend
+function BondService:FriendInfo(player: Player, other: Player): (string?, string?)
+	local f = friendOf(player, other)
+	local title = Bonds.titleOf(f)
+	return title and title.Name or nil, f and Bonds.nextTitle(f) or nil
+end
+
+-- the title by a hero's name: the best one they hold with someone of their party
+function BondService:TitleFor(player: Player): string?
+	local best, top = nil, 0
+	for _, other in services.PartyService:Members(player) do
+		if other ~= player then
+			local title, rank = Bonds.titleOf(friendOf(player, other))
+			if title and rank > top then best, top = title.Name, rank end
+		end
+	end
+	return best
+end
+
 -- ===== signals =====
 
 -- who hears it: the run, or the party, or whoever is near in the castle
@@ -334,6 +402,16 @@ function BondService:Init(sv)
 	services = sv
 	ServerEvents.PlayerDamaged:Connect(onHurt)
 	ServerEvents.AbilityUsed:Connect(onAbility)
+	ServerEvents.BossDied:Connect(function(enemy: Model)
+		local owner = enemy:GetAttribute("RunOwnerUserId")
+		if owner then BondService:Together(services.RunManager:MembersOf(owner), "B") end
+	end)
+	-- (each hero of the run has a win of their own)
+	ServerEvents.RunWon:Connect(function(player: Player)
+		for _, p in services.RunManager:Members(player) do
+			if p ~= player then count(player, p, "W") end
+		end
+	end)
 	Net:Get(Net.Names.Signal).OnServerEvent:Connect(signal)
 	Players.PlayerRemoving:Connect(function(player)
 		task.defer(function()

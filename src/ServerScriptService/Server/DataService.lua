@@ -82,6 +82,7 @@ local function defaultProfile()
 		BestFloor = 0,
 		Cleared = 0,             -- deepest floor cleared: picks the home lobby
 		BestHeat = 0,
+		Friends = {},             -- [userId] = { B, W, T } (see Shared/Bonds, TITLES)
 		Prestige = {},            -- [classId] = { Rank, Marks } (see Shared/Prestige)
 		SeenIntro = false,
 		TutorialDone = false,

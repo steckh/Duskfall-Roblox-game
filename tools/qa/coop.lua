@@ -348,6 +348,18 @@ if wanted("bonds") then
 		check((look(a).button) == true, "no signal button")
 		rs(a).UpgradeStacks.Tether = nil
 	end)
+	case("a title for two", function()
+		local prof = DS:Get(a)
+		prof.Friends, DS:Get(b).Friends = nil, nil
+		local BS = require(SSS.BondService)
+		for _ = 1, 9 do BS:Together(RM:MembersOf(RM:RunId(a)), "B") end
+		check(BS:TitleFor(a) == nil, "too early")
+		BS:Together(RM:MembersOf(RM:RunId(a)), "B")
+		check(BS:TitleFor(a) == "Sworn" and BS:TitleFor(b) == "Sworn", "no title: " .. tostring(BS:TitleFor(a)))
+		check(hum(b).DisplayName:find(", Sworn", 1, true), "not by the name: " .. hum(b).DisplayName)
+		task.wait(0.5)
+		check(untilTrue(3, function() return look(a).title == "Sworn" end), "the friend's client isn't told")
+	end)
 	case("Last Breath when a friend falls", function()
 		US:Grant(a, rs(a), "LastBreath")
 		local was = rs(a).Modifiers.DamageMult

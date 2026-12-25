@@ -298,9 +298,9 @@ local function thrustAt(high: number): { Key }
 		{ t = 0, p = REST },
 		{ t = 0.2, p = with(STAND, { rs = { -44, 42, 0 }, re = { 96 + high, 0, 0 }, rw = { -52, 0, 0 }, ls = { 40, 20, 0 }, le = { 40, 0, 0 },
 			waist = { 2, -38, 0 }, neck = { 0, 34, 0 }, dip = 0.14, turn = -8, grip = 1 }) },
-		{ t = 0.4, snap = true, p = with(STEP_L, { rs = { 46 + high, -30, 0 }, re = { 24, 0, 0 }, rw = { -80 - high, 0, 0 }, ls = { 60, -10, 0 }, le = { 30, 0, 0 },
+		{ t = 0.4, snap = true, p = with(STEP_L, { rs = { 60 + high, -30, 0 }, re = { 24, 0, 0 }, rw = { -66 - high, 0, 0 }, ls = { 60, -10, 0 }, le = { 30, 0, 0 },
 			waist = { 16, 24, 0 }, neck = { -10, -18, 0 }, dip = 0.44, turn = 10, grip = 1 }) },
-		{ t = 0.58, p = with(STEP_L, { rs = { 42 + high, -28, 0 }, re = { 30, 0, 0 }, rw = { -80 - high, 0, 0 }, ls = { 60, -10, 0 }, le = { 30, 0, 0 },
+		{ t = 0.58, p = with(STEP_L, { rs = { 56 + high, -28, 0 }, re = { 30, 0, 0 }, rw = { -68 - high, 0, 0 }, ls = { 60, -10, 0 }, le = { 30, 0, 0 },
 			waist = { 16, 22, 0 }, neck = { -10, -16, 0 }, dip = 0.44, turn = 10, grip = 1 }) },
 		{ t = 1, p = REST },
 	}
@@ -539,8 +539,8 @@ HeroMoves.ABILITIES = {
 		time = 0.68,
 		keys = repeatKeys(5, 0.02, 0.62,
 			with(STEP_L, { rs = { -30, 24, 0 }, re = { 104, 0, 0 }, rw = { -66, 0, 0 }, ls = { 40, 20, 0 }, le = { 60, 0, 0 }, waist = { 8, -26, 0 }, neck = { -4, 24, 0 }, grip = 1 }),
-			with(STEP_L, { rs = { 62, -16, 0 }, re = { 16, 0, 0 }, rw = { -76, 0, 0 }, ls = { 40, 10, 0 }, le = { 40, 0, 0 }, waist = { 14, 18, 0 }, neck = { -8, -14, 0 }, grip = 1 }),
-			{ { t = 0.78, p = with(STEP_L, { rs = { 72, -20, 0 }, re = { 4, 0, 0 }, rw = { -72, 0, 0 }, ls = { -40, 14, 0 }, le = { 20, 0, 0 },
+			with(STEP_L, { rs = { 72, -16, 0 }, re = { 16, 0, 0 }, rw = { -66, 0, 0 }, ls = { 40, 10, 0 }, le = { 40, 0, 0 }, waist = { 14, 18, 0 }, neck = { -8, -14, 0 }, grip = 1 }),
+			{ { t = 0.78, p = with(STEP_L, { rs = { 88, -20, 0 }, re = { 4, 0, 0 }, rw = { -60, 0, 0 }, ls = { -40, 14, 0 }, le = { 20, 0, 0 },
 				waist = { 28, 22, 0 }, neck = { -20, -16, 0 }, dip = 0.7, grip = 1 }) } }),
 	},
 	-- the weapon held out level, the off hand fanning the hammer six times
