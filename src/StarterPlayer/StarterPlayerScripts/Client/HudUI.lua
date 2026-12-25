@@ -676,6 +676,12 @@ function HudUI.SkillCast(slot: number, cooldown: number)
 	e.nextReady = os.clock() + cooldown
 end
 
+-- an aura took `secs` off the skills still cooling down
+function HudUI.ShaveCooldowns(secs: number)
+	if refs.abilityReady then refs.abilityReady -= secs end
+	for _, e in refs.extra or {} do e.nextReady -= secs end
+end
+
 local menuWasOpen = false
 local function step()
 	local now = os.clock()

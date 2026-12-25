@@ -343,7 +343,7 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	end
 	-- the weapon's aura has its say on a weapon hit, and on whatever kills
 	if opts.weaponId and opts.attacker and not opts.dot and not opts.sig then
-		amount = services.WeaponAuras:OnHit(opts.attacker, enemy, hum, amount, opts.weaponId)
+		amount = services.WeaponAuras:OnHit(opts.attacker, enemy, hum, amount, opts.weaponId, opts)
 	end
 	local hitBefore = amount
 	local healthBefore = hum.Health
@@ -352,7 +352,7 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 		services.ArgusTargeting:Damage(opts.attacker, enemy, healthBefore - math.max(0, hum.Health))
 	end
 	if opts.attacker and hum.Health <= 0 and not enemy:GetAttribute("Prop") then -- (a nest isn't a kill)
-		services.WeaponAuras:OnKill(opts.attacker)
+		services.WeaponAuras:OnKill(opts.attacker, enemy, opts.aura)
 		services.PathService:OnKill(opts.attacker, enemy)
 	end
 	if sig then CombatService:_signature(enemy, opts.attacker, sig, sigProc, hitBefore, hum.Health <= 0) end
@@ -940,6 +940,7 @@ function CombatService:Dodge(player: Player, dir: Vector3?)
 			dir = dir,
 		})
 	end
+	services.WeaponAuras:OnRoll(player)
 end
 
 function CombatService:ClearPlayer(player: Player)

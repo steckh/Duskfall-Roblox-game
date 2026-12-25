@@ -24,6 +24,7 @@ local BY_ID: { [string]: string } = {
 
 function ProjectileStyles.forWeapon(weapon: any): string
 	if not weapon then return "orb" end
+	if weapon.Shot then return weapon.Shot end
 	if BY_ID[weapon.Id] then return BY_ID[weapon.Id] end
 	if weapon.Family and BY_FAMILY[weapon.Family] then return BY_FAMILY[weapon.Family] end
 	local id = string.lower(weapon.Id or "")

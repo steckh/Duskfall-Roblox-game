@@ -1352,8 +1352,15 @@ local pathFx = require(script.Parent.PathEffects)({
 	end,
 })
 
+-- and what the Arsenal's auras do, in another
+local auraFx = require(script.Parent.AuraEffects)({
+	quickPart = quickPart, expandFade = expandFade, flatRing = flatRing, burst = burst, bolt = bolt, flash = flash,
+	groundBelow = groundBelow, onFrame = onFrame, recycle = recycle,
+})
+
 local handlers: { [string]: (any) -> () } = {
 	Path = pathFx,
+	Aura = auraFx,
 	Pulse = pulse,
 	LineWarn = lineWarn,
 	Blink = blink,

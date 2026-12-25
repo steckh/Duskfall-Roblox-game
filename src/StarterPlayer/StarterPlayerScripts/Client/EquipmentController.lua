@@ -558,7 +558,7 @@ local function equip(rig: Rig)
 	rig.family = familyOf(char)
 	local id = weaponOf(char, rig.family)
 	local g = GRIPS[rig.family] or GRIPS.Sword
-	-- an Epic or better weapon shows its aura, a Rare one its glow
+	-- a weapon with an aura shows that, any other Rare or better one its glow
 	local aura = id and Weapons.auraOf(id) or nil
 	local glow = char:GetAttribute("WeaponGlow")
 	local low = PerfController.low()

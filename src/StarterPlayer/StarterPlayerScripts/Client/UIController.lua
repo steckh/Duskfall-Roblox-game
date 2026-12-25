@@ -204,6 +204,7 @@ end
 function UIController:Notify(d: any)
 	-- a learned skill's cooldown, from the server's cast
 	if d.kind == "ability" and d.slot and d.slot > 1 then HudUI.SkillCast(d.slot, d.cooldown or 6) end
+	if d.kind == "shave" then HudUI.ShaveCooldowns(d.time or 0) end
 	-- some notices only carry data; nothing to show
 	if typeof(d.text) ~= "string" or d.text == "" then return end
 	local set = d.tag and Upgrades.Sets[d.tag]

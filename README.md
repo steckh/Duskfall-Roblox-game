@@ -217,7 +217,10 @@ sheet of every set with its pieces and bonus, plus your Legendaries.
 
 **Weapon auras and the bag.** Every Epic and Legendary weapon carries an aura
 with its own passive (`Shared/Weapons` for the data, `Server/WeaponAuras` for
-the rules, `Shared/WeaponAuraFX` for the look). **V** (D-pad down, or the bag
+the rules, `Shared/WeaponAuraFX` for the look). The 100 weapons of
+`Shared/Arsenal` each have an aura of their own at every rarity, worth about 5%
+(Common), 8, 12, 17 or 28% (Legendary) of the hero's damage a second, or as much
+in defence; what those do is in `Server/AuraKinds`. **V** (D-pad down, or the bag
 button) opens the weapon bag during a run to swap between weapons found in it.
 
 **Lairs.** The lobbies for each depth are the lairs of beaten bosses
@@ -269,7 +272,10 @@ speed and family. Enemies sometimes drop one: always Rare+ from bosses,
 Uncommon+ from floor 4 and Rare+ from floor 10. It hovers in a beam of its
 rarity colour; hold **F** to equip it. Every weapon you find, buy or equip goes
 to that hero's **Armory** (click the weapon line on the hero card in the Hub),
-where you choose which weapon the hero starts runs with.
+where you choose which weapon the hero starts runs with. `Shared/Arsenal` holds
+100 of them, 8 or 9 a family, as one table of numbers, colours and aura texts;
+their looks are in `Shared/ArsenalLooks`. None of them is sold, and its 15
+Legendary ones only drop as relics.
 
 **Evolutions.** Hold a weapon of a family and gather **3 boons of its set**
 and it evolves on the spot into a named Legendary relic: a melee Sword with
@@ -409,7 +415,9 @@ publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
 `QAStore` name each time). `elites.lua` checks that one seed gives everyone the
 same foes and elites. `bounties.lua` checks how bounties are picked, counted,
-paid and saved, and the change of day. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
+paid and saved, and the change of day. `arsenal.lua` checks the 100 weapons of
+`Shared/Arsenal`: numbers, models, what each aura is worth and that each hits and
+kills; `arsenal_wall.lua` puts them all up on a wall to look at. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
 every menu and lists text that is cut or buttons that are too small.
 Playtests in Studio write to the live DataStores: first set the workspace
 attribute `QAStore` to a name of your own to use separate test saves, and clear
@@ -614,7 +622,8 @@ bus, and every client⇄server message is mapped through `Net`.
 src/
   ReplicatedStorage/Shared/      -- shared data + helpers (ModuleScripts)
     GameConfig, RNG, Signal, Net, Util,
-    Weapons, Classes, Abilities, Enemies,
+    Weapons, Arsenal, ArsenalLooks,
+    Classes, Abilities, Enemies,
     Upgrades, Quests, Bounties, Shades, MetaShop,
     SoulTree, Paths, PathAbilities, HeroLooks
 
@@ -631,6 +640,7 @@ src/
     EnemyService, CombatService, ProjectileService, DropService
     AbilityService, UpgradeService, QuestService, BountyService, MetaService
     SoulService, PathService     -- the Soul Tree, and what paths add to a fight
+    WeaponAuras, AuraKinds       -- what a weapon's aura does
     Hub, LightingController
 
   StarterPlayer/StarterPlayerScripts/Client/
