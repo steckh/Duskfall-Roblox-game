@@ -5,6 +5,9 @@
 --   "Melee"  -> arc/cone in front of the player
 --   "Ranged" -> spawns a projectile
 --   "AoE"    -> radial burst centered on the player
+-- A hundred more, each with an aura of its own, are in Shared/Arsenal.
+
+local Arsenal = require(script.Parent.Arsenal)
 
 export type Weapon = {
 	Id: string,
@@ -26,6 +29,7 @@ export type Weapon = {
 	Extra: boolean?,       -- a second pick in its tier: the tiered family weapons
 	                       -- below ignore it, so saved armories keep theirs
 	Starter: boolean?,
+	Shot: string?,         -- how its projectile is drawn, if not as its family's
 }
 
 local Weapons: { [string]: Weapon } = {
@@ -577,6 +581,10 @@ local Weapons: { [string]: Weapon } = {
 	},
 }
 
+for id, w in Arsenal.WEAPONS do
+	Weapons[id] = w
+end
+
 -- the Exalted Armory, in display order
 Weapons.PREMIUM = { "SunforgedBlade", "WyrmboneAxe", "NightglassFangs", "Gravecaller", "Emberstring", "Stormglass", "Duskflare" }
 
@@ -672,7 +680,7 @@ function Weapons.traitOf(id: string?): Trait?
 	local w = id and Weapons[id]
 	if type(w) ~= "table" then return nil end
 	if traitCache[id :: string] then return traitCache[id :: string] end
-	local key = TRAIT_BY_ID[id :: string] or TRAIT_BY_FAMILY[Weapons.familyOf(id)]
+	local key = TRAIT_BY_ID[id :: string] or Arsenal.TRAITS[id :: string] or TRAIT_BY_FAMILY[Weapons.familyOf(id)]
 	local base = key and TRAITS[key]
 	if not base then return nil end
 	local out = table.clone(base)
@@ -703,9 +711,10 @@ function Weapons.traitOnlyText(tr: Trait?): string
 end
 
 -- ===== auras =====
--- Epic and Legendary weapons (relics too) carry an aura: a look
--- (Shared/WeaponAuraFX) and a passive that works while the weapon is held
--- (Server/WeaponAuras). Damage is in shares of the hero's own DPS with the
+-- Epic and Legendary weapons (relics too) and every weapon of Shared/Arsenal
+-- carry an aura: a look (Shared/WeaponAuraFX) and a passive that works while
+-- the weapon is held (Server/WeaponAuras). The ones below are shared by family;
+-- Arsenal weapons have one each. Damage is in shares of the hero's own DPS with the
 -- weapon, so an aura is worth about the same on a fast weapon and a slow one:
 -- roughly +8-15% for Epic, +15-25% for Legendary. Kinds:
 --   scorch   foes within `radius` burn for `share` of your DPS. A ranged
@@ -721,9 +730,41 @@ end
 --   quake    every `every`s the next hit shakes `radius` for `share` and staggers for `time`
 --   gale     hits deal `bonus` more while moving, and for a second after
 --   star     every `every`s the next hit deals `share` of your DPS on top
+-- Kinds only Arsenal weapons have (`share` is of your DPS unless it says so):
+--   ghost    every `every`s a ghost cuts up to `count` foes within `radius` for `share`
+--   mark     one foe is marked by your hit and takes `bonus` more from you; when
+--            it dies the mark jumps to the nearest foe within `radius`. It fades
+--            if you leave the foe alone for `time`s
+--   venom    hits stack to `count`; each stack deals `share` a second for `time`s
+--   thorns   hurt, you strike foes within `radius` for `share`, every `every`s at most
+--   focus    after `every`s of standing still the next hit deals `share` on top
+--   opener   a hit on a foe at full health deals `share` on top
+--   patch    kills leave ground of `radius` for `time`s: `share` a second, `slow` slower
+--   arc      every `every`s a spark joins two foes within `radius` of each other: `share` each
+--   bell     every `count`th kill deals `share` within `radius` and staggers for `time`
+--   trail    a roll leaves its path burning for `time`s: `share` a second within `radius`
+--   undertow a critical hit drags foes within `radius` to its target for `share`,
+--            every `every`s at most (melee and AoE weapons: shots don't tell crits)
+--   swarm    hits deal `bonus` more for each foe within `radius` of you, up to `count`
+--   duel     hits deal `bonus` more while no more than one foe is within `radius` of you
+--   roll     hits deal `bonus` more for `time`s after a roll
+--   bulwark  every `count`th swing that lands wards you for `share` of max health, for `time`s
+--   lance    every `every`s a beam hits the farthest foe within `radius` for `share`
+--   corpse   kills explode for `share` within `radius`
+--   comet    every `every`s a star falls on some foe within `radius`: `share`, and to
+--            those right beside it
+--   mana     a swing that lands gives `mana` mana
+--   clock    kills take `time`s off ability cooldowns
+--   wind     under `below` health: a ward of `share` of max health and `bonus` more
+--            damage for `time`s, every `every`s at most
+--   ricochet every `count`th hit flies on to another foe within `radius` for `share` of the hit
+--   wave     every `count`th swing throws a crescent `radius` far for `share` of the hit
+--   sunder   each hit makes its foe take `bonus` more from you, up to `count` times, for `time`s
+--   tempo    each swing in a row deals `bonus` more, up to `count` times, until you
+--            are hurt or pause for `time`s
 export type Aura = { Id: string, Name: string, kind: string, Icon: string, Color: Color3, Color2: Color3, Text: string,
-	Tier: string, radius: number?, share: number?, bonus: number?, every: number?, time: number?, slow: number?,
-	below: number?, count: number?, gold: number? }
+	Tier: string, Fx: string?, radius: number?, share: number?, bonus: number?, every: number?, time: number?, slow: number?,
+	below: number?, count: number?, gold: number?, mana: number? }
 local AURAS: { [string]: any } = {
 	Cinder = { Name = "Cinderwake", kind = "scorch", Icon = "drop", Color = Color3.fromRGB(255, 124, 44), Color2 = Color3.fromRGB(255, 214, 120),
 		Text = "Foes within {radius} studs burn for {share%} of your DPS.",
@@ -782,23 +823,45 @@ local AURA_BY_FAMILY = {
 	Sword = "Echo", Axe = "Aegis", Dagger = "Echo", Mace = "Quake", Spear = "Star", Scythe = "Soul", Bow = "Star",
 	Crossbow = "Blood", Gun = "Quake", Tome = "Cinder", Wand = "Echo", Staff = "Cinder",
 }
+-- the numbers in an aura's text: {share%} as a percentage, {count#} as "4th",
+-- {every} as it stands
+local ORDINAL = { "1st", "2nd", "3rd" }
+local function fillText(text: string, a: any): string
+	return (string.gsub(text, "{(%a+)([%%#]?)}", function(k, how)
+		local v = a[k] or 0
+		if how == "%" then
+			-- in tenths, and only when there are any
+			local tenths = math.floor(v * 1000 + 0.5)
+			return tenths % 10 == 0 and ("%d%%"):format(tenths / 10) or ("%.1f%%"):format(tenths / 10)
+		elseif how == "#" then
+			return ORDINAL[v] or ("%dth"):format(v)
+		end
+		return tostring(v)
+	end))
+end
 local auraCache: { [string]: Aura } = {}
 function Weapons.auraOf(id: string?): Aura?
 	local w = id and Weapons[id]
-	if type(w) ~= "table" or (w.Rarity ~= "Epic" and w.Rarity ~= "Legendary") then return nil end
+	if type(w) ~= "table" then return nil end
 	local hit = auraCache[id :: string]
 	if hit then return hit end
+	local own = Arsenal.AURAS[id :: string]
+	if own then
+		-- an aura of its own, whatever the rarity
+		local mine: any = table.clone(own)
+		mine.Id = id
+		mine.Tier = w.Rarity
+		mine.Text = fillText(own.Text, own)
+		auraCache[id :: string] = mine
+		return mine
+	end
+	if w.Rarity ~= "Epic" and w.Rarity ~= "Legendary" then return nil end
 	local key = AURA_BY_ID[id :: string] or AURA_BY_FAMILY[Weapons.familyOf(id)]
 	local def = key and AURAS[key]
 	if not def then return nil end
 	local out: any = { Id = key, Name = def.Name, kind = def.kind, Icon = def.Icon, Color = def.Color, Color2 = def.Color2, Tier = w.Rarity }
 	for k, v in def[w.Rarity] do out[k] = v end
-	-- fill the numbers into the text: {share%} as a percentage, {every} as is
-	local text = w.Type == "Ranged" and def.TextRanged or def.Text
-	out.Text = (string.gsub(text, "{(%a+)(%%?)}", function(k, pct)
-		local v = out[k] or 0
-		return pct == "%" and ("%d%%"):format(math.floor(v * 100 + 0.5)) or tostring(v)
-	end))
+	out.Text = fillText(w.Type == "Ranged" and def.TextRanged or def.Text, out)
 	auraCache[id :: string] = out
 	return out
 end

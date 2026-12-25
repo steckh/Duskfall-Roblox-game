@@ -289,8 +289,9 @@ function RunManager:AddWeapon(player: Player, classId: string, weaponId: string)
 		runState.Found = runState.Found or {}
 		runState.Found[weaponId] = true
 	end
+	local aura = Weapons.auraOf(weaponId)
 	Net:Get(Net.Names.Notify):FireClient(player, {
-		text = ("Found: %s%s"):format(w.Name, isNew and " (added to your armory)" or ""), rarity = w.Rarity,
+		text = ("Found: %s%s%s"):format(w.Name, aura and (", aura " .. aura.Name) or "", isNew and " (added to your armory)" or ""), rarity = w.Rarity,
 	})
 end
 -- seconds between attacks with the current weapon and attack speed; clients

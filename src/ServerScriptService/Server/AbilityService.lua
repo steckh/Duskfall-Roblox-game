@@ -243,6 +243,21 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 	if not readied then tellCooldown(cooldown) end
 end
 
+-- take `secs` off every ability still cooling down (auras)
+function AbilityService:Shave(player: Player, secs: number)
+	local casts = nextCast[player]
+	if not casts then return end
+	local now = os.clock()
+	local any = false
+	for slot, at in casts do
+		if at > now then
+			casts[slot] = at - secs
+			any = true
+		end
+	end
+	if any then Net:Get(Net.Names.Notify):FireClient(player, { kind = "shave", time = secs }) end
+end
+
 function AbilityService:GetCooldown(player: Player): number
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return 0 end

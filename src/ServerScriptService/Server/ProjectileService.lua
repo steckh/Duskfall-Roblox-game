@@ -24,6 +24,7 @@ type Shot = {
 	hostile: boolean, damage: number, pierce: number, hit: { [Instance]: boolean },
 	owner: Player?, weaponId: string?, knockback: number,
 	chill: { number }?, -- slows the hero it hits: by how much, for how long
+	proc: string?, -- an aura's own shot: the kind its damage shows as
 	seenBy: { Player }, -- who was told of it, so who must hear how it ended
 }
 
@@ -64,9 +65,9 @@ local function new(opts, hostile: boolean): Shot
 		born = os.clock(), hostile = hostile,
 		damage = opts.damage or 0, pierce = opts.pierce or 0, hit = {},
 		owner = opts.owner, weaponId = opts.weaponId, knockback = opts.knockback or 15,
-		chill = opts.chill,
-		seenBy = {},
+		chill = opts.chill, proc = opts.proc, seenBy = {},
 	}
+	if opts.skip then s.hit[opts.skip] = true end
 	table.insert(shots, s)
 	return s
 end
@@ -142,6 +143,7 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 				local at = from + s.dir * along
 				services.CombatService:ApplyDamageToEnemy(enemy, s.damage, {
 					attacker = s.owner, knockFrom = at, knockback = s.knockback, weaponId = s.weaponId,
+					dot = s.proc, sig = s.proc ~= nil, aura = s.proc ~= nil,
 				})
 				if s.pierce <= 0 then
 					finish(s, at, true)
@@ -151,7 +153,7 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 			end
 		end
 		-- a hero of the other side, in a live raid (CampRaids)
-		if s.owner and services.CampRaids:Live(s.owner) then
+		if s.owner and not s.proc and services.CampRaids:Live(s.owner) then
 			for _, h in heroesNow() do
 				local flat, up, along = sweep(from, s.dir, len, h.pos)
 				if flat <= 2.2 and up <= 4 and along <= reach and services.CampRaids:Rivals(s.owner, h.player) then
@@ -195,6 +197,8 @@ end
 
 -- Fire a projectile from a player.
 -- opts = { origin, direction, speed, damage, range, pierce, color, owner, weaponId, style }
+-- and for an aura's own shot (WeaponAuras) proc = how its damage shows, skip = a
+-- foe it passes by
 function ProjectileService:FirePlayerProjectile(opts)
 	local s = new(opts, false)
 	announce(s, opts.style or "orb", opts.color, opts.size)

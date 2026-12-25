@@ -9,6 +9,8 @@
 -- Y with the grip at the bottom, except guns and crossbows, whose barrel points
 -- along -Z. Wide things (blades, axe heads) spread along X.
 --
+-- Shared/ArsenalLooks adds more shapes and the looks of the Arsenal's weapons.
+--
 -- LOOKS has one entry per weapon: `shape` picks the builder, the rest are its
 -- options. Entries with `mesh` use the family's generated model when the place
 -- has it, tinted, and fall back to the parts. Every position and size below is
@@ -143,6 +145,12 @@ local function strip(b: Kit, pts: { Vector3 }, w0: number, w1: number, t: number
 	end
 end
 
+-- the shapes a look can name that aren't in the builders below
+local EXTRA = require(ReplicatedStorage.Shared.ArsenalLooks)({
+	add = add, rod = rod, seg = seg, spike = spike, fang = fang, ball = ball, diamond = diamond, arc = arc, strip = strip, rz = rz,
+})
+local MORE = EXTRA.MORE
+
 -- ===== colours used more than once =========================================
 local IRON, STEEL, BRIGHT = rgb(72, 74, 84), rgb(150, 156, 170), rgb(214, 220, 232)
 local DARK, GOLD, BRASS = rgb(38, 36, 46), rgb(232, 186, 84), rgb(178, 134, 70)
@@ -160,7 +168,7 @@ local function hilted(b: Kit, k: any)
 	local w, t = k.w or 0.11, k.t or 0.026
 	local steel, edge, metal = k.steel or STEEL, k.edge or BRIGHT, k.metal or IRON
 	local mat, glow = k.mat or MAT.Metal, k.glow
-	local core, coreMat = glow or edge, glow and NEON or MAT.Metal
+	local core, coreMat = glow or k.core or edge, glow and NEON or MAT.Metal
 	local gy = -0.5 + h
 	local y0 = gy + 0.02
 	rod(b, "Grip", v3(0, -0.47, 0), v3(0, gy + 0.01, 0), k.gd or 0.048, k.grip or LEATHER, k.gripMat or MAT.Fabric)
@@ -176,6 +184,8 @@ local function hilted(b: Kit, k: any)
 		add(b, "Guard", v3(gw * 0.58, 0.045, 0.055), metal, MAT.Metal, CFrame.new(-gw * 0.24, gy + tilt * 0.001, 0) * rz(-tilt))
 	elseif guard == "disc" then
 		add(b, "Guard", v3(0.026, gw * 0.55, gw * 0.55), metal, MAT.Metal, CFrame.new(0, gy, 0) * rz(90), Enum.PartType.Cylinder)
+	elseif MORE.guard[guard] then
+		MORE.guard[guard](b, k, { gw = gw, gy = gy, metal = metal })
 	end
 	if k.guardGem then ball(b, "Gem", v3(0, gy, 0), 0.075, k.guardGem, NEON) end
 
@@ -248,6 +258,8 @@ local function hilted(b: Kit, k: any)
 		local cy = 0.5 - r - w / 2
 		add(b, "Blade", v3(w, math.max(cy - y0, 0.02), t), steel, mat, CFrame.new(0, (y0 + cy) / 2, 0))
 		strip(b, arc(r, cy, r, 180, 15, 4), w, w * 0.3, t, steel, mat, core, -1, coreMat)
+	elseif MORE.blade[kind] then
+		MORE.blade[kind](b, k, { w = w, t = t, y0 = y0, steel = steel, edge = edge, metal = metal, mat = mat, core = core, coreMat = coreMat })
 	end
 end
 BUILD.sword = hilted
@@ -323,6 +335,8 @@ BUILD.axe = function(b, k)
 			local out = (pts[i] - v3(-0.02, cy, 0)).Unit
 			diamond(b, pts[i] + out * 0.065, 0.075, 0.035, edge, mat)
 		end
+	elseif MORE.axe[head] then
+		MORE.axe[head](b, k, { steel = steel, edge = edge, metal = metal, mat = mat, em = em, r = r, cy = cy })
 	end
 	if k.ribbon then add(b, "Ribbon", v3(0.05, 0.16, 0.008), k.ribbon, MAT.Fabric, CFrame.new(-0.05, 0.08, 0) * rz(-14)) end
 end
@@ -385,6 +399,8 @@ BUILD.mace = function(b, k)
 		add(b, "Cap", v3(0.46, 0.04, 0.2), metal, MAT.Metal, CFrame.new(0, 0.47, 0))
 		add(b, "Foot", v3(0.28, 0.04, 0.2), metal, MAT.Metal, CFrame.new(0, 0.21, 0))
 		diamond(b, v3(0, 0.34, 0), 0.1, 0.19, edge, NEON)
+	elseif MORE.mace[head] then
+		MORE.mace[head](b, k, { steel = steel, edge = edge, metal = metal, mat = mat })
 	end
 end
 
@@ -432,6 +448,8 @@ BUILD.spear = function(b, k)
 			seg(b, "Wing", v3(side * 0.008, 0.34, 0), v3(side * 0.06, 0.375, 0), 0.022, 0.01, Vector3.zAxis, steel, mat)
 			seg(b, "Wing", v3(side * 0.06, 0.375, 0), v3(side * 0.075, 0.425, 0), 0.016, 0.01, Vector3.zAxis, edge, em)
 		end
+	elseif MORE.spear[head] then
+		MORE.spear[head](b, k, { steel = steel, edge = edge, metal = metal, mat = mat, em = em })
 	end
 	if k.ribbon then add(b, "Ribbon", v3(0.028, 0.09, 0.004), k.ribbon, MAT.Fabric, CFrame.new(-0.026, 0.27, 0) * rz(-12)) end
 end
@@ -442,6 +460,8 @@ BUILD.scythe = function(b, k)
 	b.model:Destroy()
 	b.model = built
 	b.root = built.PrimaryPart :: BasePart
+	-- what hangs off it (its options are ScytheModel's, plus extraColor)
+	if k.extra then MORE.scythe[k.extra](b, k) end
 end
 
 -- staves and wands share their heads; a wand's are bigger for its length.
@@ -451,7 +471,7 @@ local function stave(b: Kit, k: any, d: number, H: number)
 	local wood, woodMat = k.wood or WOOD, k.woodMat or MAT.Wood
 	local head = k.head or "orb"
 	local base = 0.5 - 0.17 * H -- where the head starts
-	if head == "crook" then base = 0.32 end
+	if head == "crook" or head == "drover" then base = 0.32 end
 	if k.kink then
 		-- a crooked branch rather than a turned pole
 		local m = 0.1
@@ -462,7 +482,10 @@ local function stave(b: Kit, k: any, d: number, H: number)
 		rod(b, "Shaft", v3(0, -0.49, 0), v3(0, base, 0), d, wood, woodMat)
 		rod(b, "Cap", v3(0, -0.5, 0), v3(0, -0.47, 0), d * 1.35, metal)
 	end
-	rod(b, "Wrap", v3(0, -0.28 - 0.1 * (H - 1), 0), v3(0, -0.06 - 0.2 * (H - 1), 0), d * 1.25, k.grip or LEATHER, MAT.Fabric)
+	local w0, w1 = -0.28 - 0.1 * (H - 1), -0.06 - 0.2 * (H - 1)
+	-- a crooked shaft leans, and its wrap with it
+	local lean = k.kink and d * 0.5 / 0.39 or 0
+	rod(b, "Wrap", v3(lean * (w0 + 0.49), w0, 0), v3(lean * (w1 + 0.49), w1, 0), d * 1.25, k.grip or LEATHER, MAT.Fabric)
 	local function at(x: number, y: number): Vector3 return v3(x * H, base + y * H, 0) end
 	if head == "orb" then
 		rod(b, "Collar", at(0, -0.01), at(0, 0.02), d * 1.7, metal)
@@ -522,6 +545,8 @@ local function stave(b: Kit, k: any, d: number, H: number)
 		for i = 0, 3 do
 			spike(b, CFrame.new(at(0, 0.09)) * rz(i * 90) * CFrame.new(0, 0.022 * H, 0), 0.026 * H, 0.058 * H, 0.018 * H, k.edge or glow, k.edge and MAT.Metal or NEON)
 		end
+	elseif MORE.stave[head] then
+		MORE.stave[head](b, k, { base = base, H = H, p = at, glow = glow, metal = metal, wood = wood, woodMat = woodMat, d = d })
 	end
 end
 BUILD.staff = function(b, k) stave(b, k, k.d or 0.03, 1) end
@@ -535,7 +560,7 @@ BUILD.bow = function(b, k)
 	local x = Vector3.xAxis
 	add(b, "Riser", v3(0.042, 0.2, 0.052), k.riser or limb, mat, CFrame.new(0, yc, 0))
 	rod(b, "Grip", v3(0, yc - 0.07, 0), v3(0, yc + 0.07, 0), 0.062, k.grip or LEATHER, MAT.Fabric)
-	local tips = {}
+	local tips, knees, bends = {}, {}, {}
 	for _, side in { 1, -1 } do
 		local reach = side == 1 and (0.5 - yc - 0.1) or (yc - 0.1 + 0.5)
 		local zs = k.style == "recurve" and { 0, 0.5, 1.02, 0.74 } or { 0, 0.24, 0.62, 1.05 }
@@ -548,6 +573,8 @@ BUILD.bow = function(b, k)
 			seg(b, "Limb", pts[i], pts[i + 1], h, 0.05 - 0.008 * i, x, i == 3 and (k.tip or limb) or limb, i == 3 and k.tipMat or mat)
 		end
 		table.insert(tips, pts[4])
+		table.insert(knees, pts[2])
+		table.insert(bends, pts[3])
 		if k.tips == "horn" then
 			seg(b, "Horn", pts[4], pts[4] + v3(0, side * 0.03, -0.07), 0.022, 0.022, x, k.tip or BONE, MAT.SmoothPlastic)
 		elseif k.tips == "thorns" then
@@ -562,7 +589,11 @@ BUILD.bow = function(b, k)
 		end
 	end
 	rod(b, "String", tips[1], tips[2], 0.007, k.glow or k.string or rgb(232, 226, 210), k.glow and NEON or MAT.Fabric)
-	if k.gem then ball(b, "Gem", v3(0, yc + 0.1, -0.02), 0.05, k.gem, NEON) end
+	if MORE.bow[k.tips] then
+		MORE.bow[k.tips](b, k, { tips = tips, knees = knees, bends = bends, yc = yc, x = x })
+	elseif k.gem then
+		ball(b, "Gem", v3(0, yc + 0.1, -0.02), 0.05, k.gem, NEON)
+	end
 end
 
 -- barrel along -Z. extra: none | box (a repeater) | coil | spikes
@@ -590,6 +621,8 @@ BUILD.crossbow = function(b, k)
 		end
 	elseif k.extra == "spikes" then
 		spike(b, CFrame.new(0, 0.02, -0.4) * CFrame.Angles(rad(-90), 0, 0), 0.09, 0.1, 0.03, metal)
+	elseif MORE.crossbow[k.extra] then
+		MORE.crossbow[k.extra](b, k)
 	end
 end
 
@@ -637,6 +670,8 @@ BUILD.gun = function(b, k)
 			add(b, "Eye", v3(0.02, 0.025, 0.035), k.glow or rgb(255, 140, 50), NEON, CFrame.new(side * 0.075, 0.17, -0.34))
 			add(b, "Horn", v3(0.03, 0.035, 0.16), k.horn or BONE, MAT.SmoothPlastic, CFrame.new(side * 0.055, 0.175, -0.24) * CFrame.Angles(rad(-24), rad(side * 10), 0))
 		end
+	elseif MORE.gun[kind] then
+		MORE.gun[kind](b, k, { metal = metal, trim = trim, mat = mat, em = em, wood = wood })
 	end
 end
 
@@ -672,6 +707,8 @@ BUILD.tome = function(b, k)
 		spike(b, CFrame.new(front + v3(0.07, -0.14, 0)) * rz(-22), 0.12, 0.22, 0.255, c, cm)
 	elseif sig == "gem" then
 		add(b, "Sigil", v3(0.22, 0.22, 0.27), c, cm, CFrame.new(front) * rz(45))
+	elseif MORE.tome[sig] then
+		MORE.tome[sig](b, k, { c = c, cm = cm, trim = trim })
 	end
 	if k.loose then
 		for i = 1, 2 do
@@ -856,6 +893,7 @@ local LOOKS: { [string]: any } = {
 	Duskflare = { shape = "gun", barrel = "twin", metal = rgb(48, 36, 70), frame = rgb(70, 48, 104), trim = rgb(150, 110, 210), glow = rgb(214, 110, 255), wood = rgb(34, 26, 46), len = 1.18 },
 	DragonsBreath = { shape = "gun", barrel = "dragon", metal = rgb(120, 44, 34), frame = rgb(90, 34, 30), trim = rgb(178, 66, 40), glow = rgb(255, 150, 50), wood = rgb(50, 24, 24), len = 1.3 },
 }
+for id, look in EXTRA.LOOKS do LOOKS[id] = look end
 WeaponModels.LOOKS = LOOKS
 
 -- what a family's weapon looks like when only the family is known
