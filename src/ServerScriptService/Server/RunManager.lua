@@ -16,6 +16,7 @@ local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Stairs = require(ReplicatedStorage.Shared.Stairs)
 local ServerEvents = require(script.Parent.ServerEvents)
 local RunManager = {}
 local services
@@ -146,10 +147,73 @@ end
 
 -- Moving on together: a hero alone goes at once. In a party the first to ask
 -- starts a countdown; everyone goes when all have agreed or time is up.
+-- On a floor with two stairs the same countdown is a vote on which one to take
+-- (rules: Stairs.decide), and heroes may change their mind until it is over.
 local VOTE_TIME = 20
+
+local function votersOf(g, v): { Stairs.Voter }
+	local out = {}
+	for _, p in living(g) do table.insert(out, { pick = v.yes[p], downed = runs[p].Downed == true }) end
+	return out
+end
+-- the counts on everyone's panel, sent when they changed
+local function showStairs(g, v)
+	local lit, dark, of = Stairs.tally(votersOf(g, v))
+	for _, p in living(g) do
+		local key = ("%d/%d/%d/%s"):format(lit, dark, of, tostring(v.yes[p]))
+		if v.told[p] ~= key then
+			v.told[p] = key
+			Net:Get(Net.Names.StairVote):FireClient(p, {
+				lit = lit, dark = dark, of = of, mine = v.yes[p], left = math.max(0, math.ceil(v.endsAt - os.clock())),
+			})
+		end
+	end
+end
+local function checkStairs(g, v, timeUp: boolean)
+	if g.Vote ~= v then return end
+	local voters = votersOf(g, v)
+	local way = Stairs.decide(voters, timeUp)
+	if not way and not timeUp and not Stairs.isOff(voters) then showStairs(g, v) return end
+	g.Vote = nil
+	local list = living(g)
+	for _, p in list do
+		Net:Get(Net.Names.StairVote):FireClient(p, { over = true })
+		if way and #list > 1 then
+			Net:Get(Net.Names.Notify):FireClient(p, { text = ("The party takes the <b>%s stair</b>."):format(way), rarity = "Rare" })
+		end
+	end
+	if way then task.spawn(v.go, list[1], way) end
+end
+local function voteStairs(g, player: Player, go: (Player, string?) -> (), stair: string)
+	local v = g.Vote
+	if not v then
+		v = { yes = {}, go = go, stairs = true, told = {}, endsAt = os.clock() + VOTE_TIME }
+		g.Vote = v
+		for _, p in living(g) do
+			if p == player then continue end
+			Net:Get(Net.Names.Notify):FireClient(p, {
+				text = ("<b>%s</b> is at the %s stair. Go to the one you want: you all leave in %d seconds."):format(player.DisplayName, stair, VOTE_TIME),
+				rarity = "Rare",
+			})
+		end
+		-- looked at twice a second as well, so a hero who falls, rises or leaves in
+		-- the middle of it never holds the others up
+		task.spawn(function()
+			while g.Vote == v and os.clock() < v.endsAt do
+				task.wait(0.5)
+				checkStairs(g, v, false)
+			end
+			checkStairs(g, v, true)
+		end)
+	end
+	v.yes[player] = stair
+	checkStairs(g, v, false)
+end
+
 local function checkVote(g)
 	local v = g.Vote
 	if not v then return end
+	if v.stairs then checkStairs(g, v, false) return end
 	local list = living(g)
 	for _, p in list do
 		if not v.yes[p] and not runs[p].Downed then return end
@@ -157,12 +221,17 @@ local function checkVote(g)
 	g.Vote = nil
 	if list[1] then task.spawn(v.go, list[1]) end
 end
-function RunManager:MoveOn(player: Player, go: (Player) -> ())
+-- `stair`: the one this hero stands at, on a floor with two; `go` is told which won
+function RunManager:MoveOn(player: Player, go: (Player, string?) -> (), stair: string?)
 	local rs = runs[player]
 	if not rs or not rs.Alive then return end
 	local g = rs.Group
 	if #living(g) <= 1 then
-		go(player)
+		go(player, stair)
+		return
+	end
+	if stair then
+		voteStairs(g, player, go, stair)
 		return
 	end
 	if g.Vote then
@@ -764,8 +833,9 @@ end
 
 -- Take the whole group to the next floor. Going down mends some health;
 -- `noHeal` when a hero is only put back on the floor they left (leaving the
--- game and coming back must not be a free heal)
-function RunManager:AdvanceFloor(player: Player, noHeal: boolean?)
+-- game and coming back must not be a free heal). `stair`: the way down they took
+-- (Shared/Stairs), nil when there was only the one
+function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string?)
 	local lead = runs[player]
 	if not lead or not lead.Alive then return end
 	local g = lead.Group
@@ -776,12 +846,15 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?)
 	g.Vote = nil
 	local floor = lead.Floor + 1
 	local oldFloor = lead.Floor_
+	-- (a run saved on a dark floor comes back to it)
+	local dark = Stairs.canBeDark(floor) and (stair == Stairs.DARK or lead.DarkFloor == floor)
 	for _, p in living(g) do
 		local rs = runs[p]
 		-- a friend carried down the stairs gets back up
 		if rs.Downed and g.Coop then services.CombatService:ReviveAlly(p, 0.3) end
 		if rs.Floor >= 1 then RunManager:_noteCleared(p, rs.Floor) end
 		rs.Floor = floor
+		rs.DarkFloor = dark and floor or nil
 		if floor > 1 then rs.Rerolls = math.min(3, (rs.Rerolls or 0) + 1) end
 		-- freeze the hero BEFORE the old floor goes: a hero left standing on
 		-- nothing fell into the void (and the fall net then put them back on the
@@ -803,7 +876,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?)
 	-- Building yields: other runs go on meanwhile, and heroes may leave this one.
 	-- The old floor stays under their feet until the next one is whole (both
 	-- stand at the run's origin, but never in the same frame)
-	local floorData = services.FloorGenerator:Build(floor, lead.Seed, g.Origin)
+	local floorData = services.FloorGenerator:Build(floor, lead.Seed, g.Origin, Stairs.gloom(dark, lead.Pacts.Snuffed == true))
 	if oldFloor and oldFloor.model then oldFloor.model:Destroy() end
 	local members = living(g)
 	if #members == 0 then
@@ -823,6 +896,8 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?)
 			RunManager:_buildRestSite(floorData.model, exitRoom.center)
 		end
 	end
+	-- some floors have a second way down
+	services.DarkStair:Place(floorData, floor, lead.Seed)
 	-- a fallen hero's shade may wait here
 	services.ShadeService:Place(members, floorData, floor)
 	-- a Soul Geode may have grown here
@@ -861,7 +936,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?)
 			profile.BestFloor = floor
 		end
 		Net:Get(Net.Names.FloorChanged):FireClient(p, {
-			floor = floor, isBoss = GameConfig.IsBossFloor(floor), rooms = floorData.roomCount, healed = healed,
+			floor = floor, isBoss = GameConfig.IsBossFloor(floor), rooms = floorData.roomCount, healed = healed, dark = dark,
 		})
 	end
 	task.wait(0.4)
@@ -946,7 +1021,12 @@ end
 -- this hero's multiplier on gold from foes
 function RunManager:GoldMult(player: Player): number
 	local rs = runs[player]
-	return rs and rs.Modifiers.GoldMult * ((rs.Pacts and rs.Pacts.Lean) and 0.65 or 1) or 1
+	local dark = RunManager:OnDarkFloor(player) and Stairs.TUNE.Gold or 1
+	return rs and rs.Modifiers.GoldMult * ((rs.Pacts and rs.Pacts.Lean) and 0.65 or 1) * dark or 1
+end
+-- is the hero on a dark floor, and not off it raiding a camp?
+function RunManager:OnDarkFloor(player: Player): boolean
+	return Stairs.isDark(runs[player]) and not services.RoomController:IsAway(player)
 end
 function RunManager:_awardXP(player, runState, amount)
 	if runState.Level >= GameConfig.MaxRunLevel then return end
@@ -1162,6 +1242,7 @@ function RunManager:PushHUD(player: Player)
 		xpToNext = runState.XPToNext,
 		gold = runState.Gold,
 		floor = runState.Floor,
+		dark = Stairs.isDark(runState),
 		classId = runState.ClassId,
 		weaponName = (Weapons[runState.WeaponId] or {}).Name,
 		weaponRarity = (Weapons[runState.WeaponId] or {}).Rarity,

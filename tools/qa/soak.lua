@@ -23,6 +23,7 @@ local LogService = game:GetService("LogService")
 local CLASSES = { "Warrior", "Mage", "Ranger", "Assassin", "Frostweaver", "Berserker", "Reaper", "Tempest" }
 local FLOORS = 3
 -- workspace attributes can narrow it: SoakClasses "Warrior,Mage", SoakFloors 21
+-- (SoakDark true takes the dark stair wherever there is one)
 -- (21 floors with one hero pass four bosses and two rest sites)
 local want = workspace:GetAttribute("SoakClasses")
 if want then CLASSES = want:split(",") end
@@ -238,7 +239,11 @@ for _, classId in CLASSES do
 		if missed > 0 or exitRoom.exitDoor.Material ~= Enum.Material.Neon then
 			table.insert(errors, ("E: %s f%d: rooms done but the door is shut (%d not clear: %s)"):format(classId, floorNow, missed, table.concat(which, "; ")))
 		end
-		tp(exitRoom.exitDoor.Position + Vector3.new(0, 1, 0))
+		-- a floor with two ways down: the lit one, or with SoakDark the dark one
+		local two = exitRoom.darkStair
+		local dark = two ~= nil and workspace:GetAttribute("SoakDark") == true
+		tp((dark and two.at or exitRoom.exitDoor.Position) + Vector3.new(0, 1, 0))
+		if two then task.wait(0.2) RC:HandleInteract(p) end
 		local w = 0
 		local tDoor = os.clock()
 		while RM:GetRunState(p) and RM:GetRunState(p).Floor == floorNow and w < 40 do
@@ -247,8 +252,9 @@ for _, classId in CLASSES do
 			if RM:GetRunState(p) and RM:GetRunState(p).AwaitingRest then RM:HandleRestChoice(p, "continue") end
 		end
 		local st2 = RM:GetRunState(p)
-		log(("%s f%d -> %s build=%.2fs rooms=%d specials=[%s] held=%s enemiesLeft=%d desc=%d"):format(classId, floorNow,
-			tostring(st2 and st2.Floor), os.clock() - tDoor, #fd.rooms, table.concat(specials, ","), held == nil and "-" or tostring(held), #myEnemies(), counts()))
+		if dark and st2 and st2.DarkFloor ~= st2.Floor then table.insert(errors, ("E: %s f%d: took the dark stair to a lit floor"):format(classId, floorNow)) end
+		log(("%s f%d -> %s%s build=%.2fs rooms=%d specials=[%s] held=%s enemiesLeft=%d desc=%d"):format(classId, floorNow,
+			tostring(st2 and st2.Floor), st2 and st2.DarkFloor == st2.Floor and " (dark)" or two and " (lit of two)" or "", os.clock() - tDoor, #fd.rooms, table.concat(specials, ","), held == nil and "-" or tostring(held), #myEnemies(), counts()))
 		if not st2 or st2.Floor == floorNow then log(classId .. ": DID NOT DESCEND"); stuck = true; break end
 		task.wait(0.8)
 	end

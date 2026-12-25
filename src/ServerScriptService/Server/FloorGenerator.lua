@@ -30,6 +30,8 @@ local RNG = require(ReplicatedStorage.Shared.RNG)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local SceneOptimizer = require(script.Parent.SceneOptimizer)
 local Theme = require(ReplicatedStorage.Shared.Theme)
+local Stairs = require(ReplicatedStorage.Shared.Stairs)
+local DarkStair = require(script.Parent.DarkStair)
 
 local FloorGenerator = {}
 
@@ -1490,7 +1492,10 @@ local function settle(model: Model, ground: number, floor: number)
 end
 
 -- Yields while it builds (see breathe); the floor enters the world whole, at the end.
-function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
+-- `gloom` (Shared/Stairs): fewer lights, and on a dark floor treasure rooms on top
+-- of the rest. They come after every throw of this floor's dice, so the other
+-- rooms are the ones the lit floor of this seed has.
+function FloorGenerator:Build(floor: number, seed: number, origin: Vector3, gloom: Stairs.Gloom?): any
 	applyBiome(floor)
 	sliceEnd = os.clock() + SLICE
 	local rng = RNG.new(seed + floor * 104729)
@@ -1580,6 +1585,16 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 		specialType[candidates[i]] = pick
 		-- one merchant a floor
 		if pick == "shop" then table.remove(pool, table.find(pool, "shop")) end
+	end
+
+	if gloom and gloom.dark then
+		for _ = 1, Stairs.TUNE.Treasure do
+			local gx, gy = Stairs.extraCell(roomList, spawnRoomId, exitRoomId, seed, floor)
+			local id = #roomList + 1
+			occupied[keyOf(gx, gy)] = id
+			roomList[id] = { id = id, gx = gx, gy = gy }
+			specialType[id] = "treasure"
+		end
 	end
 
 	-- 4) build geometry
@@ -1721,6 +1736,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3): any
 			d:Destroy()
 		end
 	end
+	if gloom then DarkStair.dimLamps(model, gloom.dim) end
 	settle(model, origin.Y + 1.5, floor)
 	model.Parent = workspace
 

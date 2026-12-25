@@ -9,6 +9,7 @@ local Lighting = game:GetService("Lighting")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
 local LightScenes = require(ReplicatedStorage.Shared.LightScenes)
+local Stairs = require(ReplicatedStorage.Shared.Stairs)
 
 local LightingController = {}
 local services
@@ -70,9 +71,14 @@ function LightingController:ApplyHub(player: Player)
 	Net:Get(Net.Names.LightScene):FireClient(player, { kind = "hub" })
 end
 
--- floor selects the biome; defaults to the first biome
-function LightingController:ApplyCave(player: Player, floor: number?)
-	Net:Get(Net.Names.LightScene):FireClient(player, { kind = "cave", floor = floor or 1 })
+-- floor selects the biome; defaults to the first biome. `host`: the run state of
+-- those whose floor it is, when a raid takes the hero to another group's
+function LightingController:ApplyCave(player: Player, floor: number?, host: any?)
+	local run = services.RunManager:GetRunState(player)
+	local dark = false
+	if host then dark = Stairs.isDark(host) else dark = services.RunManager:OnDarkFloor(player) end
+	local snuffed = run ~= nil and run.Pacts ~= nil and run.Pacts.Snuffed == true
+	Net:Get(Net.Names.LightScene):FireClient(player, { kind = "cave", floor = floor or 1, gloom = Stairs.gloom(dark, snuffed) })
 end
 
 return LightingController

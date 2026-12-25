@@ -73,6 +73,7 @@ Net.Names = {
 	PlayEffect = "PlayEffect",
 	Minimap = "Minimap",
 	RoomGoal = "RoomGoal", -- { id, left?, done?, of?, frac? } while a room's goal is on, { over, id } after
+	StairVote = "StairVote", -- { lit, dark, of, mine?, left } while a party picks a stair, { over } after (Client/StairPanel)
 	CampState = "CampState", -- { kind, ... }: the campfire's panel, sleep and raids (Client/CampUI)
 	OpenShop = "OpenShop",
 	DailyBoard = "DailyBoard",

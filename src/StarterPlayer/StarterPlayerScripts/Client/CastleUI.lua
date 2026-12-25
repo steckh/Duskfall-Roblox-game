@@ -151,7 +151,7 @@ end
 
 -- ===== run options: pacts and the seed =====
 
-local PACT_GLYPH = { Hardened = "shield", Sharpened = "claw", Restless = "dash", Lean = "coin", Teeming = "skull", Wrath = "crown" }
+local PACT_GLYPH = { Hardened = "shield", Sharpened = "claw", Restless = "dash", Lean = "coin", Teeming = "skull", Wrath = "crown", Snuffed = "eye" }
 
 local function drawOptions()
 	local best = (S.profile and S.profile.bestFloor) or 0

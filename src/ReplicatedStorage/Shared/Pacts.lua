@@ -19,6 +19,7 @@ Pacts.List = {
 	{ Id = "Lean", Name = "Lean Purses", Desc = "Enemies drop 35% less gold.", Heat = 1, Icon = "◌" },
 	{ Id = "Teeming", Name = "Teeming Dark", Desc = "Elites appear three times as often.", Heat = 2, Icon = "★" },
 	{ Id = "Wrath", Name = "Wrathful Lords", Desc = "Bosses start the fight enraged.", Heat = 2, Icon = "☄" },
+	{ Id = "Snuffed", Name = "Snuffed", Desc = "Your light is small, and every floor is dim.", Heat = 2, Icon = "●" },
 } :: { Pact }
 
 Pacts.ById = {} :: { [string]: Pact }

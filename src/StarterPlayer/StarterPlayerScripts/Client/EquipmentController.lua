@@ -998,6 +998,13 @@ local function updateCarryLight()
 	light.Enabled = w > 0.05
 	light.Brightness = 0.6 + 0.9 * w
 	light.Range = 16 + 10 * w
+	-- a dim floor (Shared/Stairs) says itself how far the hero's light reaches
+	local reach = Lighting:GetAttribute("CarryReach") :: number?
+	if reach then
+		light.Enabled = true
+		light.Range = reach
+		light.Brightness = (Lighting:GetAttribute("CarryBright") :: number?) or 1
+	end
 end
 
 -- ===== textures ahead of time ==============================================
@@ -1180,7 +1187,9 @@ function EquipmentController:Init(c)
 		char:WaitForChild("HumanoidRootPart", 10)
 		updateCarryLight()
 	end)
-	Lighting:GetAttributeChangedSignal("CarryLight"):Connect(updateCarryLight)
+	for _, name in { "CarryLight", "CarryReach", "CarryBright" } do
+		Lighting:GetAttributeChangedSignal(name):Connect(updateCarryLight)
+	end
 	task.spawn(updateCarryLight)
 end
 

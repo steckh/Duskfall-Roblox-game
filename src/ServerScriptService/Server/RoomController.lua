@@ -22,6 +22,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local RNG = require(ReplicatedStorage.Shared.RNG)
+local Stairs = require(ReplicatedStorage.Shared.Stairs)
 
 local RoomController = {}
 local services
@@ -86,7 +87,20 @@ local function openWayDown(st): boolean
 	st.open = true
 	local exitRoom = st.floorData.rooms[st.floorData.exitRoomId]
 	if exitRoom and exitRoom.exitDoor then lightExit(exitRoom.exitDoor, true) end
-	tellAll(st, { text = "Every room is clear. The way down is open.", rarity = "Rare" })
+	services.DarkStair:Open(st.floorData)
+	if exitRoom and exitRoom.darkStair then
+		-- whoever happens to stand at the lit stair is not taken down it before
+		-- they could choose: they press Use, or walk off and come back
+		for _, p in folks(st) do
+			local root = Util.getRoot(p.Character)
+			if root and (root.Position - exitRoom.exitDoor.Position).Magnitude <= 8 then st.asked[p] = true end
+		end
+	end
+	tellAll(st, {
+		text = exitRoom and exitRoom.darkStair and "Every room is clear. Two ways down are open: one lit, one dark."
+			or "Every room is clear. The way down is open.",
+		rarity = "Rare",
+	})
 	return true
 end
 
@@ -480,6 +494,10 @@ function RoomController:SetRaid(player: Player, away: boolean, raided: boolean)
 	local st = active[player]
 	if st then st.away, st.raided = away, raided end
 end
+function RoomController:IsAway(player: Player): boolean
+	local st = active[player]
+	return st ~= nil and st.away == true
+end
 
 local function enterRoom(player: Player, st, room)
 	room.entered = true
@@ -534,6 +552,7 @@ local function enterRoom(player: Player, st, room)
 	-- if this is the exit room, reveal its door now (player has discovered it)
 	if room.isExit and room.exitDoor then
 		lightExit(room.exitDoor, false)
+		services.DarkStair:Reveal(st.floorData)
 	end
 	gather(player, st, room)
 	sealRoom(room)
@@ -551,10 +570,11 @@ local function enterRoom(player: Player, st, room)
 	end
 end
 
--- the run moves on: tear this floor's loop down and build the next
-local function descend(player: Player)
+-- the run moves on: tear this floor's loop down and build the next (`stair`:
+-- which way they took, on a floor with two)
+local function descend(player: Player, stair: string?)
 	RoomController:Stop(player)
-	services.RunManager:AdvanceFloor(player)
+	services.RunManager:AdvanceFloor(player, nil, stair)
 end
 
 -- a hero at the way out, with every room cleared
@@ -569,7 +589,8 @@ local function atExit(player: Player, st)
 		-- the rest site: keep going, or save the run and go to the lobby
 		services.RunManager:OfferRest(player)
 	else
-		services.RunManager:MoveOn(player, descend)
+		local exitRoom = st.floorData.rooms[st.floorData.exitRoomId]
+		services.RunManager:MoveOn(player, descend, exitRoom.darkStair and Stairs.LIT or nil)
 	end
 end
 
@@ -727,6 +748,21 @@ function RoomController:HandleInteract(player: Player)
 	if not root then return end
 	local room = st.floorData.rooms[st.current[player]]
 	if room and room.isSpawn then services.CampService:Open(player, room) end
+	-- a floor with two ways down: Use takes the one the hero stands at
+	local way = room and room.darkStair and services.DarkStair:At(room, root.Position)
+	if way then
+		local run = services.RunManager:GetRunState(player)
+		if not run or run.Downed then return end
+		local left = roomsLeft(st)
+		if left == 0 then
+			services.RunManager:MoveOn(player, descend, way)
+		else
+			Net:Get(Net.Names.Notify):FireClient(player, {
+				text = ("The %s stair is sealed. %s left to clear."):format(way, roomsText(left)), rarity = "Uncommon",
+			})
+		end
+		return
+	end
 	if not room or room.roomType == "combat" then return end
 	local rs = services.RunManager:GetRunState(player)
 	if not rs or rs.Downed then return end

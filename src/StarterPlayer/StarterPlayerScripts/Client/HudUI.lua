@@ -83,6 +83,11 @@ local function buildStrip()
 		})
 		return l, icon
 	end
+	-- an eye before the floor's number: this is a dark one
+	refs.darkMark = UIKit.glyph(strip, "eye", COL.echo, 16)
+	refs.darkMark.Name = "DarkMark"
+	refs.darkMark.LayoutOrder = 0
+	refs.darkMark.Visible = false
 	refs.floorText = value(1, nil, COL.text)
 	refs.goldText = value(3, "coin", COL.gold)
 	refs.foesText, refs.foesIcon = value(5, "skull", COL.text)
@@ -632,6 +637,8 @@ function HudUI.Update(d: any)
 
 	local final = GameConfig.FinalFloor
 	refs.floorText.Text = d.floor > final and ("Floor %d"):format(d.floor) or ("Floor %d/%d"):format(d.floor, final)
+	refs.floorText.TextColor3 = d.dark and COL.echo or COL.text
+	refs.darkMark.Visible = d.dark == true
 	refs.goldText.Text = Util.abbreviate(d.gold)
 	local foes = d.enemiesRemaining or 0
 	refs.foesText.Text = tostring(foes)

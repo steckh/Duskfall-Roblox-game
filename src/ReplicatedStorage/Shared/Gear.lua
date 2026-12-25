@@ -310,8 +310,9 @@ function Gear.applyToModifiers(t: { [string]: number }, m)
 	m.KillHealPct = (m.KillHealPct or 0) + (t.Vigor or 0)
 end
 
--- rarity odds rise with depth; minRank floors it (bosses drop Rare+)
-local function rollRarity(rng: Random, floor: number, minRank: number?): string
+-- rarity odds rise with depth; minRank floors it (bosses drop Rare+); `luck`
+-- multiplies the odds once for every step above Common (Shared/Stairs)
+local function rollRarity(rng: Random, floor: number, minRank: number?, luck: number?): string
 	local deep = math.clamp((floor - 1) / 20, 0, 1)
 	local weights = {
 		Common = 50 * (1 - deep * 0.8),
@@ -320,6 +321,9 @@ local function rollRarity(rng: Random, floor: number, minRank: number?): string
 		Epic = 5 + deep * 12,
 		Legendary = 1 + deep * 5,
 	}
+	if luck then
+		for r, w in weights do weights[r] = w * luck ^ (RANK[r] - 1) end
+	end
 	local total = 0
 	for r, w in weights do
 		if RANK[r] >= (minRank or 1) then total += w end
@@ -339,14 +343,14 @@ for id in Gear.BASES do table.insert(BASE_IDS, id) end
 table.sort(BASE_IDS)
 
 -- a fresh random piece (id is filled in by the server's stash)
-function Gear.roll(rng: Random, floor: number, minRank: number?, slot: string?)
+function Gear.roll(rng: Random, floor: number, minRank: number?, slot: string?, luck: number?)
 	local pool = {}
 	for _, id in BASE_IDS do
 		if not slot or Gear.BASES[id].Slot == slot then table.insert(pool, id) end
 	end
 	local baseId = pool[rng:NextInteger(1, #pool)]
 	local base = Gear.BASES[baseId]
-	local rarity = rollRarity(rng, floor, minRank)
+	local rarity = rollRarity(rng, floor, minRank, luck)
 	if rarity == "Legendary" and rng:NextNumber() < UNIQUE_CHANCE then
 		local options = {}
 		for _, id in UNIQUE_IDS do

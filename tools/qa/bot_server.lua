@@ -9,6 +9,7 @@
 -- BotClasses "Warrior,Mage" and BotFloors 6 narrow it.
 local SSS = game.ServerScriptService.Server
 local RM = require(SSS.RunManager)
+local RC = require(SSS.RoomController) -- (Use: for the lit stair, on a floor with two)
 local DS = require(SSS.DataService)
 local CombatService = require(SSS.CombatService)
 local CS = game:GetService("CollectionService")
@@ -130,7 +131,7 @@ for _, classId in CLASSES do
 		for _ = 1, 60 do
 			local n = RM:GetRunState(p)
 			if not n or n.Floor ~= floor then break end
-			if n.AwaitingRest then RM:HandleRestChoice(p, "continue") else tp(door.Position + Vector3.new(0, 1, 0)) end
+			if n.AwaitingRest then RM:HandleRestChoice(p, "continue") else tp(door.Position + Vector3.new(0, 1, 0)) RC:HandleInteract(p) end
 			task.wait(0.25)
 		end
 		task.wait(1.5)

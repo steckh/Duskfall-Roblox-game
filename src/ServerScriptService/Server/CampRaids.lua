@@ -82,8 +82,9 @@ end
 -- ===== moving heroes ========================================================
 
 -- Held still until their device has the ground, as on a new floor. `far`: another
--- place altogether, so the screen goes dark for a moment and the light changes.
-local function move(h: Hero, to: CFrame, floor: number, far: boolean)
+-- place altogether, so the screen goes dark for a moment and the light changes
+-- (`host`: the run state of those whose floor it is, if it is another run's).
+local function move(h: Hero, to: CFrame, floor: number, far: boolean, host: any?)
 	local _, root = bodyOf(h)
 	if not root then return end
 	root.AssemblyLinearVelocity = Vector3.zero
@@ -98,7 +99,7 @@ local function move(h: Hero, to: CFrame, floor: number, far: boolean)
 	root.Anchored = true
 	root.CFrame = to
 	task.spawn(function() pcall(function() player:RequestStreamAroundAsync(to.Position, 3) end) end)
-	if far then services.LightingController:ApplyCave(player, floor) end
+	if far then services.LightingController:ApplyCave(player, floor, host) end
 	send(player, { kind = "moved", far = far })
 	task.delay(6, function() services.RunManager:FloorReady(player, token) end)
 end
@@ -555,7 +556,7 @@ local function begin(r: any)
 	raids[r] = true
 	for i, h in r.raiders do
 		h.rs.RaidedFloor = h.rs.Floor
-		move(h, beside(r.way, r.fire, i), r.level, true)
+		move(h, beside(r.way, r.fire, i), r.level, true, r.live and r.defenders[1].rs or nil)
 		if h.player then services.CampService:Record(h.player) end
 	end
 	task.spawn(function()

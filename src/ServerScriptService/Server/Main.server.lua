@@ -41,6 +41,7 @@ local services = {
 	FloorGenerator = require(server.FloorGenerator),
 	RoomController = require(server.RoomController),
 	RoomGoals = require(server.RoomGoals),
+	DarkStair = require(server.DarkStair),
 	SpecialRooms = require(server.SpecialRooms),
 	Hub = require(server.Hub),
 	NewsBoard = require(server.NewsBoard),

@@ -29,6 +29,7 @@ local FoePowers = require(script.Parent.FoePowers)
 local ProjectileStyles = require(ReplicatedStorage.Shared.ProjectileStyles)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Prestige = require(ReplicatedStorage.Shared.Prestige)
+local Stairs = require(ReplicatedStorage.Shared.Stairs)
 
 local EnemyService = {}
 local services
@@ -468,6 +469,7 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	local damage = def.Damage * GameConfig.GetFloorDamageScale(floor)
 	-- Pacts of the Deep chosen for the owner's run
 	local pacts: { [string]: boolean } = {}
+	local eliteMult = 1
 	if ownerUserId and services and services.RunManager then
 		local members = services.RunManager:MembersOf(ownerUserId)
 		local rs = members[1] and services.RunManager:GetRunState(members[1])
@@ -483,6 +485,12 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 		damage *= 1 + Prestige.FOE_DAMAGE * rank
 		-- tougher for each friend along; a party still kills faster than one
 		health *= 1 + GameConfig.PartyHealthPerHero * math.max(0, #members - 1)
+		if members[1] and services.RunManager:OnDarkFloor(members[1]) then
+			local dark = Stairs.TUNE.Foes
+			health *= dark.Health
+			damage *= dark.Damage
+			eliteMult = dark.Elite
+		end
 	end
 	if pacts.Hardened then health *= 1.4 end
 	if pacts.Sharpened then damage *= 1.3 end
@@ -515,7 +523,7 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	local roll = dice and dice:Float(0, 1) or math.random()
 	local which = dice and dice:Int(0, 9999) or math.random(0, 9999)
 	if ownerUserId and not def.IsBoss and not def.Minion and not (opts and opts.noElite)
-		and ((opts and opts.forceElite) or roll < eliteChance(floor) * (pacts.Teeming and 3 or 1)) then
+		and ((opts and opts.forceElite) or roll < eliteChance(floor) * (pacts.Teeming and 3 or 1) * eliteMult) then
 		local pool = floor >= 8 and DEEP_AFFIX_IDS or AFFIX_IDS
 		makeElite(model, def, pool[which % #pool + 1])
 	end

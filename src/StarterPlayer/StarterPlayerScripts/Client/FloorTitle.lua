@@ -58,12 +58,13 @@ function FloorTitle:Init()
 	end)
 end
 
-function FloorTitle:Show(floor: number)
+function FloorTitle:Show(floor: number, dark: boolean?)
 	turn += 1
 	local mine = turn
 	local from = lastAt
 	number.Text = ("Floor %d"):format(floor)
-	name.Text = Theme.biomeFor(floor).Name
+	name.Text = dark and "Dark floor  ·  " .. Theme.biomeFor(floor).Name or Theme.biomeFor(floor).Name
+	name.TextColor3 = dark and Theme.UI.echo or Theme.UI.dim
 	black.BackgroundTransparency = 0
 	number.TextTransparency = 0
 	name.TextTransparency = 0

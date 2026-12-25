@@ -39,6 +39,8 @@ local FloorTitle = require(controllers.FloorTitle)
 local ViewClear = require(controllers.ViewClear)
 local GoalPanel = require(controllers.GoalPanel)
 local CampUI = require(controllers.CampUI)
+local StairPanel = require(controllers.StairPanel)
+local DarkEyes = require(controllers.DarkEyes)
 
 -- shared client context
 local ctx = {
@@ -76,6 +78,8 @@ FloorTitle:Init()
 ViewClear:Init()
 GoalPanel:Init()
 CampUI:Init()
+StairPanel:Init()
+DarkEyes:Init()
 
 -- no auto-jump on phones (the server sets it too; the client owns movement)
 local function noAutoJump(char: Model)
@@ -106,11 +110,11 @@ end)
 on(Net.Names.Notify, function(d) UIController:Notify(d) end)
 -- the light follows this player, not whoever moved last
 on(Net.Names.LightScene, function(d)
-	if d.kind == "cave" then LightScenes.cave(d.floor) else LightScenes.hub() end
+	if d.kind == "cave" then LightScenes.cave(d.floor, d.gloom, PerfController.low()) else LightScenes.hub() end
 end)
 on(Net.Names.QuestUpdate, function(list) UIController:UpdateQuests(list) end)
 on(Net.Names.FloorChanged, function(d)
-	FloorTitle:Show(d.floor)
+	FloorTitle:Show(d.floor, d.dark)
 	-- a friend may have moved the party on while these questions were open here
 	RestUI:CloseRest()
 	UIController:CloseDawn()

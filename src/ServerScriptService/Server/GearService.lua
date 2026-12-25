@@ -10,6 +10,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Gear = require(ReplicatedStorage.Shared.Gear)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Daily = require(ReplicatedStorage.Shared.Daily)
+local Stairs = require(ReplicatedStorage.Shared.Stairs)
 
 local GearService = {}
 local services
@@ -109,7 +110,8 @@ end
 
 -- a drop during a run: straight into the stash, announced
 function GearService:Drop(player: Player, floor: number, minRank: number?)
-	local item = self:Add(player, Gear.roll(rng, floor, minRank))
+	local luck = services.RunManager:OnDarkFloor(player) and Stairs.TUNE.GearLuck or nil
+	local item = self:Add(player, Gear.roll(rng, floor, minRank, nil, luck))
 	if not item then return end
 	local runState = services.RunManager:GetRunState(player)
 	if runState then runState.GearFound = (runState.GearFound or 0) + 1 end

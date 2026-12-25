@@ -11,6 +11,7 @@
 
 local Lighting = game:GetService("Lighting")
 local Theme = require(script.Parent.Theme)
+local Stairs = require(script.Parent.Stairs)
 
 local LightScenes = {}
 
@@ -79,10 +80,27 @@ function LightScenes.hub()
 	setGrade(Color3.fromRGB(255, 242, 228), 0, 0.08, -0.12)
 	setSky(true)
 	Lighting:SetAttribute("CarryLight", 0)
+	Lighting:SetAttribute("CarryReach", nil)
 end
 
--- floor selects the biome; defaults to the first biome
-function LightScenes.cave(floor: number?)
+-- a dark or a dim floor, over the biome's own light. Never black: shapes still
+-- read past the hero's light, and more so on low graphics
+local function dim(g: Stairs.Gloom, b: Theme.Biome, low: boolean)
+	local look = Stairs.TUNE.Look
+	local left = Stairs.share(g.dim, low and look.AmbientLow or look.Ambient)
+	local black = Color3.new(0, 0, 0)
+	Lighting.Ambient = black:Lerp(Lighting.Ambient, left)
+	Lighting.OutdoorAmbient = black:Lerp(Lighting.OutdoorAmbient, left)
+	Lighting.FogColor = b.FogColor:Lerp(look.Fog, g.dim)
+	Lighting.FogStart = b.FogStart + (look.FogStart - b.FogStart) * g.dim
+	Lighting.FogEnd = b.FogEnd + (look.FogEnd - b.FogEnd) * g.dim
+	Lighting:SetAttribute("CarryBright", g.bright)
+	Lighting:SetAttribute("CarryReach", g.reach)
+end
+
+-- floor selects the biome; defaults to the first biome. `gloom`: darker than usual
+-- (Shared/Stairs); `low`: this device runs on low graphics
+function LightScenes.cave(floor: number?, gloom: Stairs.Gloom?, low: boolean?)
 	local b = Theme.biomeFor(floor or 1)
 	Lighting.Ambient = b.Ambient
 	Lighting.OutdoorAmbient = b.Ambient:Lerp(Color3.new(0, 0, 0), 0.3)
@@ -104,6 +122,7 @@ function LightScenes.cave(floor: number?)
 	-- in caves nobody has lit, the player carries a soft light (see
 	-- EquipmentController, which watches this attribute)
 	Lighting:SetAttribute("CarryLight", b.Wild)
+	if gloom then dim(gloom, b, low == true) else Lighting:SetAttribute("CarryReach", nil) end
 end
 
 return LightScenes

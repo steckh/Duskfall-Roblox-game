@@ -515,6 +515,20 @@ With too few heroes' camps near, outlaws' camps (`Camps.outlaw`, no owner) fill
 the list, marked as such.
 None of it is in the Daily Descent except sleeping. Test: `tools/qa/camps.lua`.
 
+**The Dark Stair.** From floor 3 on (never two floors in a row, never on the way to a
+boss or a rest floor) two in five of the floors that can have it hold a second way down.
+The lit stair is the next floor as it always was. The dark one, a black archway beside
+it (walk up, E or Use), leads to the same floor with little light, foes with 25% more
+health and 15% more damage and twice the elites, but also luckier gear, 25% more gold
+from foes and one more treasure room. In a party everyone votes by going to a stair: the
+dark needs more than half, a tie goes to the lit one, and time is up after 20 seconds.
+Foes' eyes shine wherever it is dim, on low graphics too. The Pact *Snuffed* dims every
+floor half as much and makes the hero's light small. A run saved on a dark floor comes
+back to it. Rules and numbers are in `Shared/Stairs.lua`, the archway in
+`Server/DarkStair`, the vote in `RunManager`; the panel and the eyes are
+`Client/StairPanel` and `Client/DarkEyes`. Test: `tools/qa/stairs.lua` (and `soak.lua`
+with SoakDark).
+
 **Bounties.** Three small goals a day (40, 50 and 60 Echoes) and one a week
 (450), under Bounties in the menu. Everyone gets the same ones, picked from the
 UTC day and week (`Shared/Bounties.lua`); the numbers follow your best floor when
@@ -672,7 +686,7 @@ src/
     GameConfig, RNG, Signal, Net, Util,
     Weapons, Arsenal, ArsenalLooks,
     Classes, Abilities, Enemies,
-    Upgrades, Quests, Bounties, Shades, MetaShop,
+    Upgrades, Quests, Bounties, Shades, Stairs, MetaShop,
     SoulTree, Paths, PathAbilities, HeroLooks
 
   ServerScriptService/Server/    -- authoritative game logic
@@ -684,6 +698,7 @@ src/
                                  -- multi-room floors, sealing, shops/treasure/altars
     ShadeService                 -- fallen heroes who wait where they fell
     RoomGoals                    -- fight rooms with a goal: lamp, nests, thief, quiet
+    DarkStair                    -- the second way down, and a dark floor's lamps
     DungeonGenerator             -- legacy single-arena builder (superseded)
     EnemyService, CombatService, ProjectileService, DropService
     EnemyMoves, FoePowers        -- foes' and bosses' special moves; the casts' own tricks
@@ -709,6 +724,7 @@ src/
     BossBar                      -- boss health bar, title + "Vanquished" cards
     ShadeBody                    -- draws a shade as the hero it was
     GoalPanel                    -- what a room's goal asks for, its clock and count
+    StairPanel, DarkEyes         -- the vote on two stairs; foes' eyes on dim floors
     CombatFeedback, Effects      -- damage numbers, hit flashes, world VFX
     PathEffects, FoeEffects      -- what the heroes' paths and the casts' foes do
 ```
