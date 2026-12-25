@@ -23,6 +23,7 @@ Shades.FRIEND_CHANCE = 0.5      -- per floor in reach of one
 Shades.GOLD_BACK = 0.5          -- of what the hero was carrying
 Shades.GOLD_PER_FLOOR = 12      -- the least a shade is worth, and what a friend's pays
 Shades.GOLD_CAP_PER_FLOOR = 60  -- the most
+Shades.MADE_PAY = 0.5           -- of a friend's, for one the Haunted pact made up (and no gear)
 Shades.COLOR = Color3.fromRGB(176, 142, 255)
 
 -- floor: where they fell; gold: what they carried; at: when (tells two deaths apart)

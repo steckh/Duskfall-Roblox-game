@@ -241,13 +241,14 @@ function DropService:_collect(orb: BasePart, data, owner: Player)
 end
 
 -- Called by RunManager when an enemy dies. position = where it fell. `scaled`
--- gold still takes the collector's gold bonuses (see _collect).
-function DropService:SpawnDrops(ownerId: number, position: Vector3, goldAmount: number, isBoss: boolean, scaled: boolean?)
+-- gold still takes the collector's gold bonuses (see _collect). goldAmount nil:
+-- this foe's gold is held back (PactRules:Withhold).
+function DropService:SpawnDrops(ownerId: number, position: Vector3, goldAmount: number?, isBoss: boolean, scaled: boolean?)
 	local function amount(n: number): number
 		return scaled and n or math.max(1, math.floor(n))
 	end
 	-- gold always drops (split bosses into a few orbs for a satisfying burst)
-	if isBoss then
+	if isBoss and goldAmount then
 		local orbs = 6
 		for _ = 1, orbs do
 			DropService:_spawnOrb("gold", position, ownerId, amount(goldAmount / orbs), scaled)
@@ -256,7 +257,7 @@ function DropService:SpawnDrops(ownerId: number, position: Vector3, goldAmount: 
 			DropService:_spawnOrb("health", position, ownerId, 0)
 		end
 	else
-		DropService:_spawnOrb("gold", position, ownerId, amount(goldAmount), scaled)
+		if goldAmount then DropService:_spawnOrb("gold", position, ownerId, amount(goldAmount), scaled) end
 		if math.random() < HEALTH_DROP_CHANCE then
 			DropService:_spawnOrb("health", position, ownerId, 0)
 		end

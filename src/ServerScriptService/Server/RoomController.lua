@@ -111,6 +111,7 @@ local GATE_RISE_TIME = 0.5
 local showPreviews: (Player, any, any) -> () -- defined with the door previews below
 
 local function sealRoom(room)
+	room.sealedAt = os.clock() -- (PactRules: who was hurt since)
 	for _, dw in room.doorways do
 		local c = room.doorCenters[dw.dir]
 		if not c then continue end
@@ -235,6 +236,7 @@ local function clearRoom(player: Player, st, room)
 		if services.BountyService then services.BountyService:RoomCleared(p) end
 		if trial then services.SpecialRooms:TrialReward(p, room) end
 	end
+	services.PactRules:RoomCleared(folks(st), room)
 	if room.isExit then
 		-- the rooms still to do show on the map, so nobody hunts for them
 		for _, other in st.floorData.rooms do other.known = true end
@@ -548,6 +550,7 @@ local function enterRoom(player: Player, st, room)
 		pushAll(st)
 	else
 		services.ArgusTargeting:Begin(player, st.runId, st.floor, room.id)
+		services.Hazards:Start(st, room)
 	end
 end
 
@@ -649,6 +652,7 @@ function RoomController:StartFloor(players: { Player }, floorData, floor: number
 		room.known = false
 	end
 	services.RoomGoals:Assign(players[1], floorData, floor)
+	services.Hazards:Assign(players[1], floorData, floor)
 
 	local st = {
 		floorData = floorData, floor = floor, runId = services.RunManager:RunId(players[1]),

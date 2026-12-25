@@ -14,6 +14,13 @@ local News = {}
 
 News.List = {
 	{
+		Number = 4, Date = "January 2027", Title = "The Dark Stair", Released = false,
+		Lines = {
+			"Some rooms fight back: falling rock, powder kegs, runaway carts, thin ice, lava. Lead the foes into it.",
+			"Five new Pacts that change how you play, from Hot Ground to a purse for the unhurt.",
+		},
+	},
+	{
 		Number = 3, Date = "December 2026", Title = "Camps and Raids", Released = true,
 		Lines = {
 			"Sleep at a floor's campfire to heal. Monsters may find you, so keep your weapon close.",

@@ -8,7 +8,8 @@
 --
 -- One shade a run at most, never in a Daily Descent (which is the same for
 -- everyone). RunManager says when a hero dies and when a floor is ready;
--- RoomController spawns the shade with its room.
+-- RoomController spawns the shade with its room. The Haunted pact adds nameless
+-- ones (PactRules:Haunt; room.shade.made), which pay less.
 
 local DataStoreService = game:GetService("DataStoreService")
 local Players = game:GetService("Players")
@@ -215,7 +216,7 @@ function ShadeService:Spawn(room: any, floor: number, runId: number): Model?
 	model:SetAttribute("ShadeRoom", room.id)
 	for _, p in services.RunManager:MembersOf(runId) do
 		local rs = services.RunManager:GetRunState(p)
-		if rs then rs.ShadeMet = floor end
+		if rs and not shade.made then rs.ShadeMet = floor end
 		local mine = shade.userId == p.UserId
 		Net:Get(Net.Names.Notify):FireClient(p, {
 			text = mine and "<b>Your shade</b> waits here. It remembers how you fought."
@@ -240,13 +241,14 @@ local function onFallen(model: Model)
 	local floor = first.Floor
 	local at = model.PrimaryPart and model.PrimaryPart.Position or room.center
 	local gold = Shades.purse(shade.rec, floor, shade.userId ~= nil)
+	if shade.made then gold = math.floor(gold * Shades.MADE_PAY) end
 	services.DropService:SpawnDrops(runId, at, gold, false)
 	for _, p in members do
 		local profile = services.DataService:Get(p)
 		local mine = shade.userId == p.UserId
 		if profile and mine and type(profile.Shade) == "table" and profile.Shade.at == shade.rec.at then profile.Shade = nil end
 		if profile and shade.kinId then beatenOf(profile)[shade.kinId] = shade.rec.at end
-		services.GearService:Drop(p, floor, mine and 3 or 2)
+		if not shade.made then services.GearService:Drop(p, floor, mine and 3 or 2) end
 		Net:Get(Net.Names.Notify):FireClient(p, {
 			text = mine and ("Your shade is laid to rest. You take back <b>%d gold</b>."):format(gold)
 				or ("<b>%s</b> is laid to rest. It leaves <b>%d gold</b>."):format(shade.name, gold),

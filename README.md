@@ -438,6 +438,7 @@ publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 `badges.lua` checks who gets which badge, with a pretend Roblox, and the news hint.
 `foes.lua` checks who is met on each floor, then fights two of every foe of the
 five depths, and `foe_line.lua` stands them all in a row to look at.
+`hazards.lua` plays every room hazard and the Pacts of `Server/PactRules`.
 `paths.lua` casts every path ability and reports what it did; `saves.lua`
 checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
 `QAStore` name each time). `elites.lua` checks that one seed gives everyone the
@@ -474,6 +475,33 @@ own, so a Daily Descent has the same ones for everybody:
 shows them, and `ServerEvents.RoomGoalDone` tells other systems how one ended.
 Clocks stop while a boon is picked, and every goal has a hard time limit, so a room
 can't stay shut. `tools/qa/goals.lua` plays each one, won and lost.
+
+**Room hazards.** From floor 3 about three in ten ordinary fight rooms without a
+goal or a shade fight back, each depth in its own way. Hazards hurt foes too, about
+three times as hard for their health (elites half of that, bosses not at all), and
+such a kill counts as yours:
+- **Loose ceiling** (Old Workings) — a shadow in a red rim, then rock falls on it.
+- **Powder kegs** (Old Workings, Forsaken Delvings) — any blow lights the fuse; a
+  blast lights the kegs near it.
+- **Runaway cart** (Forsaken Delvings) — a bell, shaking rails, then it crosses.
+- **Singing crystals** (Amethyst Hollows) — struck, one hums and bursts in a ring;
+  right beside it, on the green ground, nothing happens. It grows back.
+- **Thin ice** (Frostvein Depths) — it cracks under whoever stands on it, big foes too.
+- **Lava vents** (Emberdeep) — quiet, glow, jet, in two groups that take turns.
+
+One hit costs 10 to 14% of max health whatever you wear, at most once a second.
+Nothing stands on a way in from a door or where foes appear. Hazards run only while
+the room's fight does, and start over from their quiet part after a boon is picked.
+Which room gets one comes from the seed, on dice of its own. All numbers are in
+`Shared/Hazards`; `Server/Hazards` runs them and `HazardEffects` draws them.
+
+**Pacts that change how you play.** Besides the ones that only change numbers
+(`Shared/Pacts` lists them all), `Server/PactRules` has: Haunted (a nameless shade on
+the floor before each boss, for half a friend's purse and no gear), Bloodless Purse
+(foes drop no gold, a room cleared unhurt pays it double; bosses pay as usual), The
+Unquiet Deep (a hazard in every ordinary fight), Hot Ground (3 seconds in one spot
+and it burns, foes on it too) and Blood Grudge (foes that see a friend die are faster
+for 4 seconds).
 
 **Combat Shrine.** From floor 2, a shrine room may summon a trial: the room
 seals and a wave with two guaranteed elites attacks. Clear it for a
@@ -672,7 +700,7 @@ src/
     GameConfig, RNG, Signal, Net, Util,
     Weapons, Arsenal, ArsenalLooks,
     Classes, Abilities, Enemies,
-    Upgrades, Quests, Bounties, Shades, MetaShop,
+    Upgrades, Quests, Bounties, Shades, Hazards, MetaShop,
     SoulTree, Paths, PathAbilities, HeroLooks
 
   ServerScriptService/Server/    -- authoritative game logic
@@ -684,6 +712,8 @@ src/
                                  -- multi-room floors, sealing, shops/treasure/altars
     ShadeService                 -- fallen heroes who wait where they fell
     RoomGoals                    -- fight rooms with a goal: lamp, nests, thief, quiet
+    Hazards                      -- fight rooms that fight back
+    PactRules                    -- the Pacts that change how a run is played
     DungeonGenerator             -- legacy single-arena builder (superseded)
     EnemyService, CombatService, ProjectileService, DropService
     EnemyMoves, FoePowers        -- foes' and bosses' special moves; the casts' own tricks
@@ -711,6 +741,7 @@ src/
     GoalPanel                    -- what a room's goal asks for, its clock and count
     CombatFeedback, Effects      -- damage numbers, hit flashes, world VFX
     PathEffects, FoeEffects      -- what the heroes' paths and the casts' foes do
+    HazardEffects                -- the warnings and blows of room hazards
 ```
 
 `default.project.json` maps these folders to the matching Studio services for

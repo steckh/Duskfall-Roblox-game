@@ -41,6 +41,8 @@ local services = {
 	FloorGenerator = require(server.FloorGenerator),
 	RoomController = require(server.RoomController),
 	RoomGoals = require(server.RoomGoals),
+	Hazards = require(server.Hazards),
+	PactRules = require(server.PactRules),
 	SpecialRooms = require(server.SpecialRooms),
 	Hub = require(server.Hub),
 	NewsBoard = require(server.NewsBoard),
@@ -90,6 +92,8 @@ local initOrder = {
 	"FloorGenerator",
 	"RoomController",
 	"RoomGoals",
+	"Hazards",
+	"PactRules",
 	"SpecialRooms",
 	"Hub",
 	"NewsBoard", -- after the Hub: it stands in it

@@ -211,6 +211,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 			return from + dir * math.max(0, hit and math.min(dist, hit.Distance - 2) or dist)
 		end,
 		enemiesNear = function(pos, radius)
+			services.Hazards:Sweep(player, pos, radius) -- (kegs and crystals within go off)
 			return services.EnemyService:GetEnemiesNear(pos, radius)
 		end,
 		-- every client near animates the caster and draws the effect in the class colour
