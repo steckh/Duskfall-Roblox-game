@@ -215,11 +215,41 @@ local function checkVote(g)
 	if not v then return end
 	if v.stairs then checkStairs(g, v, false) return end
 	local list = living(g)
+	-- everyone who asked to go has left: the others were never asked
+	local asked = false
+	for _, p in list do asked = asked or v.yes[p] == true end
+	if not asked then
+		g.Vote = nil
+		return
+	end
 	for _, p in list do
 		if not v.yes[p] and not runs[p].Downed then return end
 	end
 	g.Vote = nil
 	if list[1] then task.spawn(v.go, list[1]) end
+end
+-- something came up (a trial): nobody goes anywhere now
+function RunManager:CallOffVote(player: Player)
+	local rs = runs[player]
+	local v = rs and rs.Group and rs.Group.Vote
+	if not v then return end
+	rs.Group.Vote = nil
+	if not v.stairs then return end
+	for _, p in living(rs.Group) do Net:Get(Net.Names.StairVote):FireClient(p, { over = true }) end
+end
+-- What this floor has already paid the hero (a chest, the boss, a geode). A run cut
+-- off by leaving the game comes back to the start of the same floor, and the same
+-- seed builds the same rooms: they don't pay twice.
+function RunManager:Paid(player: Player, what: string): boolean
+	local rs = runs[player]
+	local paid = rs and rs.PaidHere
+	return type(paid) == "table" and paid.floor == rs.Floor and paid[what] == true
+end
+function RunManager:NotePaid(player: Player, what: string)
+	local rs = runs[player]
+	if not rs then return end
+	if type(rs.PaidHere) ~= "table" or rs.PaidHere.floor ~= rs.Floor then rs.PaidHere = { floor = rs.Floor } end
+	rs.PaidHere[what] = true
 end
 -- `stair`: the one this hero stands at, on a floor with two; `go` is told which won
 function RunManager:MoveOn(player: Player, go: (Player, string?) -> (), stair: string?)
@@ -266,16 +296,16 @@ local function clearRunWorld(player: Player, runState)
 	if g then
 		local i = table.find(g.Members, player)
 		if i then table.remove(g.Members, i) end
+		-- the ground goes now, or when friends go on down: hold a living hero still,
+		-- or they fall out of the world behind the end screen (SendToHub lets them go)
+		local hero = player.Character
+		local alive = hero and Util.getHumanoid(hero)
+		local heroRoot = Util.getRoot(hero)
+		if heroRoot and alive and alive.Health > 0 then
+			heroRoot.Anchored = true
+			heroRoot.AssemblyLinearVelocity = Vector3.zero
+		end
 		if #g.Members == 0 then
-			-- the ground is about to go: hold a living hero still, or they fall out
-			-- of the world behind the end screen (SendToHub lets them go again)
-			local hero = player.Character
-			local alive = hero and Util.getHumanoid(hero)
-			local heroRoot = Util.getRoot(hero)
-			if heroRoot and alive and alive.Health > 0 then
-				heroRoot.Anchored = true
-				heroRoot.AssemblyLinearVelocity = Vector3.zero
-			end
 			if runState.Floor_ and runState.Floor_.model then runState.Floor_.model:Destroy() end
 			for _, enemy in game:GetService("CollectionService"):GetTagged("Enemy") do
 				if enemy:GetAttribute("RunOwnerUserId") == g.Id then enemy:Destroy() end
@@ -586,7 +616,14 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	local character = player.Character
 	local cur = character and Util.getHumanoid(character)
 	if not character or not character.Parent or (cur and cur.Health <= 0) then
-		character = player.CharacterAdded:Wait()
+		-- (not for ever: a friend who quits right now must not hold up the party)
+		local since = os.clock()
+		repeat
+			task.wait(0.1)
+			character = player.Character
+			cur = character and Util.getHumanoid(character)
+		until (character and character.Parent and cur and cur.Health > 0) or not player.Parent or os.clock() - since > 12
+		if not character or not cur or cur.Health <= 0 then return end
 	end
 	local hum = character:WaitForChild("Humanoid", 5) :: Humanoid?
 	if not hum or not character:WaitForChild("HumanoidRootPart", 5) then
@@ -737,6 +774,7 @@ end
 -- why this hero can't go down with the party right now, or nil
 local function cantJoin(player: Player): string?
 	if runs[player] or starting[player] then return "is already in a run" end
+	if not services.DataService:Get(player) then return "is still loading" end
 	if RunManager:GetSavedRun(player) then return "has a saved run to finish or abandon first" end
 	local hum = player.Character and Util.getHumanoid(player.Character)
 	if not hum or hum.Health <= 0 then return "isn't on their feet" end
@@ -756,6 +794,10 @@ local function startParty(player: Player, classId: string, seed: number?, pactId
 	if not player.Parent or runs[player] then return end
 	-- the party may have changed while we counted
 	local party = services.PartyService:Members(player)
+	if #party < 2 then
+		tellAll({ player }, "Your party is gone. Start again to go down alone.", "Common")
+		return
+	end
 	local ready = {}
 	for _, p in party do
 		local why = cantJoin(p)
@@ -867,6 +909,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 			heldRoot.Anchored = true
 			heldRoot.AssemblyLinearVelocity = Vector3.zero
 		end
+		rs.FloorHeld = heldRoot ~= nil
 		rs.SafeCFrame = nil
 		rs.Floor_ = nil
 		services.DropService:ClearForOwner(p.UserId)
@@ -998,7 +1041,9 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 		RunManager:_awardXP(p, runState, math.floor((info.xp or 0) * floorMult * runState.Modifiers.XPMult))
 		services.CombatService:OnKill(p)
 		services.DataService:Discover(p, "Foes", enemy:GetAttribute("EnemyId"))
-		services.GearService:OnKill(p, runState.Floor, info)
+		-- (a boss pays its spoils once, however often its floor is played over)
+		local again = info.isBoss == true and RunManager:Paid(p, "boss")
+		if not again then services.GearService:OnKill(p, runState.Floor, info) end
 		if p == killer then runState.Kills = (runState.Kills or 0) + 1 end
 		-- Sanguine set bonus: kills heal
 		if (runState.Modifiers.KillHealPct or 0) > 0 and not runState.Downed then
@@ -1007,11 +1052,12 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 		end
 		if info.isBoss then
 			runState.BossFloorCleared += 1
+			RunManager:NotePaid(p, "boss")
 			if services.SoulService then services.SoulService:OnBossKilled(p, enemy:GetAttribute("EnemyId")) end
 		end
 		-- (potions are gone from the game: nothing drops them any more)
 		-- each hero's find lands a step apart, so two never sit in one spot
-		rollWeapon(p, runState, info, dropPos and dropPos + Vector3.new((i - 1) * 3, 0, 0))
+		if not again then rollWeapon(p, runState, info, dropPos and dropPos + Vector3.new((i - 1) * 3, 0, 0)) end
 	end
 	if dropPos then
 		-- each hero's own gold bonuses apply when it's picked up
@@ -1066,7 +1112,8 @@ function RunManager:SavedWorth(player: Player): number
 end
 function RunManager:EndRun(player: Player, reason: string)
 	local runState = runs[player]
-	if not runState then return end
+	if not runState or runState._ending then return end
+	runState._ending = true -- (some of this waits: it must not run twice)
 	services.CampService:Settle({ player })
 	runState.Alive = false
 	if runState._diedConn then runState._diedConn:Disconnect() end
@@ -1287,6 +1334,10 @@ end
 function RunManager:FloorReady(player: Player, token: number?)
 	local rs = runs[player]
 	if rs and token and token ~= rs.FloorToken then return end
+	if rs and rs.FloorHeld and rs.Floor_ then
+		rs.FloorHeld = nil
+		services.CombatService.Evade(player, 1) -- a moment to look around
+	end
 	if rs and rs.Downed then return end -- down heroes stay where they fell
 	local root = Util.getRoot(player.Character)
 	if root and root.Anchored then
@@ -1363,7 +1414,7 @@ local NOT_SAVED = {
 	Player = true, ArenaOrigin = true, Floor_ = true, DerivedStats = true, SafeCFrame = true,
 	FloorToken = true, DownToken = true, Downed = true, Buying = true, AwaitingDawn = true,
 	AwaitingRest = true, Alive = true, Group = true, WipeTold = true, PanelOffer = true,
-	Travelling = true, Ward = true, Counter = true,
+	Travelling = true, Ward = true, Counter = true, FloorHeld = true,
 }
 -- a copy that a DataStore can hold: numbers, strings, booleans and tables of them
 local function storable(v, depth: number): any
@@ -1678,9 +1729,13 @@ function RunManager:SaveRunOnLeave(player: Player): boolean
 	local runState = runs[player]
 	local profile = services.DataService:Get(player)
 	if runState then pcall(services.CampService.Settle, services.CampService, { player }) end -- (a hero knocked out on a raid isn't lost)
-	if not runState or not profile or not runState.Alive or runState.Downed or runState.Won then return false end
+	if not runState or not profile or not runState.Alive or runState.Downed
+		or (runState.Won and not runState.Endless) then return false end
 	local saved = snapshot(runState, player)
-	saved.Floor = math.max(0, (runState.Floor or 1) - 1)
+	-- (a floor that was already won stays won)
+	local won = runState.Floor_ ~= nil and (runState.Floor ~= GameConfig.FinalFloor or runState.Endless == true)
+	for _, room in won and runState.Floor_.rooms or {} do won = won and room.cleared == true end
+	saved.Floor = won and runState.Floor or math.max(0, (runState.Floor or 1) - 1)
 	saved.Disconnected = true
 	profile.SavedRun = saved
 	if runState._diedConn then runState._diedConn:Disconnect() end

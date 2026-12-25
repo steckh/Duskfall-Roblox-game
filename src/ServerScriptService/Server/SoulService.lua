@@ -315,6 +315,8 @@ end
 -- hero in the party
 function SoulService:MineGeode(who: Player, model: Model)
 	if not model.Parent or services.RunManager:RunId(who) ~= model:GetAttribute("OwnerUserId") then return end
+	local mrs = services.RunManager:GetRunState(who)
+	if not mrs or mrs.Downed then return end
 	local floor = model:GetAttribute("Floor") or 1
 	local heart = model:FindFirstChild("Heart") :: BasePart?
 	local amount = floor >= SoulTree.GEODE_DEEP_FLOOR and SoulTree.GEODE_SHARDS_DEEP or SoulTree.GEODE_SHARDS
@@ -324,6 +326,7 @@ function SoulService:MineGeode(who: Player, model: Model)
 		Net:Get(Net.Names.PlayEffect):FireClient(p, mined)
 		local profile = services.DataService:Get(p)
 		if profile then soulOf(profile).Geodes += 1 end
+		services.RunManager:NotePaid(p, "geode")
 		grant(p, amount)
 		notify(p, ("Soul Geode mined: <b>+%d Soul Shard%s</b>. It's yours to keep, even if you fall.")
 			:format(amount, amount > 1 and "s" or ""), "Legendary")
@@ -333,8 +336,13 @@ end
 
 -- called when a floor is built: maybe grow one geode in a room off the path
 function SoulService:MaybeSpawnGeode(player: Player, runState, floorData, floor: number)
+	-- one roll a floor: leaving the game and coming back rolls no second time (a
+	-- geode that stood here unmined is here again)
+	if services.RunManager:Paid(player, "geode") then return end
 	local chance = SoulTree.geodeChance(floor, runState.Modifiers.GeodeChanceMult)
+	if services.RunManager:Paid(player, "geodeRolled") then chance = services.RunManager:Paid(player, "geodeHere") and 1 or 0 end
 	if runState.ForceGeode then chance = 1 end
+	for _, p in services.RunManager:Members(player) do services.RunManager:NotePaid(p, "geodeRolled") end
 	if math.random() >= chance then return end
 	local candidates = {}
 	for _, room in floorData.rooms or {} do
@@ -364,6 +372,7 @@ function SoulService:MaybeSpawnGeode(player: Player, runState, floorData, floor:
 	model:SetAttribute("Floor", floor)
 	prompt.Triggered:Connect(function(who) SoulService:MineGeode(who, model) end)
 	runState.GeodeFloor = floor
+	for _, p in services.RunManager:Members(player) do services.RunManager:NotePaid(p, "geodeHere") end
 	-- a hint that one is here, without saying where
 	task.delay(2.5, function()
 		if not model.Parent then return end

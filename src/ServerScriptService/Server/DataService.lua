@@ -19,6 +19,7 @@ local Quests = require(ReplicatedStorage.Shared.Quests)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local SkillTree = require(ReplicatedStorage.Shared.SkillTree)
 local RetiredHeroes = require(script.Parent.RetiredHeroes)
+local Net = require(ReplicatedStorage.Shared.Net)
 
 local DataService = {}
 DataService.__index = DataService
@@ -124,6 +125,7 @@ function DataService:Discover(player: Player, kind: string, id: string?)
 	end
 end
 
+local releasing: { [number]: number } = {} -- by UserId: last saves on their way
 local function key(player: Player): string
 	return "u_" .. tostring(player.UserId)
 end
@@ -147,6 +149,9 @@ end
 -- player can still play; we just won't save over good data — see _canSave).
 function DataService:Load(player: Player)
 	local activeStore = getStore()
+	-- back in the same server while their last save is still on its way: wait for it
+	local since = os.clock()
+	while releasing[player.UserId] and os.clock() - since < 20 do task.wait(0.1) end
 
 	local data, ok
 	if activeStore then
@@ -180,12 +185,14 @@ function DataService:Load(player: Player)
 				activeStore:GetAsync(key(player))
 			end)
 			err = tostring(msg)
-			if string.find(err, "not allowed")
+			-- (in Studio only: a live server's passing errors mention the "API" too)
+			if RunService:IsStudio() and (string.find(err, "not allowed")
 				or string.find(err, "publish")
 				or string.find(err, "StudioAccessToApisNotAllowed")
-				or string.find(err, "API") then
+				or string.find(err, "API")) then
 				break
 			end
+			if not player.Parent then break end
 			task.wait(2 * attempt)
 		end
 	else
@@ -200,6 +207,12 @@ function DataService:Load(player: Player)
 	else
 		if activeStore then
 			warn("[DataService] Load failed for " .. player.Name .. " — running on a temp profile (won't save).")
+			task.delay(8, function()
+				if not player.Parent then return end
+				Net:Get(Net.Names.Notify):FireClient(player, {
+					text = "Roblox couldn't load your save. It is safe, but nothing you do now is kept. Please leave and join again.", rarity = "Legendary",
+				})
+			end)
 		end
 		profile = defaultProfile()
 		profile._canSave = false
@@ -318,8 +331,20 @@ function DataService:Save(player: Player, release: boolean?): boolean
 	return w.ok
 end
 
+-- the last save of a hero who leaves: tried a few times, for nothing comes after it
+local function saveLast(player: Player)
+	releasing[player.UserId] = (releasing[player.UserId] or 0) + 1
+	for try = 1, 4 do
+		if DataService:Save(player, true) then break end
+		local profile = profiles[player]
+		if not profile or not profile._canSave or not getStore() or try == 4 then break end
+		task.wait(try)
+	end
+	local n = releasing[player.UserId] - 1
+	releasing[player.UserId] = n > 0 and n or nil
+end
 function DataService:Release(player: Player)
-	DataService:Save(player, true)
+	saveLast(player)
 	profiles[player] = nil
 end
 
@@ -350,7 +375,7 @@ function DataService:Init(s)
 		for player in profiles do
 			pending += 1
 			task.spawn(function()
-				DataService:Save(player, true)
+				saveLast(player)
 				pending -= 1
 			end)
 		end

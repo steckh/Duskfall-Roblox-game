@@ -360,6 +360,10 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 		services.RunManager:EquipWeapon(player, weaponId)
 	end)
 
+	-- (each player's own device hides the prompts of other heroes' weapons: Client/LootPrompts)
+	prompt:SetAttribute("Owner", ownerId)
+	prompt:AddTag("LootPrompt")
+
 	model.PrimaryPart = body
 	model.Parent = workspace.Orbs
 	weaponLoot[model] = ownerId

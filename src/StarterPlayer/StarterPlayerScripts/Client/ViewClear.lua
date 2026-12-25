@@ -107,11 +107,13 @@ local function look()
 end
 
 function ViewClear:Init()
+	-- a floor, or the clearing of a saved camp under raid
+	local function isGround(m: Instance): boolean return m.Name:sub(1, 6) == "Floor_" or m.Name == "Campsite" end
 	for _, m in workspace:GetChildren() do
-		if m.Name:sub(1, 6) == "Floor_" then watchFloor(m) end
+		if isGround(m) then watchFloor(m) end
 	end
 	workspace.ChildAdded:Connect(function(m)
-		if m.Name:sub(1, 6) == "Floor_" then watchFloor(m) end
+		if isGround(m) then watchFloor(m) end
 	end)
 	local nextLook = 0
 	RunService.Heartbeat:Connect(function(dt)

@@ -216,10 +216,12 @@ local function patchTick()
 		local proot = Util.getRoot(player.Character)
 		if not rs or not rs.Alive or rs.Downed or not proot then continue end
 		local run = services.RunManager:RunId(player)
+		local away = services.CampRaids:Active(player)
 		-- standing in several is no worse than standing in the worst of them
 		local worst: Patch? = nil
 		for _, q in patches do
-			if q.run == run and q.floor == rs.Floor and now >= q.armed
+			-- (on a raid the guards are of the camp's floor, not the hero's)
+			if q.run == run and (q.floor == rs.Floor or away) and now >= q.armed
 				and Util.flatDistance(q.at, proot.Position) <= q.radius and math.abs(q.at.Y - proot.Position.Y) < 8
 				and (not worst or q.hurt > worst.hurt) then
 				worst = q

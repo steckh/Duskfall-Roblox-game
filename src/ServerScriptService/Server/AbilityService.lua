@@ -130,7 +130,7 @@ end
 
 function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: number?)
 	local runState = services.RunManager:GetRunState(player)
-	if not runState or not runState.Alive or runState.Downed then return end
+	if not runState or not runState.Alive or runState.Downed or services.UpgradeService:IsChoosing(player) then return end
 
 	-- slot 1 is the hero's own ability; 2 and 3 are learned in the Soul Tree
 	slot = (slot == 2 or slot == 3) and slot or 1

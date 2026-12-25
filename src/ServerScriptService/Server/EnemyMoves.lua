@@ -279,9 +279,8 @@ function Moves.blink(model, def, root, hum, damage, troot, dist): boolean
 	if not tooClose and math.random() > 0.3 then return false end
 	model:SetAttribute("Fading", true)
 	task.wait(0.25)
-	if not alive(model, hum) then return true end
-	blinkNear(model, def, root, troot, math.clamp(def.AttackRange * 0.55, 16, 28))
-	model:SetAttribute("Fading", false)
+	if alive(model, hum) then blinkNear(model, def, root, troot, math.clamp(def.AttackRange * 0.55, 16, 28)) end
+	model:SetAttribute("Fading", false) -- (a foe that was frozen meanwhile must not stay faint)
 	return true
 end
 

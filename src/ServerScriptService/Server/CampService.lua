@@ -450,6 +450,13 @@ end
 -- Heroes are about to change floor, leave or end their run. Nothing here waits:
 -- a hero who quits is saved right after. `down`: the group goes down the stairs.
 function CampService:Settle(list: { Player }, down: boolean?)
+	-- (everyone first: the camp itself goes with the first of them below)
+	if down then
+		for _, player in list do
+			local nap = naps[services.RunManager:RunId(player)]
+			if nap then wake(nap, player, "away") end
+		end
+	end
 	for _, player in list do
 		if down then CampService:Record(player) end
 		services.CampRaids:Leave(player)
@@ -570,13 +577,22 @@ local function flush()
 			if rec then table.insert(new, rec) else gone[id] = true end
 		end
 		local merged = nil
-		pcall(function()
+		local ok = pcall(function()
 			s:UpdateAsync("i_" .. band, function(old)
 				merged = Camps.merge(old, new, os.time(), gone)
 				return merged
 			end)
 		end)
-		if merged then lists[band] = { at = os.clock(), camps = merged } end
+		if ok and merged then
+			lists[band] = { at = os.clock(), camps = merged }
+		else
+			-- not written: they go with the next try, unless something newer is waiting
+			local again = waiting[band] or {}
+			for id, rec in camps do
+				if again[id] == nil then again[id] = rec end
+			end
+			waiting[band] = again
+		end
 	end
 end
 

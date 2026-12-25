@@ -164,10 +164,16 @@ function SpecialRooms:OpenShop(player, room, pedestal)
 	send(player)
 end
 
+-- a merchant sells to those who stand in the shop, not to a message from afar
+local function atShop(player: Player, runState): boolean
+	local id = services.RoomController:RoomOf(player)
+	return not runState.Downed and id ~= nil and openShop[player] == id + (runState.Floor or 0) * 1000
+end
+
 function SpecialRooms:RerollShop(player)
 	local runState = services.RunManager:GetRunState(player)
 	local shelf = currentShelf(player)
-	if not runState or not shelf then return end
+	if not runState or not shelf or not atShop(player, runState) then return end
 	local cost = rerollCost(runState, shelf)
 	if runState.Gold < cost then
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "Not enough gold.", rarity = "Common" })
@@ -183,7 +189,7 @@ end
 function SpecialRooms:BuyShopItem(player, slot: string)
 	local runState = services.RunManager:GetRunState(player)
 	local shelf = currentShelf(player)
-	if not runState or not shelf then return end
+	if not runState or not shelf or not atShop(player, runState) then return end
 	local entry = shelf.items[slot]
 	if not entry or entry.sold then return end
 	if runState.Gold < entry.cost then
@@ -330,11 +336,17 @@ local CHANCE_ODDS = 0.45
 function SpecialRooms:UseShrine(player, room, pedestal)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return end
-	if room.used then
+	local kind = room.roomType
+	-- (spent before this hero left the game and came back to the floor)
+	if room.used or services.RunManager:Paid(player, "room" .. room.id) then
 		notify(player, "The shrine is silent.", "Common")
 		return
 	end
-	local kind = room.roomType
+	-- one fight at a time: a trial would call off a raid, or empty a camp under attack
+	if kind == "trial" and (services.CampRaids:Active(player) or services.RoomController:FightOn(player)) then
+		notify(player, "Not while another fight goes on.", "Common")
+		return
+	end
 	local pos = pedestal.Position
 
 	if kind == "chance" then
@@ -355,6 +367,7 @@ function SpecialRooms:UseShrine(player, room, pedestal)
 			burst(player, pos, Color3.fromRGB(255, 200, 80))
 			if room.gifts >= 2 then
 				spend(pedestal, room)
+				services.RunManager:NotePaid(player, "room" .. room.id)
 			end
 		else
 			notify(player, "The shrine keeps your gold.", "Common")
@@ -374,6 +387,7 @@ function SpecialRooms:UseShrine(player, room, pedestal)
 		burst(player, pos, Color3.fromRGB(220, 30, 50))
 		notify(player, "Your blood seals the pact. Max health -15%.", "Epic")
 		spend(pedestal, room)
+		services.RunManager:NotePaid(player, "room" .. room.id)
 
 	elseif kind == "cursed" then
 		-- Dead Cells' cursed chest: an Epic boon and gold, then a curse that
@@ -384,6 +398,7 @@ function SpecialRooms:UseShrine(player, room, pedestal)
 		services.CombatService:Curse(player, 10)
 		burst(player, pos, Color3.fromRGB(150, 60, 255))
 		spend(pedestal, room)
+		services.RunManager:NotePaid(player, "room" .. room.id)
 
 	elseif kind == "trial" then
 		-- the reward comes when the summoned wave is cleared
@@ -409,6 +424,7 @@ function SpecialRooms:TrialReward(player, room)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return end
 	local pos = room.trialPos or room.center
+	services.RunManager:NotePaid(player, "room" .. room.id)
 	services.GearService:Drop(player, runState.Floor or 1, 3)
 	services.DropService:SpawnDrops(player.UserId, pos, 60 + 10 * (runState.Floor or 1), false)
 	local boon = pickBoons(runState, 1, 3)[1]

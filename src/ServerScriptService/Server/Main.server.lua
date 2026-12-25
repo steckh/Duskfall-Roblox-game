@@ -153,7 +153,7 @@ onServer(Net.Names.StartRun, function(player, classId, seed, pacts, mode)
 		return
 	end
 	local cleanSeed = nil
-	if typeof(seed) == "number" and seed == seed then -- not NaN
+	if typeof(seed) == "number" and math.abs(seed) < 2 ^ 53 then -- (not NaN, not infinite)
 		cleanSeed = math.floor(seed)
 	end
 	services.RunManager:StartRun(player, classId, cleanSeed, pacts)
@@ -170,7 +170,7 @@ end)
 
 onServer(Net.Names.RequestAttack, function(player, aimDirection)
 	local dir = nil
-	if typeof(aimDirection) == "Vector3" then
+	if typeof(aimDirection) == "Vector3" and aimDirection.Magnitude == aimDirection.Magnitude and aimDirection.Magnitude < 1e4 then
 		dir = aimDirection
 	end
 	services.CombatService:HandlePlayerAttack(player, dir)

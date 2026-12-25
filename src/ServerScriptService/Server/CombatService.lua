@@ -363,7 +363,8 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 		services.ArgusTargeting:Damage(opts.attacker, enemy, healthBefore - math.max(0, hum.Health))
 	end
 	if opts.attacker and hum.Health <= 0 and not enemy:GetAttribute("Prop") then -- (a nest isn't a kill)
-		services.WeaponAuras:OnKill(opts.attacker, enemy, opts.aura)
+		-- (a copy or a nest's foe pays nothing, so it feeds no aura either)
+		if not enemy:GetAttribute("Brood") then services.WeaponAuras:OnKill(opts.attacker, enemy, opts.aura) end
 		services.PathService:OnKill(opts.attacker, enemy)
 	end
 	if sig then CombatService:_signature(enemy, opts.attacker, sig, sigProc, hitBefore, hum.Health <= 0) end
@@ -444,6 +445,8 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		task.spawn(guard.answer, fromPos)
 		return
 	end
+	-- held until their device has the floor (RunManager:FloorReady)
+	if runState and runState.FloorHeld then return end
 	-- picking a boon while friends fight on: nothing can touch you
 	if runState and services.UpgradeService:IsChoosing(player) and services.RunManager:IsCoop(player) then return end
 
@@ -769,6 +772,8 @@ end
 function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState or not runState.Alive or runState.Downed then return end
+	-- nothing can hurt a hero who is picking a boon, so they can't fight either
+	if services.UpgradeService:IsChoosing(player) then return end
 
 	local root = Util.getRoot(player.Character)
 	if not root then return end
@@ -946,7 +951,7 @@ end
 -- grants the i-frames, paces the cooldown and tells other clients to animate.
 function CombatService:Dodge(player: Player, dir: Vector3?)
 	local runState = services.RunManager:GetRunState(player)
-	if not runState or not runState.Alive then return end
+	if not runState or not runState.Alive or runState.Downed then return end
 	local now = os.clock()
 	-- a little slack for network jitter on the client's own cooldown
 	local rollCd = DODGE_COOLDOWN * (runState.Modifiers.RollCooldownMult or 1)

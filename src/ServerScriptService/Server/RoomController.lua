@@ -442,6 +442,7 @@ function RoomController:StartTrial(player: Player, room)
 	local floor = st.floor
 	room.cleared = false
 	room.trial = true
+	services.RunManager:CallOffVote(player) -- (or the party would leave in the middle of it)
 	gather(player, st, room)
 	sealRoom(room)
 	local pool = Enemies.poolForFloor(floor)
@@ -495,6 +496,11 @@ end
 function RoomController:SetRaid(player: Player, away: boolean, raided: boolean)
 	local st = active[player]
 	if st then st.away, st.raided = away, raided end
+end
+-- the room the hero stands in, by its id; nil when they are off on a raid
+function RoomController:RoomOf(player: Player): number?
+	local st = active[player]
+	return st and not st.away and st.current[player] or nil
 end
 function RoomController:IsAway(player: Player): boolean
 	local st = active[player]
@@ -597,6 +603,24 @@ local function atExit(player: Player, st)
 	end
 end
 
+-- A hero who rolled back out before the gate was up would stand outside a fight
+-- that nobody can end: they are put back inside, a second and a half after it shut.
+local STRAY_HERO = 11 -- studs past the trigger (which lies 8 inside the walls)
+local function tendHeroes(st, room)
+	if room.campFight or os.clock() - (room.sealedAt or math.huge) < 1.5 then return end
+	for _, p in folks(st) do
+		local rs, root = services.RunManager:GetRunState(p), Util.getRoot(p.Character)
+		if not rs or rs.Downed or not root or root.Anchored then continue end
+		local at, lo, hi = root.Position, room.triggerMin, room.triggerMax
+		if at.X >= lo.X - STRAY_HERO and at.X <= hi.X + STRAY_HERO and at.Z >= lo.Z - STRAY_HERO and at.Z <= hi.Z + STRAY_HERO then continue end
+		local spot = Vector3.new(math.clamp(at.X, lo.X + 2, hi.X - 2), room.center.Y + 4, math.clamp(at.Z, lo.Z + 2, hi.Z - 2))
+		root.AssemblyLinearVelocity = Vector3.zero
+		root.CFrame = root.CFrame.Rotation + spot
+		st.current[p] = room.id
+		rs.SafeCFrame = CFrame.new(spot)
+	end
+end
+
 -- main tick: room entry and the exit door, for each hero on the floor
 local function tick(st)
 	if st.away then -- off raiding another camp
@@ -613,6 +637,7 @@ local function tick(st)
 	if fight then
 		local one = folks(st)[1]
 		if one then tendFoes(one, st, fight) end
+		tendHeroes(st, fight)
 	end
 	for _, player in folks(st) do
 		services.RunManager:SetTravelling(player, fight == nil and not st.raided)
@@ -625,7 +650,8 @@ local function tick(st)
 			if isInside(pos, room) then
 				if not room.entered then
 					-- (nor while the camp is raided: a new fight would call that raid off)
-					if not st.raided and not (fight and fight.campFight) then enterRoom(player, st, room) end
+					-- (nor while another room is still fought in: `gather` would empty that one)
+					if not st.raided and not fight then enterRoom(player, st, room) end
 				elseif st.current[player] ~= room.id then
 					st.current[player] = room.id
 					RoomController:_pushMinimap(player)
@@ -804,20 +830,22 @@ function RoomController:HandleInteract(player: Player)
 	if room.roomType == "shop" then
 		services.SpecialRooms:OpenShop(player, room, pedestal)
 	elseif room.roomType == "treasure" then
-		if turn.used then
+		if turn.used or services.RunManager:Paid(player, "room" .. room.id) then
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "Already looted.", rarity = "Common" })
 			return
 		end
 		turn.used = true
+		services.RunManager:NotePaid(player, "room" .. room.id)
 		services.SpecialRooms:GiveTreasure(player, room, pedestal)
 	elseif room.roomType == "chance" or room.roomType == "pact" or room.roomType == "cursed" or room.roomType == "trial" then
 		services.SpecialRooms:UseShrine(player, turn, pedestal)
 	elseif room.roomType == "altar" then
-		if turn.used then
+		if turn.used or services.RunManager:Paid(player, "room" .. room.id) then
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "The altar is spent.", rarity = "Common" })
 			return
 		end
 		turn.used = true
+		services.RunManager:NotePaid(player, "room" .. room.id)
 		services.SpecialRooms:UseAltar(player, room, pedestal)
 	end
 end
