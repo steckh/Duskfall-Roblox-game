@@ -407,6 +407,25 @@ unexplored room says what lies beyond (Foes, Merchant, Treasure, a shrine,
 the Way Down or the Boss), and the minimap shows those rooms dimmed, so you
 can choose your route.
 
+**Room goals.** From floor 3 about one ordinary fight in four asks for something
+other than killing everyone (at most two a floor, never the same one twice; the
+sign over the door says which). They come from the run's seed, on dice of their
+own, so a Daily Descent has the same ones for everybody:
+- **Keep the lamp lit** — a lantern stands in the middle for 40 seconds while foes
+  come in waves, some for it and some for you. Hold out, or beat every wave, for a
+  purse of gold; what is left crumbles. If the lamp goes out you just finish the fight.
+- **Break the nests** — three nests keep sending weak foes, which pay nothing, until
+  you smash them. The nests pay what an ordinary room would.
+- **Catch the thief** — a harmless thief with a sack of gold runs from you for 25
+  seconds, stopping to gloat. Get close to it or bring it down. Either way the room opens.
+- **The quiet room** — the foes are asleep. Staying near one, or hitting it, wakes it
+  and maybe some around it. The first blow on a sleeper does double damage.
+
+`Server/RoomGoals.lua` runs them (all numbers are in `RoomGoals.TUNE`), `GoalPanel`
+shows them, and `ServerEvents.RoomGoalDone` tells other systems how one ended.
+Clocks stop while a boon is picked, and every goal has a hard time limit, so a room
+can't stay shut. `tools/qa/goals.lua` plays each one, won and lost.
+
 **Combat Shrine.** From floor 2, a shrine room may summon a trial: the room
 seals and a wave with two guaranteed elites attacks. Clear it for a
 Rare-or-better gear piece, gold and a Rare boon.
@@ -574,6 +593,7 @@ src/
     PlayerManager, RunManager    -- player lifecycle + run state
     FloorGenerator, RoomController, SpecialRooms
                                  -- multi-room floors, sealing, shops/treasure/altars
+    RoomGoals                    -- fight rooms with a goal: lamp, nests, thief, quiet
     DungeonGenerator             -- legacy single-arena builder (superseded)
     EnemyService, CombatService, ProjectileService, DropService
     AbilityService, UpgradeService, QuestService, MetaService
@@ -594,6 +614,7 @@ src/
     EnemyAnimator                -- procedural enemy gaits, attack windups,
                                  -- flinch, emerge and death animations
     BossBar                      -- boss health bar, title + "Vanquished" cards
+    GoalPanel                    -- what a room's goal asks for, its clock and count
     CombatFeedback, Effects      -- damage numbers, hit flashes, world VFX
 ```
 

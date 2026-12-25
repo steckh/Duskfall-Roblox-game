@@ -351,7 +351,7 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	if opts.attacker then
 		services.ArgusTargeting:Damage(opts.attacker, enemy, healthBefore - math.max(0, hum.Health))
 	end
-	if opts.attacker and hum.Health <= 0 then
+	if opts.attacker and hum.Health <= 0 and not enemy:GetAttribute("Prop") then -- (a nest isn't a kill)
 		services.WeaponAuras:OnKill(opts.attacker)
 		services.PathService:OnKill(opts.attacker, enemy)
 	end

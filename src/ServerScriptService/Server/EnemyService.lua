@@ -449,7 +449,7 @@ local nextUID = 0
 
 -- Spawn one enemy at a position, scaled to the floor. opts.noElite keeps it
 -- plain (minions, scripted spawns).
-function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean?, forceElite: boolean?, rng: any? }?): Model?
+function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean?, forceElite: boolean?, rng: any?, goal: string? }?): Model?
 	local def = Enemies[enemyId]
 	if not def then return nil end
 
@@ -530,6 +530,7 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	end)
 
 	damage = model:GetAttribute("Damage") :: number
+	if opts and opts.goal then model:SetAttribute("Goal", opts.goal) end -- before its first thought
 	EnemyService:_runAI(model, def, damage)
 	if def.IsBoss then EnemyService:_runBoss(model, def, damage) end
 	return model
@@ -618,7 +619,9 @@ function EnemyService:_onEnemyDied(model: Model, def)
 	if def.IsBoss then
 		ServerEvents.BossDied:Fire(model, killer)
 	end
-	ServerEvents.EnemyDied:Fire(model, killer, {
+	-- a foe out of a nest (RoomGoals) only leaves its room: no pay, no kill
+	local bus = model:GetAttribute("Brood") and services.RoomGoals.BroodDied or ServerEvents.EnemyDied
+	bus:Fire(model, killer, {
 		xp = model:GetAttribute("XPValue") or 0,
 		gold = model:GetAttribute("GoldValue") or 0,
 		isBoss = def.IsBoss == true,
@@ -954,6 +957,32 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			if os.clock() < ((model:GetAttribute("StunnedUntil") :: number?) or 0) then
 				stand()
 				task.wait(0.1)
+				continue
+			end
+			-- a room's goal (RoomGoals) can have it asleep, or after the lamp
+			local goal = model:GetAttribute("Goal")
+			if goal == "asleep" then
+				stand()
+				task.wait(0.2)
+				continue
+			end
+			local lamp: BasePart? = goal == "lamp" and services.RoomGoals:LampFor(model) or nil
+			if lamp then
+				local gap = Util.flatDistance(root.Position, lamp.Position)
+				setPace(1)
+				unstick(gap > attackRange)
+				if gap > attackRange * 0.8 then
+					chase(lamp, os.clock() >= detourUntil and sees(lamp))
+				else
+					stand()
+				end
+				if gap <= attackRange and os.clock() >= nextAttack then
+					nextAttack = os.clock() + cooldown() + windup
+					if telegraph() and Util.flatDistance(root.Position, lamp.Position) <= attackRange * 1.25 then
+						services.RoomGoals:StrikeLamp(model)
+					end
+				end
+				task.wait(0.18)
 				continue
 			end
 			local target: Player?, troot: BasePart? = nil, nil

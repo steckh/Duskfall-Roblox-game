@@ -106,7 +106,8 @@ for _, classId in CLASSES do
 			tp(best.center + Vector3.new(0, 4, 0))
 			task.wait(1)
 			local rt = os.clock()
-			while foes() > 0 do
+			-- (between the waves of a lamp room nobody is there for a moment)
+			while foes() > 0 or (best.entered and not best.cleared) do
 				task.wait(0.1)
 				local s = RM:GetRunState(p)
 				if not s or s.Downed or not s.Alive then over = "fell" break end
