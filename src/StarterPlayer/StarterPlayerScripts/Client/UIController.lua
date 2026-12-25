@@ -5,6 +5,7 @@
 --   CastleUI      Forge, Quests, Run options, Daily, Settings
 --   GearUI        Gear, Armory
 --   CollectionUI  Wardrobe, Codex
+--   NewsUI        what changed in each update
 --   HudUI         the HUD of a run, notices
 --   RunUI         boon pick, shop, build, run end, dawn
 --   PrestigeUI    giving a run up for a Mark
@@ -20,6 +21,7 @@ local CollectionUI = require(script.Parent.CollectionUI)
 local GearUI = require(script.Parent.GearUI)
 local HubUI = require(script.Parent.HubUI)
 local HudUI = require(script.Parent.HudUI)
+local NewsUI = require(script.Parent.NewsUI)
 local PrestigeUI = require(script.Parent.PrestigeUI)
 local RunUI = require(script.Parent.RunUI)
 local SoulTreeUI = require(script.Parent.SoulTreeUI)
@@ -115,6 +117,7 @@ function UIController:ShowGear(mode: string?) GearUI.ShowGear(mode) end
 function UIController:ShowArmory(classInfo: any) GearUI.ShowArmory(classInfo) end
 function UIController:ShowWardrobe(kind: string?) CollectionUI.ShowWardrobe(kind) end
 function UIController:ShowCodex(tab: string?) CollectionUI.ShowCodex(tab) end
+function UIController:ShowNews() NewsUI.Show() end
 
 -- ===== a run =====
 
@@ -128,6 +131,7 @@ function UIController:UpdateHUD(d: any)
 		CastleUI.CloseAll()
 		GearUI.CloseAll()
 		CollectionUI.CloseAll()
+		NewsUI.Close()
 		-- a party's leader may start while these are open
 		SoulTreeUI:Close()
 		StoreUI:Close()
@@ -225,6 +229,7 @@ function UIController:Init(c: any)
 	CastleUI.Init(S)
 	GearUI.Init(S)
 	CollectionUI.Init(S)
+	NewsUI.Init(S) -- after HubUI: it puts a dot on its News button
 
 	-- the build sheet's key works to open and to close it
 	UserInputService.InputBegan:Connect(function(input, processed)

@@ -346,6 +346,17 @@ granted once:
 - A player whose data didn't load gets "not processed yet", so Roblox retries
   later instead of the purchase being lost.
 
+**Badges.** `Shared/Badges` lists seven Roblox badges; `Server/BadgeAwards` gives
+them, and catches up heroes who earned one before badges existed. An `Id` of 0
+means not created yet: what was earned is kept in the save and given later.
+Studio only prints what would have been given. `docs/BADGES.md` has the names,
+texts and steps.
+
+**What's New.** `Shared/News` lists the updates; add one at the top and set
+`Released` to true when it goes out. The notice board near the castle's spawn
+(`Server/NewsBoard`) and the castle menu's **News** button open the page
+(`Client/NewsUI`). A returning hero is told once about an update they missed.
+
 **Analytics.** `Server/Analytics.lua` logs to the Creator Dashboard (only
 from the published game; Studio playtests send nothing):
 - Funnels > Onboarding: joined, intro finished, first run, first room cleared,
@@ -393,6 +404,7 @@ judge the balance, and `tools/qa/soak.lua` plays real runs on the server through
 type, boss and descent, and reports errors and instance leaks. Run it before
 publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 `bot_client.lua` are a bot that really fights, to see how hard floors are.
+`badges.lua` checks who gets which badge, with a pretend Roblox, and the news hint.
 `paths.lua` casts every path ability and reports what it did; `saves.lua`
 checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
 `QAStore` name each time). `elites.lua` checks that one seed gives everyone the

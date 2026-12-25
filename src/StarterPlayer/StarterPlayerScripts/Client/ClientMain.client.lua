@@ -176,6 +176,10 @@ on(Net.Names.OpenHub, function(d)
 		UIController:ShowGear("wares")
 		return
 	end
+	if d and d.focus == "news" then
+		UIController:ShowNews()
+		return
+	end
 	UIController:ShowHub()
 end)
 on(Net.Names.ShowRespawnChoice, function(d) UIController:ShowRespawnChoice() end)

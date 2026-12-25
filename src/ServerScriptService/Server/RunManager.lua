@@ -686,6 +686,7 @@ function RunManager:_noteCleared(player: Player, floor: number)
 	local S = services.SanctuaryService
 	local before = S and S.homeBand(profile) or 0
 	profile.Cleared = math.max(profile.Cleared or 0, floor)
+	ServerEvents.FloorCleared:Fire(player, floor)
 	local after = S and S.homeBand(profile) or 0
 	if S and after > before then
 		Net:Get(Net.Names.Notify):FireClient(player, {
@@ -1001,6 +1002,7 @@ local function creditWin(player: Player, runState)
 		profile.WinsByClass[runState.ClassId] = (profile.WinsByClass[runState.ClassId] or 0) + 1
 	end
 	if services.Analytics then services.Analytics:Custom(player, "Victory", runState.Floor) end
+	ServerEvents.RunWon:Fire(player)
 end
 function RunManager:ReachDawn(player: Player)
 	local runState = runs[player]
