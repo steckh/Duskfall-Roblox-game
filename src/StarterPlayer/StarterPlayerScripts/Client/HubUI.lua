@@ -1,6 +1,6 @@
 -- HubUI: the castle's home screen, and the first hero pick.
---   left    where to go: Gear, Forge, Armory, Wardrobe, Codex, Quests, Daily,
---           Settings, Store
+--   left    where to go: Gear, Forge, Armory, Wardrobe, Codex, Quests,
+--           Bounties, Daily, Settings, Store
 --   middle  the hero, turning slowly, over a strip of all heroes
 --   right   who they are, run options, and the one big button: DESCEND
 -- Tapping a hero you own makes them yours at once; a locked one can be looked
@@ -157,6 +157,7 @@ local NAV = {
 	{ "Wardrobe", "star", function() S.ui:ShowWardrobe() end },
 	{ "Codex", "book", function() S.ui:ShowCodex() end },
 	{ "Quests", "scroll", function() S.ui:ShowQuests() end },
+	{ "Bounties", "target", function() S.ui:ShowBounties() end },
 	{ "Daily", "hourglass", function() S.ui:ShowDaily() end },
 	{ "Settings", "cog", function() S.ui:ShowSettings() end },
 	{ "Store", "coin", function()

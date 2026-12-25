@@ -38,7 +38,7 @@ local function step(name: string, open: () -> (), close: (() -> ())?)
 end
 -- to look at one screen: set the attribute UiShow on PlayerGui to its name
 local function clean()
-	Castle.CloseAll(true) Gear.CloseAll() Coll.CloseAll() Party.Close()
+	Castle.CloseAll(true) Gear.CloseAll() Coll.CloseAll() Party.Close() require(C.BountyUI).Close()
 	UI:HideHub()
 	Bag.Close() Prestige.Close() Hub.ClosePick()
 	Store:Close()
@@ -47,6 +47,7 @@ local SHOW: { [string]: () -> () } = {
 	hud = function() end, close = function() end,
 	hub = function() UI:ShowHub() end,
 	forge = function() UI:ShowForge() end, quests = function() UI:ShowQuests() end, pacts = function() UI:ShowPacts() end,
+	bounties = function() UI:ShowBounties() end,
 	daily = function() UI:ShowDaily() end, settings = function() UI:ShowSettings() end,
 	stash = function() UI:ShowGear("stash") end, wares = function() UI:ShowGear("wares") end,
 	armory = function() UI:ShowArmory({ id = "Warrior", name = "Warrior" }) end,
@@ -89,6 +90,7 @@ step("castle hud", function() UI:HideHub() end)
 step("hero page", function() UI:ShowHub() end)
 step("forge", function() UI:ShowForge() end, Castle.CloseAll)
 step("quests", function() UI:ShowQuests() end, Castle.CloseAll)
+step("bounties", function() UI:ShowBounties() end, require(C.BountyUI).Close)
 step("pacts", function() UI:ShowPacts() end, Castle.CloseAll)
 step("daily", function() UI:ShowDaily() end, Castle.CloseAll)
 step("settings", function() UI:ShowSettings() end, function() Castle.CloseAll(true) end)

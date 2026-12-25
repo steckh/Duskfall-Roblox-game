@@ -353,7 +353,7 @@ from the published game; Studio playtests send nothing):
   run started. Shows where new players give up.
 - Funnels > Run Depth: one step per floor reached, per run.
 - Economy > Echoes: every Echo earned or spent, by source (run reward, quest,
-  daily, salvage) and sink (cosmetics, Smith, upgrades, class unlocks).
+  bounty, daily, salvage) and sink (cosmetics, Smith, upgrades, class unlocks).
 - Custom > RunEnd (value = floor; class, reason, what killed you) and
   RoomCleared (rooms per run).
 Charts fill in about a day after the first events.
@@ -396,7 +396,8 @@ publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 `paths.lua` casts every path ability and reports what it did; `saves.lua`
 checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
 `QAStore` name each time). `elites.lua` checks that one seed gives everyone the
-same foes and elites. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
+same foes and elites. `bounties.lua` checks how bounties are picked, counted,
+paid and saved, and the change of day. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
 every menu and lists text that is cut or buttons that are too small.
 Playtests in Studio write to the live DataStores: first set the workspace
 attribute `QAStore` to a name of your own to use separate test saves, and clear
@@ -416,6 +417,15 @@ the stash, drops and the Smith actions in `GearService`.
 **Daily Descent.** Once per UTC day everyone gets the same dungeon: a shared
 seed and a featured Pact. Your first attempt of the day is ranked (x2 Echoes,
 posted to that day's leaderboard); later attempts are practice.
+
+**Bounties.** Three small goals a day (40, 50 and 60 Echoes) and one a week
+(450), under Bounties in the menu. Everyone gets the same ones, picked from the
+UTC day and week (`Shared/Bounties.lua`); the numbers follow your best floor when
+they are dealt and then stay. They pay by themselves when finished, like quests.
+A missed day costs nothing, and none of them needs a hero you have to unlock.
+A new one is an entry in one of the lists in `Shared/Bounties.lua`, of a type
+`BountyService` counts. Changing the length of a list changes which goals the
+coming days have.
 
 **Codex.** The Hub's Codex fills in as you play: every foe (field notes, kill
 tally, mastery stars at 25/100/500 kills), every weapon and relic (with each
@@ -564,7 +574,7 @@ src/
   ReplicatedStorage/Shared/      -- shared data + helpers (ModuleScripts)
     GameConfig, RNG, Signal, Net, Util,
     Weapons, Classes, Abilities, Enemies,
-    Upgrades, Quests, MetaShop,
+    Upgrades, Quests, Bounties, MetaShop,
     SoulTree, Paths, PathAbilities, HeroLooks
 
   ServerScriptService/Server/    -- authoritative game logic
@@ -576,7 +586,7 @@ src/
                                  -- multi-room floors, sealing, shops/treasure/altars
     DungeonGenerator             -- legacy single-arena builder (superseded)
     EnemyService, CombatService, ProjectileService, DropService
-    AbilityService, UpgradeService, QuestService, MetaService
+    AbilityService, UpgradeService, QuestService, BountyService, MetaService
     SoulService, PathService     -- the Soul Tree, and what paths add to a fight
     Hub, LightingController
 
@@ -585,7 +595,8 @@ src/
     UIKit                        -- the shared windows, cards, buttons and scaling
     UIController                 -- owns the screens below and their public methods
     HubUI, CastleUI, GearUI,     -- one module per group of screens
-      CollectionUI, HudUI, RunUI, PrestigeUI, PartyUI, RestUI, WeaponBagUI
+      CollectionUI, HudUI, RunUI, PrestigeUI, PartyUI, RestUI, WeaponBagUI,
+      BountyUI
     InputController              -- attack / roll / interact / ability input
     HeroBody                     -- each hero's modelled body, helm, shoulders
     EquipmentController          -- held weapon (by family), plays the moves
