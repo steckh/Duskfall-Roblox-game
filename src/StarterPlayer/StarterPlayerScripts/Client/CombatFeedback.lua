@@ -87,7 +87,7 @@ end
 
 -- weapon-effect ticks, by effect
 local DOT = { bleed = Color3.fromRGB(235, 70, 80), burn = Color3.fromRGB(255, 150, 60), chain = Color3.fromRGB(150, 210, 255),
-	poison = Color3.fromRGB(160, 225, 80), aura = Color3.fromRGB(230, 220, 255) }
+	poison = Color3.fromRGB(160, 225, 80), aura = Color3.fromRGB(230, 220, 255), combo = Color3.fromRGB(255, 214, 140) }
 
 -- camera kick: a tiny decaying offset applied after the camera updates
 local kick = Vector3.zero

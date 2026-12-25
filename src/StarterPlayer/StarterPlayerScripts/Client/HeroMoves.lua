@@ -577,6 +577,52 @@ HeroMoves.ABILITIES = {
 			{ t = 1.0, p = {} },
 		},
 	},
+	-- gestures (Shared/Bonds, SIGNALS). The left hand talks: the right one is full
+	EmoteWave = {
+		time = 1.9,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.18, p = with(STAND, { ls = { 158, 26, 0 }, le = { 26, 24, 0 }, lw = { 0, 0, 0 }, waist = { -2, 6, 0 }, neck = { -6, 8, 0 } }) },
+			{ t = 0.34, p = with(STAND, { ls = { 158, 34, 0 }, le = { 26, -30, 0 }, lw = { 0, 0, 0 }, waist = { -2, 6, 0 }, neck = { -6, 8, 0 } }) },
+			{ t = 0.5, p = with(STAND, { ls = { 158, 26, 0 }, le = { 26, 24, 0 }, lw = { 0, 0, 0 }, waist = { -2, 6, 0 }, neck = { -6, 8, 0 } }) },
+			{ t = 0.66, p = with(STAND, { ls = { 158, 34, 0 }, le = { 26, -30, 0 }, lw = { 0, 0, 0 }, waist = { -2, 6, 0 }, neck = { -6, 8, 0 } }) },
+			{ t = 0.8, p = with(STAND, { ls = { 156, 28, 0 }, le = { 26, 12, 0 }, lw = { 0, 0, 0 }, neck = { -4, 6, 0 } }) },
+			{ t = 1.0, p = {} },
+		},
+	},
+	EmoteCheer = {
+		time = 1.8,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.14, p = with(LOW, { rs = { 60, -20, 0 }, re = { 90, 0, 0 }, ls = { 60, 20, 0 }, le = { 90, 0, 0 }, waist = { 14, 0, 0 } }) },
+			{ t = 0.28, snap = true, p = with(STAND, { rs = { 170, -24, 0 }, re = { 8, 0, 0 }, ls = { 170, 24, 0 }, le = { 8, 0, 0 }, waist = { -12, 0, 0 }, neck = { -20, 0, 0 }, dip = -0.1 }) },
+			{ t = 0.46, p = with(STAND, { rs = { 140, -20, 0 }, re = { 60, 0, 0 }, ls = { 140, 20, 0 }, le = { 60, 0, 0 }, waist = { -4, 0, 0 }, neck = { -10, 0, 0 }, dip = 0.16 }) },
+			{ t = 0.6, snap = true, p = with(STAND, { rs = { 170, -24, 0 }, re = { 8, 0, 0 }, ls = { 170, 24, 0 }, le = { 8, 0, 0 }, waist = { -12, 0, 0 }, neck = { -20, 0, 0 }, dip = -0.1 }) },
+			{ t = 0.8, p = with(STAND, { rs = { 165, -24, 0 }, re = { 12, 0, 0 }, ls = { 165, 24, 0 }, le = { 12, 0, 0 }, waist = { -10, 0, 0 }, neck = { -18, 0, 0 } }) },
+			{ t = 1.0, p = {} },
+		},
+	},
+	EmoteBow = {
+		time = 2,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.3, p = with(STEP_R, { rs = { -20, -40, 0 }, re = { 20, 0, 0 }, ls = { 40, -34, 0 }, le = { 96, 0, 0 }, waist = { 46, 0, 0 }, neck = { 18, 0, 0 }, dip = 0.16 }) },
+			{ t = 0.72, p = with(STEP_R, { rs = { -22, -42, 0 }, re = { 20, 0, 0 }, ls = { 40, -34, 0 }, le = { 98, 0, 0 }, waist = { 50, 0, 0 }, neck = { 20, 0, 0 }, dip = 0.18 }) },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- an open hand held out, the fingers calling twice
+	EmoteTaunt = {
+		time = 1.7,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.2, p = with(STAND, { ls = { 78, 10, 0 }, le = { 20, 0, 0 }, lw = { 30, 90, 0 }, waist = { -4, -10, 0 }, neck = { -6, 8, 0 } }) },
+			{ t = 0.38, p = with(STAND, { ls = { 66, 10, 0 }, le = { 70, 0, 0 }, lw = { 50, 90, 0 }, waist = { -4, -8, 0 }, neck = { -8, 8, 0 } }) },
+			{ t = 0.54, p = with(STAND, { ls = { 78, 10, 0 }, le = { 20, 0, 0 }, lw = { 30, 90, 0 }, waist = { -4, -10, 0 }, neck = { -6, 8, 0 } }) },
+			{ t = 0.72, p = with(STAND, { ls = { 66, 10, 0 }, le = { 70, 0, 0 }, lw = { 50, 90, 0 }, waist = { -4, -8, 0 }, neck = { -8, 8, 0 } }) },
+			{ t = 1.0, p = {} },
+		},
+	},
 } :: { [string]: AbilityAnim }
 
 -- ===== reading a move ======================================================

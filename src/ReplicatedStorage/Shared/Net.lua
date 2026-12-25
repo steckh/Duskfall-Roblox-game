@@ -77,6 +77,7 @@ Net.Names = {
 	CampState = "CampState", -- { kind, ... }: the campfire's panel, sleep and raids (Client/CampUI)
 	OpenShop = "OpenShop",
 	DailyBoard = "DailyBoard",
+	Signal = "Signal", -- both ways: a word or a gesture to friends (id, place) / { id, at, by, name }
 	PartyState = "PartyState", -- { max, leader, members, invites }
 	LightScene = "LightScene", -- which light this player stands in (Shared/LightScenes)
 }

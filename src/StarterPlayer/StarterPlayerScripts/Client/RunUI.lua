@@ -15,6 +15,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Prestige = require(ReplicatedStorage.Shared.Prestige)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
+local Bonds = require(ReplicatedStorage.Shared.Bonds)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local IconFactory = require(script.Parent.IconFactory)
@@ -77,7 +78,7 @@ end
 
 local function boonCard(i: number, c: any, small: boolean): any
 	local set = Upgrades.Sets[c.tag or ""]
-	local color = set and set.Color or COL.gold
+	local color = set and set.Color or c.bond and Bonds.COLOR or COL.gold
 	local rarity = Util.rarityColor(c.rarity)
 	local card = UIKit.card(refs.boonRow, { Name = "Boon_" .. i, LayoutOrder = i, Size = UDim2.new(1 / #choices, -12, 1, 0) }, true)
 	local size = small and 52 or 92
@@ -92,7 +93,7 @@ local function boonCard(i: number, c: any, small: boolean): any
 	UIKit.text(card, c.rarity, "tag", { TextColor3 = rarity, TextXAlignment = CENTER, Position = UDim2.fromOffset(8, y + 44), Size = UDim2.new(1, -16, 0, 18) })
 	UIKit.text(card, c.description or "", "body", {
 		TextSize = small and 16 or 20,
-		TextXAlignment = CENTER, TextWrapped = true, Position = UDim2.fromOffset(12, y + 70), Size = UDim2.new(1, -24, 1, -(y + 70) - (set and 74 or 12)),
+		TextXAlignment = CENTER, TextWrapped = true, Position = UDim2.fromOffset(12, y + 70), Size = UDim2.new(1, -24, 1, -(y + 70) - (set and 74 or c.bond and 50 or 12)),
 	})
 	if set and c.tag then
 		local after = (c.tagCount or 0) + 1
@@ -100,6 +101,11 @@ local function boonCard(i: number, c: any, small: boolean): any
 		local done = c.nextSet ~= nil and after == c.nextSet
 		pips(card, c.tag, c.id, color, UDim2.new(0.5, 0, 1, -66), Vector2.new(0.5, 0))
 		UIKit.text(card, done and ("Completes %s: %s"):format(set.Name, set.Description) or ("%s set  %d of %d"):format(c.tag, after, total), "small", {
+			TextColor3 = color, TextXAlignment = CENTER, TextWrapped = true, Position = UDim2.new(0, 8, 1, -46), Size = UDim2.new(1, -16, 0, 40),
+		})
+	end
+	if c.bond then
+		UIKit.text(card, ("A bond with %s"):format(c.bond), "small", {
 			TextColor3 = color, TextXAlignment = CENTER, TextWrapped = true, Position = UDim2.new(0, 8, 1, -46), Size = UDim2.new(1, -16, 0, 40),
 		})
 	end
@@ -280,6 +286,8 @@ local function drawSheet()
 		if #legends > 0 then
 			sheetCard(0, "Legendary", "One of a kind, in no set.", Util.rarityColor("Legendary"), true, legends)
 		end
+		local bond = Bonds.held(held)
+		if bond then sheetCard(-1, "Bond", "Ties you to a friend for this run.", Bonds.COLOR, true, { bond }) end
 	end)
 	refs.sheetLine.Text = taken == 0 and ("No boons yet: one is offered every %d levels."):format(GameConfig.LevelsPerBoon)
 		or ("%d boon%s, %d full set%s. A boon is offered every %d levels. Tap a piece to read it."):format(

@@ -34,7 +34,7 @@ function UpgradeService:IsChoosing(player: Player): boolean
 end
 
 -- one boon as the client shows it: rarity, tag and how far that tag's set is
-local function describe(runState, up)
+local function describe(runState, up, player: Player?)
 	local tags = Upgrades.tagCounts(runState.UpgradeStacks)
 	local tag = Upgrades.tagOf(up.Id)
 	local have = tags[tag] or 0
@@ -44,12 +44,13 @@ local function describe(runState, up)
 		tag = tag, tagCount = have, nextSet = Upgrades.nextThreshold(have),
 		setName = set and set.Name, setDescription = set and set.Description,
 		stacks = runState.UpgradeStacks[up.Id] or 0, maxStacks = up.MaxStacks,
+		bond = up.Bond and player and (services.BondService:Offered(player) or "a friend") or nil,
 	}
 end
 UpgradeService.Describe = describe
 
 -- roll `n` distinct boons; in every 4th offer one of them is Rare or better
-local function rollChoices(runState, exclude: { [string]: boolean }?)
+local function rollChoices(player: Player, runState, exclude: { [string]: boolean }?)
 	local rng = RNG.new(runState.Seed + runState.Level * 131 + math.floor(os.clock() * 1000) % 100000)
 	local weapon = Weapons[runState.WeaponId]
 	local pool = Upgrades.weightedPool(runState.UpgradeStacks, nil, weapon and weapon.Type)
@@ -77,6 +78,9 @@ local function rollChoices(runState, exclude: { [string]: boolean }?)
 		take(good)
 	end
 	while #picks < n and #pool > 0 do take(pool) end
+	-- in a party the last one may be a bond
+	local bond = services.BondService:Pick(player, runState, exclude, rng)
+	if bond then picks[math.max(1, math.min(#picks, n))] = bond end
 	-- every boon taken: top the offer up with repeatable fallbacks
 	if #picks < n then
 		for _, f in Upgrades.fillers() do
@@ -92,7 +96,7 @@ local function sendChoices(player: Player, runState, picks)
 	local choices = {}
 	for _, up in picks do
 		ids[up.Id] = true
-		table.insert(choices, describe(runState, up))
+		table.insert(choices, describe(runState, up, player))
 	end
 	pending[player] = ids
 	Net:Get(Net.Names.ShowUpgradeChoices):FireClient(player, {
@@ -110,7 +114,7 @@ function UpgradeService:Offer(player: Player, runState)
 		queued[player] = (queued[player] or 0) + 1
 		return
 	end
-	local picks = rollChoices(runState)
+	local picks = rollChoices(player, runState)
 	if #picks == 0 then return end
 
 	-- freeze the game while choosing: idle this owner's enemies and lock the player
@@ -132,7 +136,7 @@ function UpgradeService:Reroll(player: Player)
 	local open = pending[player]
 	local runState = services.RunManager:GetRunState(player)
 	if not open or not runState or (runState.Rerolls or 0) <= 0 then return end
-	local picks = rollChoices(runState, open)
+	local picks = rollChoices(player, runState, open)
 	if #picks == 0 then return end
 	runState.Rerolls -= 1
 	sendChoices(player, runState, picks)
@@ -153,6 +157,7 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 	end
 	runState.UpgradeStacks[upgradeId] = (runState.UpgradeStacks[upgradeId] or 0) + 1
 	services.DataService:Discover(player, "Boons", upgradeId)
+	if up.Bond then services.BondService:Taken(player, runState, upgradeId) end
 
 	local tag = Upgrades.tagOf(upgradeId)
 	local count = tag and Upgrades.tagCounts(runState.UpgradeStacks)[tag] or 0

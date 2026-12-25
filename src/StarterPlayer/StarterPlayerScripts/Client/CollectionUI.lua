@@ -281,10 +281,10 @@ function LIST.Boons(book: any): { any }
 		local set = Upgrades.Sets[tag or ""]
 		local color = set and set.Color or COL.gold
 		table.insert(out, {
-			found = (book.boons or {})[id] == true, name = u.Name, tag = set and ("%s, %s"):format(tag, u.Rarity:lower()) or "Legendary", color = color,
+			found = (book.boons or {})[id] == true, name = u.Name, tag = set and ("%s, %s"):format(tag, u.Rarity:lower()) or u.Bond and "Bond" or "Legendary", color = color,
 			icon = u.Icon or "question", rarity = u.Rarity,
-			lines = { u.Description, set and rgb(color, ("<b>%s</b>, the full set"):format(set.Name)) .. "  " .. set.Description or "In no set." },
-			hint = "A boon you have not yet been offered.",
+			lines = { u.Description, set and rgb(color, ("<b>%s</b>, the full set"):format(set.Name)) .. "  " .. set.Description or u.Bond and "A bond between two friends. One a run." or "In no set." },
+			hint = u.Bond and "A bond: offered only in a party." or "A boon you have not yet been offered.",
 		})
 	end
 	return out

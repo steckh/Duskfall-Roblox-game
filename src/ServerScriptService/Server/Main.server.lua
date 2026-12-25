@@ -60,6 +60,7 @@ local services = {
 	LeaderboardService = require(server.LeaderboardService),
 	AdminService = require(server.AdminService),
 	PartyService = require(server.PartyService),
+	BondService = require(server.BondService),
 	PrestigeService = require(server.PrestigeService),
 	ShadeService = require(server.ShadeService),
 	CampService = require(server.CampService),
@@ -111,6 +112,7 @@ local initOrder = {
 	"LeaderboardService",
 	"AdminService",
 	"PartyService",
+	"BondService",
 	"PrestigeService",
 	"RunManager",
 	"ShadeService", -- after RunManager: a kill is paid before its shade is

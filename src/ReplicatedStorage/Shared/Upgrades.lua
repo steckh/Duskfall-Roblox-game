@@ -9,6 +9,7 @@
 -- Each Apply mutates the run's Modifiers table (see RunManager.neutralModifiers),
 -- which CombatService and RunManager read.
 
+local Bonds = require(script.Parent.Bonds)
 local GameConfig = require(script.Parent.GameConfig)
 
 export type RunState = any
@@ -22,6 +23,7 @@ export type Upgrade = {
 	Icon: string?,
 	Stats: { any }?,
 	RangedOnly: boolean?,
+	Bond: boolean?,        -- ties two friends, offered only in a party (Shared/Bonds)
 	Filler: boolean?,      -- repeatable fallback, offered only when the pool runs dry
 	MaxStacks: number?,
 	Apply: (run: RunState) -> (),
@@ -225,6 +227,9 @@ local Upgrades: { [string]: any } = {
 		Description = "Heal 50% of your max health.",
 		Apply = function(r) healNow(r, 0.5) end },
 }
+for _, b in Bonds.List do
+	Upgrades[b.Id] = { Rarity = "Epic", Name = b.Name, Icon = b.Icon, Description = b.Desc, Bond = true, Apply = b.Apply or function() end }
+end
 for id, up in Upgrades do
 	up.Id = id
 	up.MaxStacks = up.Filler and nil or 1
@@ -322,7 +327,7 @@ function Upgrades.weightedPool(stacksById: { [string]: number }, minRank: number
 	local tags = Upgrades.tagCounts(stacksById)
 	local entries = {}
 	for id, up in Upgrades do
-		if type(up) ~= "table" or not up.Id or up.Filler then continue end
+		if type(up) ~= "table" or not up.Id or up.Filler or up.Bond then continue end
 		if (stacksById[id] or 0) >= 1 then continue end
 		if up.RangedOnly and weaponType ~= "Ranged" then continue end
 		if minRank and (RARITY_RANK[up.Rarity] or 1) < minRank then continue end

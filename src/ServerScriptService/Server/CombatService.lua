@@ -167,6 +167,7 @@ local function dot(enemy: Model, player: Player, total: number, dur: number, kin
 	statusFx(enemy, kind, dur)
 	if kind == "burn" then
 		enemy:SetAttribute("BurnUntil", math.max(os.clock() + dur, (enemy:GetAttribute("BurnUntil") :: number?) or 0))
+		services.BondService:Burned(player, enemy)
 	end
 	local ticks = math.max(1, math.floor(dur / 0.5))
 	task.spawn(function()
@@ -316,6 +317,7 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	if opts.attacker then
 		enemy:SetAttribute("LastAttackerUserId", opts.attacker.UserId)
 		local runState = services.RunManager:GetRunState(opts.attacker)
+		amount, opts.isCrit = services.BondService:OnHit(opts.attacker, enemy, amount, opts)
 		-- Executioner: finish off the wounded
 		local exec = runState and runState.Modifiers.ExecuteBonus or 0
 		if exec > 0 and hum.MaxHealth > 0 and hum.Health / hum.MaxHealth < 0.35 then
@@ -464,7 +466,8 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 			-- softens small hits a lot without making you immune
 			amount = math.max(1, amount * (1 - GameConfig.ArmorBlockCap), amount - runState.DerivedStats.Armor)
 			-- damage reduction from gear and boons, and from a Lamplighter's light
-			local dr = math.min(GameConfig.DamageReductionCap, (runState.Modifiers.DamageReductionPct or 0) + (runState.Modifiers.LightGuard or 0))
+			local dr = math.min(GameConfig.DamageReductionCap, (runState.Modifiers.DamageReductionPct or 0) + (runState.Modifiers.LightGuard or 0)
+				+ services.BondService:Guard(player))
 			if dr > 0 then amount = math.max(1, amount * (1 - dr)) end
 			if curseKills[player] then amount *= CURSE_MULT end
 		end
@@ -660,6 +663,7 @@ function CombatService:_goDown(player: Player, runState, hum: Humanoid)
 		end
 	end
 	CombatService:_offerRevive(player, runState, ally and ALLY_WINDOW or REVIVE_WINDOW, ally, offer)
+	if ally then services.BondService:OnFall(player) end
 	if services.RunManager:IsCoop(player) then
 		for _, m in services.RunManager:Members(player) do
 			if m ~= player then

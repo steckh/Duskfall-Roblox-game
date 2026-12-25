@@ -585,6 +585,10 @@ function HudUI.Place()
 	if bag then
 		bag.Position = UDim2.new(1, x - UIKit.TOUCH, 0, refs.mapY + UIKit.TOUCH + 8)
 	end
+	local signals = hud:FindFirstChild("Signals")
+	if signals then
+		signals.Position = UDim2.new(1, x - UIKit.TOUCH * 2 - 8, 0, refs.mapY + UIKit.TOUCH + 8)
+	end
 
 	for name, s in slots do
 		if name == "Ability" or name == "Roll" then s.frame.Visible = not touch end
@@ -751,7 +755,7 @@ function HudUI.Init(shared: any)
 	UIKit.onResize("hud", HudUI.Place)
 	-- the party's rows and the weapon bag move in after this
 	hud.ChildAdded:Connect(function(c)
-		if c.Name == "PartyRows" or c.Name == "WeaponBag" then task.defer(HudUI.Place) end
+		if c.Name == "PartyRows" or c.Name == "WeaponBag" or c.Name == "Signals" then task.defer(HudUI.Place) end
 	end)
 	RunService.RenderStepped:Connect(step)
 end

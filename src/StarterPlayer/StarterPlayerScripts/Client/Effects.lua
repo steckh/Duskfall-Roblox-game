@@ -1363,6 +1363,15 @@ for name, fn in require(script.Parent.FoeEffects)({
 }) do
 	handlers[name] = fn
 end
+-- and two friends' abilities meeting on one foe
+for name, fn in require(script.Parent.BondEffects)({
+	sparks = sparks, flash = flash, boom = boom, chunks = chunks, mark = mark, embers = embers, burst = burst, groundBelow = groundBelow,
+	sound = function(sfx: string, at: Vector3, vol: number, speed: number)
+		if ctx and ctx.audio then ctx.audio:Play(sfx, at, vol, speed) end
+	end,
+}) do
+	handlers[name] = fn
+end
 -- and the hazards of fight rooms
 for name, fn in require(script.Parent.HazardEffects)({
 	quickPart = quickPart, expandFade = expandFade, recycle = recycle, onFrame = onFrame,

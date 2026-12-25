@@ -178,6 +178,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 			services.CombatService:ApplyDamageToEnemy(target, amount * mult, {
 				attacker = player, knockFrom = knockFrom, knockback = (opts and opts.knockback) or 20, isCrit = crit,
 			})
+			services.BondService:Landed(player, ability.Id, target, amount * mult)
 		end,
 		slow = function(enemy, frac, dur) services.CombatService.Slow(enemy, frac, dur) end,
 		stun = function(enemy, dur) services.CombatService.Stun(enemy, dur) end,
