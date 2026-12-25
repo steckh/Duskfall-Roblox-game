@@ -106,7 +106,7 @@ GameConfig.ShopPriceGrowth = 0.18   -- shop prices rise this much a floor
 -- bosses take minutes. Aim: ~25s at floor 5 up to ~55s for the Nightmare.
 GameConfig.BossHealthMult = 2.7
 GameConfig.BossFloorGrowth = 0.03
-GameConfig.FirstBossHealth = 0.75       -- the first boss is met with next to no build
+GameConfig.FirstBossHealth = 0.65       -- the first boss is met with next to no build
 function GameConfig.GetBossHealthScale(floor: number): number
 	return GameConfig.BossHealthMult * (1 + GameConfig.BossFloorGrowth * math.max(floor - 1, 0))
 		* (floor <= 5 and GameConfig.FirstBossHealth or 1)

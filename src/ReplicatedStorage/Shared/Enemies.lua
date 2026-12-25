@@ -61,7 +61,8 @@ local Enemies: { [string]: Enemy } = {
 	-- ===== Bosses =====
 	Boss_SlimeKing = {
 		Id = "Boss_SlimeKing", Name = "The Slime King", MaxHealth = 600,
-		Damage = 24, MoveSpeed = 7, AttackRange = 8, AttackCooldown = 1.4,
+		Damage = 19, MoveSpeed = 7, AttackRange = 8, AttackCooldown = 1.6,
+		SlamRadius = 15, -- the first boss: a blade hero can walk out of its slam
 		XP = 150, Gold = 120, Color = Color3.fromRGB(60, 200, 90),
 		Size = Vector3.new(8, 8, 8), Tier = 1, IsBoss = true,
 	},

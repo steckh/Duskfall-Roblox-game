@@ -79,9 +79,10 @@ local Classes: { [string]: Class } = {
 	Lamplighter = {
 		Id = "Lamplighter", Name = "Lamplighter",
 		Description = "Swings a lantern on a chain and plants lamps. Allies are stronger in their light, foes weaker.",
+		-- a support: little damage, so it is second only to the Warrior in staying alive
 		BaseStats = {
-			MaxHealth = 140, Damage = 8, MoveSpeed = 21, AttackSpeed = 1.0,
-			CritChance = 0.06, CritMult = 1.5, Armor = 2,
+			MaxHealth = 170, Damage = 8, MoveSpeed = 21, AttackSpeed = 1.0,
+			CritChance = 0.06, CritMult = 1.5, Armor = 4,
 		},
 		StartingWeapon = "StableLantern", Ability = "Waylight",
 		UnlockCost = 1000, Color = Color3.fromRGB(255, 186, 84),

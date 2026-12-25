@@ -6,7 +6,9 @@
 -- Use: set the workspace attribute QAStore (test saves), paste this into a
 -- Script in ServerScriptService and bot_client.lua into a LocalScript in
 -- PlayerScripts while playing (PlayerGui is emptied when the hero respawns). Read the workspace attribute "BotLog".
--- BotClasses "Warrior,Mage" and BotFloors 6 narrow it.
+-- BotClasses "Warrior,Mage" and BotFloors 6 narrow it. BotFrom 5 goes straight to
+-- floor 5 at BotLevel (5) with 85% health, as heroes get there; BotTimes 2 plays
+-- each hero twice.
 local SSS = game.ServerScriptService.Server
 local RM = require(SSS.RunManager)
 local RC = require(SSS.RoomController) -- (Use: for the lit stair, on a floor with two)
@@ -61,6 +63,16 @@ local function foes()
 	end
 	return n
 end
+-- a boss still up, and how much of it is left
+local function bossLeft(): string
+	for _, e in CS:GetTagged("Enemy") do
+		local h = e:FindFirstChildOfClass("Humanoid")
+		if h and tostring(e:GetAttribute("EnemyId") or e.Name):find("Boss_", 1, true) and e:GetAttribute("RunOwnerUserId") == RM:RunId(p) then
+			return (", %s %.0f%% left"):format(e:GetAttribute("EnemyId") or e.Name, h.Health / h.MaxHealth * 100)
+		end
+	end
+	return ""
+end
 local function hum() return p.Character and p.Character:FindFirstChildOfClass("Humanoid") end
 local function tp(pos)
 	local r = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
@@ -78,12 +90,31 @@ task.spawn(function()
 	end
 end)
 
-for _, classId in CLASSES do
+local FROM = workspace:GetAttribute("BotFrom") or 1
+local order = {}
+for _ = 1, workspace:GetAttribute("BotTimes") or 1 do
+	for _, id in CLASSES do table.insert(order, id) end
+end
+for _, classId in order do
 	workspace:SetAttribute("BotClass", classId)
 	RM:StartRun(p, classId)
 	task.wait(2)
+	if FROM > 1 then
+		local st = RM:GetRunState(p)
+		while not st.Floor_ do task.wait(0.1) end
+		local want = workspace:GetAttribute("BotLevel") or 5
+		while st.Level < want do
+			RM:_awardXP(p, st, st.XPToNext - st.XP)
+			task.wait(2)
+		end
+		st.Floor = FROM - 1
+		RM:AdvanceFloor(p)
+		task.wait(1.5)
+		local h = hum()
+		if h then h.Health = h.MaxHealth * 0.85 end
+	end
 	local over = nil
-	for _ = 1, FLOORS do
+	for _ = FROM, FLOORS do
 		local st = RM:GetRunState(p)
 		if not st then over = "no run" break end
 		local tBuild = os.clock()
@@ -123,9 +154,9 @@ for _, classId in CLASSES do
 		local h = hum()
 		local boons = 0
 		for _, n in (s and s.UpgradeStacks or {}) do boons += n end
-		log(("%s f%d %s: %.0fs, slowest room %.0fs, lost %.0f of %.0f, left %.0f, level %d, boons %d, gold %d"):format(classId, floor,
+		log(("%s f%d %s: %.0fs, slowest room %.0fs, lost %.0f of %.0f, left %.0f, level %d, boons %d, gold %d%s"):format(classId, floor,
 			over or "cleared", os.clock() - t0, slowest, lost, h and h.MaxHealth or 0, h and h.Health or 0,
-			s and s.Level or 0, boons, s and s.Gold or 0))
+			s and s.Level or 0, boons, s and s.Gold or 0, over and bossLeft() or ""))
 		if over then break end
 		local door = fd.rooms[fd.exitRoomId].exitDoor
 		for _ = 1, 60 do

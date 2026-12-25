@@ -1136,7 +1136,7 @@ end
 -- ground slam: a ring shows where it will land, then everyone inside is hit
 local function slam(model: Model, def, root: BasePart, hum: Humanoid, damage: number)
 	local ground = root.Position - Vector3.new(0, def.Size.Y / 2, 0)
-	local radius = def.Size.X * 1.6 + 8
+	local radius = def.SlamRadius or def.Size.X * 1.6 + 8
 	hum.WalkSpeed = 0
 	effectAll({ name = "SlamWarn", cframe = CFrame.new(ground), radius = radius, time = SLAM_WARN })
 	-- start the body's wind-up so its strike lands with the slam

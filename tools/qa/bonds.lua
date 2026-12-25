@@ -59,7 +59,7 @@ br.CFrame = root.CFrame * CFrame.new(5, 0, 0) br.Parent = body
 Instance.new("Humanoid").Parent = body
 body.PrimaryPart = br body.Parent = workspace
 local friend = { UserId = -77, DisplayName = "Stand-in", Character = body, Parent = game.Players } :: any
-local frs = { Alive = true, UpgradeStacks = {}, Level = 5, Modifiers = { DamageMult = 1 }, DerivedStats = { CritMult = 2 }, Player = friend } :: any
+local frs = { Alive = true, UpgradeStacks = {}, Level = 5, Modifiers = table.clone(rs.Modifiers), DerivedStats = table.clone(rs.DerivedStats), Player = friend, WeaponId = rs.WeaponId } :: any
 local real = { Members = RM.Members, State = RM.GetRunState, Coop = RM.IsCoop, Of = RM.MembersOf, Get = Net.Get, Derive = RM.DeriveStats, Shave = AS.Shave, Ward = PS.Ward, RunId = RM.RunId }
 local shaved, warded = {}, {}
 RM.Members = function() return { p, friend } end

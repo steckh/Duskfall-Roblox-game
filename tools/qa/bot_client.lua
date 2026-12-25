@@ -1,7 +1,8 @@
 -- Duskfall balance bot, client half: see bot_server.lua. Plays like a decent
 -- but not perfect person: closes in or keeps its distance by weapon, aims with
 -- a little error, uses the skill when it is ready, rolls out of about a third
--- of the attacks it sees coming, and picks a boon at random.
+-- of the attacks it sees coming, walks out of most danger marks (BotDodge, 0.7)
+-- after a moment to see them, and picks a boon at random.
 local RS = game:GetService("ReplicatedStorage")
 local CS = game:GetService("CollectionService")
 local Remotes = RS:WaitForChild("Remotes")
@@ -17,6 +18,33 @@ Remotes.ShowUpgradeChoices.OnClientEvent:Connect(function(d)
 	pcall(UI.CloseBoons)
 end)
 Remotes.RunEnded.OnClientEvent:Connect(function() task.wait(2) pcall(UI.CloseEnding) end)
+
+local marks = {}
+Remotes.PlayEffect.OnClientEvent:Connect(function(d)
+	if type(d) ~= "table" or typeof(d.cframe) ~= "CFrame" then return end
+	if d.name ~= "SlamWarn" and d.name ~= "LineWarn" and d.name ~= "ConeWarn" then return end
+	if math.random() > (workspace:GetAttribute("BotDodge") or 0.7) then return end
+	table.insert(marks, { d = d, from = os.clock() + 0.25, untilT = os.clock() + (d.time or 1) + 0.1 })
+end)
+-- the quickest way out of the marks it stands in, or nil
+local function wayOut(at: Vector3): Vector3?
+	local now = os.clock()
+	for i = #marks, 1, -1 do
+		local m = marks[i]
+		if now > m.untilT then table.remove(marks, i) continue end
+		if now < m.from then continue end
+		local d, p = m.d, m.d.cframe:PointToObjectSpace(at)
+		if d.name == "SlamWarn" then
+			local flat = Vector3.new(p.X, 0, p.Z)
+			if flat.Magnitude < (d.radius or 16) + 2 then return flat.Magnitude > 0.1 and d.cframe:VectorToWorldSpace(flat.Unit) or Vector3.xAxis end
+		elseif d.name == "LineWarn" then
+			if math.abs(p.X) < (d.width or 5) / 2 + 2 and math.abs(p.Z) < (d.length or 20) / 2 + 2 then return d.cframe.RightVector * (p.X >= 0 and 1 or -1) end
+		elseif -p.Z > -2 and p.Magnitude < (d.radius or 20) + 2 and math.abs(math.atan2(p.X, -p.Z)) < (d.half or 0.5) + 0.15 then
+			return d.cframe.RightVector * (p.X >= 0 and 1 or -1)
+		end
+	end
+	return nil
+end
 
 local lastHit, lastSkill, lastRoll, seq, side = 0, 0, 0, {}, 1
 local move = Vector3.zero
@@ -62,6 +90,8 @@ while task.wait(0.08) do
 	else
 		move = dist > 5 and to.Unit or Vector3.zero
 	end
+	local out = wayOut(root.Position)
+	if out then move = out * Vector3.new(1, 0, 1) end
 	local aim = (CFrame.Angles(0, math.rad((math.random() - 0.5) * 16), 0) * to.Unit)
 	local interval = char:GetAttribute("AttackInterval") or 0.45
 	if dist < reach + 3 and os.clock() - lastHit > interval * 1.1 then
