@@ -40,7 +40,7 @@ RoomGoals.TUNE = {
 	MostPerFloor = 2,
 	lamp = {
 		Time = 40,
-		Health = 100, Blow = 8, EliteBlow = 12, -- about 13 blows put it out, on any floor
+		Health = 100, Blow = 6, EliteBlow = 9, -- about 17 blows put it out, on any floor
 		Foes = 1.25,        -- x an ordinary room's foes: they come a few at a time
 		Waves = 4, WaveEvery = 9,
 		EarlyWave = 2,      -- the next wave comes this soon once nobody is left
@@ -310,6 +310,22 @@ local function light(parent: Instance, color: Color3, brightness: number, range:
 	return l
 end
 
+-- a drawn model from Assets, standing on `foot`, `tall` studs high (nil if it is missing)
+local function drawn(parent: Instance, folder: string, name: string, foot: CFrame, tall: number): MeshPart?
+	local assets = game:GetService("ReplicatedStorage"):FindFirstChild("Assets")
+	local shelf = assets and assets:FindFirstChild(folder)
+	local tpl = shelf and shelf:FindFirstChild(name)
+	local mesh = tpl and (if tpl:IsA("MeshPart") then tpl else tpl:FindFirstChildWhichIsA("MeshPart", true))
+	if not mesh then return nil end
+	local m = mesh:Clone()
+	m.Name = name
+	m.Size *= tall / m.Size.Y
+	m.CFrame = foot * CFrame.new(0, m.Size.Y / 2, 0)
+	m.Anchored, m.CanCollide, m.CanQuery, m.CanTouch = true, false, false, false
+	m.Parent = parent
+	return m
+end
+
 -- a word over a foe's head
 local function caption(body: BasePart, text: string, color: Color3): BillboardGui
 	local bb = Instance.new("BillboardGui")
@@ -345,12 +361,21 @@ local function buildLamp(g)
 	model.Name = "GoalLamp"
 	local foot = CFrame.new(g.room.center + Vector3.new(0, FOOT, 0))
 	-- heroes and foes walk through it, so nobody is stuck on it or shielded by it
-	part(model, "Base", Vector3.new(3, 0.8, 3), foot * CFrame.new(0, 0.4, 0), ROCK, Enum.Material.Slate)
-	part(model, "Post", Vector3.new(0.7, 6, 0.7), foot * CFrame.new(0, 3.6, 0), WOOD, Enum.Material.Wood)
-	part(model, "Tray", Vector3.new(2, 0.3, 2), foot * CFrame.new(0, 6.7, 0), IRON, Enum.Material.Metal)
-	local flame = part(model, "Flame", Vector3.new(1.2, 1.6, 1.2), foot * CFrame.new(0, 7.7, 0), Theme.Ember.FlameHot, Enum.Material.Neon)
-	part(model, "Cap", Vector3.new(2, 0.5, 2), foot * CFrame.new(0, 8.8, 0), IRON, Enum.Material.Metal)
-	g.flame = flame
+	local bowl = drawn(model, "Props", "GoalLamp", foot, 7.5)
+	if not bowl then
+		part(model, "Base", Vector3.new(3, 0.8, 3), foot * CFrame.new(0, 0.4, 0), ROCK, Enum.Material.Slate)
+		part(model, "Post", Vector3.new(0.7, 6, 0.7), foot * CFrame.new(0, 3.6, 0), WOOD, Enum.Material.Wood)
+		part(model, "Tray", Vector3.new(2, 0.3, 2), foot * CFrame.new(0, 6.7, 0), IRON, Enum.Material.Metal)
+	end
+	local flame = part(model, "Flame", Vector3.new(1.2, 1.6, 1.2), foot * CFrame.new(0, bowl and 6.2 or 7.7, 0), Theme.Ember.FlameHot, Enum.Material.Neon)
+	if bowl then flame.Transparency = 1 end -- the model has a flame of its own
+	local fire = Instance.new("Fire")
+	fire.Heat = 10
+	fire.Size = 7
+	fire.Color = Color3.fromRGB(255, 165, 55)
+	fire.SecondaryColor = Color3.fromRGB(255, 70, 15)
+	fire.Parent = flame
+	g.flame, g.fire, g.bowl = flame, fire, bowl
 	g.light = light(flame, Theme.Ember.Light, 2.6, 34)
 	model.Parent = g.floorData.model -- and it goes with the floor
 end
@@ -432,6 +457,9 @@ GOALS.lamp = {
 			g.light.Enabled = false
 			g.flame.Material = Enum.Material.Slate
 			g.flame.Color = IRON
+			g.fire.Enabled = false
+			local skin = g.bowl and g.bowl:FindFirstChildOfClass("SurfaceAppearance")
+			if skin then skin.Color = Color3.fromRGB(96, 96, 106) end -- its carved flame goes dark too
 		end
 	end,
 }
@@ -461,6 +489,7 @@ function RoomGoals:StrikeLamp(foe: Model)
 	else
 		-- it burns lower as it takes blows
 		g.light.Brightness = 0.8 + 1.8 * g.health / TUNE.lamp.Health
+		g.fire.Size = 2.5 + 4.5 * g.health / TUNE.lamp.Health
 	end
 end
 
@@ -508,14 +537,19 @@ local function buildNest(g, at: Vector3, health: number): (Model, Humanoid)
 	model.Name = "Nest"
 	local foot = CFrame.new(at) * CFrame.Angles(0, math.random() * math.pi * 2, 0)
 	local body = part(model, "HumanoidRootPart", Vector3.new(5, 3.6, 5), foot * CFrame.new(0, 1.7, 0), ROCK, Enum.Material.Slate)
-	part(model, "Heap", Vector3.new(6.6, 1.6, 6), foot * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, 0.7, 0.05), IRON, Enum.Material.Basalt)
-	part(model, "Crown", Vector3.new(3.4, 1.4, 3.6), foot * CFrame.new(0.2, 3.9, 0) * CFrame.Angles(0.1, 0.5, 0.08), IRON, Enum.Material.Basalt)
-	local maw = part(model, "Maw", Vector3.new(2.4, 0.4, 2.4), foot * CFrame.new(0.2, 4.6, 0) * CFrame.Angles(0.1, 0.5, 0.08), GLOW, Enum.Material.Neon)
-	for i = 1, 3 do -- spines
-		local turn = CFrame.Angles(0, i * math.pi * 2 / 3, 0)
-		part(model, "Spine", Vector3.new(0.6, 4, 0.6), foot * turn * CFrame.new(0, 3.2, -2.6) * CFrame.Angles(math.rad(-24), 0, 0), WOOD, Enum.Material.Wood)
+	local glowing: BasePart = body
+	if drawn(model, "Props", "Nest", foot, 3.4) then
+		body.Transparency = 1
+	else
+		part(model, "Heap", Vector3.new(6.6, 1.6, 6), foot * CFrame.new(0, 0.7, 0) * CFrame.Angles(0, 0.7, 0.05), IRON, Enum.Material.Basalt)
+		part(model, "Crown", Vector3.new(3.4, 1.4, 3.6), foot * CFrame.new(0.2, 3.9, 0) * CFrame.Angles(0.1, 0.5, 0.08), IRON, Enum.Material.Basalt)
+		glowing = part(model, "Maw", Vector3.new(2.4, 0.4, 2.4), foot * CFrame.new(0.2, 4.6, 0) * CFrame.Angles(0.1, 0.5, 0.08), GLOW, Enum.Material.Neon)
+		for i = 1, 3 do -- spines
+			local turn = CFrame.Angles(0, i * math.pi * 2 / 3, 0)
+			part(model, "Spine", Vector3.new(0.6, 4, 0.6), foot * turn * CFrame.new(0, 3.2, -2.6) * CFrame.Angles(math.rad(-24), 0, 0), WOOD, Enum.Material.Wood)
+		end
 	end
-	light(maw, GLOW, 1.6, 14)
+	light(glowing, GLOW, 0.8, 13)
 	-- solid to heroes; foes step through it, so none is ever stuck behind one
 	body.CanCollide = true
 	body.CanQuery = true
@@ -667,9 +701,21 @@ local function buildThief(g, at: Vector3)
 		w.Parent = p
 		return p
 	end
-	local sack = carry("Sack", Enum.PartType.Ball, Vector3.new(3, 3, 3), CFrame.new(0, 0.5, size.Z / 2 + 0.7), SACK, Enum.Material.Fabric)
-	carry("Knot", Enum.PartType.Block, Vector3.new(0.8, 0.9, 0.8), CFrame.new(0, 2.2, size.Z / 2 + 0.5), WOOD, Enum.Material.Fabric)
-	carry("Coin", Enum.PartType.Ball, Vector3.new(0.8, 0.8, 0.8), CFrame.new(0.5, 2.0, size.Z / 2 + 1), Color3.fromRGB(255, 205, 90), Enum.Material.Neon)
+	local sack: BasePart
+	local bag = drawn(model, "Props", "LootSack", body.CFrame * CFrame.new(0, -0.9, size.Z / 2 + 0.6), 3)
+	if bag then
+		bag.Anchored = false
+		bag.Massless = true
+		local w = Instance.new("WeldConstraint")
+		w.Part0 = back
+		w.Part1 = bag
+		w.Parent = bag
+		sack = bag
+	else
+		sack = carry("Sack", Enum.PartType.Ball, Vector3.new(3, 3, 3), CFrame.new(0, 0.5, size.Z / 2 + 0.7), SACK, Enum.Material.Fabric)
+		carry("Knot", Enum.PartType.Block, Vector3.new(0.8, 0.9, 0.8), CFrame.new(0, 2.2, size.Z / 2 + 0.5), WOOD, Enum.Material.Fabric)
+		carry("Coin", Enum.PartType.Ball, Vector3.new(0.8, 0.8, 0.8), CFrame.new(0.5, 2.0, size.Z / 2 + 1), Color3.fromRGB(255, 205, 90), Enum.Material.Neon)
+	end
 	light(sack, Color3.fromRGB(255, 205, 90), 2, 16)
 	g.gloat = caption(body, "Ha ha!", Color3.fromRGB(255, 215, 120))
 	g.gloat.Enabled = false

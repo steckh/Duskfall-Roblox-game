@@ -449,6 +449,16 @@ the stash, drops and the Smith actions in `GearService`.
 seed and a featured Pact. Your first attempt of the day is ranked (x2 Echoes,
 posted to that day's leaderboard); later attempts are practice.
 
+**Shades.** A hero who falls on floor 4 or deeper leaves a shade there: a ghost
+with their class, armor and skill (`Server/ShadeService`, numbers in
+`Shared/Shades.lua`). On a later run it waits in one fight room of that floor, or
+up to two floors deeper, with half the usual foes. Beating it pays back half the
+gold that was carried (within limits) and a piece of gear, and it is gone. When
+no shade of your own waits, a friend's may turn up within two floors of where they
+fell; each fall of a friend can be beaten once. One shade a run, none in the Daily
+Descent, and a shade's room never has a goal as well. The drawn body is made on
+each client (`Client/ShadeBody`). Test: `tools/qa/shades.lua`.
+
 **Bounties.** Three small goals a day (40, 50 and 60 Echoes) and one a week
 (450), under Bounties in the menu. Everyone gets the same ones, picked from the
 UTC day and week (`Shared/Bounties.lua`); the numbers follow your best floor when
@@ -605,7 +615,7 @@ src/
   ReplicatedStorage/Shared/      -- shared data + helpers (ModuleScripts)
     GameConfig, RNG, Signal, Net, Util,
     Weapons, Classes, Abilities, Enemies,
-    Upgrades, Quests, Bounties, MetaShop,
+    Upgrades, Quests, Bounties, Shades, MetaShop,
     SoulTree, Paths, PathAbilities, HeroLooks
 
   ServerScriptService/Server/    -- authoritative game logic
@@ -615,6 +625,7 @@ src/
     PlayerManager, RunManager    -- player lifecycle + run state
     FloorGenerator, RoomController, SpecialRooms
                                  -- multi-room floors, sealing, shops/treasure/altars
+    ShadeService                 -- fallen heroes who wait where they fell
     RoomGoals                    -- fight rooms with a goal: lamp, nests, thief, quiet
     DungeonGenerator             -- legacy single-arena builder (superseded)
     EnemyService, CombatService, ProjectileService, DropService
@@ -637,6 +648,7 @@ src/
     EnemyAnimator                -- procedural enemy gaits, attack windups,
                                  -- flinch, emerge and death animations
     BossBar                      -- boss health bar, title + "Vanquished" cards
+    ShadeBody                    -- draws a shade as the hero it was
     GoalPanel                    -- what a room's goal asks for, its clock and count
     CombatFeedback, Effects      -- damage numbers, hit flashes, world VFX
 ```

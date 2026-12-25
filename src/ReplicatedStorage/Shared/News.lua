@@ -14,12 +14,12 @@ local News = {}
 
 News.List = {
 	{
-		Number = 2, Date = "Soon", Title = "The Shades Rise", Released = false,
+		Number = 2, Date = "December 2026", Title = "The Shades Rise", Released = true,
 		Lines = {
-			"Fallen heroes leave shades behind, and a shade puts up a fight.",
-			"Some rooms have a new goal, not only foes to clear.",
-			"Bounties: new tasks to take on every day.",
-			"Badges for your first boss, the deep floors, the Nightmare and more.",
+			"Fall on floor 4 or deeper and your shade waits there. Beat it to win back gold and gear.",
+			"From floor 3, some rooms have a goal: keep a lamp lit, break nests, catch a thief, or let sleeping foes lie.",
+			"Friends' shades can turn up too, with the moves of the hero they played.",
+			"Bounties: three goals a day and one a week, paid in Echoes.",
 		},
 	},
 	{
