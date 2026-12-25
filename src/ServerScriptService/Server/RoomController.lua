@@ -593,7 +593,8 @@ local function tick(st)
 		for _, room in st.floorData.rooms do
 			if isInside(pos, room) then
 				if not room.entered then
-					if not (fight and fight.campFight) then enterRoom(player, st, room) end
+					-- (nor while the camp is raided: a new fight would call that raid off)
+					if not st.raided and not (fight and fight.campFight) then enterRoom(player, st, room) end
 				elseif st.current[player] ~= room.id then
 					st.current[player] = room.id
 					RoomController:_pushMinimap(player)
