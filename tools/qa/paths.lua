@@ -13,6 +13,7 @@ local Classes = require(game.ReplicatedStorage.Shared.Classes)
 
 local errors, seen = {}, {}
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind ~= Enum.MessageType.MessageError and kind ~= Enum.MessageType.MessageWarning then return end
 	local key = msg:sub(1, 200)
 	if not seen[key] then seen[key] = true; table.insert(errors, (kind == Enum.MessageType.MessageError and "E: " or "W: ") .. key) end
@@ -39,6 +40,7 @@ local function run(path)
 	task.wait(1)
 	local st = RM:GetRunState(p)
 	if not st then log(path.Id .. ": NO RUN") return end
+	st.XPToNext = 1e9 -- no level: nobody casts while choosing a boon
 	local char = p.Character
 	local root, hum = char.HumanoidRootPart, char:FindFirstChildOfClass("Humanoid")
 	local ff = Instance.new("ForceField"); ff.Visible = false; ff.Parent = char

@@ -31,6 +31,7 @@ FLOORS = workspace:GetAttribute("SoakFloors") or FLOORS
 
 local errors, seen = {}, {}
 LogService.MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind == Enum.MessageType.MessageError or kind == Enum.MessageType.MessageWarning then
 		if msg:find("Soak") then return end
 		local key = msg:sub(1, 160)

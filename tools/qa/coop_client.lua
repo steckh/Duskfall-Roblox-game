@@ -10,6 +10,7 @@ local Remotes = RS:WaitForChild("Remotes")
 
 local seen = {}
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind ~= Enum.MessageType.MessageError then return end
 	local key = msg:sub(1, 200)
 	if not seen[key] then seen[key] = true order:FireServer("error", key) end

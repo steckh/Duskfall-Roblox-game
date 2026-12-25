@@ -11,9 +11,10 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 local Perf = require(script.Parent.PerfController)
 
+local FxKit = require(script.Parent.FxKit)
 local TEX_SPARK = "rbxasset://textures/particles/sparkles_main.dds"
-local TEX_FIRE = "rbxasset://textures/particles/fire_main.dds"
-local TEX_SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local TEX_FIRE = FxKit.Tex.flame
+local TEX_SMOKE = FxKit.Tex.smoke
 local WHITE = Color3.new(1, 1, 1)
 local WARN = Color3.fromRGB(255, 80, 50)
 local DIRT = Color3.fromRGB(104, 86, 70)
@@ -230,6 +231,7 @@ return function(kit: any): { [string]: (any) -> () }
 		pe.Lifetime = NumberRange.new(0.4, 0.55)
 		pe.Speed = NumberRange.new(r * 1.7, r * 2.1)
 		pe.Rate = Perf.low() and 45 or 90
+		FxKit.dress(pe)
 		pe.Parent = mouth
 		task.delay(time, function() pe.Enabled = false end)
 		recycle(mouth, time + 0.6)
@@ -304,6 +306,7 @@ return function(kit: any): { [string]: (any) -> () }
 		-- the cylinder lies on its side, right end up
 		pe.EmissionDirection = Enum.NormalId.Right
 		pe.Rate = Perf.low() and look.rate * 0.4 or look.rate
+		FxKit.dress(pe)
 		pe.Parent = pool
 		task.delay(math.max(arm, time - 0.4), function()
 			if not pool.Parent then return end

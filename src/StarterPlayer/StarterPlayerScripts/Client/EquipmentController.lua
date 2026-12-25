@@ -39,6 +39,7 @@ local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local WeaponAuraFX = require(ReplicatedStorage.Shared.WeaponAuraFX)
 local PerfController = require(script.Parent.PerfController)
 local HeroBody = require(script.Parent.HeroBody)
+local FxKit = require(script.Parent.FxKit)
 local HeroMoves = require(script.Parent.HeroMoves)
 local LanternSwing = require(script.Parent.LanternSwing)
 
@@ -202,6 +203,7 @@ local function makeBlade(): any
 	glow.Parent = blade
 	local core = Instance.new("Trail")
 	core.Attachment0 = a0; core.Attachment1 = a1
+	glow.Texture, glow.TextureMode = FxKit.Tex.streak, Enum.TextureMode.Stretch -- torn air behind the edge
 	core.Lifetime = 0.18; core.MinLength = 0
 	core.LightEmission = 1; core.LightInfluence = 0; core.FaceCamera = false
 	core.Transparency = NumberSequence.new({

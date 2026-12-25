@@ -32,6 +32,7 @@ local function finish(why: string)
 end
 task.delay(workspace:GetAttribute("CoopLimit") or 600, function() bad += 1 finish("TIME UP") end)
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind == Enum.MessageType.MessageError or (kind == Enum.MessageType.MessageWarning and not msg:find("exture")) then
 		note((kind == Enum.MessageType.MessageError and "server E: " or "server W: ") .. msg:sub(1, 220))
 	end

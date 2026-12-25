@@ -20,14 +20,14 @@ local Lanterns: { [string]: any } = {
 	},
 	FerryLamp = {
 		Name = "Ferryman's Lamp", Type = "Melee", Family = "Lantern", Rarity = "Common",
-		Damage = 13, Range = 11, Cooldown = 0.80, Knockback = 24, ConeAngle = 84, Color = rgb(86, 116, 122),
+		Damage = 19, Range = 11, Cooldown = 0.80, Knockback = 24, ConeAngle = 84, Color = rgb(86, 116, 122),
 		Description = "One swing to call the boat. Another, and it answers.",
 		Aura = { Name = "Answer From the Bank", kind = "echo", Icon = "twin", Fx = "Ripple", Color = rgb(110, 176, 186), Color2 = rgb(255, 232, 180),
 			count = 8, share = 0.4, Text = "Every {count#} hit is answered from the far bank for {share%} of it." },
 	},
 	OrchardSmudge = {
 		Name = "Orchard Smudge Pot", Type = "Melee", Family = "Lantern", Rarity = "Uncommon", Trait = "Burn",
-		Damage = 20, Range = 11, Cooldown = 0.74, Knockback = 28, ConeAngle = 80, Color = rgb(96, 82, 70),
+		Damage = 22, Range = 11, Cooldown = 0.74, Knockback = 28, ConeAngle = 80, Color = rgb(96, 82, 70),
 		Description = "Burned all night among the pear trees to keep the frost off.",
 		Aura = { Name = "Frost Watch", kind = "patch", Icon = "flask", Fx = "Dust", Color = rgb(214, 126, 62), Color2 = rgb(120, 112, 108),
 			radius = 8, time = 4, share = 0.17, slow = 0.2, Text = "Foes you kill leave hot smoke for {time}s: {share%} of your DPS a second to those in it, and they are {slow%} slower." },
@@ -48,14 +48,14 @@ local Lanterns: { [string]: any } = {
 	},
 	MothCage = {
 		Name = "The Moth Cage", Type = "Melee", Family = "Lantern", Rarity = "Rare",
-		Damage = 32, Range = 12, Cooldown = 0.90, Knockback = 20, ConeAngle = 86, Color = rgb(176, 160, 196),
+		Damage = 37, Range = 12, Cooldown = 0.90, Knockback = 20, ConeAngle = 86, Color = rgb(176, 160, 196),
 		Description = "The door is open. They stay all the same.",
 		Aura = { Name = "Drawn to It", kind = "undertow", Icon = "eye", Fx = "Feather", Color = rgb(190, 168, 226), Color2 = rgb(250, 240, 214),
-			radius = 11, every = 2.5, share = 0.38, Text = "Critical hits draw foes within {radius} studs to the target like moths, for {share%} of your DPS. Every {every}s at most." },
+			radius = 11, every = 2.5, share = 0.7, Text = "Critical hits draw foes within {radius} studs to the target like moths, for {share%} of your DPS. Every {every}s at most." },
 	},
 	WreckersLight = {
 		Name = "Wrecker's Light", Type = "Melee", Family = "Lantern", Rarity = "Epic",
-		Damage = 38, Range = 12, Cooldown = 0.88, Knockback = 34, ConeAngle = 84, Color = rgb(72, 150, 122),
+		Damage = 44, Range = 12, Cooldown = 0.88, Knockback = 34, ConeAngle = 84, Color = rgb(72, 150, 122),
 		Description = "It showed ships the way to the harbour. There was no harbour.",
 		Aura = { Name = "False Harbour", kind = "rift", Icon = "orb", Fx = "Bubble", Color = rgb(58, 206, 156), Color2 = rgb(216, 255, 232),
 			radius = 12, every = 4, share = 0.42, Text = "Every {every}s your next hit calls them in: foes within {radius} studs run aground on it for {share%} of your DPS." },
@@ -79,7 +79,7 @@ local Lanterns: { [string]: any } = {
 		Damage = 58, Range = 13, Cooldown = 0.80, Knockback = 38, ConeAngle = 86, Color = rgb(206, 126, 84),
 		Description = "The whole street went dark but one. You can hear them laying the table.",
 		Aura = { Name = "Come In, Come In", kind = "siphon", Icon = "heart", Fx = "Bloom", Color = rgb(255, 170, 104), Color2 = rgb(255, 240, 200),
-			share = 0.02, Text = "Each kill warms you through: {share%} of your max health." },
+			share = 0.036, Text = "Each kill warms you through: {share%} of your max health." },
 	},
 }
 

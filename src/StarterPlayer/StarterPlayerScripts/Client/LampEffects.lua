@@ -17,7 +17,8 @@ local Perf = require(script.Parent.PerfController)
 
 local LampEffects = {}
 
-local TEX_SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local FxKit = require(script.Parent.FxKit)
+local TEX_SMOKE = FxKit.Tex.smoke
 local IRON = Color3.fromRGB(62, 62, 72)
 local BRASS = Color3.fromRGB(178, 134, 70)
 local NEON, METAL = Enum.Material.Neon, Enum.Material.Metal
@@ -109,6 +110,7 @@ local function gone(part: Instance)
 	pe.Lifetime = NumberRange.new(0.7, 1.3)
 	pe.Speed = NumberRange.new(1.5, 3)
 	pe.Rate = 0
+	FxKit.dress(pe)
 	pe.Parent = holder
 	holder.Parent = workspace
 	pe:Emit(8)

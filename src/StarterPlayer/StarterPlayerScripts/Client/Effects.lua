@@ -12,6 +12,8 @@ local RunService = game:GetService("RunService")
 
 local Effects = {}
 local Perf = require(script.Parent.PerfController)
+local FxKit = require(script.Parent.FxKit)
+local Tex = FxKit.Tex
 local FAR_FX = 260 -- effects further than this from the camera aren't drawn
 
 -- Everything that moves by hand shares one RenderStepped connection, open only
@@ -82,7 +84,7 @@ end
 local function recycle(part: BasePart, time: number, tween: Tween?)
 	task.delay(time, function()
 		if tween then tween:Cancel() end
-		if not part.Parent then return end
+		if not part.Parent or FxKit.give(part) then return end
 		if #pool >= POOL_MAX then part:Destroy() return end
 		part:ClearAllChildren()
 		part.Transparency = 1
@@ -148,8 +150,8 @@ end
 local PlayersS = game:GetService("Players")
 
 local TEX_SPARK = "rbxasset://textures/particles/sparkles_main.dds"
-local TEX_FIRE = "rbxasset://textures/particles/fire_main.dds"
-local TEX_SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local TEX_FIRE = Tex.flame
+local TEX_SMOKE = Tex.smoke
 
 local function casterOf(d): (Model?, BasePart?)
 	local plr = d.userId and PlayersS:GetPlayerByUserId(d.userId)
@@ -185,17 +187,18 @@ local function burst(at: Vector3, count: number, props)
 	pe.RotSpeed = NumberRange.new(-120, 120)
 	pe.SpreadAngle = Vector2.new(180, 180)
 	for k, v in props do (pe :: any)[k] = v end
+	FxKit.dress(pe)
 	pe.Parent = anchor
 	if Perf.low() then count = math.ceil(count * 0.5) end
 	pe:Emit(count)
-	Debris:AddItem(anchor, 2.5)
+	Debris:AddItem(anchor, math.max(2.5, pe.Lifetime.Max + 0.1))
 	return pe
 end
 
-local function flatRing(at: Vector3, size: number, color: Color3, transparency: number): BasePart
-	return quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.18, size, size),
-		CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = color, Transparency = transparency, CastShadow = false })
+-- a picture on the ground, by default a ring of dust and pushed air; it grows and
+-- fades like any part (see FxKit.plate)
+local function flatRing(at: Vector3, size: number, color: Color3, transparency: number, pic: string?): BasePart
+	return FxKit.plate(pic or "shock", at, size, color, transparency)
 end
 
 local function flash(at: Vector3, color: Color3, range: number, time: number)
@@ -227,62 +230,145 @@ local function groundBelow(at: Vector3): Vector3
 	return hit and hit.Position or (at - Vector3.new(0, 3, 0))
 end
 
--- Whirlwind: two turns with the weapon out; a vortex of wind streaks widens
--- around the hero and the ground ring pulses with each of the two hits
+-- a mark left on the ground: it opens, stays `hold` seconds and fades
+local HEIGHT = { scorch = 0.05, cracks = 0.07, frost = 0.09, magma = 0.12, rune = 0.15, swirl = 0.18 } -- which lies on which
+local function mark(pic: string, ground: Vector3, size: number, hold: number, fadeTime: number, color: Color3?, transparency: number?): BasePart
+	local p = FxKit.plate(pic, ground + Vector3.new(0, (HEIGHT[pic] or 0.1) + math.random() * 0.02, 0), size * 0.35, color, transparency)
+	TweenService:Create(p, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.05, size, size) }):Play()
+	task.delay(hold, function()
+		if not p.Parent then return end
+		local out = TweenService:Create(p, TweenInfo.new(fadeTime, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 })
+		out:Play()
+		recycle(p, fadeTime + 0.05, out)
+	end)
+	return p
+end
+
+local function sizes(a: number, b: number): NumberSequence
+	return NumberSequence.new({ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, b) })
+end
+
+-- a blast: rolling fire that turns to smoke. Without `fire`, a burst of
+-- glowing smoke in the caster's colour instead
+local function boom(at: Vector3, radius: number, color: Color3, fire: boolean?)
+	local n = math.clamp(math.ceil(radius / 2.2), 3, 8)
+	burst(at, 1, { Texture = Tex.glow, Color = ColorSequence.new(Color3.new(1, 1, 1):Lerp(color, 0.35)), LightEmission = 1, ZOffset = 1,
+		Size = sizes(math.min(10, radius * 0.9), 2), Lifetime = NumberRange.new(0.18), Speed = NumberRange.new(0), Transparency = NumberSequence.new(0.1, 1) })
+	if fire then
+		burst(at, n, { Texture = Tex.fireball, LightEmission = 0.2, Brightness = 1.6,
+			Size = sizes(math.min(9, radius * 0.75), math.min(10, radius * 1.15)), Lifetime = NumberRange.new(0.7, 1.05),
+			Speed = NumberRange.new(radius * 0.6, radius * 2), Drag = 4, RotSpeed = NumberRange.new(-25, 25), Acceleration = Vector3.new(0, 5, 0) })
+	else
+		burst(at, n + 2, { Texture = Tex.smoke, Color = ColorSequence.new(color:Lerp(Color3.new(1, 1, 1), 0.3), color:Lerp(Color3.new(0, 0, 0), 0.35)), LightEmission = 0.3, Brightness = 1.5,
+			Size = sizes(math.min(6, radius * 0.35), math.min(7, radius * 0.8)), Lifetime = NumberRange.new(0.45, 0.75),
+			Speed = NumberRange.new(radius * 0.8, radius * 2.4), Drag = 4, Transparency = NumberSequence.new(0.1, 0.7) })
+	end
+end
+
+-- hot specks that fly out and fall
+local function embers(at: Vector3, count: number, speed: number)
+	burst(at, count, { Texture = Tex.ember, LightEmission = 1, Brightness = 3, Orientation = Enum.ParticleOrientation.VelocityParallel,
+		Rotation = NumberRange.new(0), RotSpeed = NumberRange.new(0), Size = sizes(0.9, 0.1), Lifetime = NumberRange.new(0.5, 1.2),
+		Speed = NumberRange.new(speed * 0.4, speed), Acceleration = Vector3.new(0, -45, 0), SpreadAngle = Vector2.new(75, 75),
+		EmissionDirection = Enum.NormalId.Top })
+end
+
+-- broken stone thrown out of the ground: it flies, lands, lies there and sinks
+local function chunks(ground: Vector3, count: number, speed: number, size: number, props: { [string]: any })
+	if Perf.low() then count = math.ceil(count * 0.5) end
+	local parts: { BasePart }, spots: { CFrame }, moves = {}, {}, {}
+	for i = 1, count do
+		local s = size * (0.5 + math.random() * 0.9)
+		local p = FxKit.shape("Rock", Vector3.new(s, s * (0.6 + math.random() * 0.4), s * (0.7 + math.random() * 0.4)), props)
+		if not p then return end
+		local ang, out = (i + math.random()) / count * math.pi * 2, speed * (0.35 + math.random() * 0.5)
+		parts[i] = p
+		moves[i] = { v = Vector3.new(math.cos(ang) * out, speed * (0.8 + math.random() * 0.6), math.sin(ang) * out),
+			spin = Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 22, half = s * 0.25, rest = nil :: CFrame? }
+		p.CFrame = CFrame.new(ground)
+	end
+	local t0 = os.clock()
+	onFrame(function(): any
+		local t = os.clock() - t0
+		if t > 1.9 then
+			for _, p in parts do recycle(p, 0) end
+			return false
+		end
+		local sink = math.max(0, t - 1.4) * 2 * size
+		for i, m in moves do
+			local at = m.rest
+			if not at then
+				local p = ground + m.v * t + Vector3.new(0, -45 * t * t, 0)
+				at = CFrame.new(p) * CFrame.Angles(m.spin.X * t, m.spin.Y * t, m.spin.Z * t)
+				if p.Y <= ground.Y + m.half and t > 0.1 then
+					at = CFrame.new(p.X, ground.Y + m.half, p.Z) * (at :: CFrame).Rotation
+					m.rest = at
+				end
+			end
+			spots[i] = (at :: CFrame) - Vector3.new(0, sink, 0)
+		end
+		Workspace:BulkMoveTo(parts, spots, Enum.BulkMoveMode.FireCFrameChanged)
+		return nil
+	end)
+end
+
+local STONE = { Material = Enum.Material.Slate, Color = Color3.fromRGB(74, 65, 58) }
+
+-- a slash plate lying flat, its arc bulging forward
+local SLASH_FLAT = CFrame.Angles(0, math.rad(90), 0) * CFrame.Angles(0, 0, math.rad(90))
+
+-- Whirlwind: two turns with the weapon out; torn wind circles the hero, widening,
+-- and dust leaves the ground with each of the two hits
 local function whirlwind(d)
 	local char, root = casterOf(d)
 	if char and ctx and ctx.playAbilityFor then ctx.playAbilityFor(char, "Whirlwind") end
 	local origin = root and root.Position or (d.cframe and d.cframe.Position)
 	if not origin then return end
 	local color = tintOf(d, Color3.fromRGB(210, 235, 255))
-	local seq = ColorSequence.new(color, Color3.new(1, 1, 1))
 	-- blade sweeps: two crescents chasing each other round the hero
-	if root and ctx and ctx.spawnArc then
-		task.delay(0.07, function()
-			ctx.spawnArc(root, { from = 0, to = -720, tilt = 8 }, 0.55, seq, Color3.new(1, 1, 1))
-			ctx.spawnArc(root, { from = 180, to = -540, tilt = -6 }, 0.55, seq, color)
-		end)
-	end
-	-- wind streaks orbiting outward
-	local streaks = {}
-	local count = Perf.low() and 6 or 12
-	for i = 1, count do
-		local s = quickPart({ Size = Vector3.new(0.25, 0.25, 2.6 + (i % 3)), Color = i % 2 == 0 and color or Color3.new(1, 1, 1),
-			Transparency = 0.35, CastShadow = false, Position = origin })
-		streaks[i] = { part = s, a0 = i / count * math.pi * 2, h = -1.8 + (i % 4) * 1.1, r0 = 2.5 + (i % 3) * 0.6 }
+	local cuts = {}
+	for i = 1, 2 do cuts[i] = FxKit.plate("slash", origin, 18, i == 1 and Color3.new(1, 1, 1) or color, 0) end
+	-- the wind, in layers that turn at their own pace
+	local layers = {}
+	for i = 1, Perf.low() and 2 or 4 do
+		layers[i] = { part = FxKit.plate("swirl", origin, 6, i % 2 == 0 and color or color:Lerp(Color3.new(1, 1, 1), 0.6), 0.2),
+			h = -2.4 + i * 0.95, turn = 9 + i * 2.5, wide = 15 + (i % 3) * 5, a0 = i * 1.7 }
 	end
 	local t0 = os.clock()
 	onFrame(function(): any
-		local a = (os.clock() - t0) / 0.75
+		local a = (os.clock() - t0) / 0.8
 		local center = root and root.Parent and root.Position or origin
 		if a >= 1 then
-			for _, s in streaks do recycle(s.part, 0) end
+			for _, l in layers do recycle(l.part, 0) end
+			for _, c in cuts do recycle(c, 0) end
 			return false
 		end
-		for _, s in streaks do
-			local ang = s.a0 - a * math.pi * 5
-			local r = s.r0 + a * 10
-			local pos = center + Vector3.new(math.cos(ang) * r, s.h + a * 1.5, math.sin(ang) * r)
-			-- each streak lies along its orbit
-			local tangent = Vector3.new(-math.sin(ang), 0, math.cos(ang))
-			s.part.CFrame = CFrame.lookAt(pos, pos - tangent)
-			s.part.Transparency = 0.35 + 0.65 * a
+		for i, c in cuts do
+			local w = 16 + a * 10
+			c.Size = Vector3.new(0.05, w, w)
+			c.CFrame = CFrame.new(center + Vector3.new(0, 0.6 - i * 0.5, 0)) * CFrame.Angles(math.rad(i * 10 - 15), -a * 13 + i * math.pi, 0) * CFrame.new(0, 0, -w * 0.275) * SLASH_FLAT
+			c.Transparency = math.max(0, a * 1.6 - 0.6)
+		end
+		for i, l in layers do
+			local w = 7 + (l.wide * 1.5 - 7) * (1 - (1 - a) * (1 - a))
+			l.part.Size = Vector3.new(0.05, w, w)
+			l.part.CFrame = CFrame.new(center + Vector3.new(0, l.h + a * 1.2, 0)) * CFrame.Angles(math.rad(4 * (i % 2 * 2 - 1)), l.a0 + a * l.turn, 0) * CFrame.Angles(0, 0, math.rad(90))
+			l.part.Transparency = 0.15 + 0.85 * a * a
 		end
 		return nil
 	end)
-	-- the two hits: a ground ring and kicked-up dust
+	-- the two hits: a ring of air over the ground and kicked-up dust
 	for pulse = 0, 1 do
 		task.delay(0.1 + pulse * 0.28, function()
 			local center = root and root.Parent and root.Position or origin
 			local ground = groundBelow(center)
-			local ring = flatRing(ground + Vector3.new(0, 0.15, 0), 4, color, 0.2)
-			expandFade(ring, Vector3.new(0.18, 32, 32), 0.45)
+			local ring = flatRing(ground + Vector3.new(0, 0.15, 0), 4, color, 0.35)
+			expandFade(ring, Vector3.new(0.05, 32, 32), 0.45)
 			burst(ground + Vector3.new(0, 0.5, 0), 14, {
-				Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 140, 130)),
-				Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.5), NumberSequenceKeypoint.new(1, 4) }),
-				Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.55), NumberSequenceKeypoint.new(1, 1) }),
-				Lifetime = NumberRange.new(0.5, 0.8), Speed = NumberRange.new(14, 22),
-				SpreadAngle = Vector2.new(5, 180), EmissionDirection = Enum.NormalId.Top, Acceleration = Vector3.new(0, 4, 0),
+				Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 138, 124)), LightInfluence = 0.7,
+				Size = sizes(1.5, 4), Transparency = NumberSequence.new(0.35, 0.8),
+				Lifetime = NumberRange.new(0.5, 0.9), Speed = NumberRange.new(16, 26), Drag = 2,
+				SpreadAngle = Vector2.new(5, 180), EmissionDirection = Enum.NormalId.Front, Acceleration = Vector3.new(0, 4, 0),
 			})
 			flash(center, color, 18, 0.3)
 			if pulse == 1 then shake(center, 0.35, 16) end
@@ -290,9 +376,47 @@ local function whirlwind(d)
 	end
 end
 
--- Meteor: the caster lifts a burning orb overhead and hurls it skyward; a rune
--- circle marks the spot, and the meteor falls onto it with a blast, debris
--- and a scorch mark
+-- a ball of cracked crust and molten rock, burning as it goes; falls from
+-- `start` to `dest` in `time`, then calls `done`
+local function lavaFall(start: Vector3, dest: Vector3, across: number, time: number, done: () -> ())
+	local rock = FxKit.shape("LavaBall", across) or quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * across,
+		Material = Enum.Material.CrackedLava, Color = Color3.fromRGB(255, 120, 40), CastShadow = false })
+	rock.Position = start
+	local low = Perf.low()
+	local function trail(props): ()
+		local pe = Instance.new("ParticleEmitter")
+		pe.LightInfluence = 0
+		pe.Rotation = NumberRange.new(0, 360)
+		for k, v in props do (pe :: any)[k] = v end
+		FxKit.dress(pe)
+		pe.Parent = rock
+	end
+	trail({ Texture = Tex.fireball, LightEmission = 0.1, Brightness = 1.2, Size = sizes(math.min(10, across * 1.1), across * 0.4),
+		Lifetime = NumberRange.new(0.3, 0.5), Rate = low and 70 or 140, Speed = NumberRange.new(1, 4), RotSpeed = NumberRange.new(-60, 60) })
+	trail({ Texture = Tex.ember, LightEmission = 1, Brightness = 3, Size = sizes(0.8, 0.1), Orientation = Enum.ParticleOrientation.VelocityParallel,
+		Rotation = NumberRange.new(0), Lifetime = NumberRange.new(0.3, 0.7), Rate = low and 30 or 80, Speed = NumberRange.new(4, 14), SpreadAngle = Vector2.new(180, 180) })
+	if not low then
+		local light = Instance.new("PointLight")
+		light.Color, light.Range, light.Brightness = Color3.fromRGB(255, 130, 50), across * 6, 5
+		light.Parent = rock
+	end
+	local spin = CFrame.Angles(math.random() * 6, math.random() * 6, 0)
+	local t0 = os.clock()
+	onFrame(function(): any
+		local a = math.min(1, (os.clock() - t0) / time)
+		if a >= 1 or not rock.Parent then
+			recycle(rock, 0)
+			done()
+			return false
+		end
+		rock.CFrame = CFrame.new(start:Lerp(dest, a * a)) * CFrame.Angles(a * 5, a * 3, 0) * spin
+		return nil
+	end)
+end
+
+-- Meteor: the caster lifts a small ball of lava overhead and hurls it skyward; a
+-- burning circle marks the spot, and a great one falls onto it: fire, flying
+-- stone, burnt ground and lava that cools in its cracks
 local function meteor(d)
 	local cf = d.cframe
 	if not cf then return end
@@ -302,142 +426,90 @@ local function meteor(d)
 	local color = fire:Lerp(tintOf(d, fire), 0.45)
 	local ground = groundBelow(cf.Position)
 
-	-- the rune circle: a ring, a filling disc and two turning squares
-	local edge = flatRing(ground + Vector3.new(0, 0.12, 0), 28, color, 0.55)
-	local hole = flatRing(ground + Vector3.new(0, 0.125, 0), 26.5, Color3.fromRGB(25, 15, 12), 0.35)
-	local fill = flatRing(ground + Vector3.new(0, 0.14, 0), 1, color, 0.75)
-	TweenService:Create(fill, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = Vector3.new(0.18, 27, 27) }):Play()
-	-- two square outlines turning against each other: a star of glowing lines
-	local glyphs = { hole }
-	for i = 0, 1 do
-		local center = CFrame.new(ground + Vector3.new(0, 0.17, 0)) * CFrame.Angles(0, math.rad(45 * i), 0)
-		for side = 0, 3 do
-			local off = CFrame.Angles(0, math.rad(90 * side), 0) * CFrame.new(0, 0, -9)
-			local bar = quickPart({ Size = Vector3.new(18.5, 0.08, 0.35), Color = color, Transparency = 0.35, CastShadow = false,
-				CFrame = center * off })
-			table.insert(glyphs, bar)
-			local turn = math.rad(i == 0 and 60 or -60)
-			TweenService:Create(bar, TweenInfo.new(0.6, Enum.EasingStyle.Linear), {
-				CFrame = center * CFrame.Angles(0, turn, 0) * off, Transparency = 0.1,
-			}):Play()
-		end
-	end
+	-- the circle, turning as it fills with heat
+	local rune = FxKit.plate("rune", ground + Vector3.new(0, 0.12, 0), 6, color, 0.7)
+	local heat = FxKit.plate("magma", ground + Vector3.new(0, 0.16, 0), 6, nil, 1)
+	local flat = CFrame.Angles(0, 0, math.rad(90))
+	TweenService:Create(rune, TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = Vector3.new(0.05, 28, 28), Transparency = 0 }):Play()
+	TweenService:Create(rune, TweenInfo.new(0.6, Enum.EasingStyle.Linear), { CFrame = CFrame.new(ground + Vector3.new(0, 0.12, 0)) * CFrame.Angles(0, 1.4, 0) * flat }):Play()
+	TweenService:Create(heat, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Size = Vector3.new(0.05, 22, 22), Transparency = 0.35 }):Play()
 
-	-- the orb in the caster's raised hands
+	-- the ball in the caster's raised hands
 	if root then
-		local orb = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.4, 0.4, 0.4), Color = color,
-			Transparency = 0.1, CastShadow = false, Position = root.Position + Vector3.new(0, 4.2, 0) })
-		if not Perf.low() then
-			local light = Instance.new("PointLight"); light.Color = color; light.Range = 14; light.Brightness = 3; light.Parent = orb
-		end
-		TweenService:Create(orb, TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = Vector3.new(2.4, 2.4, 2.4) }):Play()
-		-- whatever happens to the caster, the orb goes
-		Debris:AddItem(orb, 1)
-		local t0 = os.clock()
-		onFrame(function(): any
-			if not root.Parent or not orb.Parent then return false end
-			local a = os.clock() - t0
-			if a < 0.42 then
-				orb.Position = root.Position + Vector3.new(0, 4.2 + math.sin(a * 30) * 0.08, 0)
-				return nil
-			else
-				TweenService:Create(orb, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-					Position = orb.Position + Vector3.new(0, 26, 0), Size = Vector3.new(0.8, 3.5, 0.8), Transparency = 1,
-				}):Play()
-				Debris:AddItem(orb, 0.25)
-				return false
+		local orb = FxKit.shape("LavaBall", 0.4)
+		if orb then
+			if not Perf.low() then
+				local light = Instance.new("PointLight"); light.Color = fire; light.Range = 14; light.Brightness = 3; light.Parent = orb
 			end
-		end)
+			local pe = Instance.new("ParticleEmitter")
+			pe.Texture = Tex.flame
+			pe.LightEmission, pe.LightInfluence, pe.Brightness = 1, 0, 2
+			pe.Size, pe.Lifetime, pe.Rate = sizes(1.5, 0.5), NumberRange.new(0.2, 0.32), 26
+			pe.Speed, pe.EmissionDirection = NumberRange.new(2, 4), Enum.NormalId.Top
+			FxKit.dress(pe)
+			pe.Parent = orb
+			local t0, size = os.clock(), orb.Size.Y
+			onFrame(function(): any
+				local a = os.clock() - t0
+				if not root.Parent or not orb.Parent or a > 0.62 then recycle(orb, 0) return false end
+				local rise = math.max(0, a - 0.42)
+				local s = a < 0.3 and size + (2.4 - size) * math.sin(a / 0.3 * math.pi / 2) or 2.4 - rise * 6
+				orb.Size = Vector3.one * math.max(0.3, s)
+				orb.CFrame = CFrame.new(root.Position + Vector3.new(0, 4.2 + rise * rise * 650, 0)) * CFrame.Angles(a * 4, a * 7, 0)
+				return nil
+			end)
+		end
 	end
 
 	-- the meteor: from high above, a little behind the target, falling in
 	local dir = d.from and Vector3.new(cf.Position.X - d.from.X, 0, cf.Position.Z - d.from.Z) or Vector3.zero
 	dir = dir.Magnitude > 0.1 and dir.Unit or Vector3.xAxis
 	task.delay(0.3, function()
-		local start = ground - dir * 22 + Vector3.new(0, 60, 0)
-		local rock = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(4.5, 4.5, 4.5), Color = Color3.fromRGB(70, 40, 30),
-			Material = Enum.Material.Basalt, Position = start, CastShadow = false })
-		local core = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(5.6, 5.6, 5.6), Color = color,
-			Transparency = 0.35, Position = start, CastShadow = false })
-		local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, 2, 0); a0.Parent = core
-		local a1 = Instance.new("Attachment"); a1.Position = Vector3.new(0, -2, 0); a1.Parent = core
-		local tr = Instance.new("Trail")
-		tr.Attachment0 = a0; tr.Attachment1 = a1
-		tr.Lifetime = 0.3; tr.LightEmission = 1; tr.LightInfluence = 0; tr.FaceCamera = true
-		tr.Color = ColorSequence.new(Color3.new(1, 0.95, 0.8), color)
-		tr.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.1), NumberSequenceKeypoint.new(1, 1) })
-		tr.WidthScale = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(1, 0.1) })
-		tr.Parent = core
-		local pe = Instance.new("ParticleEmitter")
-		pe.Texture = TEX_FIRE
-		pe.Color = ColorSequence.new(Color3.new(1, 0.9, 0.6), color)
-		pe.LightEmission = 1; pe.LightInfluence = 0
-		pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 3.5), NumberSequenceKeypoint.new(1, 0.5) })
-		pe.Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.2), NumberSequenceKeypoint.new(1, 1) })
-		pe.Lifetime = NumberRange.new(0.25, 0.4); pe.Rate = Perf.low() and 60 or 120; pe.Speed = NumberRange.new(2, 5)
-		pe.Parent = core
 		local dest = ground + Vector3.new(0, 1.5, 0)
-		for _, part in { rock, core } do
-			TweenService:Create(part, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Position = dest }):Play()
-		end
-		task.delay(0.3, function()
-			rock:Destroy(); core:Destroy()
-			for _, g in glyphs do g:Destroy() end
-			edge:Destroy(); fill:Destroy()
-			-- the blast
-			local ball = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(4, 4, 4), Color = Color3.fromRGB(255, 240, 200),
-				Position = dest, Transparency = 0, CastShadow = false })
-			expandFade(ball, Vector3.new(16, 16, 16), 0.25)
-			local outer = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(8, 4, 8), Color = color,
-				Position = dest, Transparency = 0.55, CastShadow = false })
-			expandFade(outer, Vector3.new(32, 12, 32), 0.45)
-			local ring = flatRing(ground + Vector3.new(0, 0.3, 0), 6, color, 0.1)
-			expandFade(ring, Vector3.new(0.18, 44, 44), 0.5)
-			flash(dest, color, 40, 0.6)
-			burst(dest, 40, {
-				Texture = TEX_SPARK, Color = ColorSequence.new(Color3.new(1, 0.95, 0.7), color), LightEmission = 1,
-				Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(1, 0) }),
-				Lifetime = NumberRange.new(0.6, 1.2), Speed = NumberRange.new(25, 45), Acceleration = Vector3.new(0, -40, 0),
-				SpreadAngle = Vector2.new(70, 70), EmissionDirection = Enum.NormalId.Top,
+		lavaFall(ground - dir * 22 + Vector3.new(0, 60, 0), dest, 7, 0.3, function()
+			recycle(rune, 0)
+			recycle(heat, 0)
+			boom(dest + Vector3.new(0, 1.5, 0), 11, fire, true)
+			expandFade(flatRing(ground + Vector3.new(0, 0.3, 0), 6, Color3.fromRGB(255, 190, 120), 0.1), Vector3.new(0.05, 44, 44), 0.5)
+			embers(dest, 40, 55)
+			burst(dest, 10, {
+				Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(74, 64, 58), Color3.fromRGB(40, 36, 34)),
+				Size = sizes(3, 7), Transparency = NumberSequence.new(0.2, 0.7), LightInfluence = 0.6,
+				Lifetime = NumberRange.new(1.4, 2.2), Speed = NumberRange.new(10, 20), Drag = 2.5, Acceleration = Vector3.new(0, 6, 0),
 			})
-			burst(dest, 18, {
-				Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(70, 60, 55)),
-				Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 4), NumberSequenceKeypoint.new(1, 10) }),
-				Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 1) }),
-				Lifetime = NumberRange.new(1, 1.6), Speed = NumberRange.new(6, 14), Acceleration = Vector3.new(0, 5, 0),
-			})
-			-- rock chunks thrown out in arcs
-			local chunks = Perf.low() and 5 or 9
-			for i = 1, chunks do
-				local ang = i / chunks * math.pi * 2 + math.random() * 0.4
-				local out = Vector3.new(math.cos(ang), 0, math.sin(ang)) * (8 + math.random() * 6)
-				local chunk = quickPart({ Size = Vector3.new(1, 0.8, 1.1) * (0.6 + math.random() * 0.7), Color = Color3.fromRGB(60, 48, 42),
-					Material = Enum.Material.Slate, Position = dest, CastShadow = false })
-				chunk.CFrame = chunk.CFrame * CFrame.Angles(math.random() * 6, math.random() * 6, 0)
-				local peak = dest + out * 0.5 + Vector3.new(0, 5 + math.random() * 4, 0)
-				TweenService:Create(chunk, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Position = peak }):Play()
-				task.delay(0.25, function()
-					if not chunk.Parent then return end
-					TweenService:Create(chunk, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-						Position = groundBelow(dest + out) + Vector3.new(0, 0.3, 0),
-					}):Play()
-					task.delay(0.9, function()
-						if chunk.Parent then TweenService:Create(chunk, TweenInfo.new(0.5), { Transparency = 1 }):Play() end
-					end)
-				end)
-				Debris:AddItem(chunk, 1.8)
-			end
-			-- the scorch mark, fading over a few seconds
-			local scorch = flatRing(ground + Vector3.new(0, 0.08, 0), 18, Color3.fromRGB(20, 14, 12), 0.25)
-			scorch.Material = Enum.Material.SmoothPlastic
-			local embers = flatRing(ground + Vector3.new(0, 0.1, 0), 12, color, 0.6)
-			TweenService:Create(embers, TweenInfo.new(1.5), { Transparency = 1 }):Play()
-			TweenService:Create(scorch, TweenInfo.new(3.5, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-			Debris:AddItem(embers, 1.6)
-			Debris:AddItem(scorch, 3.6)
+			mark("scorch", ground, 27, 3.2, 2, nil, 0.18)
+			mark("cracks", ground, 21, 3.2, 2)
+			mark("magma", ground, 23, 1.2, 2.6)
+			chunks(ground, 12, 32, 1.7, { Material = Enum.Material.Basalt, Color = Color3.fromRGB(62, 50, 45) })
+			-- the ground burns on a while
+			burst(ground + Vector3.new(0, 1.2, 0), 10, { Texture = TEX_FIRE, LightEmission = 1, Brightness = 2, Size = sizes(2.6, 1),
+				Lifetime = NumberRange.new(0.8, 1.5), Speed = NumberRange.new(5, 14), Drag = 5, SpreadAngle = Vector2.new(8, 180), EmissionDirection = Enum.NormalId.Front,
+				Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.6, 0.2), NumberSequenceKeypoint.new(1, 1) }) })
+			flash(dest + Vector3.new(0, 2, 0), fire, 40, 0.8)
 			shake(dest, 1, 18)
 		end)
 	end)
+end
+
+-- the look of the hero at `at`: their own body's shapes in light
+local function ghostAt(char: Model, root: BasePart, at: Vector3, look: Vector3, color: Color3, transparency: number, life: number)
+	local flatLook = Vector3.new(look.X, 0, look.Z)
+	local base = CFrame.new(at) * CFrame.lookAt(Vector3.zero, flatLook.Magnitude > 0.01 and flatLook or Vector3.zAxis)
+	local body = char:FindFirstChild("HeroBody") or char
+	for _, p in body:GetDescendants() do
+		if p:IsA("MeshPart") and p.Transparency < 1 then
+			local g = p:Clone()
+			g:ClearAllChildren()
+			g.Name = "FxGhost"
+			g.Anchored, g.CanCollide, g.CanQuery, g.CanTouch, g.CastShadow = true, false, false, false, false
+			g.TextureID, g.Material, g.Color = "", Enum.Material.Neon, color
+			g.Transparency = 0.45 + transparency * 0.6
+			g.CFrame = base * root.CFrame:ToObjectSpace(p.CFrame)
+			g.Parent = Workspace
+			TweenService:Create(g, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
+			Debris:AddItem(g, life + 0.05)
+		end
+	end
 end
 
 -- Dash: the hero lunges; a streak of light and a row of fading afterimages
@@ -453,45 +525,15 @@ local function dash(d)
 	local path = to - from
 	local len = path.Magnitude
 	if len < 0.5 then return end
-	local look = CFrame.lookAt(from, to)
 
-	-- the streak
-	local streak = quickPart({ Size = Vector3.new(1.4, 1.4, len), CFrame = look * CFrame.new(0, 0.3, -len / 2),
-		Color = color, Transparency = 0.25, CastShadow = false })
-	TweenService:Create(streak, TweenInfo.new(0.4, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.1, 0.1, len), Transparency = 1,
-	}):Play()
-	Debris:AddItem(streak, 0.45)
-	local inner = quickPart({ Size = Vector3.new(0.5, 0.5, len), CFrame = look * CFrame.new(0, 0.3, -len / 2),
-		Color = Color3.new(1, 1, 1), Transparency = 0.1, CastShadow = false })
-	expandFade(inner, Vector3.new(0.05, 0.05, len), 0.25)
+	-- the streak: torn air along the way they went
+	FxKit.strip("streak", from + Vector3.new(0, 0.3, 0), to + Vector3.new(0, 0.3, 0), color, 5, 0.45)
+	FxKit.strip("streak", from + Vector3.new(0, 0.6, 0), to + Vector3.new(0, 0.6, 0), Color3.new(1, 1, 1), 2, 0.3)
 
-	-- afterimages: the hero's silhouette at points along the path
+	-- afterimages of the hero along the path
 	if char and root then
-		local rel = {}
-		for _, p in char:GetChildren() do
-			if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency < 1 then
-				table.insert(rel, { size = p.Size, off = root.CFrame:ToObjectSpace(p.CFrame) })
-			end
-		end
-		local facing = CFrame.lookAt(Vector3.zero, Vector3.new(path.X, 0, path.Z))
-		-- each is a whole body of parts: low devices draw every other one
-		for i = 1, 4, Perf.low() and 2 or 1 do
-			local at = from + path * (i / 5)
-			local base = CFrame.new(at) * facing
-			local parts = {}
-			for _, r in rel do
-				local g = quickPart({ Size = r.size * 1.04, CFrame = base * r.off, Color = color, Transparency = 0.35 + i * 0.1,
-					Material = Enum.Material.Neon, CastShadow = false })
-				table.insert(parts, g)
-			end
-			task.delay(0.04 * i, function()
-				for _, g in parts do
-					TweenService:Create(g, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Transparency = 1 }):Play()
-					Debris:AddItem(g, 0.4)
-				end
-			end)
-		end
+		local n = Perf.low() and 1 or 3
+		for i = 1, n do ghostAt(char, root, from + path * (i / (n + 1)), path, color, 0.1 + i * 0.1, 0.3 + i * 0.07) end
 	end
 
 	-- puffs where they left and arrived, and a slash at the end
@@ -535,38 +577,11 @@ local function sparks(at: Vector3, count: number, color: Color3, speed: number)
 	})
 end
 
--- a ghost of the caster's body left at `at`, facing `look`
-local function ghostAt(char: Model, root: BasePart, at: Vector3, look: Vector3, color: Color3, transparency: number, life: number)
-	local facing = CFrame.lookAt(Vector3.zero, Vector3.new(look.X, 0, look.Z).Magnitude > 0.01 and Vector3.new(look.X, 0, look.Z) or Vector3.zAxis)
-	local base = CFrame.new(at) * facing
-	for _, p in char:GetChildren() do
-		if p:IsA("BasePart") and p.Name ~= "HumanoidRootPart" and p.Transparency < 1 then
-			local g = quickPart({ Size = p.Size * 1.04, CFrame = base * root.CFrame:ToObjectSpace(p.CFrame), Color = color,
-				Transparency = transparency, CastShadow = false })
-			TweenService:Create(g, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-				Transparency = 1, Size = p.Size * 0.6,
-			}):Play()
-			Debris:AddItem(g, life + 0.05)
-		end
-	end
-end
-
--- a jagged bolt between two points
-local function bolt(a: Vector3, b: Vector3, color: Color3, width: number, segs: number, jitter: number, life: number)
-	local prev = a
-	for s = 1, segs do
-		local p = a:Lerp(b, s / segs)
-		if s < segs then p += Vector3.new(math.random() - 0.5, 0, math.random() - 0.5) * jitter end
-		local len = (p - prev).Magnitude
-		if len > 0.05 then
-			local cf = CFrame.lookAt(prev, p) * CFrame.new(0, 0, -len / 2)
-			local core = quickPart({ Size = Vector3.new(width, width, len), CFrame = cf, Color = Color3.new(1, 1, 1), Transparency = 0, CastShadow = false })
-			local glow = quickPart({ Size = Vector3.new(width * 3, width * 3, len), CFrame = cf, Color = color, Transparency = 0.45, CastShadow = false })
-			expandFade(core, Vector3.new(width * 0.2, width * 0.2, len), life)
-			expandFade(glow, Vector3.new(width, width, len), life * 1.2)
-		end
-		prev = p
-	end
+-- lightning between two points: one picture for the core, one for the light about it
+local function bolt(a: Vector3, b: Vector3, color: Color3, width: number, _segs: number, _jitter: number, life: number)
+	local wide = math.clamp((b - a).Magnitude * 0.2, 1.2, 9) * math.clamp(width / 0.4, 0.55, 1.3)
+	FxKit.strip("bolt", a, b, Color3.new(1, 1, 1), wide, life)
+	FxKit.strip("bolt", a, b, color, wide * 1.35, life * 1.25, 0.15)
 end
 
 -- Shadowstep: the hero dissolves into smoke, leaving a ghost, and steps out
@@ -579,11 +594,12 @@ local function shadowstep(d)
 	local color = tintOf(d, Color3.fromRGB(150, 90, 230))
 	local dark = Color3.fromRGB(40, 20, 60)
 	if char and root then ghostAt(char, root, from, to - from, color, 0.3, 0.5) end
-	smokePuff(groundBelow(from) + Vector3.new(0, 1.5, 0), 16, dark, 1.6)
-	smokePuff(groundBelow(to) + Vector3.new(0, 1.5, 0), 16, dark, 1.6)
+	smokePuff(groundBelow(from) + Vector3.new(0, 1.8, 0), 14, dark, 2)
+	smokePuff(groundBelow(to) + Vector3.new(0, 1.8, 0), 14, dark, 2)
+	mark("swirl", groundBelow(to), 11, 0.1, 0.5, color, 0.2)
 	sparks(to + Vector3.new(0, 2, 0), 14, color, 14)
 	-- a faint thread of shadow between the two
-	bolt(from + Vector3.new(0, 2, 0), to + Vector3.new(0, 2, 0), color, 0.25, 3, 0.6, 0.25)
+	FxKit.strip("streak", from + Vector3.new(0, 1, 0), to + Vector3.new(0, 1, 0), color, 3, 0.35)
 	flash(to, color, 14, 0.35)
 	if root and ctx and ctx.spawnArc then
 		task.delay(0.12, function()
@@ -604,50 +620,46 @@ local function frostNova(d)
 	local deep = Color3.fromRGB(80, 160, 230)
 	task.delay(0.28, function()
 		local ground = groundBelow(at)
-		-- frost sheet
-		local sheet = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, 4, 4), Color = Color3.fromRGB(120, 175, 220),
-			Material = Enum.Material.Glass, Transparency = 0.6, CastShadow = false,
-			CFrame = CFrame.new(ground + Vector3.new(0, 0.08, 0)) * CFrame.Angles(0, 0, math.rad(90)) })
-		TweenService:Create(sheet, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Size = Vector3.new(0.12, 28, 28) }):Play()
-		task.delay(1.4, function()
-			TweenService:Create(sheet, TweenInfo.new(1.2), { Transparency = 1 }):Play()
-		end)
-		Debris:AddItem(sheet, 2.7)
-		-- the shock ring
-		local ring = flatRing(ground + Vector3.new(0, 0.3, 0), 4, Color3.new(1, 1, 1), 0.1)
-		expandFade(ring, Vector3.new(0.05, 38, 38), 0.4)
+		-- frost creeps over the stone, and the cold goes out in a ring
+		mark("frost", ground, 31, 1.9, 1.4)
+		if not d.echo then mark("frost", ground, 20, 1.6, 1.2, nil, 0.25) end
+		expandFade(flatRing(ground + Vector3.new(0, 0.3, 0), 4, Color3.fromRGB(200, 235, 255), 0.1), Vector3.new(0.05, 38, 38), 0.45)
 		-- spikes in two rings, rising fast and sinking slowly
+		local low = Perf.low()
 		for r = 1, 2 do
-			local count = r == 1 and 10 or 16
-			if Perf.low() then count = r == 1 and 6 or 10 end
-			local radius = r == 1 and 7 or 13
+			local count = r == 1 and (low and 6 or 9) or (low and 9 or 15)
+			local radius = r == 1 and 6.5 or 12.5
 			for i = 1, count do
-				local ang = (i + r * 0.5) / count * math.pi * 2 + math.random() * 0.2
-				local h = (r == 1 and 4.5 or 3.2) + math.random() * 1.6
-				local base = ground + Vector3.new(math.cos(ang) * radius, 0, math.sin(ang) * radius)
-				local tilt = CFrame.Angles(math.rad(math.random(-18, 18)), 0, math.rad(math.random(-18, 18)))
-				local spike = quickPart({ Size = Vector3.new(1.1, 0.2, 1.1), Material = Enum.Material.Ice,
-					Color = (i % 3 == 0) and deep or ice, Transparency = 0.15, CastShadow = false,
-					CFrame = CFrame.new(base) * tilt * CFrame.Angles(0, ang, 0) * CFrame.Angles(0, math.rad(45), 0) })
-				local up = CFrame.new(base) * tilt * CFrame.new(0, h / 2, 0) * CFrame.Angles(0, ang + math.rad(45), 0)
-				task.delay((r - 1) * 0.06, function()
-					TweenService:Create(spike, TweenInfo.new(0.12, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
-						Size = Vector3.new(1.1, h, 1.1), CFrame = up,
-					}):Play()
-				end)
-				task.delay(1.1 + math.random() * 0.3, function()
-					TweenService:Create(spike, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-						Size = Vector3.new(0.6, 0.2, 0.6), CFrame = CFrame.new(base) * tilt, Transparency = 1,
-					}):Play()
-				end)
-				Debris:AddItem(spike, 2.2)
+				local ang = (i + r * 0.5) / count * math.pi * 2 + math.random() * 0.25
+				local h = (r == 1 and 5.5 or 3.8) + math.random() * 2
+				local w = h * (0.28 + math.random() * 0.14)
+				local base = ground + Vector3.new(math.cos(ang) * radius, -0.2, math.sin(ang) * radius)
+				-- they lean outward, away from the hands that called them
+				local lean = CFrame.new(base) * CFrame.Angles(0, -ang, 0) * CFrame.Angles(0, 0, math.rad(-8 - math.random() * 22)) * CFrame.Angles(0, math.random() * 6, 0)
+				local spike = FxKit.shape("Spike", Vector3.new(w, 0.2, w), { Material = Enum.Material.Ice, MaterialVariant = "",
+					Color = i % 3 == 0 and Color3.fromRGB(165, 215, 250) or Color3.fromRGB(90, 160, 225), Transparency = 0.12 })
+				-- the light inside it
+				local core = not low and i % 2 == 1 and FxKit.shape("Spike", Vector3.new(w, 0.2, w) * 0.6, { Material = Enum.Material.Neon, MaterialVariant = "", Color = deep, Transparency = 0.55 }) or nil
+				for _, p in { spike, core } :: { BasePart? } do
+					if not p then continue end
+					local k = p == core and 0.8 or 1
+					p.CFrame = lean
+					local up = TweenInfo.new(0.13, Enum.EasingStyle.Back, Enum.EasingDirection.Out, 0, false, (r - 1) * 0.07)
+					TweenService:Create(p, up, { Size = Vector3.new(w * k, h * k, w * k), CFrame = lean * CFrame.new(0, h * k * 0.45, 0) }):Play()
+					task.delay(1.2 + math.random() * 0.4, function()
+						if not p.Parent then return end
+						local down = TweenService:Create(p, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+							Size = Vector3.new(w * 0.5, 0.2, w * 0.5), CFrame = lean, Transparency = 1 })
+						down:Play()
+						recycle(p, 0.65, down)
+					end)
+				end
 			end
 		end
 		local mist = burst(ground + Vector3.new(0, 0.8, 0), 14, {
 			Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 190, 225)),
-			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 3) }),
-			Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.75), NumberSequenceKeypoint.new(1, 1) }),
-			Lifetime = NumberRange.new(0.7, 1.1), Speed = NumberRange.new(14, 22), SpreadAngle = Vector2.new(180, 10),
+			Size = sizes(2, 5), Transparency = NumberSequence.new(0.45, 0.85), Drag = 1.5,
+			Lifetime = NumberRange.new(0.9, 1.5), Speed = NumberRange.new(14, 24), SpreadAngle = Vector2.new(6, 180), EmissionDirection = Enum.NormalId.Front,
 		})
 		sparks(ground + Vector3.new(0, 2, 0), 24, ice, 22)
 		mist.LightInfluence = 1
@@ -668,41 +680,30 @@ local function leap(d)
 	smokePuff(groundBelow(from) + Vector3.new(0, 0.6, 0), 12, Color3.fromRGB(140, 125, 110), 1.2)
 	task.delay(0.42, function()
 		local ground = groundBelow(to)
-		local ring = flatRing(ground + Vector3.new(0, 0.25, 0), 3, color, 0.15)
 		local reach = d.wide and 38 or 28
-		expandFade(ring, Vector3.new(0.05, reach, reach), 0.4)
-		local dust = flatRing(ground + Vector3.new(0, 0.5, 0), 4, Color3.fromRGB(150, 135, 115), 0.4)
-		expandFade(dust, Vector3.new(0.05, 22, 22), 0.6)
-		-- crater and cracks that linger
-		local crater = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.1, 7, 7), Color = Color3.fromRGB(30, 22, 18),
-			Material = Enum.Material.Slate, Transparency = 0.15, CastShadow = false,
-			CFrame = CFrame.new(ground + Vector3.new(0, 0.04, 0)) * CFrame.Angles(0, 0, math.rad(90)) })
-		local parts = { crater }
-		for i = 1, 7 do
-			local ang = i / 7 * math.pi * 2 + math.random() * 0.4
-			-- a dark crack with a thin ember glow fading out of it
-			local len = 2.5 + math.random() * 3
-			local cf = CFrame.new(ground + Vector3.new(0, 0.05, 0)) * CFrame.Angles(0, ang, 0) * CFrame.new(0, 0, -len / 2 - 2.5)
-			local crack = quickPart({ Size = Vector3.new(0.45, 0.06, len), Color = Color3.fromRGB(25, 18, 14), Material = Enum.Material.Slate,
-				Transparency = 0.1, CastShadow = false, CFrame = cf })
-			local ember = quickPart({ Size = Vector3.new(0.14, 0.08, len * 0.9), Color = color, Transparency = 0.2, CastShadow = false, CFrame = cf })
-			TweenService:Create(ember, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { Transparency = 1 }):Play()
-			Debris:AddItem(ember, 0.75)
-			table.insert(parts, crack)
+		expandFade(flatRing(ground + Vector3.new(0, 0.25, 0), 3, color, 0.1), Vector3.new(0.05, reach, reach), 0.4)
+		expandFade(flatRing(ground + Vector3.new(0, 0.5, 0), 4, Color3.fromRGB(170, 152, 130), 0.2), Vector3.new(0.05, reach * 0.8, reach * 0.8), 0.65)
+		-- the ground gives way: a broken bowl, its rim of slabs, a glow deep in it
+		mark("cracks", ground, reach * 0.85, 2.2, 1.6)
+		mark("magma", ground, reach * 0.5, 0.15, 0.9, color:Lerp(Color3.new(1, 1, 1), 0.4), 0.15)
+		local slabs = Perf.low() and 5 or 9
+		for i = 1, slabs do
+			local ang = i / slabs * math.pi * 2 + math.random() * 0.4
+			local out, h = 4 + math.random() * 1.8, 2 + math.random() * 1.6
+			local cf = CFrame.new(ground + Vector3.new(math.cos(ang) * out, 0, math.sin(ang) * out)) * CFrame.Angles(0, -ang, 0) * CFrame.Angles(0, 0, math.rad(-38 - math.random() * 18))
+			local slab = FxKit.shape("Rock", Vector3.new(1, h * 1.3, 2.4 + math.random()), STONE)
+			if slab then
+				slab.CFrame = cf * CFrame.new(0, -h, 0)
+				TweenService:Create(slab, TweenInfo.new(0.1, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { CFrame = cf * CFrame.new(0, h * 0.2, 0) }):Play()
+				task.delay(1.8 + math.random() * 0.4, function()
+					if not slab.Parent then return end
+					local down = TweenService:Create(slab, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.In), { CFrame = cf * CFrame.new(0, -h, 0) })
+					down:Play()
+					recycle(slab, 0.75, down)
+				end)
+			end
 		end
-		task.delay(1.6, function()
-			for _, pt in parts do TweenService:Create(pt, TweenInfo.new(1.2), { Transparency = 1 }):Play() end
-		end)
-		for _, pt in parts do Debris:AddItem(pt, 3) end
-		-- flying rock
-		for i = 1, 8 do
-			local rock = quickPart({ Size = Vector3.new(1, 1, 1) * (0.6 + math.random() * 0.7), Material = Enum.Material.Slate,
-				Color = Color3.fromRGB(90, 78, 66), CastShadow = false, Anchored = false, CanCollide = false,
-				CFrame = CFrame.new(ground + Vector3.new(0, 1, 0)) * CFrame.Angles(math.random() * 6, math.random() * 6, 0) })
-			local ang = math.random() * math.pi * 2
-			rock.AssemblyLinearVelocity = Vector3.new(math.cos(ang) * 18, 30 + math.random() * 15, math.sin(ang) * 18)
-			Debris:AddItem(rock, 1.2)
-		end
+		chunks(ground, 9, 30, 1.3, STONE)
 		smokePuff(ground + Vector3.new(0, 1, 0), 22, Color3.fromRGB(150, 135, 115), 2)
 		sparks(ground + Vector3.new(0, 1.5, 0), 20, color, 24)
 		flash(ground + Vector3.new(0, 3, 0), color, 26, 0.4)
@@ -723,17 +724,16 @@ local function flurry(d)
 			local len = last and 15 or 12
 			local off = last and Vector3.zero or Vector3.new((math.random() - 0.5) * 2.4, (math.random() - 0.5) * 1.6, 0)
 			local cf = root.CFrame * CFrame.new(off + Vector3.new(0.6, 0.6, -2 - len / 2))
-			local w = last and 0.55 or 0.3
-			local streak = quickPart({ Size = Vector3.new(w, w, len), CFrame = cf, Color = Color3.new(1, 1, 1), Transparency = 0.05, CastShadow = false })
-			local glow = quickPart({ Size = Vector3.new(w * 3, w * 3, len), CFrame = cf, Color = color, Transparency = 0.5, CastShadow = false })
-			expandFade(streak, Vector3.new(0.05, 0.05, len * 1.15), last and 0.3 or 0.14)
-			expandFade(glow, Vector3.new(0.1, 0.1, len * 1.15), last and 0.35 or 0.16)
+			local w = last and 3.4 or 1.8
+			local a, b = (cf * CFrame.new(0, 0, len / 2)).Position, (cf * CFrame.new(0, 0, -len * 0.6)).Position
+			FxKit.strip("streak", a, b, Color3.new(1, 1, 1), w, last and 0.32 or 0.16)
+			FxKit.strip("streak", a, b, color, w * 1.8, last and 0.4 or 0.2, 0.2)
 			local tip = (root.CFrame * CFrame.new(off + Vector3.new(0.6, 0.6, -2 - len))).Position
 			sparks(tip, last and 16 or 4, color, last and 22 or 10)
 			if last then
-				local ring = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.2, 3, 3), Color = color, Transparency = 0.2, CastShadow = false,
-					CFrame = CFrame.lookAt(tip, tip + root.CFrame.LookVector) * CFrame.Angles(0, math.rad(90), 0) })
-				expandFade(ring, Vector3.new(0.05, 9, 9), 0.3)
+				local ring = FxKit.plate("shock", tip, 3, color, 0.1)
+				ring.CFrame = CFrame.lookAt(tip, tip + root.CFrame.LookVector) * CFrame.Angles(0, math.rad(-90), 0)
+				expandFade(ring, Vector3.new(0.05, 11, 11), 0.3)
 				flash(tip, color, 16, 0.3)
 				shake(tip, 0.35, 12)
 			end
@@ -753,12 +753,11 @@ local function fan(d)
 			local ang = math.rad(-30 + (i - 1) * 12)
 			local muzzle = root.CFrame * CFrame.new(1, 0.9, -3.2)
 			local dirCf = CFrame.lookAt(muzzle.Position, muzzle.Position + (root.CFrame * CFrame.Angles(0, -ang, 0)).LookVector)
-			local fl = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(1.4, 1.4, 1.4), CFrame = dirCf * CFrame.new(0, 0, -0.6),
-				Color = color, Transparency = 0.1, CastShadow = false })
-			expandFade(fl, Vector3.new(0.2, 0.2, 0.2), 0.08)
-			local cone = quickPart({ Size = Vector3.new(0.5, 0.5, 2.2), CFrame = dirCf * CFrame.new(0, 0, -1.6), Color = Color3.new(1, 1, 0.8),
-				Transparency = 0.1, CastShadow = false })
-			expandFade(cone, Vector3.new(0.05, 0.05, 3), 0.07)
+			local mouth = dirCf.Position
+			burst(mouth, 2, { Texture = Tex.fireball, LightEmission = 0.7, Brightness = 3, Size = sizes(1.6, 2.6), Lifetime = NumberRange.new(0.16, 0.24),
+				Speed = NumberRange.new(0, 2) })
+			burst(mouth, 1, { Texture = Tex.glow, Color = ColorSequence.new(color), LightEmission = 1, Size = sizes(3.4, 1), Lifetime = NumberRange.new(0.08), Speed = NumberRange.new(0) })
+			FxKit.strip("streak", mouth, (dirCf * CFrame.new(0, 0, -9)).Position, color, 1.3, 0.1)
 			smokePuff(muzzle.Position, 3, Color3.fromRGB(180, 175, 165), 0.6)
 			flash(muzzle.Position, color, 12, 0.08)
 		end)
@@ -782,13 +781,13 @@ local function soulHarvest(d)
 		if not root.Parent then return end
 		local ground = groundBelow(root.Position)
 		-- the ring closes inward: the pull
-		local ring = flatRing(ground + Vector3.new(0, 0.3, 0), 28, Color3.fromRGB(60, 170, 110), 0.78)
+		local ring = flatRing(ground + Vector3.new(0, 0.3, 0), 30, Color3.fromRGB(90, 230, 150), 0.1, "swirl")
 		TweenService:Create(ring, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
-			Size = Vector3.new(0.18, 3, 3), Transparency = 1,
+			Size = Vector3.new(0.05, 4, 4), Transparency = 0.7, CFrame = ring.CFrame * CFrame.Angles(2.6, 0, 0),
 		}):Play()
-		Debris:AddItem(ring, 0.4)
-		local shade = flatRing(ground + Vector3.new(0, 0.1, 0), 30, dark, 0.35)
-		expandFade(shade, Vector3.new(0.18, 30, 30), 0.8)
+		recycle(ring, 0.38)
+		mark("scorch", ground, 30, 0.5, 1, Color3.fromRGB(120, 255, 180), 0.1)
+		mark("rune", ground, 20, 0.35, 0.7, color, 0.25)
 		burst(ground + Vector3.new(0, 1.5, 0), 24, {
 			Texture = TEX_SMOKE, Color = ColorSequence.new(dark, Color3.fromRGB(10, 20, 15)),
 			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 2.5), NumberSequenceKeypoint.new(1, 1) }),
@@ -808,12 +807,20 @@ local function souls(d)
 	local color = Color3.fromRGB(140, 255, 180)
 	for i, p in pts do
 		if typeof(p) == "Vector3" then
-			local wisp = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.9, 0.9, 0.9), Color = color,
-				Transparency = 0.05, CastShadow = false, Position = p + Vector3.new(0, 2, 0) })
+			local wisp = quickPart({ Size = Vector3.new(0.9, 0.9, 0.9), Transparency = 1, CastShadow = false, Position = p + Vector3.new(0, 2, 0) })
+			-- a face in the mist
+			local face = Instance.new("ParticleEmitter")
+			face.Texture, face.Color = Tex.wisp, ColorSequence.new(color)
+			face.LightEmission, face.LightInfluence, face.Brightness = 1, 0, 2
+			face.Size, face.Lifetime, face.Speed = NumberSequence.new(2.6, 1.6), NumberRange.new(0.8), NumberRange.new(0)
+			face.Rate, face.LockedToPart = 0, true
+			face.Parent = wisp
+			face:Emit(1)
 			local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, 0.4, 0); a0.Parent = wisp
 			local a1 = Instance.new("Attachment"); a1.Position = Vector3.new(0, -0.4, 0); a1.Parent = wisp
 			local trail = Instance.new("Trail")
 			trail.Attachment0, trail.Attachment1 = a0, a1
+			trail.Texture, trail.TextureMode = Tex.streak, Enum.TextureMode.Stretch
 			trail.Color = ColorSequence.new(color, Color3.fromRGB(30, 90, 60))
 			trail.Transparency = NumberSequence.new(0.2, 1)
 			trail.Lifetime = 0.3
@@ -852,18 +859,19 @@ local function storm(d)
 	if not root then return end
 	local color = tintOf(d, Color3.fromRGB(140, 190, 255))
 	local center = root.Position + Vector3.new(0, 20, 0)
-	for i = 1, 9 do
-		local ang = i / 9 * math.pi * 2
-		local r = (i % 2 == 0) and 9 or 4
-		local cloud = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(4, 4, 4), Material = Enum.Material.SmoothPlastic,
-			Color = Color3.fromRGB(45, 48, 60), Transparency = 1, CastShadow = false,
-			Position = center + Vector3.new(math.cos(ang) * r, math.random() * 2, math.sin(ang) * r) })
-		local size = 9 + math.random() * 5
-		TweenService:Create(cloud, TweenInfo.new(0.35), { Size = Vector3.new(size, size * 0.55, size), Transparency = 0.35 }):Play()
-		task.delay(1.0 + (d.strikes or 6) * 0.16, function()
-			TweenService:Create(cloud, TweenInfo.new(0.6), { Transparency = 1 }):Play()
+	local stay = 1.4 + (d.strikes or 6) * 0.16
+	burst(center, 20, { Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(62, 66, 84), Color3.fromRGB(34, 36, 48)), LightInfluence = 0.3,
+		Size = sizes(5, 6.7), Lifetime = NumberRange.new(stay, stay + 0.5), Speed = NumberRange.new(10, 44), Drag = 3.5, SpreadAngle = Vector2.new(6, 180), EmissionDirection = Enum.NormalId.Front,
+		Transparency = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.6), NumberSequenceKeypoint.new(0.15, 0.05), NumberSequenceKeypoint.new(1, 0.3) }),
+		RotSpeed = NumberRange.new(-12, 12) })
+	-- light runs through the clouds
+	for i = 1, Perf.low() and 3 or 7 do
+		task.delay(0.25 + i * stay / 9, function()
+			local a = math.random() * 6.28
+			local p = center + Vector3.new(math.cos(a) * 9, math.random() * 2 - 1, math.sin(a) * 9)
+			FxKit.strip("bolt", p, center + Vector3.new(math.cos(a + 2) * 6, 0, math.sin(a + 2) * 6), color, 3, 0.2)
+			burst(p, 1, { Texture = Tex.glow, Color = ColorSequence.new(color), LightEmission = 1, Size = sizes(9, 9), Lifetime = NumberRange.new(0.14), Speed = NumberRange.new(0), Transparency = NumberSequence.new(0.45, 1) })
 		end)
-		Debris:AddItem(cloud, 1.8 + (d.strikes or 6) * 0.16)
 	end
 	-- the raised hands crackle
 	burst(root.Position + Vector3.new(0, 4, 0), 18, {
@@ -883,11 +891,10 @@ local function lightning(d)
 	bolt(ground + Vector3.new(math.random(-3, 3), 38, math.random(-3, 3)), ground, color, 0.5, 7, 3, 0.28)
 	local ring = flatRing(ground + Vector3.new(0, 0.25, 0), 2, Color3.new(1, 1, 1), 0.1)
 	expandFade(ring, Vector3.new(0.05, 11, 11), 0.3)
-	local scorch = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.08, 4.5, 4.5), Color = Color3.fromRGB(25, 25, 30),
-		Material = Enum.Material.SmoothPlastic, Transparency = 0.3, CastShadow = false,
-		CFrame = CFrame.new(ground + Vector3.new(0, 0.03, 0)) * CFrame.Angles(0, 0, math.rad(90)) })
-	task.delay(1, function() TweenService:Create(scorch, TweenInfo.new(1.2), { Transparency = 1 }):Play() end)
-	Debris:AddItem(scorch, 2.3)
+	mark("scorch", ground, 8, 1, 1.2)
+	mark("magma", ground, 7, 0.05, 0.55, color, 0)
+	burst(ground + Vector3.new(0, 1, 0), 1, { Texture = Tex.glow, Color = ColorSequence.new(color), LightEmission = 1, Size = sizes(8, 3), Lifetime = NumberRange.new(0.16), Speed = NumberRange.new(0) })
+	smokePuff(ground + Vector3.new(0, 0.8, 0), 4, Color3.fromRGB(110, 112, 125), 1)
 	sparks(ground + Vector3.new(0, 1, 0), 16, color, 20)
 	flash(ground + Vector3.new(0, 4, 0), color, 30, 0.25)
 	shake(ground, 0.35, 14)
@@ -899,28 +906,14 @@ local function meteorite(d)
 	if not cf then return end
 	local ground = groundBelow(cf.Position)
 	local color = Color3.fromRGB(255, 140, 60)
-	local start = ground + Vector3.new(math.random(-6, 6), 34, math.random(-6, 6))
-	local rock = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(2.2, 2.2, 2.2), Material = Enum.Material.Basalt,
-		Color = Color3.fromRGB(60, 40, 30), CastShadow = false, Position = start })
-	local core = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(2.6, 2.6, 2.6), Color = color, Transparency = 0.4,
-		CastShadow = false, Position = start })
-	local a0 = Instance.new("Attachment"); a0.Position = Vector3.new(0, 0.8, 0); a0.Parent = rock
-	local a1 = Instance.new("Attachment"); a1.Position = Vector3.new(0, -0.8, 0); a1.Parent = rock
-	local trail = Instance.new("Trail"); trail.Attachment0, trail.Attachment1 = a0, a1
-	trail.Color = ColorSequence.new(Color3.fromRGB(255, 220, 140), Color3.fromRGB(200, 60, 20))
-	trail.Transparency = NumberSequence.new(0.1, 1); trail.Lifetime = 0.25; trail.LightEmission = 1; trail.Parent = rock
-	local info = TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
-	TweenService:Create(rock, info, { Position = ground + Vector3.new(0, 1, 0) }):Play()
-	TweenService:Create(core, info, { Position = ground + Vector3.new(0, 1, 0) }):Play()
-	task.delay(0.3, function()
-		rock:Destroy(); core:Destroy()
-		local blast = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2), Color = color, Transparency = 0.35,
-			CastShadow = false, Position = ground + Vector3.new(0, 1, 0) })
-		expandFade(blast, Vector3.new(11, 11, 11), 0.35)
-		local ring = flatRing(ground + Vector3.new(0, 0.25, 0), 2, color, 0.2)
-		expandFade(ring, Vector3.new(0.05, 17, 17), 0.4)
-		sparks(ground + Vector3.new(0, 1, 0), 14, color, 18)
-		smokePuff(ground + Vector3.new(0, 1, 0), 10, Color3.fromRGB(90, 75, 65), 1.4)
+	lavaFall(ground + Vector3.new(math.random(-6, 6), 34, math.random(-6, 6)), ground + Vector3.new(0, 1, 0), 3, 0.3, function()
+		boom(ground + Vector3.new(0, 1.5, 0), 5.5, color, true)
+		expandFade(flatRing(ground + Vector3.new(0, 0.25, 0), 2, Color3.fromRGB(255, 190, 120), 0.2), Vector3.new(0.05, 17, 17), 0.4)
+		mark("scorch", ground, 12, 1.4, 1.4)
+		mark("magma", ground, 9, 0.4, 1.4)
+		chunks(ground, 5, 22, 0.9, { Material = Enum.Material.Basalt, Color = Color3.fromRGB(62, 50, 45) })
+		embers(ground + Vector3.new(0, 1, 0), 12, 32)
+		smokePuff(ground + Vector3.new(0, 1, 0), 5, Color3.fromRGB(80, 68, 60), 1.4)
 		flash(ground + Vector3.new(0, 3, 0), color, 18, 0.3)
 		shake(ground, 0.45, 14)
 	end)
@@ -971,19 +964,17 @@ local function lastStand(d)
 	local at = (root and root.Position) or (d.cframe and d.cframe.Position)
 	if not at then return end
 	local gold = d.phoenix and Color3.fromRGB(255, 120, 40) or Color3.fromRGB(255, 215, 120)
+	local foot = groundBelow(at)
 	if d.phoenix then
-		for i = 1, 10 do
-			local a = i / 10 * math.pi * 2
-			local p = quickPart({ Size = Vector3.new(0.5, 2.4, 0.5), Color = i % 2 == 0 and Color3.fromRGB(255, 220, 90) or gold,
-				CastShadow = false, CFrame = CFrame.new(at + Vector3.new(math.cos(a) * 2.5, -1.5, math.sin(a) * 2.5)) })
-			TweenService:Create(p, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-				{ CFrame = p.CFrame + Vector3.new(math.cos(a) * 1.5, 7, math.sin(a) * 1.5), Transparency = 1, Size = Vector3.new(0.1, 3.4, 0.1) }):Play()
-			Debris:AddItem(p, 0.8)
-		end
+		burst(foot + Vector3.new(0, 1.5, 0), 22, { Texture = TEX_FIRE, LightEmission = 1, Brightness = 2, Size = sizes(3.2, 1.4), Lifetime = NumberRange.new(0.6, 1.1),
+			Speed = NumberRange.new(4, 12), Acceleration = Vector3.new(0, 10, 0), Drag = 1.5, SpreadAngle = Vector2.new(60, 60), EmissionDirection = Enum.NormalId.Top })
+		embers(at, 24, 30)
+		mark("magma", foot, 16, 0.4, 1.2)
+	else
+		FxKit.strip("streak", foot, foot + Vector3.new(0, 26, 0), gold, 8, 0.8)
+		mark("rune", foot, 16, 0.5, 0.9, gold, 0.1)
 	end
-	local ball = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3), Color = gold, Transparency = 0.3,
-		CastShadow = false, Position = at })
-	expandFade(ball, Vector3.new(14, 14, 14), 0.5)
+	boom(at, 7, gold, d.phoenix)
 	local ring = flatRing(groundBelow(at) + Vector3.new(0, 0.3, 0), 3, gold, 0.2)
 	expandFade(ring, Vector3.new(0.05, 22, 22), 0.5)
 	sparks(at, 26, gold, 14)
@@ -997,12 +988,8 @@ local function levelUp(d)
 	if not at then return end
 	local gold = Color3.fromRGB(255, 215, 120)
 	local foot = groundBelow(at)
-	local column = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(14, 3.2, 3.2),
-		CFrame = CFrame.new(foot + Vector3.new(0, 7, 0)) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = gold, Transparency = 0.55, CastShadow = false })
-	TweenService:Create(column, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(18, 0.2, 0.2), Transparency = 1, CFrame = column.CFrame + Vector3.new(0, 3, 0) }):Play()
-	Debris:AddItem(column, 0.8)
+	FxKit.strip("streak", foot, foot + Vector3.new(0, 18, 0), gold, 6, 0.8)
+	mark("rune", foot, 10, 0.3, 0.7, gold, 0.1)
 	local ring = flatRing(foot + Vector3.new(0, 0.3, 0), 2, gold, 0.15)
 	expandFade(ring, Vector3.new(0.05, 12, 12), 0.6)
 	for i = 1, 8 do
@@ -1020,7 +1007,7 @@ end
 -- particles on an enemy while a status lasts
 local STATUS_LOOK = {
 	bleed = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 70, 80), c1 = Color3.fromRGB(120, 0, 10), rate = 14, accel = Vector3.new(0, -30, 0), size = 0.35, speed = 3 },
-	burn = { tex = TEX_FIRE, c0 = Color3.fromRGB(255, 220, 120), c1 = Color3.fromRGB(255, 90, 30), rate = 30, accel = Vector3.new(0, 8, 0), size = 1.6, speed = 2, light = true },
+	burn = { tex = TEX_FIRE, c0 = Color3.new(1, 1, 1), c1 = Color3.fromRGB(255, 190, 150), rate = 22, accel = Vector3.new(0, 8, 0), size = 1.6, speed = 2, light = true },
 	chill = { tex = TEX_SPARK, c0 = Color3.fromRGB(230, 250, 255), c1 = Color3.fromRGB(120, 200, 255), rate = 16, accel = Vector3.new(0, -4, 0), size = 0.5, speed = 1.5 },
 	hobble = { tex = TEX_SPARK, c0 = Color3.fromRGB(190, 255, 200), c1 = Color3.fromRGB(80, 180, 100), rate = 8, accel = Vector3.new(0, -6, 0), size = 0.4, speed = 1 },
 	poison = { tex = TEX_SMOKE, c0 = Color3.fromRGB(190, 235, 90), c1 = Color3.fromRGB(70, 130, 30), rate = 10, accel = Vector3.new(0, 4, 0), size = 0.9, speed = 1.5 },
@@ -1100,6 +1087,7 @@ local function status(d)
 	pe.SpreadAngle = Vector2.new(180, 180)
 	pe.Acceleration = look.accel
 	pe.Shape = Enum.ParticleEmitterShape.Box
+	FxKit.dress(pe)
 	pe.Parent = root
 	local light: PointLight? = nil
 	if look.light and not Perf.low() then
@@ -1120,21 +1108,7 @@ local function chainBolt(d)
 	local color = Color3.fromRGB(150, 210, 255)
 	for i = 1, #pts - 1 do
 		local a, b = pts[i] + Vector3.new(0, 1.5, 0), pts[i + 1] + Vector3.new(0, 1.5, 0)
-		local prev = a
-		local segs = 4
-		for s = 1, segs do
-			local p = a:Lerp(b, s / segs)
-			if s < segs then p += Vector3.new(math.random() - 0.5, math.random() - 0.5, math.random() - 0.5) * 2 end
-			local len = (p - prev).Magnitude
-			if len > 0.05 then
-				local seg = quickPart({ Size = Vector3.new(0.22, 0.22, len), CFrame = CFrame.lookAt(prev, p) * CFrame.new(0, 0, -len / 2),
-					Color = Color3.new(1, 1, 1), Transparency = 0.05, CastShadow = false })
-				local glow = quickPart({ Size = Vector3.new(0.6, 0.6, len), CFrame = seg.CFrame, Color = color, Transparency = 0.5, CastShadow = false })
-				expandFade(seg, Vector3.new(0.05, 0.05, len), 0.22)
-				expandFade(glow, Vector3.new(0.1, 0.1, len), 0.25)
-			end
-			prev = p
-		end
+		bolt(a, b, color, 0.3, 4, 2, 0.24)
 		burst(b, 6, {
 			Texture = TEX_SPARK, Color = ColorSequence.new(Color3.new(1, 1, 1), color), LightEmission = 1,
 			Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0.4), NumberSequenceKeypoint.new(1, 0) }),
@@ -1151,12 +1125,16 @@ local function cleave(d)
 	local range = d.range or 9
 	local ground = groundBelow(cf.Position)
 	local color = Color3.fromRGB(255, 150, 90)
-	local wave = quickPart({ Size = Vector3.new(range * 1.6, 0.25, 1.2), Color = color, Transparency = 0.2, CastShadow = false,
-		CFrame = CFrame.new(ground + Vector3.new(0, 0.3, 0)) * cf.Rotation * CFrame.new(0, 0, -2) })
+	local w = range * 1.5
+	local flatLook = Vector3.new(cf.LookVector.X, 0, cf.LookVector.Z)
+	local aim = CFrame.lookAt(ground, ground + (flatLook.Magnitude > 0.01 and flatLook or Vector3.zAxis))
+	local wave = FxKit.plate("slash", ground, w, color, 0)
+	wave.CFrame = aim * CFrame.new(0, 0.5, -range * 0.2) * SLASH_FLAT
 	TweenService:Create(wave, TweenInfo.new(0.3, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		CFrame = wave.CFrame * CFrame.new(0, 0, -range * 0.8), Size = Vector3.new(range * 2.2, 0.1, 0.4), Transparency = 1,
+		CFrame = aim * CFrame.new(0, 0.5, -range * 0.9) * SLASH_FLAT, Size = Vector3.new(0.05, w * 1.5, w * 1.5), Transparency = 1,
 	}):Play()
-	Debris:AddItem(wave, 0.35)
+	recycle(wave, 0.35)
+	mark("cracks", ground + aim.LookVector * range * 0.6, range * 0.9, 0.7, 0.8)
 	burst(ground + cf.LookVector * range * 0.5 + Vector3.new(0, 0.5, 0), 12, {
 		Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(140, 125, 110)),
 		Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 1.2), NumberSequenceKeypoint.new(1, 3.5) }),
@@ -1169,13 +1147,9 @@ end
 local function explosion(d)
 	local cf = d.cframe
 	if not cf then return end
-	local blast = quickPart({
-		Shape = Enum.PartType.Ball,
-		Size = Vector3.new(2, 2, 2),
-		CFrame = cf,
-		Color = Color3.fromRGB(255, 120, 60), Transparency = 0.2,
-	})
-	expandFade(blast, Vector3.new(14, 14, 14), 0.35)
+	boom(cf.Position, 7, Color3.fromRGB(255, 120, 60), true)
+	embers(cf.Position, 10, 28)
+	mark("scorch", groundBelow(cf.Position), 11, 1, 1.2)
 end
 
 -- ===== boss moves =====
@@ -1199,28 +1173,23 @@ end
 local function slamImpact(d)
 	local cf, r = d.cframe, d.radius or 16
 	if not cf then return end
-	local ring = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.5, r * 0.6, r * 0.6),
-		CFrame = cf * CFrame.new(0, 0.3, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = Color3.fromRGB(255, 190, 120), Transparency = 0.15, CastShadow = false })
-	expandFade(ring, Vector3.new(0.5, r * 2.3, r * 2.3), 0.45)
-	-- dust kicked up around the rim
-	for i = 1, 10 do
-		local a = i / 10 * math.pi * 2
-		local puff = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(3, 3, 3),
-			Position = cf.Position + Vector3.new(math.cos(a) * r * 0.8, 1, math.sin(a) * r * 0.8),
-			Color = Color3.fromRGB(110, 96, 84), Material = Enum.Material.SmoothPlastic, Transparency = 0.3,
-			CastShadow = false })
-		expandFade(puff, Vector3.new(9, 6, 9), 0.7)
-	end
+	local ground = cf.Position
+	expandFade(flatRing(ground + Vector3.new(0, 0.3, 0), r * 0.6, Color3.fromRGB(255, 205, 150), 0.05), Vector3.new(0.05, r * 2.3, r * 2.3), 0.45)
+	mark("cracks", ground, r * 1.9, 1.4, 1.2)
+	chunks(ground, 8, 28, 1.5, STONE)
+	burst(ground + Vector3.new(0, 1, 0), 16, { Texture = TEX_SMOKE, Color = ColorSequence.new(Color3.fromRGB(150, 134, 116)), LightInfluence = 0.8,
+		Size = sizes(2.5, 6), Transparency = NumberSequence.new(0.25, 0.8), Lifetime = NumberRange.new(0.7, 1.2), Speed = NumberRange.new(r * 1.6, r * 2.6),
+		Drag = 2.5, SpreadAngle = Vector2.new(8, 180), EmissionDirection = Enum.NormalId.Front })
 	shake(cf.Position, 1, r)
 end
 
 local function bossEnrage(d)
 	local cf = d.cframe
 	if not cf then return end
-	local burst = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(4, 4, 4), CFrame = cf,
-		Color = Color3.fromRGB(255, 70, 40), Transparency = 0.2, CastShadow = false })
-	expandFade(burst, Vector3.new(34, 34, 34), 0.6)
+	local red = Color3.fromRGB(255, 70, 40)
+	boom(cf.Position, 14, red)
+	expandFade(flatRing(groundBelow(cf.Position) + Vector3.new(0, 0.3, 0), 4, red, 0), Vector3.new(0.05, 46, 46), 0.6)
+	embers(cf.Position, 30, 45)
 	shake(cf.Position, 0.6, 30)
 end
 
@@ -1270,9 +1239,8 @@ local function blink(d)
 	local cf = d.cframe
 	if not cf then return end
 	local color = d.color or Color3.fromRGB(160, 120, 255)
-	local core = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(2, 2, 2),
-		CFrame = cf * CFrame.new(0, 2.5, 0), Color = color, Transparency = 0.3, CastShadow = false })
-	expandFade(core, Vector3.new(7, 7, 7), 0.35)
+	smokePuff(cf.Position + Vector3.new(0, 2.5, 0), 8, color:Lerp(Color3.new(), 0.6), 1.8)
+	mark("swirl", groundBelow(cf.Position), 9, 0.05, 0.5, color, 0.1)
 	for i = 1, 8 do
 		local a = i / 8 * math.pi * 2
 		local mote = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(0.7, 0.7, 0.7),
@@ -1290,29 +1258,19 @@ local function summon(d)
 	local cf = d.cframe
 	if not cf then return end
 	local color = d.color or Color3.fromRGB(120, 255, 160)
-	local ring = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.15, 1, 1),
-		CFrame = cf * CFrame.new(0, 0.12, 0) * CFrame.Angles(0, 0, math.rad(90)),
-		Color = color, Transparency = 0.3, CastShadow = false })
-	TweenService:Create(ring, TweenInfo.new(0.5, Enum.EasingStyle.Back, Enum.EasingDirection.Out),
-		{ Size = Vector3.new(0.15, 6, 6) }):Play()
-	task.delay(0.5, function()
-		if ring.Parent then expandFade(ring, Vector3.new(0.15, 7, 7), 0.5) end
-	end)
-	local column = quickPart({ Size = Vector3.new(1.5, 0.5, 1.5), CFrame = cf * CFrame.new(0, 0.25, 0),
-		Color = color, Transparency = 0.4, CastShadow = false })
-	TweenService:Create(column, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		Size = Vector3.new(0.3, 12, 0.3), CFrame = cf * CFrame.new(0, 6, 0), Transparency = 1,
-	}):Play()
-	Debris:AddItem(column, 0.75)
+	local g = cf.Position
+	mark("rune", g, 8, 0.6, 0.5, color, 0)
+	FxKit.strip("streak", g, g + Vector3.new(0, 12, 0), color, 4, 0.7)
+	smokePuff(g + Vector3.new(0, 0.8, 0), 4, color:Lerp(Color3.new(), 0.55), 1)
 end
 
 -- a boulder drops out of the dark onto its marked ring
 local function rockFall(d)
 	local cf, r = d.cframe, d.radius or 7
 	if not cf then return end
-	local rock = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(r * 0.8, r * 0.7, r * 0.8),
-		CFrame = cf * CFrame.new(0, 40, 0), Color = Color3.fromRGB(96, 88, 82),
-		Material = Enum.Material.Slate, CastShadow = true })
+	local rock: BasePart = FxKit.shape("Rock", Vector3.new(r * 0.85, r * 0.75, r * 0.8), STONE)
+		or quickPart({ Size = Vector3.one * r * 0.75, Material = Enum.Material.Slate, Color = STONE.Color })
+	rock.CFrame = cf * CFrame.new(0, 40, 0) * CFrame.Angles(0, math.random() * 6, 0)
 	TweenService:Create(rock, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.In),
 		{ CFrame = cf * CFrame.new(0, r * 0.3, 0) }):Play()
 	task.delay(0.22, function()
@@ -1336,19 +1294,26 @@ local function pulse(d)
 	expandFade(ring, Vector3.new(0.05, r * 2, r * 2), 0.35)
 	local ring2 = flatRing(ground + Vector3.new(0, 0.3, 0), 1.5, Color3.new(1, 1, 1), 0.3)
 	expandFade(ring2, Vector3.new(0.05, r * 1.3, r * 1.3), 0.25)
-	local orb = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.new(1.5, 1.5, 1.5),
-		CFrame = cf * CFrame.new(0, 1, -1.5), Color = col, Material = Enum.Material.Neon, Transparency = 0.1, CastShadow = false })
-	expandFade(orb, Vector3.new(6, 6, 6), 0.25)
-	if Perf.low() then return end
-	local light = Instance.new("PointLight")
-	light.Color = col; light.Range = r; light.Brightness = 3; light.Parent = orb
+	local hands = (cf * CFrame.new(0, 1, -1.5)).Position
+	burst(hands, 1, { Texture = Tex.glow, Color = ColorSequence.new(col), LightEmission = 1, Size = sizes(2, 7), Lifetime = NumberRange.new(0.22), Speed = NumberRange.new(0), Transparency = NumberSequence.new(0, 1) })
+	if d.flavour == "fire" then
+		burst(ground + Vector3.new(0, 1, 0), 8, { Texture = TEX_FIRE, LightEmission = 1, Size = sizes(2, 1), Lifetime = NumberRange.new(0.3, 0.5), Speed = NumberRange.new(r * 2, r * 3), Drag = 2, SpreadAngle = Vector2.new(4, 180), EmissionDirection = Enum.NormalId.Front })
+	elseif d.flavour == "frost" then
+		mark("frost", ground, r * 1.7, 0.35, 0.6, nil, 0.25)
+	elseif d.flavour == "storm" then
+		for i = 1, 3 do
+			local a = i * 2.1 + math.random()
+			FxKit.strip("bolt", hands, ground + Vector3.new(math.cos(a) * r, 0.5, math.sin(a) * r), col, 2.4, 0.18)
+		end
+	end
+	flash(hands, col, r, 0.3)
 end
 
 -- what the heroes' paths do, in one module of their own
 local pathFx = require(script.Parent.PathEffects)({
 	quickPart = quickPart, expandFade = expandFade, flatRing = flatRing, burst = burst, sparks = sparks,
 	smokePuff = smokePuff, bolt = bolt, flash = flash, shake = shake, groundBelow = groundBelow, traps = {},
-	onFrame = onFrame, recycle = recycle,
+	onFrame = onFrame, recycle = recycle, mark = mark, boom = boom, chunks = chunks, embers = embers, slashFlat = SLASH_FLAT,
 	playAbility = function(char: Model, name: string)
 		if ctx and ctx.playAbilityFor then ctx.playAbilityFor(char, name) end
 	end,
@@ -1357,7 +1322,7 @@ local pathFx = require(script.Parent.PathEffects)({
 -- and what the Arsenal's auras do, in another
 local auraFx = require(script.Parent.AuraEffects)({
 	quickPart = quickPart, expandFade = expandFade, flatRing = flatRing, burst = burst, bolt = bolt, flash = flash,
-	groundBelow = groundBelow, onFrame = onFrame, recycle = recycle,
+	groundBelow = groundBelow, onFrame = onFrame, recycle = recycle, slashFlat = SLASH_FLAT,
 })
 
 local handlers: { [string]: (any) -> () } = {

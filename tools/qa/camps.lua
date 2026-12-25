@@ -24,6 +24,7 @@ local TUNE = Camps.TUNE
 
 local errors, seen = {}, {}
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind ~= Enum.MessageType.MessageError and kind ~= Enum.MessageType.MessageWarning then return end
 	local key = msg:sub(1, 200)
 	if not seen[key] then seen[key] = true; table.insert(errors, (kind == Enum.MessageType.MessageError and "E: " or "W: ") .. key) end

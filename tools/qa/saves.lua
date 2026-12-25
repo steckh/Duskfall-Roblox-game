@@ -14,6 +14,7 @@ local function check(name: string, ok: any, got: any?)
 	log((ok and "ok    " or "WRONG ") .. name .. ((not ok and got ~= nil) and ("  got " .. tostring(got)) or ""))
 end
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind == Enum.MessageType.MessageError and not msg:find("TexturePack") then bad += 1 log("ERROR " .. msg:sub(1, 220)) end
 end)
 

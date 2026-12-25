@@ -21,6 +21,7 @@ local FLAT = Vector3.new(1, 0, 1)
 
 local errors, seen = {}, {}
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind ~= Enum.MessageType.MessageError and kind ~= Enum.MessageType.MessageWarning then return end
 	local key = msg:sub(1, 200)
 	if not seen[key] then seen[key] = true; table.insert(errors, (kind == Enum.MessageType.MessageError and "E: " or "W: ") .. key) end
@@ -279,6 +280,7 @@ local function stands(id: string, floor: number)
 	local whole, weak = nil, nil
 	for _, e in foesOf(room) do
 		if e:GetAttribute("Elite") or e:GetAttribute("Buried") then continue end
+		if (require(game.ReplicatedStorage.Shared.Enemies) :: any)[e:GetAttribute("EnemyId")].Trick then continue end -- (a shell of ice, the ground over a digger: some shrug it off)
 		if not whole then whole = e elseif not weak then weak = e end
 	end
 	if not whole then error("no ordinary foe") end
@@ -296,7 +298,18 @@ local function stands(id: string, floor: number)
 	task.wait(0.5)
 	setOff()
 	-- (rock falls near a hero, not always on them; the rest strike the first time)
-	untilTrue(18, function() return #hits > 0 end)
+	-- (the foes share the spot and may shove the hero off it: back they go)
+	untilTrue(18, function()
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		if id ~= "ceiling" and root and ((root.Position - at) * FLAT).Magnitude > 2 then tp(at + Vector3.new(0, 3, 0)) end
+		return #hits > 0
+	end)
+	if #hits == 0 then
+		local root = p.Character and p.Character:FindFirstChild("HumanoidRootPart")
+		log(("     nothing struck: paused %s, clock %s, frozen %s, choosing %s, downed %s, room cleared %s, live %s, hero %s from it, floor %s"):format(tostring(h.paused), tostring(h.clock),
+			tostring(ES:IsOwnerFrozen(h.runId)), tostring(st.PendingOffer ~= nil), tostring(st.Downed), tostring(room.cleared), tostring(HZ:Active(p) == h),
+			root and tostring(root.Position - at) or "gone", tostring(st.Floor)))
+	end
 	local full = TUNE[id].Hero
 	check(#hits > 0 and math.abs(hits[1].share - full) < 0.01 and hits[1].by == Rules.SLAYER[id],
 		("%s: a hero who stands there loses %.0f%% (%s; %.0f%% wanted)"):format(id, hits[1] and hits[1].share * 100 or 0, tostring(hits[1] and hits[1].by), full * 100))

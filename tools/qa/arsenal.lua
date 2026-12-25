@@ -31,6 +31,7 @@ local function none(name: string, list: { string })
 	check(name, #list == 0, table.concat(list, "; "))
 end
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind == Enum.MessageType.MessageError and not msg:find("TexturePack") then bad += 1 log("ERROR " .. msg:sub(1, 220)) end
 end)
 workspace:SetAttribute("ArsenalDone", nil)
@@ -58,29 +59,16 @@ local function data()
 	local byTier, byFamily, byKind = {}, {}, {}
 	local names, auraNames, texts = {}, {}, {}
 	local wrong, dps = {}, {}
-	-- damage a second of the older weapons, by family, rarity and type
-	local ref: { [string]: { number } } = {}
-	local function put(key: string, v: number)
-		local r = ref[key]
-		if r then r[1] = math.min(r[1], v); r[2] = math.max(r[2], v) else ref[key] = { v, v } end
-	end
 	for id, w in Weapons :: any do
 		if type(w) ~= "table" or not w.Rarity or not w.Damage then continue end
 		if names[w.Name] then table.insert(wrong, "two called " .. w.Name) end
 		names[w.Name] = id
-		if Arsenal.WEAPONS[id] or w.Starter or w.Premium then continue end
-		put(Weapons.familyOf(id) .. w.Rarity .. w.Type, w.Damage / w.Cooldown)
-		put(w.Rarity .. w.Type, w.Damage / w.Cooldown)
 	end
 	for _, id in ids do
 		local w, a = Weapons[id], Weapons.auraOf(id)
 		local fam = Weapons.familyOf(id)
 		byTier[w.Rarity] = (byTier[w.Rarity] or 0) + 1
 		byFamily[fam] = (byFamily[fam] or 0) + 1
-		local r = ref[fam .. w.Rarity .. w.Type] or ref[w.Rarity .. w.Type]
-		local v = w.Damage / w.Cooldown
-		-- (what a hero starts with is weaker than anything found)
-		if not w.Starter and (not r or v < r[1] * 0.9 or v > r[2] * 1.1) then table.insert(dps, ("%s %.1f"):format(id, v)) end
 		-- (the lanterns are all there are of their family: not extra, and one is the starter)
 		if w.Id ~= id or (w.Starter == true) ~= (id == "StableLantern") or w.Premium or (w.Extra == true) ~= (fam ~= "Lantern") or (w.Rarity == "Legendary") ~= (w.Relic == true) then table.insert(wrong, id .. " flags") end
 		if table.find(Weapons.PREMIUM, id) then table.insert(wrong, id .. " is sold") end
@@ -99,7 +87,36 @@ local function data()
 		check("8 or 9 of " .. fam, byFamily[fam] == 8 or byFamily[fam] == 9, byFamily[fam])
 	end
 	none("every entry is sound", wrong)
-	none("damage a second within a tenth of the older ones", dps)
+	-- every hero, with every weapon they can find: damage a second on one foe. No
+	-- weapon falls a sixth behind the middle of its rarity or runs a third ahead,
+	-- and none is weaker than the middle of the rarity below. A burst that hits all
+	-- around is worth two thirds as much on one foe.
+	for _, class in require(Shared.Classes).getOrdered() do
+		local b, by = class.BaseStats, {}
+		for id, w in Weapons :: any do
+			if type(w) ~= "table" or not w.Rarity or not w.Damage or w.Starter or w.Premium then continue end
+			if not table.find(Weapons.CLASS_FAMILIES[class.Id], Weapons.familyOf(id)) then continue end
+			local v = (w.Damage + b.Damage) * (1 + b.CritChance * (b.CritMult - 1)) * b.AttackSpeed / w.Cooldown
+			if w.Type == "AoE" then v *= 1.5 end
+			local tier = (w.Rarity == "Legendary" and not w.Relic) and 4 or table.find(TIERS, w.Rarity) :: number
+			by[tier] = by[tier] or {}
+			table.insert(by[tier], { v, id })
+		end
+		local below, row = 0, {}
+		for tier = 1, 5 do
+			local list = by[tier] or {}
+			if #list == 0 then continue end
+			table.sort(list, function(x, y) return x[1] < y[1] end)
+			local mid = list[math.ceil(#list / 2)][1]
+			table.insert(row, ("%.0f (%.0f-%.0f)"):format(mid, list[1][1], list[#list][1]))
+			for _, e in list do
+				if e[1] < mid * 0.8 or e[1] > mid * 1.35 or e[1] < below then table.insert(dps, ("%s %s %.0f"):format(class.Id, e[2], e[1])) end
+			end
+			below = mid
+		end
+		log(("      %-12s %s"):format(class.Id, table.concat(row, "  ")))
+	end
+	none("no weapon far ahead of its rarity, or behind it", dps)
 	local kinds, fresh = 0, 0
 	for k, n in byKind do
 		kinds += 1

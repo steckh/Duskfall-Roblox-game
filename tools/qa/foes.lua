@@ -40,6 +40,7 @@ end
 -- errors and warnings of the foes' own code while this runs
 local errors = {}
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
+	if msg:find("ContentId", 1, true) then return end -- (pictures of the tester's own avatar)
 	if kind ~= Enum.MessageType.MessageError and kind ~= Enum.MessageType.MessageWarning then return end
 	if msg:find("FoePowers") or msg:find("EnemyMoves") or msg:find("EnemyService") or msg:find("RoomController") then
 		errors[msg:sub(1, 200)] = true

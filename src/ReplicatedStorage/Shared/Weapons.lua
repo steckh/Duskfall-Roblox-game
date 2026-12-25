@@ -42,14 +42,14 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Greataxe = {
 		Id = "Greataxe", Name = "Greataxe", Type = "Melee",
-		Damage = 32, Range = 10, Cooldown = 0.95, Knockback = 55,
+		Damage = 38, Range = 10, Cooldown = 0.95, Knockback = 55,
 		ConeAngle = 75, Rarity = "Uncommon",
 		Color = Color3.fromRGB(120, 90, 60),
 		Description = "Slow, heavy, devastating. Big knockback.",
 	},
 	Daggers = {
 		Id = "Daggers", Name = "Twin Daggers", Type = "Melee",
-		Damage = 8, Range = 7, Cooldown = 0.22, Knockback = 10,
+		Damage = 7, Range = 7, Cooldown = 0.22, Knockback = 10,
 		ConeAngle = 45, Rarity = "Uncommon",
 		Color = Color3.fromRGB(150, 200, 200),
 		Description = "Blink-fast strikes. Built for crit builds.",
@@ -63,14 +63,14 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Staff = {
 		Id = "Staff", Name = "Arcane Staff", Type = "Ranged",
-		Damage = 22, Range = 80, Cooldown = 0.8, Knockback = 20,
+		Damage = 32, Range = 80, Cooldown = 0.8, Knockback = 20,
 		ProjectileSpeed = 70, Pierce = 0, Rarity = "Rare",
 		Color = Color3.fromRGB(150, 110, 255),
 		Description = "Slow, hard-hitting bolts of pure mana.",
 	},
 	FrostNova = {
 		Id = "FrostNova", Name = "Frostbrand", Type = "AoE",
-		Damage = 18, Range = 16, Cooldown = 1.1, Knockback = 30,
+		Damage = 38, Range = 16, Cooldown = 1.1, Knockback = 30,
 		Rarity = "Epic",
 		Color = Color3.fromRGB(120, 220, 255),
 		Description = "Bursts frost around you, hitting everything close.",
@@ -86,21 +86,21 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Warhammer = {
 		Id = "Warhammer", Name = "Warhammer", Type = "Melee",
-		Damage = 46, Range = 9, Cooldown = 1.25, Knockback = 80,
+		Damage = 62, Range = 9, Cooldown = 1.25, Knockback = 80,
 		ConeAngle = 65, Rarity = "Rare",
 		Color = Color3.fromRGB(140, 120, 110),
 		Description = "Crushing overhead blows with massive knockback.",
 	},
 	Scythe = {
 		Id = "Scythe", Name = "Reaper's Scythe", Type = "Melee",
-		Damage = 26, Range = 11, Cooldown = 0.7, Knockback = 30,
+		Damage = 29, Range = 11, Cooldown = 0.7, Knockback = 30,
 		ConeAngle = 110, Rarity = "Epic",
 		Color = Color3.fromRGB(90, 90, 110),
 		Description = "Sweeps a huge 220-degree arc. Cleaves crowds.",
 	},
 	Crossbow = {
 		Id = "Crossbow", Name = "Heavy Crossbow", Type = "Ranged",
-		Damage = 34, Range = 100, Cooldown = 1.1, Knockback = 30,
+		Damage = 43, Range = 100, Cooldown = 1.1, Knockback = 30,
 		ProjectileSpeed = 160, Pierce = 2, Rarity = "Rare",
 		Color = Color3.fromRGB(150, 130, 90),
 		Description = "Slow, punishing bolts that punch through two foes.",
@@ -121,14 +121,14 @@ local Weapons: { [string]: Weapon } = {
 	},
 	StormCaller = {
 		Id = "StormCaller", Name = "Storm Caller", Type = "AoE",
-		Damage = 30, Range = 20, Cooldown = 1.3, Knockback = 40,
+		Damage = 50, Range = 20, Cooldown = 1.3, Knockback = 40,
 		Rarity = "Legendary",
 		Color = Color3.fromRGB(255, 240, 120),
 		Description = "Calls down a ring of lightning around you.",
 	},
 	Earthshaker = {
 		Id = "Earthshaker", Name = "Earthshaker", Type = "AoE",
-		Damage = 40, Range = 18, Cooldown = 1.6, Knockback = 70,
+		Damage = 61, Range = 18, Cooldown = 1.6, Knockback = 70,
 		Rarity = "Legendary",
 		Color = Color3.fromRGB(170, 120, 70),
 		Description = "Slams the ground, erupting stone in a wide blast.",
@@ -144,28 +144,28 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Flail = {
 		Id = "Flail", Name = "Spiked Flail", Type = "Melee",
-		Damage = 28, Range = 11, Cooldown = 0.8, Knockback = 60,
+		Damage = 38, Range = 11, Cooldown = 0.8, Knockback = 60,
 		ConeAngle = 90, Rarity = "Rare",
 		Color = Color3.fromRGB(120, 110, 120),
 		Description = "A whirling spiked ball that batters wide groups.",
 	},
 	Claymore = {
 		Id = "Claymore", Name = "Claymore", Type = "Melee",
-		Damage = 38, Range = 12, Cooldown = 0.85, Knockback = 50,
+		Damage = 46, Range = 12, Cooldown = 0.85, Knockback = 50,
 		ConeAngle = 70, Rarity = "Epic",
 		Color = Color3.fromRGB(200, 200, 215),
 		Description = "An enormous two-handed sword with great reach.",
 	},
 	Boomerang = {
 		Id = "Boomerang", Name = "Razor Boomerang", Type = "Ranged",
-		Damage = 22, Range = 65, Cooldown = 0.7, Knockback = 20,
+		Damage = 30, Range = 65, Cooldown = 0.7, Knockback = 20,
 		ProjectileSpeed = 90, Pierce = 3, Rarity = "Rare",
 		Color = Color3.fromRGB(150, 220, 120),
 		Description = "Slices through several enemies on its path.",
 	},
 	HandCannon = {
 		Id = "HandCannon", Name = "Hand Cannon", Type = "Ranged",
-		Damage = 54, Range = 80, Cooldown = 1.3, Knockback = 50,
+		Damage = 62, Range = 80, Cooldown = 1.3, Knockback = 50,
 		ProjectileSpeed = 150, Pierce = 1, Rarity = "Epic",
 		Color = Color3.fromRGB(120, 110, 100),
 		Description = "One huge, slow, devastating slug.",
@@ -179,14 +179,14 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Inferno = {
 		Id = "Inferno", Name = "Inferno Totem", Type = "AoE",
-		Damage = 34, Range = 19, Cooldown = 1.4, Knockback = 30,
+		Damage = 52, Range = 19, Cooldown = 1.4, Knockback = 30,
 		Rarity = "Epic",
 		Color = Color3.fromRGB(255, 110, 40),
 		Description = "Erupts a roaring ring of fire around you.",
 	},
 	VoidPulse = {
 		Id = "VoidPulse", Name = "Void Pulse", Type = "AoE",
-		Damage = 46, Range = 22, Cooldown = 1.7, Knockback = 60,
+		Damage = 68, Range = 22, Cooldown = 1.7, Knockback = 60,
 		Rarity = "Legendary",
 		Color = Color3.fromRGB(150, 60, 200),
 		Description = "A collapsing wave of dark energy that crushes all near.",
@@ -268,7 +268,7 @@ local Weapons: { [string]: Weapon } = {
 	-- ===== more to find: extra picks for the classes with few weapons ========
 	GutterNeedle = {
 		Id = "GutterNeedle", Name = "Gutter Needle", Type = "Melee", Family = "Dagger", Extra = true,
-		Damage = 9, Range = 8, Cooldown = 0.25, Knockback = 8, ConeAngle = 36,
+		Damage = 8, Range = 8, Cooldown = 0.25, Knockback = 8, ConeAngle = 36,
 		Rarity = "Uncommon", Color = Color3.fromRGB(176, 182, 170),
 		Description = "A long thin spike. It finds the gap and leaves again.",
 	},
@@ -316,49 +316,49 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Hewer = {
 		Id = "Hewer", Name = "Twinbit Hewer", Type = "Melee", Family = "Axe", Extra = true,
-		Damage = 26, Range = 10, Cooldown = 0.80, Knockback = 44, ConeAngle = 74,
+		Damage = 30, Range = 10, Cooldown = 0.80, Knockback = 44, ConeAngle = 74,
 		Rarity = "Uncommon", Color = Color3.fromRGB(150, 128, 100),
 		Description = "Two edges, so you only sharpen it half as often.",
 	},
 	Stormcleaver = {
 		Id = "Stormcleaver", Name = "Stormcleaver", Type = "Melee", Family = "Axe", Extra = true,
-		Damage = 34, Range = 10, Cooldown = 0.85, Knockback = 50, ConeAngle = 72,
+		Damage = 39, Range = 10, Cooldown = 0.85, Knockback = 50, ConeAngle = 72,
 		Rarity = "Rare", Color = Color3.fromRGB(120, 160, 205),
 		Description = "A slab of sky-iron that hums before the rain.",
 	},
 	Slagjaw = {
 		Id = "Slagjaw", Name = "Slagjaw", Type = "Melee", Family = "Axe", Extra = true,
-		Damage = 42, Range = 11, Cooldown = 0.90, Knockback = 56, ConeAngle = 76,
+		Damage = 49, Range = 11, Cooldown = 0.90, Knockback = 56, ConeAngle = 76,
 		Rarity = "Epic", Color = Color3.fromRGB(255, 116, 44),
 		Description = "Its edge is still molten. Keep it moving.",
 	},
 	Knell = {
 		Id = "Knell", Name = "Knell", Type = "Melee", Family = "Mace", Extra = true,
-		Damage = 30, Range = 9, Cooldown = 0.95, Knockback = 52, ConeAngle = 62,
+		Damage = 38, Range = 9, Cooldown = 0.95, Knockback = 52, ConeAngle = 62,
 		Rarity = "Uncommon", Color = Color3.fromRGB(186, 150, 84),
 		Description = "A cracked chapel bell on a pole. It rings once for each.",
 	},
 	Vowstone = {
 		Id = "Vowstone", Name = "Vowstone", Type = "Melee", Family = "Mace", Extra = true,
-		Damage = 40, Range = 10, Cooldown = 0.90, Knockback = 60, ConeAngle = 66,
+		Damage = 50, Range = 10, Cooldown = 0.90, Knockback = 60, ConeAngle = 66,
 		Rarity = "Epic", Color = Color3.fromRGB(240, 222, 160),
 		Description = "A keystone from a fallen gate, still keeping its promise.",
 	},
 	ThicketPike = {
 		Id = "ThicketPike", Name = "Thicket Pike", Type = "Melee", Family = "Spear", Extra = true,
-		Damage = 15, Range = 13, Cooldown = 0.46, Knockback = 18, ConeAngle = 34,
+		Damage = 18, Range = 13, Cooldown = 0.46, Knockback = 18, ConeAngle = 34,
 		Rarity = "Uncommon", Color = Color3.fromRGB(128, 150, 92),
 		Description = "Cut from a living hedge. The thorns came free.",
 	},
 	RiverglassGlaive = {
 		Id = "RiverglassGlaive", Name = "Riverglass Glaive", Type = "Melee", Family = "Spear", Extra = true,
-		Damage = 20, Range = 12, Cooldown = 0.50, Knockback = 22, ConeAngle = 56,
+		Damage = 24, Range = 12, Cooldown = 0.50, Knockback = 22, ConeAngle = 56,
 		Rarity = "Rare", Color = Color3.fromRGB(110, 200, 190),
 		Description = "A wide green blade ground smooth by the current.",
 	},
 	Zephyrine = {
 		Id = "Zephyrine", Name = "Zephyrine", Type = "Melee", Family = "Spear", Extra = true,
-		Damage = 19, Range = 14, Cooldown = 0.40, Knockback = 18, ConeAngle = 34,
+		Damage = 21, Range = 14, Cooldown = 0.40, Knockback = 18, ConeAngle = 34,
 		Rarity = "Epic", Color = Color3.fromRGB(190, 246, 226),
 		Description = "So light it leads your hand.",
 	},
@@ -436,13 +436,13 @@ local Weapons: { [string]: Weapon } = {
 	},
 	GeodePillar = {
 		Id = "GeodePillar", Name = "Geode Pillar", Type = "AoE", Family = "Staff", Extra = true,
-		Damage = 22, Range = 16, Cooldown = 1.15, Knockback = 34,
+		Damage = 35, Range = 16, Cooldown = 1.15, Knockback = 34,
 		Rarity = "Rare", Color = Color3.fromRGB(176, 120, 220),
 		Description = "A split stone full of crystal, and it does not like being struck.",
 	},
 	Frostbough = {
 		Id = "Frostbough", Name = "Frostbough", Type = "AoE", Family = "Staff", Extra = true,
-		Damage = 30, Range = 18, Cooldown = 1.20, Knockback = 30,
+		Damage = 44, Range = 18, Cooldown = 1.20, Knockback = 30,
 		Rarity = "Epic", Color = Color3.fromRGB(170, 230, 255),
 		Description = "A branch from a tree that froze mid-storm.",
 	},
@@ -456,25 +456,25 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Gorefeast = {
 		Id = "Gorefeast", Name = "Gorefeast", Type = "Melee", Family = "Axe", Relic = true,
-		Damage = 62, Range = 11, Cooldown = 0.85, Knockback = 60, ConeAngle = 80,
+		Damage = 76, Range = 11, Cooldown = 0.85, Knockback = 60, ConeAngle = 80,
 		Rarity = "Legendary", Color = Color3.fromRGB(200, 40, 60),
 		Description = "An axe that drinks. Huge, sweeping cleaves.",
 	},
 	Whisperfang = {
 		Id = "Whisperfang", Name = "Whisperfang", Type = "Melee", Family = "Dagger", Relic = true,
-		Damage = 15, Range = 8, Cooldown = 0.18, Knockback = 10, ConeAngle = 50,
+		Damage = 12, Range = 8, Cooldown = 0.18, Knockback = 10, ConeAngle = 50,
 		Rarity = "Legendary", Color = Color3.fromRGB(246, 220, 120),
 		Description = "Twin fangs that find every gap in armor.",
 	},
 	Moonreaver = {
 		Id = "Moonreaver", Name = "Moonreaver", Type = "Ranged", Family = "Dagger", Relic = true,
-		Damage = 26, Range = 80, Cooldown = 0.28, Knockback = 14, ProjectileSpeed = 110, Pierce = 3,
+		Damage = 21, Range = 80, Cooldown = 0.28, Knockback = 14, ProjectileSpeed = 110, Pierce = 3,
 		Rarity = "Legendary", Color = Color3.fromRGB(170, 230, 255),
 		Description = "A silver crescent that cuts through whole packs.",
 	},
 	Mountainheart = {
 		Id = "Mountainheart", Name = "Mountainheart", Type = "Melee", Family = "Mace", Relic = true,
-		Damage = 78, Range = 10, Cooldown = 1.10, Knockback = 100, ConeAngle = 70,
+		Damage = 94, Range = 10, Cooldown = 1.10, Knockback = 100, ConeAngle = 70,
 		Rarity = "Legendary", Color = Color3.fromRGB(170, 190, 215),
 		Description = "A maul with the weight of a mountain behind it.",
 	},
@@ -486,7 +486,7 @@ local Weapons: { [string]: Weapon } = {
 	},
 	Skypiercer = {
 		Id = "Skypiercer", Name = "Skypiercer", Type = "Melee", Family = "Spear", Relic = true,
-		Damage = 24, Range = 15, Cooldown = 0.40, Knockback = 20, ConeAngle = 28,
+		Damage = 33, Range = 15, Cooldown = 0.40, Knockback = 20, ConeAngle = 28,
 		Rarity = "Legendary", Color = Color3.fromRGB(140, 225, 240),
 		Description = "A spear with the reach of a lightning bolt.",
 	},
@@ -504,13 +504,13 @@ local Weapons: { [string]: Weapon } = {
 	},
 	DragonsBreath = {
 		Id = "DragonsBreath", Name = "Dragon's Breath", Type = "Ranged", Family = "Gun", Relic = true,
-		Damage = 60, Range = 85, Cooldown = 0.55, Knockback = 40, ProjectileSpeed = 140, Pierce = 1,
+		Damage = 47, Range = 85, Cooldown = 0.55, Knockback = 40, ProjectileSpeed = 140, Pierce = 1,
 		Rarity = "Legendary", Color = Color3.fromRGB(255, 140, 60),
 		Description = "A pistol that fires gouts of dragonfire.",
 	},
 	LastLight = {
 		Id = "LastLight", Name = "The Last Light", Type = "AoE", Family = "Staff", Relic = true,
-		Damage = 58, Range = 22, Cooldown = 1.15, Knockback = 40,
+		Damage = 74, Range = 22, Cooldown = 1.15, Knockback = 40,
 		Rarity = "Legendary", Color = Color3.fromRGB(255, 236, 170),
 		Description = "The staff the old miners carried down. It still burns.",
 	},
@@ -545,7 +545,7 @@ local Weapons: { [string]: Weapon } = {
 	},
 	WyrmboneAxe = {
 		Id = "WyrmboneAxe", Name = "Wyrmbone Axe", Type = "Melee", Family = "Axe", Premium = true,
-		Damage = 44, Range = 11, Cooldown = 0.86, Knockback = 58, ConeAngle = 78,
+		Damage = 52, Range = 11, Cooldown = 0.86, Knockback = 58, ConeAngle = 78,
 		Rarity = "Epic", Color = Color3.fromRGB(235, 225, 200),
 		Description = "Exalted. Carved from a dead wyrm's jaw.",
 	},
@@ -954,6 +954,16 @@ do
 		{ rarity = "Rare", prefix = "Runed", dmg = 2.3, cd = 0.94 },
 		{ rarity = "Epic", prefix = "Masterwork", dmg = 3.0, cd = 0.9 },
 	}
+	-- a starter is weak for more than its tier: where the steps above leave a
+	-- weapon behind others of its rarity, its damage is set here
+	local SET: { [string]: number } = {
+		Gen_Bow_2 = 19, Gen_Bow_3 = 22, Gen_Bow_4 = 28, Gen_Gun_3 = 18, Gen_Tome_2 = 14, Gen_Tome_3 = 19,
+		Gen_Axe_1 = 20, Gen_Axe_3 = 32, Gen_Axe_4 = 36, Gen_Scythe_2 = 18, Gen_Scythe_3 = 22,
+		Gen_Crossbow_1 = 28, Gen_Crossbow_2 = 34, Gen_Crossbow_4 = 47,
+		Gen_Mace_1 = 28, Gen_Mace_2 = 33, Gen_Mace_4 = 44,
+		Gen_Spear_1 = 17, Gen_Spear_2 = 21, Gen_Spear_3 = 25, Gen_Spear_4 = 28,
+		Gen_Staff_1 = 16, Gen_Staff_2 = 20,
+	}
 	local RANKS = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }
 	local starters, have = {}, {}
 	for id, w in Weapons do
@@ -975,7 +985,7 @@ do
 				w.Name = t.prefix .. " " .. (NOUN[f] or f)
 				w.Rarity = t.rarity
 				w.Starter = nil
-				w.Damage = math.floor(base.Damage * t.dmg + 0.5)
+				w.Damage = SET[id] or math.floor(base.Damage * t.dmg + 0.5)
 				w.Cooldown = math.floor(base.Cooldown * t.cd * 100 + 0.5) / 100
 				w.Description = ("A %s %s, better made than the one you started with."):format(t.rarity:lower(), (NOUN[f] or f):lower())
 				Weapons[id] = w
