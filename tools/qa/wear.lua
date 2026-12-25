@@ -56,7 +56,7 @@ local ok, err = pcall(function()
 				local n = foes()
 				if n > 0 then met += n fights += 1 end
 				local rt = os.clock()
-				while foes() > 0 and os.clock() - rt < 60 do task.wait(0.1) end
+				while (foes() > 0 or (room.entered and not room.cleared)) and os.clock() - rt < 60 do task.wait(0.1) end
 				if foes() > 0 then stuck += 1 for _, e in CS:GetTagged("Enemy") do local h = e:FindFirstChildOfClass("Humanoid") if h then h.Health = 0 end end task.wait(0.5) end
 			end
 			hp -= lost

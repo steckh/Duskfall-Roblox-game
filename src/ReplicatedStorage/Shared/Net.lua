@@ -71,6 +71,7 @@ Net.Names = {
 	ProfileSync = "ProfileSync",
 	PlayEffect = "PlayEffect",
 	Minimap = "Minimap",
+	RoomGoal = "RoomGoal", -- { id, left?, done?, of?, frac? } while a room's goal is on, { over, id } after
 	OpenShop = "OpenShop",
 	DailyBoard = "DailyBoard",
 	PartyState = "PartyState", -- { max, leader, members, invites }

@@ -252,7 +252,15 @@ function RoomController:OnEnemyDied(player: Player, enemy: Model)
 	if not room or room.cleared then return end
 
 	room.enemyCount = math.max(0, (room.enemyCount or 1) - 1)
-	if room.enemyCount <= 0 then clearRoom(player, st, room) end
+	if room.enemyCount <= 0 and not room.goalHolds then clearRoom(player, st, room) end
+end
+
+-- a room's goal is settled (RoomGoals): with no foe left the room is won
+function RoomController:GoalOver(player: Player, room)
+	room.goalHolds = false
+	local st = active[player]
+	if not st or room.cleared or st.floorData.rooms[room.id] ~= room then return end
+	if (room.enemyCount or 0) <= 0 then clearRoom(player, st, room) end
 end
 
 -- Every room has to be cleared, so no foe may be lost where nobody can reach it:
@@ -303,6 +311,11 @@ local PREVIEW = {
 	trial = { "⚔", "Combat Shrine", Color3.fromRGB(255, 120, 60) },
 	exit = { "↓", "Way Down", Color3.fromRGB(110, 230, 255) },
 	boss = { "☠", "Boss", Color3.fromRGB(255, 70, 70) },
+	-- fight rooms with a goal (RoomGoals)
+	lamp = { "▲", "Keep the Lamp Lit", Color3.fromRGB(255, 180, 90) },
+	nests = { "●", "Break the Nests", Color3.fromRGB(160, 220, 100) },
+	thief = { "!", "Catch the Thief", Color3.fromRGB(255, 215, 120) },
+	quiet = { "z z", "The Quiet Room", Color3.fromRGB(170, 190, 230) },
 }
 local SHADE_COLOR = Color3.fromRGB(176, 142, 255)
 local function previewFor(st, room)
@@ -310,7 +323,7 @@ local function previewFor(st, room)
 		return GameConfig.IsBossFloor(st.floor) and PREVIEW.boss or PREVIEW.exit
 	end
 	if room.shade then return { "☠", room.shade.label, SHADE_COLOR } end
-	return PREVIEW[room.roomType] or PREVIEW.combat
+	return PREVIEW[room.goal or room.roomType] or PREVIEW.combat
 end
 
 function showPreviews(player: Player, st, room)
@@ -483,7 +496,8 @@ local function enterRoom(player: Player, st, room)
 	end
 	gather(player, st, room)
 	sealRoom(room)
-	local n = spawnRoomEnemies(player, st, room)
+	local n = room.goal and services.RoomGoals:Start(player, st, room) or 0
+	if n == 0 then n = spawnRoomEnemies(player, st, room) end
 	if n == 0 then
 		-- empty room safety: immediately clear
 		room.cleared = true
@@ -588,6 +602,7 @@ function RoomController:StartFloor(players: { Player }, floorData, floor: number
 		room.signed = false
 		room.known = false
 	end
+	services.RoomGoals:Assign(players[1], floorData, floor)
 
 	local st = {
 		floorData = floorData, floor = floor, runId = services.RunManager:RunId(players[1]),

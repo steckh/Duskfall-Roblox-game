@@ -37,6 +37,7 @@ local PartyUI = require(controllers.PartyUI)
 local WeaponBagUI = require(controllers.WeaponBagUI)
 local FloorTitle = require(controllers.FloorTitle)
 local ViewClear = require(controllers.ViewClear)
+local GoalPanel = require(controllers.GoalPanel)
 
 -- shared client context
 local ctx = {
@@ -72,6 +73,7 @@ PartyUI:Init(ctx)
 WeaponBagUI:Init(ctx)
 FloorTitle:Init()
 ViewClear:Init()
+GoalPanel:Init()
 
 -- no auto-jump on phones (the server sets it too; the client owns movement)
 local function noAutoJump(char: Model)

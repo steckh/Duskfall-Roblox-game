@@ -17,6 +17,7 @@ local ServerEvents = {
 	RunWon = Signal.new(),           -- (player) at the last door, once a run, after Wins went up
 	RunStarted = Signal.new(),       -- (player, runState)
 	RunEnded = Signal.new(),         -- (player, summary)
+	RoomGoalDone = Signal.new(),     -- (player, goalId, success), for each hero in the run
 }
 
 return ServerEvents

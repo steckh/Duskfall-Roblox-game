@@ -103,10 +103,15 @@ local function myEnemies()
 	end
 	return t
 end
+-- a room whose goal goes on (RoomGoals): its next wave is on the way
+local function goalOn(): boolean
+	local g = require(SSS.RoomGoals):Active(p)
+	return g ~= nil and not g.room.cleared
+end
 local function killAll()
 	for _ = 1, 30 do
 		local es = myEnemies()
-		if #es == 0 then return true end
+		if #es == 0 and not goalOn() then return true end
 		for _, e in es do
 			local h = e:FindFirstChildOfClass("Humanoid")
 			if h and h.Health > 0 then h.Health = 0 end
