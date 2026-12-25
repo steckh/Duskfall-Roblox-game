@@ -432,6 +432,7 @@ Gear.OUTFITS = {
 	Gunslinger = { Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
 	Reaper = { Helm = "Cloth", Chest = "Cloth", Boots = "Cloth" },
 	Tempest = { Chest = "Cloth", Boots = "Cloth" },
+	Lamplighter = { Chest = "Cloth", Gloves = "Leather", Boots = "Leather" },
 }
 
 -- how good a piece is, for "Wear the best": every stat against a typical roll

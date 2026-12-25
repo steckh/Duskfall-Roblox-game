@@ -21,6 +21,10 @@ export type AbilityContext = {
 	aim: () -> Vector3,
 	reach: (from: Vector3, dir: Vector3, dist: number) -> Vector3, -- as far as the first wall
 	rank: number,           -- Soul Tree rank: 3 = Awakened (see SoulTree.AWAKENED)
+	after: (t: number, fn: () -> ()) -> (), -- later, if the hero still stands on this floor
+	fx: (kind: string, at: Vector3, opts: any?) -> (), -- a shape of Client/PathEffects
+	pose: (name: string) -> (),
+	lamps: any,             -- Server/Lamps
 }
 
 -- Damage lands in step with the caster's animation (EquipmentController plays
@@ -249,6 +253,25 @@ local Abilities: { [string]: Ability } = {
 					nova(0.7)
 				end)
 			end
+		end,
+	},
+	-- ===== Lamplighter =====
+	-- what the light does, how long a lamp burns and how many can stand: Server/Lamps
+	Waylight = {
+		Id = "Waylight", Name = "Waylight", Cooldown = 7, ManaCost = 30,
+		Description = "Stand a lamp at your feet for 12s, two at most. Heroes in its light deal 12% more damage and take 10% less. Foes in it are slower and hit 12% weaker.",
+		Execute = function(ctx)
+			ctx.pose("PlantLamp")
+			local root = ctx.root
+			ctx.after(0.25, function()
+				local at = root.Position
+				ctx.lamps:Plant(ctx.player, ctx.runState, at)
+				-- it flares as the wick catches
+				ctx.fx("nova", at, { radius = 12 })
+				for _, enemy in ctx.enemiesNear(at, 12) do
+					ctx.damage(enemy, power(ctx) * 1.5, at, { knockback = 10 })
+				end
+			end)
 		end,
 	},
 	-- ===== Berserker =====

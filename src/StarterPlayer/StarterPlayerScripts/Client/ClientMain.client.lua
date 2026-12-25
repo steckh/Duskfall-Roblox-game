@@ -39,6 +39,7 @@ local FloorTitle = require(controllers.FloorTitle)
 local ViewClear = require(controllers.ViewClear)
 local GoalPanel = require(controllers.GoalPanel)
 local CampUI = require(controllers.CampUI)
+local LampEffects = require(controllers.LampEffects)
 
 -- shared client context
 local ctx = {
@@ -76,6 +77,7 @@ FloorTitle:Init()
 ViewClear:Init()
 GoalPanel:Init()
 CampUI:Init()
+LampEffects:Init()
 
 -- no auto-jump on phones (the server sets it too; the client owns movement)
 local function noAutoJump(char: Model)

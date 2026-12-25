@@ -19,6 +19,10 @@
 --
 -- Every row counts as Extra (see Weapons.Weapon), so the weapons players
 -- already own keep their ids and numbers. Legendary rows are relics.
+--
+-- The Lamplighter's ten lanterns (Shared/Lanterns) come in here too.
+
+local Lanterns = require(script.Parent.Lanterns)
 
 local rgb = Color3.fromRGB
 
@@ -754,13 +758,14 @@ local Arsenal = {
 	TRAITS = {} :: { [string]: string }, -- id -> the effect it has instead of its family's
 }
 
+for id, row in Lanterns do ROWS[id] = row end
 for id, row in ROWS do
 	Arsenal.AURAS[id] = row.Aura
 	Arsenal.TRAITS[id] = row.Trait
 	row.Aura = nil
 	row.Trait = nil
 	row.Id = id
-	row.Extra = true
+	row.Extra = row.Family ~= "Lantern" or nil
 	row.Relic = row.Rarity == "Legendary" or nil
 	Arsenal.WEAPONS[id] = row
 end

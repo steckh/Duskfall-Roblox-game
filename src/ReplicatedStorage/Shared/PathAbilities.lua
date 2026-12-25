@@ -24,19 +24,24 @@ return function(kit: any): { [string]: any }
 			Path = path and path.Id or nil, Color = path and path.Color or nil, Execute = run }
 	end
 
+	-- one foe, with everything `hit` can do to it
+	local function strike(ctx: any, e: Model, at: Vector3, amount: number, o: any)
+		if amount > 0 then ctx.damage(e, amount, at, { knockback = o.kb or 10, crit = o.crit }) end
+		if o.stun then ctx.stun(e, o.stun) end
+		if o.slow then ctx.slow(e, o.slow[1], o.slow[2]) end
+		if o.bleed then ctx.dot(e, amount * o.bleed, 3, "bleed") end
+		if o.burn then ctx.dot(e, amount * o.burn, 3, "burn") end
+		if o.poison then ctx.dot(e, amount * o.poison, 4, "poison") end
+		if o.mark then ctx.mark(e, o.mark[1], o.mark[2]) end
+	end
+
 	-- hit everything round a point; opts: kb, stun, slow {frac, dur}, bleed, burn (shares of the hit), mark {bonus, dur}, crit
 	local function hit(ctx: any, at: Vector3, radius: number, amount: number, opts: any?): number
 		local o = opts or {}
 		local n = 0
 		for _, e in ctx.enemiesNear(at, radius) do
 			n += 1
-			if amount > 0 then ctx.damage(e, amount, at, { knockback = o.kb or 10, crit = o.crit }) end
-			if o.stun then ctx.stun(e, o.stun) end
-			if o.slow then ctx.slow(e, o.slow[1], o.slow[2]) end
-			if o.bleed then ctx.dot(e, amount * o.bleed, 3, "bleed") end
-			if o.burn then ctx.dot(e, amount * o.burn, 3, "burn") end
-			if o.poison then ctx.dot(e, amount * o.poison, 4, "poison") end
-			if o.mark then ctx.mark(e, o.mark[1], o.mark[2]) end
+			strike(ctx, e, at, amount, o)
 		end
 		return n
 	end
@@ -871,6 +876,135 @@ return function(kit: any): { [string]: any }
 				hit(ctx, spot, 6, power(ctx) * 0.9, { kb = 0 })
 			end)
 		end
+	end)
+
+	-- ===== Lamplighter =====
+	-- (the lamps are Server/Lamps: a lamp has `at` and `radius`)
+	-- Like `hit`, for a move that goes off in several places: a foe that stands in
+	-- two of them takes only `again` of the hit the second time. `seen` keeps count.
+	local function hitOnce(ctx: any, seen: { [Model]: boolean }, at: Vector3, radius: number, amount: number, again: number, opts: any)
+		for _, e in ctx.enemiesNear(at, radius) do
+			if not seen[e] then
+				seen[e] = true
+				strike(ctx, e, at, amount, opts)
+			elseif again > 0 then
+				ctx.damage(e, amount * again, at, { knockback = 0 })
+			end
+		end
+	end
+
+	-- ===== Lamplighter: Beacon =====
+	add("Lampguard", "Lampguard", "ward", 14, 35,
+		"Your lamps flare: every hero in their light gets a ward worth 15% health for 6s, and foes are thrown back. Plants a lamp if none is lit.", function(ctx)
+		ctx.pose("Storm")
+		if #ctx.lamps:Of(ctx.player) == 0 then ctx.lamps:Plant(ctx.player, ctx.runState, ctx.root.Position) end
+		ctx.after(0.25, function()
+			local warded: { [Player]: boolean } = { [ctx.player] = true }
+			local seen: { [Model]: boolean } = {}
+			ctx.wardHero(ctx.me, 0.15, 6)
+			for _, l in ctx.lamps:Of(ctx.player) do
+				ctx.fx("nova", l.at, { radius = l.radius })
+				hitOnce(ctx, seen, l.at, l.radius, power(ctx) * 1.3, 0, { kb = 34 })
+				for _, h in ctx.allies(l.radius, l.at) do
+					if not warded[h.player] then
+						warded[h.player] = true
+						ctx.wardHero(h, 0.15, 6)
+					end
+				end
+			end
+		end)
+	end)
+	add("GreatBeacon", "Great Beacon", "tower", 30, 60,
+		"Raise a great light for 8s. Friends near it get a ward worth 15% health and take 15% less damage, on top of what a lamp gives. Foes near it are slowed by a third.", function(ctx)
+		local at = ctx.root.Position
+		ctx.pose("FrostNova")
+		ctx.after(0.28, function()
+			ctx.lamps:Plant(ctx.player, ctx.runState, at, { great = true, radius = 20, life = 8 })
+			ctx.fx("pillar", at, { radius = 20 })
+			hit(ctx, at, 20, power(ctx) * 2, { kb = 34 })
+			for _, h in ctx.allies(20, at) do ctx.wardHero(h, 0.15, 8) end
+			ctx.every(8, 0.5, function()
+				hit(ctx, at, 20, 0, { slow = { 0.33, 0.9 } })
+				for _, h in ctx.allies(20, at) do ctx.buffHero(h, "GreatBeacon", { LightGuard = { add = 0.15 } }, 0.9) end
+			end)
+		end)
+	end)
+	-- ===== Lamplighter: Wildfire =====
+	add("OilAndSpark", "Oil and Spark", "flame", 9, 35,
+		"Fire runs along the ground where you aim, and from you to each of your lamps, burning every foe on the way.", function(ctx)
+		local dir, from = ctx.aim(), ctx.root.Position
+		face(ctx, dir)
+		ctx.pose("Dash")
+		local ends = { ctx.reach(from, dir, 24) }
+		for _, l in ctx.lamps:Of(ctx.player) do
+			if (l.at - from).Magnitude < 70 then table.insert(ends, Vector3.new(l.at.X, from.Y, l.at.Z)) end
+		end
+		local seen: { [Model]: boolean } = {}
+		for _, to in ends do
+			local way = (to - from) * Vector3.new(1, 0, 1)
+			local len = way.Magnitude
+			if len > 2 then
+				local along = way.Unit
+				ctx.fx("line", from, { to = to, width = 7, flavour = "fire" })
+				for _, e in ctx.enemiesNear(from + along * len / 2, len / 2 + 9) do
+					local r = e.PrimaryPart
+					local off = r and (r.Position - from) * Vector3.new(1, 0, 1) or nil
+					local far = off and off:Dot(along) or -100
+					if off and not seen[e] and far > -3 and far < len + 3 and (off - along * far).Magnitude <= 6 then
+						seen[e] = true
+						strike(ctx, e, from, power(ctx) * 2.2, { kb = 10, burn = 0.5 })
+					end
+				end
+			end
+		end
+	end)
+	add("EveryFlame", "Every Flame at Once", "burst", 24, 60,
+		"Every lamp of yours bursts into a ring of fire, and so does the ground around you. The lamps stay lit.", function(ctx)
+		ctx.pose("Meteor")
+		local spots: { any } = { { at = ctx.root.Position, radius = 12 } }
+		for _, l in ctx.lamps:Of(ctx.player) do table.insert(spots, { at = l.at, radius = l.radius }) end
+		local seen: { [Model]: boolean } = {}
+		for i, s in spots do
+			ctx.after(0.3 + i * 0.1, function()
+				ctx.fx("blast", s.at, { radius = s.radius * 0.8 })
+				ctx.fx("nova", s.at, { radius = s.radius })
+				hitOnce(ctx, seen, s.at, s.radius, power(ctx) * 3.8, 0.35, { kb = 26, burn = 0.4 })
+			end)
+		end
+	end)
+	-- ===== Lamplighter: Snuffer =====
+	add("SnuffOut", "Snuff Out", "ghost", 8, 30,
+		"Put out the lamp with the most foes in its light: the dark falls in on them for a heavy hit. With no lamp lit, a weaker hit around you.", function(ctx)
+		ctx.pose("FrostNova")
+		ctx.after(0.25, function()
+			local best, most = nil, -1
+			for _, l in ctx.lamps:Of(ctx.player) do
+				local n = #ctx.enemiesNear(l.at, l.radius)
+				if n > most then best, most = l, n end
+			end
+			local at = best and best.at or ctx.root.Position
+			local radius = best and best.radius or 12
+			if best then ctx.lamps:PutOut(best) end
+			ctx.fx("zone", at, { radius = radius, time = 0.8, flavour = "dark" })
+			ctx.fx("blast", at, { radius = radius * 0.7 })
+			hit(ctx, at, radius, power(ctx) * (best and 3.4 or 1.8), { kb = -20, stun = best and 0.6 or nil })
+		end)
+	end)
+	add("LightsOut", "Lights Out", "skull", 26, 60,
+		"Every lamp of yours goes out with a hard hit and the dark closes in. For 5s foes near you take 20% more damage, and you and your friends have +35% critical chance.", function(ctx)
+		ctx.pose("Storm")
+		ctx.after(0.35, function()
+			local here = ctx.root.Position
+			local seen: { [Model]: boolean } = {}
+			ctx.fx("zone", here, { radius = 26, time = 5, flavour = "dark" })
+			hitOnce(ctx, seen, here, 26, power(ctx) * 2.2, 0, { kb = 0, stun = 1, mark = { 0.2, 5 } })
+			for _, l in ctx.lamps:Of(ctx.player) do
+				ctx.lamps:PutOut(l)
+				ctx.fx("blast", l.at, { radius = l.radius * 0.7 })
+				hitOnce(ctx, seen, l.at, l.radius, power(ctx) * 2.2, 0.7, { kb = 0, stun = 1, mark = { 0.2, 5 } })
+			end
+			for _, h in ctx.allies(40) do ctx.buffHero(h, "LightsOut", { CritChanceAdd = { add = 0.35 } }, 5) end
+		end)
 	end)
 
 	return out

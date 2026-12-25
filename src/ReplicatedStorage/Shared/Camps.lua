@@ -160,7 +160,7 @@ end
 -- Outlaws' camps fill the list when too few heroes' camps are near. They belong to
 -- no player (id 0): nobody is told, and the list says what they are.
 local OUTLAWS = { "Old Marrek", "Black Sela", "Gaunt Osric", "Widow Thorne", "One-Eyed Pell", "Crooked Hobb", "Ash Dorran", "Quiet Isolde" }
-local OUTLAW_CLASSES = { "Warrior", "Mage", "Ranger", "Assassin", "Berserker", "Reaper" }
+local OUTLAW_CLASSES = { "Warrior", "Mage", "Ranger", "Assassin", "Berserker", "Reaper", "Lamplighter" }
 -- `roll`: 0-1. `taken`: names on the list already
 function Camps.outlaw(floor: number, roll: () -> number, taken: { [string]: boolean }?): Record
 	local first = math.floor(roll() * #OUTLAWS)

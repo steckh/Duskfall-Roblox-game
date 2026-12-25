@@ -636,6 +636,7 @@ end
 --   cleave  every third hit in a row deals `power` more and knocks harder
 --   keen    `power` more crit chance with this weapon
 --   hobble  the target moves `power` slower for 1.5s
+--   lit     the target takes `power` more damage from everyone for 3s
 export type Trait = { Id: string, Name: string, kind: string, power: number, chance: number?, Icon: string, Color: Color3, Aura: any? }
 local TRAITS: { [string]: Trait } = {
 	Bleed = { Id = "Bleed", Name = "Bleed", kind = "bleed", power = 0.6, Icon = "drop", Color = Color3.fromRGB(210, 50, 60) },
@@ -646,11 +647,13 @@ local TRAITS: { [string]: Trait } = {
 	Cleave = { Id = "Cleave", Name = "Cleave", kind = "cleave", power = 0.6, Icon = "axe", Color = Color3.fromRGB(230, 110, 80) },
 	Keen = { Id = "Keen", Name = "Keen Edge", kind = "keen", power = 0.08, Icon = "eye", Color = Color3.fromRGB(246, 206, 96) },
 	Hobble = { Id = "Hobble", Name = "Hobble", kind = "hobble", power = 0.3, Icon = "arrow", Color = Color3.fromRGB(120, 220, 140) },
+	Lit = { Id = "Lit", Name = "Lit", kind = "lit", power = 0.1, Icon = "lamp", Color = Color3.fromRGB(255, 200, 104) },
 }
 Weapons.TRAITS = TRAITS
 local TRAIT_BY_FAMILY = {
 	Sword = "Keen", Axe = "Cleave", Dagger = "Bleed", Mace = "Stagger", Spear = "Keen", Scythe = "Bleed",
 	Bow = "Hobble", Crossbow = "Stagger", Gun = "Burn", Tome = "Burn", Wand = "Chain", Staff = "Chill",
+	Lantern = "Lit",
 }
 -- weapons whose own nature beats their family's
 local TRAIT_BY_ID = {
@@ -671,6 +674,7 @@ local TRAIT_TEXT = {
 	cleave = "Every third hit in a row deals %d%% more and knocks enemies flying.",
 	keen = "+%d%% critical hit chance.",
 	hobble = "Hits slow enemies %d%% for 1.5s.",
+	lit = "Hits light enemies up: they take %d%% more damage from everyone for 3s.",
 }
 
 -- the weapon's effect, with power (and chance) scaled up for relics; the
@@ -821,7 +825,7 @@ local AURA_BY_ID = {
 -- any other Epic (the Masterwork weapons)
 local AURA_BY_FAMILY = {
 	Sword = "Echo", Axe = "Aegis", Dagger = "Echo", Mace = "Quake", Spear = "Star", Scythe = "Soul", Bow = "Star",
-	Crossbow = "Blood", Gun = "Quake", Tome = "Cinder", Wand = "Echo", Staff = "Cinder",
+	Crossbow = "Blood", Gun = "Quake", Tome = "Cinder", Wand = "Echo", Staff = "Cinder", Lantern = "Cinder",
 }
 -- the numbers in an aura's text: {share%} as a percentage, {count#} as "4th",
 -- {every} as it stands
@@ -943,7 +947,7 @@ end
 -- the gaps are filled from the family's starter, hitting harder each tier.
 do
 	local NOUN = { Sword = "Blade", Axe = "Axe", Dagger = "Dagger", Mace = "Mace", Spear = "Spear", Scythe = "Scythe",
-		Bow = "Longbow", Crossbow = "Crossbow", Gun = "Pistol", Tome = "Grimoire", Wand = "Wand", Staff = "Staff" }
+		Bow = "Longbow", Crossbow = "Crossbow", Gun = "Pistol", Tome = "Grimoire", Wand = "Wand", Staff = "Staff", Lantern = "Lantern" }
 	local TIER = {
 		{ rarity = "Common", prefix = "Iron", dmg = 1.35, cd = 1.0 },
 		{ rarity = "Uncommon", prefix = "Fine", dmg = 1.75, cd = 0.97 },
@@ -992,6 +996,7 @@ Weapons.CLASS_FAMILIES = {
 	Gunslinger = { "Gun", "Crossbow" },
 	Reaper = { "Scythe" },
 	Tempest = { "Wand", "Staff", "Tome" },
+	Lamplighter = { "Lantern", "Mace" },
 }
 local RARITY_OF_RANK = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 

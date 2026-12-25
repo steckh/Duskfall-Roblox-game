@@ -20,7 +20,7 @@ local DS = require(SSS.DataService)
 local CS = game:GetService("CollectionService")
 local LogService = game:GetService("LogService")
 
-local CLASSES = { "Warrior", "Mage", "Ranger", "Assassin", "Frostweaver", "Berserker", "Reaper", "Tempest" }
+local CLASSES = { "Warrior", "Mage", "Ranger", "Assassin", "Lamplighter", "Frostweaver", "Berserker", "Reaper", "Tempest" }
 local FLOORS = 3
 -- workspace attributes can narrow it: SoakClasses "Warrior,Mage", SoakFloors 21
 -- (21 floors with one hero pass four bosses and two rest sites)

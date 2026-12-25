@@ -763,7 +763,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		local opener = EnemyMoves.OPENS[behavior or ""] == true
 		local nextSpecial = os.clock() + (opener and 0.6 + math.random() * 0.8 or 2 + math.random() * 3)
 		local function dmgNow(): number
-			return damage * ((model:GetAttribute("DamageMult") :: number?) or 1)
+			return damage * ((model:GetAttribute("DamageMult") :: number?) or 1) * services.Lamps:Dim(model)
 		end
 		-- a drummer's beat (FoePowers) hurries foes for a few seconds
 		local function rallied(): boolean
@@ -960,6 +960,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			local base = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1)
 				* (def.IsBoss and model:GetAttribute("Enraged") and 1.3 or 1)
 			local want = math.max(base, math.min(base * mult * (rallied() and 1.25 or 1), GameConfig.FoeRushCap))
+				* services.Lamps:Pace(model) -- slower in a Lamplighter's light
 			if math.abs(hum.WalkSpeed - want) > 0.05 then hum.WalkSpeed = want end
 		end
 		local function telegraph(): boolean
@@ -1201,14 +1202,15 @@ function EnemyService:_runBoss(model: Model, def, damage: number)
 			-- a ranged boss needs a clear shot; it tries again shortly
 			if def.Ranged and not EnemyService:HasLineOfSight(root.Position, troot.Position + Vector3.new(0, 1, 0)) then continue end
 			nextMove = os.clock() + (model:GetAttribute("Enraged") and 5 or 7.5)
+			local dealt = damage * services.Lamps:Dim(model)
 			-- every other special is the boss's own signature move
 			useSignature = not useSignature
 			if useSignature and EnemyMoves.hasSignature(def.Id) then
-				EnemyMoves.signature(def.Id, model, def, root, hum, damage, troot)
+				EnemyMoves.signature(def.Id, model, def, root, hum, dealt, troot)
 			elseif def.Ranged then
-				volley(model, def, root, hum, damage, troot)
+				volley(model, def, root, hum, dealt, troot)
 			else
-				slam(model, def, root, hum, damage)
+				slam(model, def, root, hum, dealt)
 			end
 		end
 	end)

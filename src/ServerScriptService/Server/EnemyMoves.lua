@@ -369,6 +369,7 @@ local function either(near, far)
 	end
 end
 Power.FrostNova = either(around(14, 1.1, 1.1), onto(1, 9, 1.1, 1.1))
+Power.Waylight = either(around(12, 1.05, 1), onto(1, 9, 1.1, 1)) -- a lamp stood down hard
 Power.Leap = either(around(9.5, 0.85, 1.2), Moves.leap)
 
 -- a volley: `count` shots over `spread` degrees

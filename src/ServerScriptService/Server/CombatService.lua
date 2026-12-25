@@ -247,6 +247,7 @@ local function applyTrait(enemy: Model, player: Player, amount: number, weaponId
 	elseif k == "stun" then
 		if math.random() < (tr.chance or 0) then stun(enemy, tr.power) end
 	elseif k == "chain" then chain(enemy, player, amount, tr.power)
+	elseif k == "lit" then CombatService.Mark(enemy, tr.power, 3, "lit")
 	end
 end
 
@@ -255,14 +256,15 @@ CombatService.Slow = function(enemy: Model, frac: number, dur: number) slow(enem
 CombatService.Stun = stun
 CombatService.Dot = function(enemy: Model, player: Player, total: number, dur: number, kind: string) dot(enemy, player, total, dur, kind) end
 CombatService.Chain = chain
-CombatService.Mark = function(enemy: Model, bonus: number, dur: number)
+-- (`look` is the glow it wears: "mark" or "lit")
+CombatService.Mark = function(enemy: Model, bonus: number, dur: number, look: string?)
 	local now = os.clock()
 	local live = now < ((enemy:GetAttribute("MarkUntil") :: number?) or 0)
 	-- the stronger mark stays
 	if live and ((enemy:GetAttribute("MarkBonus") :: number?) or 0) > bonus then return end
 	enemy:SetAttribute("MarkBonus", bonus)
 	enemy:SetAttribute("MarkUntil", now + dur)
-	statusFx(enemy, "mark", dur)
+	statusFx(enemy, look or "mark", dur)
 end
 -- nothing can touch the hero for a moment (abilities)
 CombatService.Evade = function(player: Player, dur: number)
@@ -454,8 +456,8 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		-- armor (flat reduction): blocks only part of any hit, so stacking it
 		-- softens small hits a lot without making you immune
 		amount = math.max(1, amount * (1 - GameConfig.ArmorBlockCap), amount - runState.DerivedStats.Armor)
-		-- damage reduction from gear and boons
-		local dr = math.min(GameConfig.DamageReductionCap, runState.Modifiers.DamageReductionPct or 0)
+		-- damage reduction from gear and boons, and from a Lamplighter's light
+		local dr = math.min(GameConfig.DamageReductionCap, (runState.Modifiers.DamageReductionPct or 0) + (runState.Modifiers.LightGuard or 0))
 		if dr > 0 then amount = math.max(1, amount * (1 - dr)) end
 		if curseKills[player] then amount *= CURSE_MULT end
 		-- foes kill in a few hits, never in one from full health

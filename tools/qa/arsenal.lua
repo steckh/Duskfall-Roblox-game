@@ -1,4 +1,4 @@
--- Duskfall QA: the 100 weapons of Shared/Arsenal and their auras (Studio only;
+-- Duskfall QA: the 110 weapons of Shared/Arsenal and their auras (Studio only;
 -- not part of the game). Set the workspace attribute QAStore to a name of your
 -- own, paste this into a Script in ServerScriptService, press Play. Takes about
 -- three minutes. Results: workspace attribute ArsenalLog (ArsenalDone at the end).
@@ -36,11 +36,11 @@ end)
 workspace:SetAttribute("ArsenalDone", nil)
 
 local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
-local WANT = { Common = 15, Uncommon = 20, Rare = 25, Epic = 25, Legendary = 15 }
+local WANT = { Common = 17, Uncommon = 22, Rare = 27, Epic = 27, Legendary = 17 }
 -- what an aura may be worth, as a share of the hero's damage a second
 local BUDGET = { Common = 0.05, Uncommon = 0.08, Rare = 0.12, Epic = 0.17, Legendary = 0.28 }
 -- how long EquipmentController makes each family
-local LENGTH = { Sword = 3.3, Mace = 3.2, Axe = 3.6, Dagger = 2, Spear = 6.6, Scythe = 5.6, Staff = 5.6, Wand = 2, Bow = 4.4, Crossbow = 3, Gun = 2, Tome = 0.72 }
+local LENGTH = { Sword = 3.3, Mace = 3.2, Axe = 3.6, Dagger = 2, Spear = 6.6, Scythe = 5.6, Staff = 5.6, Wand = 2, Bow = 4.4, Crossbow = 3, Gun = 2, Tome = 0.72, Lantern = 3.2 }
 -- the kinds the older Epic and Legendary weapons share
 local OLD_KINDS = { siphon = true, wounded = true, star = true, quake = true, rift = true, zap = true, scorch = true, rime = true, gale = true, echo = true, aegis = true, fortune = true }
 
@@ -54,7 +54,7 @@ end)
 
 -- ===== data =====
 local function data()
-	check("100 weapons", #ids == 100, #ids)
+	check("110 weapons", #ids == 110, #ids)
 	local byTier, byFamily, byKind = {}, {}, {}
 	local names, auraNames, texts = {}, {}, {}
 	local wrong, dps = {}, {}
@@ -79,8 +79,10 @@ local function data()
 		byFamily[fam] = (byFamily[fam] or 0) + 1
 		local r = ref[fam .. w.Rarity .. w.Type] or ref[w.Rarity .. w.Type]
 		local v = w.Damage / w.Cooldown
-		if not r or v < r[1] * 0.9 or v > r[2] * 1.1 then table.insert(dps, ("%s %.1f"):format(id, v)) end
-		if w.Id ~= id or w.Starter or w.Premium or not w.Extra or (w.Rarity == "Legendary") ~= (w.Relic == true) then table.insert(wrong, id .. " flags") end
+		-- (what a hero starts with is weaker than anything found)
+		if not w.Starter and (not r or v < r[1] * 0.9 or v > r[2] * 1.1) then table.insert(dps, ("%s %.1f"):format(id, v)) end
+		-- (the lanterns are all there are of their family: not extra, and one is the starter)
+		if w.Id ~= id or (w.Starter == true) ~= (id == "StableLantern") or w.Premium or (w.Extra == true) ~= (fam ~= "Lantern") or (w.Rarity == "Legendary") ~= (w.Relic == true) then table.insert(wrong, id .. " flags") end
 		if table.find(Weapons.PREMIUM, id) then table.insert(wrong, id .. " is sold") end
 		if not Weapons.traitOf(id) then table.insert(wrong, id .. " has no trait") end
 		if not a then table.insert(wrong, id .. " has no aura") continue end
@@ -92,7 +94,10 @@ local function data()
 		if not (FX.STYLES :: any)[a.Fx] then table.insert(wrong, id .. " particles " .. tostring(a.Fx)) end
 	end
 	for _, t in TIERS do check(("%d %s"):format(WANT[t], t), byTier[t] == WANT[t], byTier[t]) end
-	for fam in LENGTH do check("8 or 9 of " .. fam, byFamily[fam] == 8 or byFamily[fam] == 9, byFamily[fam]) end
+	for fam in LENGTH do
+		if fam == "Lantern" then check("10 lanterns", byFamily[fam] == 10, byFamily[fam]) continue end
+		check("8 or 9 of " .. fam, byFamily[fam] == 8 or byFamily[fam] == 9, byFamily[fam])
+	end
 	none("every entry is sound", wrong)
 	none("damage a second within a tenth of the older ones", dps)
 	local kinds, fresh = 0, 0

@@ -329,7 +329,7 @@ end
 local ABILITY_GLYPH = {
 	Whirlwind = "burst", Meteor = "star", Dash = "dash", Shadowstep = "ghost", ["Frost Nova"] = "orb",
 	["Skullsplitter Leap"] = "axe", ["Thousand Cuts"] = "dagger", ["Fan the Hammer"] = "cannon",
-	["Soul Harvest"] = "claw", Thunderstorm = "bolt",
+	["Soul Harvest"] = "claw", Thunderstorm = "bolt", Waylight = "lamp",
 }
 HudUI.ABILITY_GLYPH = ABILITY_GLYPH
 

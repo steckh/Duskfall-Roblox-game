@@ -14,6 +14,12 @@ local News = {}
 
 News.List = {
 	{
+		Number = 4, Date = "January 2027", Title = "The Dark Stair", Released = false,
+		Lines = {
+			"A tenth hero, the Lamplighter: swing a lantern on a chain, and plant lamps that help friends and hinder foes.",
+		},
+	},
+	{
 		Number = 3, Date = "December 2026", Title = "Camps and Raids", Released = true,
 		Lines = {
 			"Sleep at a floor's campfire to heal. Monsters may find you, so keep your weapon close.",

@@ -274,7 +274,8 @@ local HOOD_HEIGHT = 1.57
 local HOOD_DEPTH = 0.9 -- of its width
 local HOOD_AT = CFrame.new(0, -0.14, 0.12) -- its middle, from the head's
 -- these outfits have a hood or a hat already: a second one would only clash
-local HOODED = { Ranger = true, Assassin = true, Reaper = true, Gunslinger = true, Gunslinger_F = true }
+local HOODED = { Ranger = true, Assassin = true, Reaper = true, Gunslinger = true, Gunslinger_F = true,
+	Lamplighter = true, Lamplighter_F = true }
 local SHOULDER_WIDTH = 0.98
 
 local function attach(model: Model, name: string, to: BasePart, width: number, offset: CFrame, size: Vector3?): BasePart?

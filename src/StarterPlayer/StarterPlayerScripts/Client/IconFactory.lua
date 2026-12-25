@@ -274,6 +274,19 @@ G.cog = { shapes = {
 	{ "r", .5, .5, .16, .86, 90, .25, "light" }, { "r", .5, .5, .16, .86, 135, .25, "light" },
 	{ "c", .5, .5, .62, 0, 0, 0, "light" }, { "c", .5, .5, .26, 0, 0, 0, "dark" },
 } }
+-- a lantern by its ring, and a flame
+G.lamp = { shapes = {
+	{ "o", .5, .14, .22, .05, 0, 0, "main" }, { "r", .5, .27, .46, .1, 0, .3, "main" },
+	{ "r", .5, .55, .4, .46, 0, .1, "light" },
+	{ "r", .3, .55, .06, .46, 0, 0, "dark2" }, { "r", .7, .55, .06, .46, 0, 0, "dark2" },
+	{ "d", .5, .5, .15, 0, 0, 0, "accent" }, { "c", .5, .59, .2, 0, 0, 0, "accent" },
+	{ "r", .5, .83, .54, .1, 0, .3, "main" },
+} }
+G.flame = { shapes = {
+	{ "d", .5, .32, .34, 0, 0, 0, "light" }, { "d", .3, .5, .18, 0, 0, 0, "light" }, { "d", .7, .46, .18, 0, 0, 0, "light" },
+	{ "c", .5, .62, .54, 0, 0, 0, "light" }, { "d", .5, .54, .2, 0, 0, 0, "main" }, { "c", .5, .68, .32, 0, 0, 0, "main" },
+	{ "c", .5, .74, .18, 0, 0, 0, "accent" },
+} }
 G.question = { shapes = {
 	{ "o", .5, .36, .36, .08, 0, 0, "light" }, { "r", .5, .6, .08, .16, 0, .3, "light" },
 	{ "c", .5, .8, .1, 0, 0, 0, "light" },
@@ -291,7 +304,7 @@ IconFactory.SLOT = { Helm = "helm", Chest = "plate", Gloves = "fist", Boots = "b
 IconFactory.WEAPON_FAMILY = {
 	Sword = "sword", Axe = "axe", Dagger = "dagger", Mace = "hammer", Hammer = "hammer", Spear = "dagger",
 	Scythe = "claw", Bow = "bow", Crossbow = "bow", Pistol = "cannon", Gun = "cannon", Staff = "staff",
-	Wand = "staff", Tome = "book", Orb = "orb",
+	Wand = "staff", Tome = "book", Orb = "orb", Lantern = "lamp",
 }
 
 local function tone(name: string, color: Color3): Color3

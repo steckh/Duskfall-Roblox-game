@@ -11,7 +11,9 @@
 --
 -- `Apply` changes the run's modifiers (RunManager.neutralModifiers). The ones
 -- only paths use: HealPower (healing and wards), SummonPower (allies' damage),
--- RaiseChance (a kill raises a skeleton), BleedChance, PoisonChance, Regen (health a second).
+-- RaiseChance (a kill raises a skeleton), BleedChance, PoisonChance, Regen (health a second),
+-- and the Lamplighter's (Server/Lamps): LampMend (health a second in the light), LampBurn (damage
+-- a second to foes in it, in shares of the hero's power), DarkBonus (more damage out of the light).
 
 export type Path = {
 	Id: string, Name: string, Role: string, Color: Color3, Icon: string,
@@ -169,6 +171,20 @@ local LIST: { [string]: { Path } } = {
 			Calling = "Grounded", Text = "+8% health and +8% ability damage.",
 			Apply = function(m) mul(m, "MaxHealthMult", 1.08); mul(m, "AbilityDamageMult", 1.08) end,
 			Skill = "StaticField", Mastery = "Thunderfall" },
+	},
+	Lamplighter = {
+		{ Id = "Beacon", Name = "Beacon", Role = "Keeps friends safe", Color = rgb(255, 214, 120), Icon = "lamp",
+			Calling = "Warm Windows", Text = "Healing and wards are 20% stronger. Wounded heroes slowly mend in your lamps' light, up to 10% health a floor.",
+			Apply = function(m) mul(m, "HealPower", 1.2); add(m, "LampMend", 0.004) end,
+			Skill = "Lampguard", Mastery = "GreatBeacon" },
+		{ Id = "Wildfire", Name = "Wildfire", Role = "Lamps that burn", Color = rgb(255, 112, 44), Icon = "flame",
+			Calling = "Spilled Oil", Text = "8% chance to burn foes on hit, and foes in your lamps' light burn.",
+			Apply = function(m) add(m, "BurnChance", 0.08); add(m, "LampBurn", 0.25) end,
+			Skill = "OilAndSpark", Mastery = "EveryFlame" },
+		{ Id = "Snuffer", Name = "Snuffer", Role = "Puts lights out", Color = rgb(124, 134, 200), Icon = "eye",
+			Calling = "Used to the Dark", Text = "+15% damage while you stand outside all lamplight.",
+			Apply = function(m) add(m, "DarkBonus", 0.15) end,
+			Skill = "SnuffOut", Mastery = "LightsOut" },
 	},
 }
 

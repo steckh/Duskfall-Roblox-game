@@ -40,6 +40,7 @@ local WeaponAuraFX = require(ReplicatedStorage.Shared.WeaponAuraFX)
 local PerfController = require(script.Parent.PerfController)
 local HeroBody = require(script.Parent.HeroBody)
 local HeroMoves = require(script.Parent.HeroMoves)
+local LanternSwing = require(script.Parent.LanternSwing)
 
 local function makePart(name, size, color, material): BasePart
 	local p = Instance.new("Part")
@@ -80,6 +81,7 @@ local GRIPS: { [string]: Grip } = {
 	Crossbow = { len = 3, style = "crossbow" },
 	Gun = { len = 2.0, style = "gun" },
 	Tome = { len = 0.72, style = "tome" },
+	Lantern = { len = 3.2, style = "lantern" },
 }
 local STYLES = HeroMoves.STYLES
 
@@ -305,6 +307,7 @@ type Rig = {
 	aimUntil: number,   -- a shooter keeps aiming until then
 	aim: number,
 	second: Second?,    -- the weapon's second grip, for the free hand
+	hang: LanternSwing.Hang?, -- a lantern on its chain
 }
 local rigs: { [Model]: Rig } = {}
 local stepRoll: (Rig, number) -> boolean
@@ -569,12 +572,13 @@ local function equip(rig: Rig)
 	local left = style.hand == "Left"
 	if left and offHand then hand, offHand = offHand, hand end
 	for _, side in { "Right", "Left" } do HeroBody.closeHand(char, side, not style.open) end
-	rig.second = nil
+	rig.second, rig.hang = nil, nil
 	local ok, main = pcall(buildWeapon, char, hand, rig.family, id)
 	if ok and main then
 		pcall(finish, main)
 		local ok3, second = pcall(secondGrip, main, hand, g, left)
 		if ok3 then rig.second = second else warn("[Equipment] " .. tostring(second)) end
+		if g.style == "lantern" then rig.hang = LanternSwing.find(main, low) end
 	else
 		warn("[Equipment] " .. tostring(main))
 	end
@@ -831,7 +835,10 @@ local function stepRig(rig: Rig, dt: number, now: number, inWorld: boolean)
 		end
 	end
 
-	if not rig.abilityKind and stepRoll(rig, now) then return end
+	if not rig.abilityKind and stepRoll(rig, now) then
+		if rig.hang then LanternSwing.step(rig.hang, true, dt) end
+		return
+	end
 	if pose == base then pose = table.clone(base) end -- written to below
 
 	-- life on top of the pose: breathing in the stance, a lean into a run, and a
@@ -919,6 +926,7 @@ local function stepRig(rig: Rig, dt: number, now: number, inWorld: boolean)
 		end
 	end
 	reachSecond(rig, pose, bodyW)
+	if rig.hang then LanternSwing.step(rig.hang, rig.swingKind ~= nil or spin ~= 0, dt) end
 end
 
 local function setup(char: Model, shade: boolean?)
@@ -1001,7 +1009,7 @@ local function updateCarryLight()
 end
 
 -- ===== textures ahead of time ==============================================
--- A hero body carries about 45 textures, and there are 18 of them. One that is
+-- A hero body carries about 45 textures, and there are 20 of them. One that is
 -- worn or shown loads by itself, so only the bodies likely to be shown next are
 -- fetched ahead: the others would just fill a phone's memory.
 
