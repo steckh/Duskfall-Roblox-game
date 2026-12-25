@@ -298,6 +298,8 @@ end
 -- opts = { attacker(Player?), knockFrom(Vector3?), knockback(number?), isCrit(bool?) }
 function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	opts = opts or {}
+	-- a keg or a crystal: a blow sets it off, it has no health to lose
+	if enemy:GetAttribute("Hazard") then services.Hazards:Struck(enemy, opts) return end
 	local hum = enemy:FindFirstChildOfClass("Humanoid")
 	local root = enemy.PrimaryPart
 	if not hum or hum.Health <= 0 or not root then return end
@@ -414,8 +416,9 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 end
 
 -- ===== apply damage to a player =====
--- true when the blow landed; nothing when it was rolled through, dodged or warded
-function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromPos: Vector3?): boolean?
+-- true when the blow landed; nothing when it was rolled through, dodged or warded.
+-- `plain`: a hazard's (Hazards), a set share of health that armor and curses don't change
+function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromPos: Vector3?, plain: boolean?): boolean?
 	local hum = Util.getHumanoid(player.Character)
 	if not hum or hum.Health <= 0 then return end
 
@@ -451,13 +454,15 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 			})
 			return
 		end
-		-- armor (flat reduction): blocks only part of any hit, so stacking it
-		-- softens small hits a lot without making you immune
-		amount = math.max(1, amount * (1 - GameConfig.ArmorBlockCap), amount - runState.DerivedStats.Armor)
-		-- damage reduction from gear and boons
-		local dr = math.min(GameConfig.DamageReductionCap, runState.Modifiers.DamageReductionPct or 0)
-		if dr > 0 then amount = math.max(1, amount * (1 - dr)) end
-		if curseKills[player] then amount *= CURSE_MULT end
+		if not plain then
+			-- armor (flat reduction): blocks only part of any hit, so stacking it
+			-- softens small hits a lot without making you immune
+			amount = math.max(1, amount * (1 - GameConfig.ArmorBlockCap), amount - runState.DerivedStats.Armor)
+			-- damage reduction from gear and boons
+			local dr = math.min(GameConfig.DamageReductionCap, runState.Modifiers.DamageReductionPct or 0)
+			if dr > 0 then amount = math.max(1, amount * (1 - dr)) end
+			if curseKills[player] then amount *= CURSE_MULT end
+		end
 		-- foes kill in a few hits, never in one from full health
 		amount = math.min(amount, hum.MaxHealth * GameConfig.HitCap)
 		-- thorns reflect to attacker source (handled where enemies hit; reflect on the nearest enemy)
@@ -845,7 +850,7 @@ function CombatService:_resolveMelee(player, runState, weapon, root, dir)
 		end
 	end
 
-	for _, enemy in services.EnemyService:GetEnemiesNear(origin, weapon.Range + 4) do
+	for _, enemy in services.EnemyService:GetEnemiesNear(origin, weapon.Range + 4, true) do
 		local eroot = enemy.PrimaryPart
 		if not eroot then continue end
 		local toEnemy = Vector3.new(eroot.Position.X - root.Position.X, 0, eroot.Position.Z - root.Position.Z)
@@ -903,7 +908,7 @@ end
 
 function CombatService:_resolveAoE(player, runState, weapon, root)
 	local hitAt = {}
-	for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range) do
+	for _, enemy in services.EnemyService:GetEnemiesNear(root.Position, weapon.Range, true) do
 		local eroot = enemy.PrimaryPart
 		if not eroot or not strikeReaches(root, eroot, enemy:GetAttribute("HitRadius") or 2) then continue end
 		local dmg, crit = computeOutgoing(runState, weapon)

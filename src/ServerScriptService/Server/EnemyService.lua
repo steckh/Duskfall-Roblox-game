@@ -1240,13 +1240,16 @@ function EnemyService:_nearestPlayer(pos: Vector3, ownerUserId: number?): (Playe
 	return best, bestRoot
 end
 
-function EnemyService:GetEnemiesNear(pos: Vector3, radius: number): { Model }
+-- `hazards`: with the kegs and crystals of Hazards, for a weapon's own swing.
+-- Nothing that picks a target by itself should pick those
+function EnemyService:GetEnemiesNear(pos: Vector3, radius: number, hazards: boolean?): { Model }
 	local out = {}
 	for _, enemy in CollectionService:GetTagged("Enemy") do
 		-- distance first: most foes in the server belong to other runs
 		-- (nothing reaches one that has dug itself under)
 		local root = enemy.PrimaryPart
-		if root and (root.Position - pos).Magnitude <= radius and not enemy:GetAttribute("Buried") then
+		if root and (root.Position - pos).Magnitude <= radius and not enemy:GetAttribute("Buried")
+			and (hazards or not enemy:GetAttribute("Hazard")) then
 			local hum = enemy:FindFirstChildOfClass("Humanoid")
 			if hum and hum.Health > 0 then table.insert(out, enemy) end
 		end

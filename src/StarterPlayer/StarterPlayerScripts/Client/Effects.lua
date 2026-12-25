@@ -1402,6 +1402,16 @@ for name, fn in require(script.Parent.FoeEffects)({
 }) do
 	handlers[name] = fn
 end
+-- and the hazards of fight rooms
+for name, fn in require(script.Parent.HazardEffects)({
+	quickPart = quickPart, expandFade = expandFade, recycle = recycle, onFrame = onFrame,
+	sparks = sparks, smokePuff = smokePuff, flash = flash, shake = shake,
+	sound = function(sfx: string, at: Vector3, vol: number, speed: number)
+		if ctx and ctx.audio then ctx.audio:Play(sfx, at, vol, speed) end
+	end,
+}) do
+	handlers[name] = fn
+end
 
 -- where an effect happens, from whichever field it carries
 local PLACES = { "cframe", "position", "at", "origin", "from", "pos" }

@@ -80,7 +80,8 @@ local function assistTarget(origin: Vector3, facing: Vector3, reach: number): Ve
 	local eye = origin + Vector3.new(0, 1, 0)
 	local best, bestScore = nil, math.huge
 	for _, m in folder:GetChildren() do
-		if m:IsA("Model") and not m:GetAttribute("Dead") then
+		-- (a keg is hit when it is meant, never by help)
+		if m:IsA("Model") and not m:GetAttribute("Dead") and not m:GetAttribute("Hazard") then
 			local pos = m:GetPivot().Position
 			local to = Vector3.new(pos.X - origin.X, 0, pos.Z - origin.Z)
 			local d = to.Magnitude

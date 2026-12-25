@@ -900,6 +900,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 	services.DarkStair:Place(floorData, floor, lead.Seed)
 	-- a fallen hero's shade may wait here
 	services.ShadeService:Place(members, floorData, floor)
+	services.PactRules:Haunt(members, floorData, floor)
 	-- a Soul Geode may have grown here
 	if services.SoulService then services.SoulService:MaybeSpawnGeode(members[1], runs[members[1]], floorData, floor) end
 	for i, p in members do
@@ -1014,7 +1015,8 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 	end
 	if dropPos then
 		-- each hero's own gold bonuses apply when it's picked up
-		services.DropService:SpawnDrops(runId, dropPos, (info.gold or 0) * GameConfig.GoldScale * floorMult, info.isBoss == true, true)
+		local gold = (info.gold or 0) * GameConfig.GoldScale * floorMult
+		services.DropService:SpawnDrops(runId, dropPos, services.PactRules:Withhold(enemy, first, gold, info.isBoss == true), info.isBoss == true, true)
 	end
 	services.RoomController:OnEnemyDied(members[1], enemy)
 end
