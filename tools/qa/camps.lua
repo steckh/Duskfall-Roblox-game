@@ -264,7 +264,7 @@ if wanted("records") then
 		local before = prof.Echoes
 		local text = CSV:Deliver(p, { "junk", { id = 1, by = "<b>Rude</b>", held = true, at = now } })
 		check(text and text:find("held") and not text:find("<b>Rude</b></b>"), tostring(text))
-		check(prof.Echoes == before + TUNE.Records.HeldEchoes, "Echoes")
+		check(prof.Echoes == before + TUNE.Records.HeldEchoes, ("Echoes went from %s to %s"):format(tostring(before), tostring(prof.Echoes)))
 		check(prof.CampPayback and prof.CampPayback.id == 1, "payback")
 		for _ = 1, 9 do CSV:Deliver(p, { { id = 1, by = "R", held = true, at = now } }) end
 		check(prof.Echoes == before + TUNE.Records.EchoesPerDay, "the day's cap")
@@ -504,7 +504,8 @@ if wanted("saved") then
 	case("a saved camp, and the run ends", function()
 		local _, _, plot = setOut(7205)
 		quit()
-		clean(nil, plot)
+		clean()
+		check(freePlot() <= plot, "a plot was not given back") -- (the run's own plot is free now too)
 		task.wait(1)
 		for _, e in CS:GetTagged("Enemy") do check(e:GetAttribute("RunOwnerUserId") ~= p.UserId, "a guard outlived the run") end
 	end)
@@ -667,8 +668,14 @@ if wanted("live") then
 				break
 			end
 		end
-		check(untilTrue(5, function() return RC:FightOn(p) end), "no fight room to try")
+		task.wait(2)
+		check(not RC:FightOn(p), "a new fight opened during the raid")
+		check(CR:Of(p) ~= nil, "walking off ended the raid")
+		local home = st.Floor_.rooms[st.Floor_.spawnRoomId]
+		tp(home.camp.fire + Vector3.new(-6, 4, 0))
+		check(RC:StartCampFight(p, home), "no fight to try")
 		check(untilTrue(3, function() return CR:Of(p) == nil and CR:Count() == 0 end), "the raid goes on")
+		RC:GoalOver(p, home)
 		check(st.Gold == gold and them.rs.Gold == 100, "gold changed hands")
 		them.body:Destroy()
 		check(untilTrue(25, function() kill() return not RC:FightOn(p) end), "the fight is stuck")

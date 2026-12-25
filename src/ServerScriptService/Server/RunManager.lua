@@ -1208,6 +1208,8 @@ function RunManager:FloorReady(player: Player, token: number?)
 	local root = Util.getRoot(player.Character)
 	if root and root.Anchored then
 		root.Anchored = false
+		-- the fallback is spent: it must not wake a hero who lies down at once
+		if rs then rs.FloorToken = (rs.FloorToken or 0) + 1 end
 	end
 end
 -- the safety net: a hero who falls out of the floor is put back where they

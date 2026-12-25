@@ -328,6 +328,8 @@ local function fight(id: string, rs: any, base: Vector3): any
 			end
 			if hurt > 0.005 then
 				hum.Health -= hurt * hum.MaxHealth
+				-- (a hit on a shielded hero wakes no ward, so the test's shield is off for it)
+				for _, c in p.Character:GetChildren() do if c:IsA("ForceField") then c:Destroy() end end
 				local before = hum.Health
 				Events.PlayerDamaged:Fire(p, hurt * hum.MaxHealth)
 				out.saved += (hum.Health - before) / hum.MaxHealth
