@@ -123,6 +123,7 @@ local function pathTools(ctx: any, player: Player, runState: any, ability: any, 
 		local hum = Util.getHumanoid(player.Character)
 		if hum and hum.Health > 0 then hum.Health = math.max(1, hum.Health - hum.MaxHealth * frac) end
 	end
+	ctx.lamps = services.Lamps
 	ctx.refund = free
 	ctx.ready = ready
 end

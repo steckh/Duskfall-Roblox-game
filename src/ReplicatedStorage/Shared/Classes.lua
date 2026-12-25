@@ -76,6 +76,17 @@ local Classes: { [string]: Class } = {
 		UnlockCost = 1200, Color = Color3.fromRGB(120, 220, 255),
 	},
 
+	Lamplighter = {
+		Id = "Lamplighter", Name = "Lamplighter",
+		Description = "Swings a lantern on a chain and plants lamps. Allies are stronger in their light, foes weaker.",
+		BaseStats = {
+			MaxHealth = 140, Damage = 8, MoveSpeed = 21, AttackSpeed = 1.0,
+			CritChance = 0.06, CritMult = 1.5, Armor = 2,
+		},
+		StartingWeapon = "StableLantern", Ability = "Waylight",
+		UnlockCost = 1000, Color = Color3.fromRGB(255, 186, 84),
+	},
+
 	-- ===== new heroes =====
 	Berserker = {
 		Id = "Berserker", Name = "Berserker",
@@ -120,7 +131,7 @@ local Classes: { [string]: Class } = {
 }
 
 -- Stable, ordered list for UIs (dictionaries have no guaranteed order).
-local Order = { "Warrior", "Mage", "Ranger", "Assassin", "Frostweaver", "Berserker", "Gunslinger", "Reaper", "Tempest" }
+local Order = { "Warrior", "Mage", "Ranger", "Assassin", "Lamplighter", "Frostweaver", "Berserker", "Gunslinger", "Reaper", "Tempest" }
 
 function Classes.getOrdered(): { Class }
 	local list = {}

@@ -122,6 +122,7 @@ SoulTree.AWAKENED = {
 	FanTheHammer = "Reload and fan a second cylinder: twelve shots.",
 	SoulHarvest = "Souls heal twice as much and restore 5 mana each.",
 	Thunderstorm = "Ten strikes instead of six.",
+	Waylight = "A third lamp can stand, and each burns for 18s.",
 }
 
 -- ===== helpers =====

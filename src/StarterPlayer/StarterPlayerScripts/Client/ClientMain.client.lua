@@ -41,6 +41,7 @@ local GoalPanel = require(controllers.GoalPanel)
 local CampUI = require(controllers.CampUI)
 local StairPanel = require(controllers.StairPanel)
 local DarkEyes = require(controllers.DarkEyes)
+local LampEffects = require(controllers.LampEffects)
 
 -- shared client context
 local ctx = {
@@ -80,6 +81,7 @@ GoalPanel:Init()
 CampUI:Init()
 StairPanel:Init()
 DarkEyes:Init()
+LampEffects:Init()
 
 -- no auto-jump on phones (the server sets it too; the client owns movement)
 local function noAutoJump(char: Model)

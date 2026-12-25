@@ -9,7 +9,8 @@
 -- Y with the grip at the bottom, except guns and crossbows, whose barrel points
 -- along -Z. Wide things (blades, axe heads) spread along X.
 --
--- Shared/ArsenalLooks adds more shapes and the looks of the Arsenal's weapons.
+-- Shared/ArsenalLooks adds more shapes and the looks of the Arsenal's weapons,
+-- Shared/LanternLooks the lanterns.
 --
 -- LOOKS has one entry per weapon: `shape` picks the builder, the rest are its
 -- options. Entries with `mesh` use the family's generated model when the place
@@ -146,9 +147,11 @@ local function strip(b: Kit, pts: { Vector3 }, w0: number, w1: number, t: number
 end
 
 -- the shapes a look can name that aren't in the builders below
-local EXTRA = require(ReplicatedStorage.Shared.ArsenalLooks)({
+local KIT = {
 	add = add, rod = rod, seg = seg, spike = spike, fang = fang, ball = ball, diamond = diamond, arc = arc, strip = strip, rz = rz,
-})
+}
+local EXTRA = require(ReplicatedStorage.Shared.ArsenalLooks)(KIT)
+local LANTERNS = require(ReplicatedStorage.Shared.LanternLooks)(KIT)
 local MORE = EXTRA.MORE
 
 -- ===== colours used more than once =========================================
@@ -894,12 +897,15 @@ local LOOKS: { [string]: any } = {
 	DragonsBreath = { shape = "gun", barrel = "dragon", metal = rgb(120, 44, 34), frame = rgb(90, 34, 30), trim = rgb(178, 66, 40), glow = rgb(255, 150, 50), wood = rgb(50, 24, 24), len = 1.3 },
 }
 for id, look in EXTRA.LOOKS do LOOKS[id] = look end
+for id, look in LANTERNS.LOOKS do LOOKS[id] = look end
+BUILD.lantern = LANTERNS.build
 WeaponModels.LOOKS = LOOKS
 
 -- what a family's weapon looks like when only the family is known
 local FAMILY_LOOK = {
 	Sword = "Sword", Axe = "Gen_Axe_1", Dagger = "Daggers", Mace = "CrackedMace", Spear = "BentSpear", Scythe = "Gen_Scythe_1",
 	Bow = "Bow", Crossbow = "Crossbow", Gun = "Flintlock", Tome = "TatteredTome", Wand = "CrackedWand", Staff = "Staff",
+	Lantern = "StableLantern",
 }
 local ALONG = { gun = "Z", crossbow = "Z" }
 

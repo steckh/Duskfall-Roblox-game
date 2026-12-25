@@ -239,6 +239,9 @@ return function(kit: any): (any) -> ()
 							rock and Enum.Material.Slate or d.flavour == "bone" and Enum.Material.Sandstone or Enum.Material.Glass, 0.6)
 					end
 					if i % 3 == 0 then sparks(p + Vector3.new(0, 1, 0), 5, c, 10) end
+				elseif d.flavour == "fire" then
+					burst(p + Vector3.new(0, 0.6, 0), 4, { Texture = TEX_FIRE, Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), c), LightEmission = 1,
+						Size = size(2.4, 0.3), Lifetime = NumberRange.new(0.4, 0.9), Speed = NumberRange.new(2, 5), Acceleration = Vector3.new(0, 6, 0) })
 				else
 					smokePuff(p + Vector3.new(0, 0.8, 0), 3, d.flavour == "wind" and c:Lerp(WHITE, 0.4) or Color3.fromRGB(150, 135, 115), 1.1)
 				end

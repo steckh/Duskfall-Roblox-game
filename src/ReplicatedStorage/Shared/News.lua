@@ -19,6 +19,7 @@ News.List = {
 			"From floor 3, some floors have a second stair. The dark one is harder, with better gear and one more treasure room.",
 			"Some rooms fight back: falling rock, powder kegs, runaway carts, thin ice, lava. Lead the foes into it.",
 			"Five new Pacts that change how you play, from Hot Ground to a purse for the unhurt.",
+			"A tenth hero, the Lamplighter: swing a lantern on a chain, and plant lamps that help friends and hinder foes.",
 		},
 	},
 	{

@@ -33,6 +33,7 @@ export type Record = { class: string, look: string, gear: string, weapon: string
 Shades.POWERS = {
 	Whirlwind = "Whirlwind", Meteor = "Meteor", Dash = "Dash", Shadowstep = "Shadowstep",
 	FrostNova = "FrostNova", Leap = "Leap", FanTheHammer = "Fan", SoulHarvest = "SoulHarvest", Thunderstorm = "Storm",
+	Waylight = "PlantLamp",
 } :: { [string]: string }
 
 local function number(v: any, low: number, high: number): number

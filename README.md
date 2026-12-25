@@ -163,6 +163,7 @@ nearest your aim.
 | Mage | Meteor | a burning orb hurled up; a rune circle marks the spot, the meteor falls for a big blast |
 | Ranger | Dash | a low lunge that cuts everything along its path |
 | Assassin | Shadowstep | vanish into smoke and reappear behind the nearest enemy, stabbing for a sure crit that bleeds |
+| Lamplighter | Waylight | stands a lamp at their feet for 12s: heroes in its light deal 12% more and take 10% less, foes in it are slower and hit 12% weaker |
 | Frostweaver | Frost Nova | a slam that bursts rings of ice spikes: enemies freeze for 0.7s and slow 60% |
 | Berserker | Skullsplitter Leap | leap in and crash down, smashing everything nearby; each enemy hit heals 4% (up to 20%) |
 | Gunslinger | Fan the Hammer | six quick shots fanned across 60°, each passing through one enemy |
@@ -242,8 +243,8 @@ sheet of every set with its pieces and bonus, plus your Legendaries.
 
 **Weapon auras and the bag.** Every Epic and Legendary weapon carries an aura
 with its own passive (`Shared/Weapons` for the data, `Server/WeaponAuras` for
-the rules, `Shared/WeaponAuraFX` for the look). The 100 weapons of
-`Shared/Arsenal` each have an aura of their own at every rarity, worth about 5%
+the rules, `Shared/WeaponAuraFX` for the look). The 110 weapons of
+`Shared/Arsenal` (the Lamplighter's ten lanterns are written in `Shared/Lanterns`) each have an aura of their own at every rarity, worth about 5%
 (Common), 8, 12, 17 or 28% (Legendary) of the hero's damage a second, or as much
 in defence; what those do is in `Server/AuraKinds`. **V** (D-pad down, or the bag
 button) opens the weapon bag during a run to swap between weapons found in it.
@@ -277,7 +278,7 @@ Ranger the fastest on their feet, the Assassin the fastest to strike, the
 Berserker the hardest hitter up close and the Mage trades health for reach.
 
 **Icons.** `Client/IconFactory.lua` draws every icon from UI shapes, so nothing
-is uploaded: 52 glyphs (blades, shields, drops, runes, coins...) on a badge
+is uploaded: 54 glyphs (blades, shields, drops, runes, coins...) on a badge
 in the item's colour, with a frame that grows with rarity (corner gems from
 Rare, an inner ring from Epic, a moving shine on Legendary). Boons, sets,
 gear, shop items, the Codex, toasts and the run summary all use it.
@@ -299,8 +300,9 @@ rarity colour; hold **F** to equip it. Every weapon you find, buy or equip goes
 to that hero's **Armory** (click the weapon line on the hero card in the Hub),
 where you choose which weapon the hero starts runs with. `Shared/Arsenal` holds
 100 of them, 8 or 9 a family, as one table of numbers, colours and aura texts;
-their looks are in `Shared/ArsenalLooks`. None of them is sold, and its 15
-Legendary ones only drop as relics.
+their looks are in `Shared/ArsenalLooks`. The Lamplighter's lanterns are written
+the same way in `Shared/Lanterns` and `Shared/LanternLooks`. None of them is sold,
+and the 17 Legendary ones only drop as relics.
 
 **Evolutions.** Hold a weapon of a family and gather **3 boons of its set**
 and it evolves on the spot into a named Legendary relic: a melee Sword with
@@ -443,8 +445,9 @@ five depths, and `foe_line.lua` stands them all in a row to look at.
 checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
 `QAStore` name each time). `elites.lua` checks that one seed gives everyone the
 same foes and elites. `bounties.lua` checks how bounties are picked, counted,
-paid and saved, and the change of day. `camps.lua` checks sleeping, monster raids,
-camp records and raids on camps. `arsenal.lua` checks the 100 weapons of
+paid and saved, and the change of day. `lamplighter.lua` checks the Lamplighter: lamps,
+paths, lanterns and shade. `camps.lua` checks sleeping, monster raids,
+camp records and raids on camps. `arsenal.lua` checks the 110 weapons of
 `Shared/Arsenal`: numbers, models, what each aura is worth and that each hits and
 kills; `arsenal_wall.lua` puts them all up on a wall to look at. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
 every menu and lists text that is cut or buttons that are too small.
@@ -622,6 +625,7 @@ every hero.
   | Fan the Hammer | 12 shots |
   | Soul Harvest | double healing, plus mana |
   | Thunderstorm | 10 strikes |
+  | Waylight | a third lamp, and each burns for 18s |
 
 **Paths.** The tree's second page holds each hero's specialisations: three
 each, four for the Warrior, the Mage and the Assassin. A path is walked in three steps for 2, 4 and 6 shards:
@@ -646,6 +650,9 @@ one is walked at a time.
 | Assassin | **Venomblade** | 15% chance to poison foes on hit. | Poison Flask | Toxic Bloom |
 | Assassin | **Nightblade** | +20% damage to foes below 35% health. | Death Mark | Execution |
 | Assassin | **Bladedancer** | +6% attack speed and +5% move speed. | Blade Dance | Phantom Blades |
+| Lamplighter | **Beacon** | Healing and wards are 20% stronger, and wounded heroes slowly mend in your lamps' light, up to 10% health a floor. | Lampguard | Great Beacon |
+| Lamplighter | **Wildfire** | 8% chance to burn foes on hit, and foes in your lamps' light burn. | Oil and Spark | Every Flame at Once |
+| Lamplighter | **Snuffer** | +15% damage while you stand outside all lamplight. | Snuff Out | Lights Out |
 | Frostweaver | **Cryomancer** | +10% ability damage and a 10% chance to chill foes on hit. | Ice Lance | Blizzard |
 | Frostweaver | **Glacier Warden** | +10% health and +5 armor. | Ice Armor | Avalanche |
 | Frostweaver | **Wintercaller** | Your allies hit 25% harder. | Frost Wisps | Heart of Winter |
@@ -680,8 +687,19 @@ profile's Duelist weapons, points and prestige to the Warrior. A new player
 picks one on a full-screen hero select right after the intro; after that, the
 Hub's hero list switches heroes at any time, and the choice is saved. In the
 castle the hero carries the selected class's weapon. Assassin and Frostweaver
-unlock with Echoes or questlines; Gunslinger, Reaper and Tempest are Game Pass
+unlock with Echoes or questlines, the Lamplighter with 1000 Echoes; Gunslinger, Reaper and Tempest are Game Pass
 heroes (fill in their pass IDs in `Shared/Monetization.lua`).
+
+**The Lamplighter** fights over ground. Their lantern hangs from its handle on a
+chain and swings in a wide arc (`Client/LanternSwing`); foes it hits are *Lit* and
+take 10% more damage from everyone for 3s. Waylight stands a lamp: two at most,
+14 studs of light, 12 seconds. The light belongs to the run, so friends are
+stronger in it too. Lamps on one spot don't add up, a boss feels half of what other foes do,
+and all go out on a new floor, at the end of the run or when their owner dies.
+Beacon keeps friends safe, with wards more than with healing; Wildfire burns
+whoever stands in the light; Snuffer puts lamps out for a heavy hit and is
+stronger in the dark. Code: `Server/Lamps` (one loop for all of them, numbers in
+`Lamps.TUNE`) and `Client/LampEffects` (the post, the ring on the ground, the light).
 
 ---
 
@@ -712,7 +730,7 @@ bus, and every client⇄server message is mapped through `Net`.
 src/
   ReplicatedStorage/Shared/      -- shared data + helpers (ModuleScripts)
     GameConfig, RNG, Signal, Net, Util,
-    Weapons, Arsenal, ArsenalLooks,
+    Weapons, Arsenal, ArsenalLooks, Lanterns, LanternLooks,
     Classes, Abilities, Enemies,
     Upgrades, Quests, Bounties, Shades, Stairs, Hazards, MetaShop,
     SoulTree, Paths, PathAbilities, HeroLooks
@@ -734,6 +752,7 @@ src/
     EnemyMoves, FoePowers        -- foes' and bosses' special moves; the casts' own tricks
     AbilityService, UpgradeService, QuestService, BountyService, MetaService
     SoulService, PathService     -- the Soul Tree, and what paths add to a fight
+    Lamps                        -- the Lamplighter's lamps and who stands in their light
     WeaponAuras, AuraKinds       -- what a weapon's aura does
     Hub, LightingController
 
@@ -758,6 +777,7 @@ src/
     CombatFeedback, Effects      -- damage numbers, hit flashes, world VFX
     PathEffects, FoeEffects      -- what the heroes' paths and the casts' foes do
     HazardEffects                -- the warnings and blows of room hazards
+    LampEffects, LanternSwing    -- a standing lamp; a lantern on its chain
 ```
 
 `default.project.json` maps these folders to the matching Studio services for

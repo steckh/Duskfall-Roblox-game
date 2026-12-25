@@ -1,4 +1,4 @@
--- Duskfall QA: puts the 100 weapons of Shared/Arsenal up in rows to look at
+-- Duskfall QA: puts the 110 weapons of Shared/Arsenal up in rows to look at
 -- (Studio only; not part of the game). Set the workspace attribute WallAt to a
 -- Vector3 (the middle of the lowest row; 0, 60, 0 if there is none) and run this
 -- on the server, from a Script or the command bar in Play. One row for each family,
@@ -10,8 +10,8 @@ local Shared = game:GetService("ReplicatedStorage").Shared
 local Weapons, Arsenal, Models = require(Shared.Weapons), require(Shared.Arsenal), require(Shared.WeaponModels)
 local FX, Util = require(Shared.WeaponAuraFX), require(Shared.Util)
 
-local FAMILIES = { "Sword", "Dagger", "Axe", "Mace", "Spear", "Scythe", "Staff", "Wand", "Tome", "Bow", "Crossbow", "Gun" }
-local LENGTH = { Sword = 5, Dagger = 4, Axe = 5, Mace = 5, Spear = 7, Scythe = 6, Staff = 6, Wand = 4, Tome = 2.6, Bow = 5, Crossbow = 4.5, Gun = 4 }
+local FAMILIES = { "Sword", "Dagger", "Axe", "Mace", "Spear", "Scythe", "Staff", "Wand", "Tome", "Bow", "Crossbow", "Gun", "Lantern" }
+local LENGTH = { Sword = 5, Dagger = 4, Axe = 5, Mace = 5, Spear = 7, Scythe = 6, Staff = 6, Wand = 4, Tome = 2.6, Bow = 5, Crossbow = 4.5, Gun = 4, Lantern = 5 }
 local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 local COLUMN, ROW = 8, 11 -- studs from one to the next
 

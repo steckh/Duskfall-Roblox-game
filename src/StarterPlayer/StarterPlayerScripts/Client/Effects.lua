@@ -1025,6 +1025,7 @@ local STATUS_LOOK = {
 	hobble = { tex = TEX_SPARK, c0 = Color3.fromRGB(190, 255, 200), c1 = Color3.fromRGB(80, 180, 100), rate = 8, accel = Vector3.new(0, -6, 0), size = 0.4, speed = 1 },
 	poison = { tex = TEX_SMOKE, c0 = Color3.fromRGB(190, 235, 90), c1 = Color3.fromRGB(70, 130, 30), rate = 10, accel = Vector3.new(0, 4, 0), size = 0.9, speed = 1.5 },
 	mark = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 120, 230), c1 = Color3.fromRGB(150, 30, 160), rate = 12, accel = Vector3.new(0, 7, 0), size = 0.55, speed = 1.5 },
+	lit = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 246, 210), c1 = Color3.fromRGB(255, 176, 70), rate = 9, accel = Vector3.new(0, 5, 0), size = 0.5, speed = 1.2 },
 	rally = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 200, 120), c1 = Color3.fromRGB(255, 90, 40), rate = 10, accel = Vector3.new(0, 9, 0), size = 0.6, speed = 1.5 },
 	stun = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 240, 150), c1 = Color3.fromRGB(255, 200, 60), rate = 0, size = 0.6, speed = 0 },
 }

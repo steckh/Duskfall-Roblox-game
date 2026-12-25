@@ -86,6 +86,13 @@ local STYLES: { [string]: Style } = {
 		stance = with(STAND, { rs = { 14, -20, 0 }, re = { 92, 0, 0 }, rw = { 0, 0, 0 },
 			ls = { 26, 16, 0 }, le = { 74, 0, 0 }, waist = { 0, -14, 0 }, neck = { 0, 13, 0 } }),
 	},
+	-- a lantern on its chain: the handle held forward, so the light hangs clear of the leg
+	lantern = {
+		at = v3(0, -0.37, 0), tilt = 0, combo = { "lampR", "lampL", "lampOver" },
+		carry = { rs = { 14, -12, 0 }, re = { 50, 0, 0 }, rw = { -24, 0, 0 } },
+		stance = with(STAND, { rs = { 26, -20, 0 }, re = { 42, 0, 0 }, rw = { -30, 0, 0 },
+			ls = { 22, 16, 0 }, le = { 66, 0, 0 }, waist = { 0, -12, 0 }, neck = { 0, 11, 0 } }),
+	},
 	-- twin daggers, both up
 	twin = {
 		at = v3(0, -0.34, 0), tilt = 14, combo = { "stabR", "stabL", "cross" },
@@ -195,6 +202,41 @@ local chop: { Key } = {
 		ls = { -26, 16, 0 }, le = { 40, 0, 0 }, waist = { 26, 10, 0 }, neck = { -12, -4, 0 }, dip = 0.44 }) },
 	{ t = 0.68, p = with(STEP_L, { rs = { 40, 10, 0 }, re = { 12, 0, 0 }, rw = { -56, 0, 0 },
 		ls = { -28, 16, 0 }, le = { 44, 0, 0 }, waist = { 30, 12, 0 }, neck = { -14, -4, 0 }, dip = 0.44 }) },
+	{ t = 1, p = REST },
+}
+
+-- a lantern: the arm goes right round and the light follows it, out at the end of
+-- its chain; the third time it is whirled overhead first
+local lampR: { Key } = {
+	{ t = 0, p = REST },
+	{ t = 0.2, p = with(STAND, { rs = { 88, -88, 0 }, re = { 46, 0, 0 }, rw = { -40, -70, 0 },
+		ls = { 56, 0, 0 }, le = { 50, 0, 0 }, waist = { -4, -48, 0 }, neck = { 0, 40, 0 }, turn = -16 }) },
+	{ t = 0.46, snap = true, p = with(STEP_L, { rs = { 86, 24, 0 }, re = { 8, 0, 0 }, rw = { -80, -90, 0 },
+		ls = { -28, 28, 0 }, le = { 40, 0, 0 }, waist = { 8, 32, 0 }, neck = { 0, -24, 0 }, turn = 14 }) },
+	{ t = 0.72, p = with(STEP_L, { rs = { 76, 62, 0 }, re = { 24, 0, 0 }, rw = { -74, -90, 0 },
+		ls = { -34, 30, 0 }, le = { 46, 0, 0 }, waist = { 8, 48, 0 }, neck = { 0, -36, 0 }, turn = 22 }) },
+	{ t = 1, p = REST },
+}
+local lampL: { Key } = {
+	{ t = 0, p = REST },
+	{ t = 0.2, p = with(STAND, { rs = { 78, 60, 0 }, re = { 72, 0, 0 }, rw = { -44, 70, 0 },
+		ls = { 16, 32, 0 }, le = { 80, 0, 0 }, waist = { 0, 44, 0 }, neck = { 0, -36, 0 }, turn = 16 }) },
+	{ t = 0.46, snap = true, p = with(STEP_R, { rs = { 88, -44, 0 }, re = { 8, 0, 0 }, rw = { -80, 90, 0 },
+		ls = { 10, 44, 0 }, le = { 48, 0, 0 }, waist = { 6, -30, 0 }, neck = { 0, 24, 0 }, turn = -14 }) },
+	{ t = 0.72, p = with(STEP_R, { rs = { 82, -78, 0 }, re = { 16, 0, 0 }, rw = { -74, 90, 0 },
+		ls = { 4, 46, 0 }, le = { 52, 0, 0 }, waist = { 6, -46, 0 }, neck = { 0, 36, 0 }, turn = -22 }) },
+	{ t = 1, p = REST },
+}
+local lampOver: { Key } = {
+	{ t = 0, p = REST },
+	{ t = 0.14, p = with(STAND, { rs = { 146, -50, 0 }, re = { 34, 0, 0 }, rw = { -40, -40, 0 },
+		ls = { 60, 10, 0 }, le = { 50, 0, 0 }, waist = { -8, -26, 0 }, neck = { -4, 20, 0 }, dip = 0, turn = -10 }) },
+	{ t = 0.28, p = with(STAND, { rs = { 170, 24, 0 }, re = { 30, 0, 0 }, rw = { 10, 40, 0 },
+		ls = { 70, 6, 0 }, le = { 40, 0, 0 }, waist = { -12, 14, 0 }, neck = { -4, -8, 0 }, dip = -0.05, turn = 6 }) },
+	{ t = 0.5, snap = true, p = with(STEP_L, { rs = { 70, 10, 0 }, re = { 6, 0, 0 }, rw = { -74, -20, 0 },
+		ls = { -30, 20, 0 }, le = { 40, 0, 0 }, waist = { 26, 12, 0 }, neck = { -12, -6, 0 }, dip = 0.46 }) },
+	{ t = 0.74, p = with(STEP_L, { rs = { 46, 14, 0 }, re = { 12, 0, 0 }, rw = { -66, -20, 0 },
+		ls = { -30, 20, 0 }, le = { 44, 0, 0 }, waist = { 30, 14, 0 }, neck = { -14, -6, 0 }, dip = 0.46 }) },
 	{ t = 1, p = REST },
 }
 
@@ -349,6 +391,7 @@ HeroMoves.SWINGS = {
 	slashR = slashR, slashL = slashL, chop = chop,
 	stabR = stabR, stabL = mirror(stabR), cross = cross,
 	hewR = hewR, hewL = hewL, hewDown = hewDown,
+	lampR = lampR, lampL = lampL, lampOver = lampOver,
 	thrust = thrustAt(0), thrustHigh = thrustAt(22),
 	staffBolt = staffBolt, staffSweep = staffSweep, flick = flick, flickBack = flickBack, raise = raise,
 	loose = loose, bolt = boltShot, shot = shot,
@@ -366,6 +409,9 @@ HeroMoves.ARCS = {
 	hewR = { from = -110, to = 110, tilt = 6, at = 0.26, span = 0.28 },
 	hewL = { from = 110, to = -110, tilt = -6, at = 0.26, span = 0.28 },
 	hewDown = { from = -85, to = 85, tilt = 90, at = 0.3, span = 0.24 },
+	lampR = { from = -125, to = 125, tilt = 5, at = 0.22, span = 0.36 },
+	lampL = { from = 125, to = -125, tilt = -5, at = 0.22, span = 0.36 },
+	lampOver = { from = -90, to = 90, tilt = 74, at = 0.3, span = 0.28 },
 } :: { [string]: { from: number, to: number, tilt: number, at: number, span: number } }
 
 -- ===== ability moves =======================================================
@@ -456,6 +502,20 @@ HeroMoves.ABILITIES = {
 				waist = { 34, 0, 0 }, neck = { -4, 0, 0 }, dip = 0.9, grip = 1 }) },
 			{ t = 0.72, p = with(LOW, { rs = { 42, -14, 0 }, re = { 14, 0, 0 }, rw = { -10, 0, 0 }, ls = { 36, 26, 0 }, le = { 8, 0, 0 }, lw = { 30, 0, 0 },
 				waist = { 32, 0, 0 }, neck = { -4, 0, 0 }, dip = 0.86, grip = 1 }) },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- the light held up to look about, then a lamp stood on the ground with the free hand
+	PlantLamp = {
+		time = 0.62,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.22, p = with(STAND, { rs = { 136, -14, 0 }, re = { 22, 0, 0 }, rw = { -70, 0, 0 }, ls = { 70, 4, 0 }, le = { 70, 0, 0 },
+				waist = { -8, 0, 0 }, neck = { -8, 0, 0 }, dip = 0 }) },
+			{ t = 0.42, snap = true, p = with(LOW, { rs = { 104, -34, 0 }, re = { 20, 0, 0 }, rw = { -70, 0, 0 }, ls = { 50, -8, 0 }, le = { 6, 0, 0 }, lw = { 24, 0, 0 },
+				waist = { 34, -6, 0 }, neck = { -8, 4, 0 }, dip = 0.86 }) },
+			{ t = 0.7, p = with(LOW, { rs = { 108, -34, 0 }, re = { 20, 0, 0 }, rw = { -72, 0, 0 }, ls = { 46, -8, 0 }, le = { 10, 0, 0 }, lw = { 24, 0, 0 },
+				waist = { 30, -6, 0 }, neck = { -8, 4, 0 }, dip = 0.8 }) },
 			{ t = 1.0, p = {} },
 		},
 	},
