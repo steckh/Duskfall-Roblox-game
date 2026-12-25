@@ -14,9 +14,12 @@ local News = {}
 
 News.List = {
 	{
-		Number = 3, Date = "January 2027", Title = "Camps and Raids", Released = false,
+		Number = 3, Date = "December 2026", Title = "Camps and Raids", Released = true,
 		Lines = {
-			"Sleep at the campfire to heal, if no monsters find you, and raid other heroes' camps from floor 4.",
+			"Sleep at a floor's campfire to heal. Monsters may find you, so keep your weapon close.",
+			"From floor 4, raid another hero's camp for its ember. Someone may come for yours.",
+			"100 new weapons, each with an aura of its own.",
+			"32 new foes. Every depth now has its own cast, with its own tricks.",
 		},
 	},
 	{

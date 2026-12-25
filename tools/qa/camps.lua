@@ -478,6 +478,7 @@ if wanted("saved") then
 		local gold, had = st.Gold, feathers()
 		untilTrue(4, function() return not Combat.Untouchable(p) end)
 		hum().Health = 2
+		st.Modifiers.DodgeChance = 0 -- (a lucky dodge would spoil it)
 		Combat:ApplyDamageToPlayer(p, 500)
 		check(untilTrue(3, function() return CR:Of(p) == nil end), "the raid goes on")
 		shield(true)

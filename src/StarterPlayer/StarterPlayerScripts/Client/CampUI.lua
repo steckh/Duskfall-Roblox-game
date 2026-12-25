@@ -8,6 +8,7 @@
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
@@ -78,6 +79,7 @@ end
 
 local TAGS: { [string]: { any } } = {
 	live = { "Here now", COL.accent }, payback = { "Payback", COL.gold }, friend = { "Friend", COL.good },
+	outlaw = { "Outlaw", COL.hp },
 }
 
 local function drawCamps(d: any)
@@ -271,6 +273,8 @@ local function drawMarker()
 	local reach = mid - Vector2.new(70, 90)
 	local over = math.max(math.abs(off.X) / reach.X, math.abs(off.Y) / reach.Y)
 	if over > 1 or p.Z < 0 then off = off / math.max(over, 0.001) end
+	-- the thumbs' buttons fill a phone's lower corners
+	if UserInputService.TouchEnabled and math.abs(off.X) > mid.X * 0.3 then off = Vector2.new(off.X, math.min(off.Y, 0)) end
 	marker.Position = UDim2.fromOffset(mid.X + off.X, mid.Y + off.Y)
 	marker.Visible = true
 end

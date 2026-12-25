@@ -373,7 +373,7 @@ local function finish(r: any, how: string)
 			if h.player and math.random() < TUNE.Saved.GearChance then services.GearService:Drop(h.player, r.level) end
 		end
 	end
-	if r.rec and r.caller and not void then services.CampService:Report(r.rec.id, r.caller, how ~= "won") end
+	if r.rec and r.rec.id ~= 0 and r.caller and not void then services.CampService:Report(r.rec.id, r.caller, how ~= "won") end
 	for _, part in r.props do part:Destroy() end
 	if r.site then
 		r.site.model:Destroy()
@@ -660,6 +660,13 @@ local function findCamps(player: Player): { any }
 		if c.tag == "payback" then table.insert(list, 1, c) else table.insert(list, c) end
 	end
 	for i = #list, TUNE.Raid.Offers + 1, -1 do list[i] = nil end
+	local names: { [string]: boolean } = {}
+	for _, c in list do names[c.name] = true end
+	while #list < TUNE.Raid.Offers do
+		local rec = Camps.outlaw(rs.Floor, math.random, names)
+		names[rec.name] = true
+		table.insert(list, { rec = rec, id = 0, name = rec.name, class = rec.class, floor = rec.floor, heroes = 1, tag = "outlaw" })
+	end
 	return list
 end
 
@@ -739,7 +746,7 @@ function CampRaids:RaidSaved(player: Player, rec: Camps.Record): boolean
 	-- the owner's shade by the fire, foes of the floor round it
 	local owner: any = table.clone(rec)
 	owner.gold = 0
-	local def = Shades.foe(owner, rec.name .. "'s Shade", level)
+	local def = Shades.foe(owner, rec.id == 0 and rec.name or rec.name .. "'s Shade", level)
 	def.MaxHealth *= Camps.shadeMult(rec.power)
 	def.Damage *= Camps.shadeMult(rec.power)
 	local shade = services.EnemyService:Spawn("Shade", fire + Vector3.new(0, 2, -5), level, id, { noElite = true, def = def })

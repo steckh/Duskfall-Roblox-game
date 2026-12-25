@@ -157,6 +157,26 @@ function Camps.merge(old: any, new: { any }, now: number, gone: { [number]: bool
 	return out
 end
 
+-- Outlaws' camps fill the list when too few heroes' camps are near. They belong to
+-- no player (id 0): nobody is told, and the list says what they are.
+local OUTLAWS = { "Old Marrek", "Black Sela", "Gaunt Osric", "Widow Thorne", "One-Eyed Pell", "Crooked Hobb", "Ash Dorran", "Quiet Isolde" }
+local OUTLAW_CLASSES = { "Warrior", "Mage", "Ranger", "Assassin", "Berserker", "Reaper" }
+-- `roll`: 0-1. `taken`: names on the list already
+function Camps.outlaw(floor: number, roll: () -> number, taken: { [string]: boolean }?): Record
+	local first = math.floor(roll() * #OUTLAWS)
+	local name = OUTLAWS[first % #OUTLAWS + 1]
+	for i = 0, #OUTLAWS - 1 do
+		name = OUTLAWS[(first + i) % #OUTLAWS + 1]
+		if not taken or not taken[name] then break end
+	end
+	local at = math.max(TUNE.Raid.FromFloor, floor + math.floor(roll() * 4) - 1)
+	local base = Shades.clean({ class = OUTLAW_CLASSES[math.floor(roll() * #OUTLAW_CLASSES) % #OUTLAW_CLASSES + 1], floor = at, at = 0 }) :: any
+	return {
+		id = 0, name = name, class = base.class, look = base.look, gear = base.gear, weapon = base.weapon,
+		floor = at, power = 0, at = 0,
+	}
+end
+
 -- Which saved camps to offer, best first: payback, then friends, then others near
 -- this depth, sooner the nearer and newer they are. `jitter` (0-1) varies them.
 type Wish = { floor: number, now: number, want: number, never: { [number]: boolean }, friends: { [number]: boolean }, payback: number?, jitter: (() -> number)? }
