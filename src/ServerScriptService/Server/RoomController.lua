@@ -187,10 +187,17 @@ local function spawnRoomEnemies(player: Player, st, room)
 			if shade then shade:SetAttribute("RoomId", room.id); total += 1 end
 		end
 		local pool = Enemies.poolForFloor(floor)
-		for _ = 1, count do
+		local left = count
+		while left > 0 do
 			local sp = rng:Pick(room.spawnPoints) + Vector3.new(rng:Int(-5,5), 0, rng:Int(-5,5))
-			local e = services.EnemyService:Spawn(rng:Pick(pool), sp, floor, st.runId, { rng = rng })
-			if e then e:SetAttribute("RoomId", room.id); total += 1 end
+			local id = rng:Pick(pool)
+			-- some come as a pack, side by side; each is one of the room's foes
+			for i = 1, math.min(Enemies[id].Pack or 1, left) do
+				left -= 1
+				local at = i == 1 and sp or sp + Vector3.new(rng:Int(-4, 4), 0, rng:Int(-4, 4))
+				local e = services.EnemyService:Spawn(id, at, floor, st.runId, { rng = rng })
+				if e then e:SetAttribute("RoomId", room.id); total += 1 end
+			end
 		end
 	end
 

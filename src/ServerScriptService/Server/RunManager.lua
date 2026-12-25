@@ -435,8 +435,35 @@ local function applyWalkSpeed(runState, hum: Humanoid)
 	if runState.Travelling then
 		speed = math.max(speed, math.min(GameConfig.TravelSpeedCap, speed * GameConfig.TravelSpeedMult))
 	end
+	if os.clock() < (runState.ChilledUntil or 0) then speed *= 1 - runState.Chill end
 	hum.WalkSpeed = speed
 end
+
+-- Frost slows a hero by `frac` for `dur` seconds. A second dose only lasts
+-- longer or bites harder, it never adds up, and it always wears off by itself.
+local MAX_CHILL = 0.45
+function RunManager:Chill(player: Player, frac: number, dur: number)
+	local runState = runs[player]
+	local hum = Util.getHumanoid(player.Character)
+	if not runState or not runState.DerivedStats or not hum then return end
+	local now = os.clock()
+	local live = now < (runState.ChilledUntil or 0)
+	frac = math.min(frac, MAX_CHILL)
+	runState.Chill = live and math.max(runState.Chill, frac) or frac
+	runState.ChilledUntil = math.max(runState.ChilledUntil or 0, now + dur)
+	applyWalkSpeed(runState, hum)
+	local root = Util.getRoot(player.Character)
+	if root then
+		services.EnemyService:EffectNear({ name = "Status", cframe = root.CFrame, target = player.Character, kind = "chill", time = dur })
+	end
+	task.delay(dur + 0.05, function()
+		-- a later dose has its own end
+		if runs[player] ~= runState or os.clock() < runState.ChilledUntil then return end
+		local h = Util.getHumanoid(player.Character)
+		if h then applyWalkSpeed(runState, h) end
+	end)
+end
+
 function RunManager:SetTravelling(player: Player, on: boolean)
 	local runState = runs[player]
 	if not runState or not runState.DerivedStats or (runState.Travelling == true) == on then return end

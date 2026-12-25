@@ -15,6 +15,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
 local ProjectileStyles = require(ReplicatedStorage.Shared.ProjectileStyles)
 local ServerEvents = require(script.Parent.ServerEvents)
+local FoePowers = require(script.Parent.FoePowers)
 
 local CombatService = {}
 local services
@@ -349,6 +350,9 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 		amount = services.WeaponAuras:OnHit(opts.attacker, enemy, hum, amount, opts.weaponId)
 	end
 	local hitBefore = amount
+	-- a raised shield, a shell of ice, the ground over a digger (FoePowers)
+	local blocked: string? = nil
+	amount, blocked = FoePowers.soak(enemy, amount, opts)
 	local healthBefore = hum.Health
 	hum:TakeDamage(amount)
 	if opts.attacker then
@@ -404,12 +408,14 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 			amount = math.floor(amount),
 			crit = opts.isCrit == true,
 			dot = opts.dot,
+			blocked = blocked,
 		})
 	end
 end
 
 -- ===== apply damage to a player =====
-function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromPos: Vector3?)
+-- true when the blow landed; nothing when it was rolled through, dodged or warded
+function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromPos: Vector3?): boolean?
 	local hum = Util.getHumanoid(player.Character)
 	if not hum or hum.Health <= 0 then return end
 
@@ -520,7 +526,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	if runState and amount >= hum.Health and ((not runState.ReviveOffered and not runState.FeatherUsed)
 		or services.RunManager:StandingAllies(player) > 0) then
 		CombatService:_goDown(player, runState, hum)
-		return
+		return true
 	end
 	hum:TakeDamage(amount)
 	ServerEvents.PlayerDamaged:Fire(player, amount, fromPos)
@@ -529,6 +535,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		kind = "hurt",
 		amount = math.floor(amount),
 	})
+	return true
 end
 
 -- ===== relic signatures (Weapons.signatureOf) =====
@@ -946,6 +953,11 @@ function CombatService:Dodge(player: Player, dir: Vector3?)
 			dir = dir,
 		})
 	end
+end
+
+-- when the hero last rolled (os.clock); 0 if they haven't
+function CombatService:LastRoll(player: Player): number
+	return lastDodge[player] or 0
 end
 
 function CombatService:ClearPlayer(player: Player)

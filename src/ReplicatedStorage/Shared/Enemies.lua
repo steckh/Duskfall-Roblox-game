@@ -18,7 +18,10 @@ export type Enemy = {
 	Tier: number,        -- minimum floor "tier" this enemy belongs to
 	IsBoss: boolean?,
 	Ranged: boolean?,    -- if true, attacks from AttackRange with a projectile
-	Behavior: string?,   -- special move (see EnemyMoves): charge, leap, stomp, fan, blink, summon, split
+	Behavior: string?,   -- special move (see EnemyMoves and FoePowers)
+	Trick: any?,         -- numbers for that move where they differ from its usual ones
+	Pack: number?,       -- comes in a group this big (each still counts as one of the room's foes)
+	Shot: string?,       -- the look of its shots (ProjectileStyles)
 	Visual: string?,     -- asset name under Assets/Enemies when it differs from Id
 	Minion: boolean?,    -- spawned by another enemy; never in floor pools, never elite
 }
@@ -223,7 +226,242 @@ Enemies.Slimelet = {
 	Size = Vector3.new(1.8, 1.8, 1.8), Tier = 1, Visual = "Slime", Minion = true,
 }
 
--- each enemy's special move; plain fodder (Bat, Skeleton, Archer, Imp) has none
+-- ===== the casts of the five depths =====
+-- Each depth of the caves has foes of its own. Their moves are in FoePowers, and
+-- CAST below says where each is met. Sizes keep the proportions of the models (a
+-- model is fitted inside, never stretched). Health, damage and pay are set so that
+-- a floor's foes are together worth about what they were before these came.
+local CASTS: { [string]: Enemy } = {
+	-- depth 1, the Old Workings: the first floors, so slow and easy to read
+	Kobold = {
+		Id = "Kobold", Name = "Kobold Miner", MaxHealth = 20, Damage = 5,
+		MoveSpeed = 13, AttackRange = 4, AttackCooldown = 1.1,
+		XP = 9, Gold = 5, Color = Color3.fromRGB(176, 132, 88),
+		Size = Vector3.new(3.4, 2.9, 2.2), Tier = 1,
+		Pack = 3,
+	},
+	Sporeling = {
+		Id = "Sporeling", Name = "Sporeling", MaxHealth = 36, Damage = 7,
+		MoveSpeed = 9, AttackRange = 4.5, AttackCooldown = 1.3,
+		XP = 15, Gold = 8, Color = Color3.fromRGB(150, 190, 110),
+		Size = Vector3.new(2.9, 3.9, 2.8), Tier = 1, Behavior = "spores",
+		Trick = { patch = "spore", radius = 7, life = 4, hurt = 0.3 },
+	},
+	CaveCrawler = {
+		Id = "CaveCrawler", Name = "Cave Crawler", MaxHealth = 60, Damage = 10,
+		MoveSpeed = 12, AttackRange = 5, AttackCooldown = 1.2,
+		XP = 22, Gold = 12, Color = Color3.fromRGB(150, 86, 60),
+		Size = Vector3.new(4, 3.7, 4.4), Tier = 2, Behavior = "trail",
+		Trick = { patch = "poison", radius = 3.5, life = 4, hurt = 0.3 },
+	},
+	Rockslinger = {
+		Id = "Rockslinger", Name = "Rockslinger", MaxHealth = 42, Damage = 11,
+		MoveSpeed = 9, AttackRange = 40, AttackCooldown = 2.6,
+		XP = 22, Gold = 13, Color = Color3.fromRGB(140, 126, 110),
+		Size = Vector3.new(3.6, 4.4, 2.8), Tier = 2, Ranged = true, Behavior = "lob",
+		Shot = "stone",
+	},
+	PowderRat = {
+		Id = "PowderRat", Name = "Powder Rat", MaxHealth = 22, Damage = 14,
+		MoveSpeed = 17, AttackRange = 4, AttackCooldown = 1.3,
+		XP = 20, Gold = 12, Color = Color3.fromRGB(120, 96, 84),
+		Size = Vector3.new(2.6, 2.3, 2.3), Tier = 3, Behavior = "bomb",
+	},
+	Tunneler = {
+		Id = "Tunneler", Name = "Tunneler", MaxHealth = 85, Damage = 16,
+		MoveSpeed = 10, AttackRange = 5.5, AttackCooldown = 1.4,
+		XP = 32, Gold = 19, Color = Color3.fromRGB(110, 88, 80),
+		Size = Vector3.new(4.2, 4.8, 4.4), Tier = 3, Behavior = "burrow",
+	},
+	-- depth 2, the Forsaken Delvings
+	ShieldBones = {
+		Id = "ShieldBones", Name = "Shieldbearer", MaxHealth = 100, Damage = 18,
+		MoveSpeed = 9, AttackRange = 6, AttackCooldown = 1.3,
+		XP = 36, Gold = 22, Color = Color3.fromRGB(206, 200, 176),
+		Size = Vector3.new(3.2, 5.5, 2.5), Tier = 4, Behavior = "guard",
+	},
+	BonePikeman = {
+		Id = "BonePikeman", Name = "Bone Pikeman", MaxHealth = 90, Damage = 21,
+		MoveSpeed = 11, AttackRange = 9, AttackCooldown = 1.4,
+		XP = 36, Gold = 22, Color = Color3.fromRGB(214, 204, 170),
+		Size = Vector3.new(3.3, 5.6, 2.2), Tier = 4, Behavior = "thrust",
+	},
+	GraveDrummer = {
+		Id = "GraveDrummer", Name = "Grave Drummer", MaxHealth = 95, Damage = 15,
+		MoveSpeed = 10, AttackRange = 5.5, AttackCooldown = 1.5,
+		XP = 40, Gold = 25, Color = Color3.fromRGB(150, 120, 96),
+		Size = Vector3.new(2.6, 5.7, 2.6), Tier = 4, Behavior = "rally",
+	},
+	Mimic = {
+		Id = "Mimic", Name = "Mimic", MaxHealth = 150, Damage = 28,
+		MoveSpeed = 15, AttackRange = 5.5, AttackCooldown = 1.0,
+		XP = 58, Gold = 45, Color = Color3.fromRGB(168, 112, 56),
+		Size = Vector3.new(3.6, 3.8, 2.8), Tier = 4, Behavior = "ambush",
+	},
+	WrappedOne = {
+		Id = "WrappedOne", Name = "The Wrapped One", MaxHealth = 140, Damage = 23,
+		MoveSpeed = 9, AttackRange = 6, AttackCooldown = 1.4,
+		XP = 46, Gold = 28, Color = Color3.fromRGB(200, 184, 140),
+		Size = Vector3.new(2.8, 6, 2.2), Tier = 5, Behavior = "hook",
+	},
+	CryptPriest = {
+		Id = "CryptPriest", Name = "Crypt Priest", MaxHealth = 80, Damage = 20,
+		MoveSpeed = 10, AttackRange = 46, AttackCooldown = 2.0,
+		XP = 42, Gold = 27, Color = Color3.fromRGB(110, 170, 120),
+		Size = Vector3.new(3.4, 6, 2.5), Tier = 5, Ranged = true, Behavior = "mend",
+	},
+	-- depth 3, the Amethyst Hollows
+	ShardSpider = {
+		Id = "ShardSpider", Name = "Shard Spider", MaxHealth = 85, Damage = 22,
+		MoveSpeed = 14, AttackRange = 5.5, AttackCooldown = 1.1,
+		XP = 38, Gold = 23, Color = Color3.fromRGB(180, 110, 240),
+		Size = Vector3.new(4.7, 3.1, 4.9), Tier = 5, Behavior = "fan",
+		Trick = { count = 5, spread = 56, range = 30, mult = 0.5 },
+	},
+	GemLeech = {
+		Id = "GemLeech", Name = "Gem Leech", MaxHealth = 65, Damage = 19,
+		MoveSpeed = 15, AttackRange = 4.5, AttackCooldown = 1.1,
+		XP = 32, Gold = 20, Color = Color3.fromRGB(230, 80, 170),
+		Size = Vector3.new(1.7, 3.2, 3), Tier = 5, Behavior = "latch",
+	},
+	GeodeBeetle = {
+		Id = "GeodeBeetle", Name = "Geode Beetle", MaxHealth = 165, Damage = 26,
+		MoveSpeed = 8, AttackRange = 6, AttackCooldown = 1.6,
+		XP = 46, Gold = 28, Color = Color3.fromRGB(120, 96, 170),
+		Size = Vector3.new(4.2, 4.8, 4.1), Tier = 6, Behavior = "roll",
+	},
+	PrismWatcher = {
+		Id = "PrismWatcher", Name = "Prism Watcher", MaxHealth = 90, Damage = 26,
+		MoveSpeed = 9, AttackRange = 40, AttackCooldown = 2.4,
+		XP = 46, Gold = 28, Color = Color3.fromRGB(150, 220, 255),
+		Size = Vector3.new(3.7, 3.6, 2.5), Tier = 6, Ranged = true, Behavior = "beam",
+	},
+	HollowArmor = {
+		Id = "HollowArmor", Name = "Hollow Armor", MaxHealth = 180, Damage = 29,
+		MoveSpeed = 10, AttackRange = 6.5, AttackCooldown = 1.4,
+		XP = 52, Gold = 32, Color = Color3.fromRGB(140, 136, 170),
+		Size = Vector3.new(3.1, 6.8, 2.4), Tier = 6, Behavior = "combo",
+	},
+	MirrorWisp = {
+		Id = "MirrorWisp", Name = "Mirror Wisp", MaxHealth = 100, Damage = 25,
+		MoveSpeed = 15, AttackRange = 5, AttackCooldown = 1.2,
+		XP = 50, Gold = 30, Color = Color3.fromRGB(210, 180, 255),
+		Size = Vector3.new(2.4, 3.7, 2), Tier = 6, Behavior = "mirror",
+	},
+	-- depth 4, the Frostvein Depths
+	FrostWolf = {
+		Id = "FrostWolf", Name = "Frost Wolf", MaxHealth = 65, Damage = 19,
+		MoveSpeed = 20, AttackRange = 5, AttackCooldown = 1.0,
+		XP = 24, Gold = 15, Color = Color3.fromRGB(200, 226, 244),
+		Size = Vector3.new(2.2, 3.9, 4.8), Tier = 7, Behavior = "leap",
+		Pack = 3,
+	},
+	Rimeghast = {
+		Id = "Rimeghast", Name = "Rimeghast", MaxHealth = 95, Damage = 22,
+		MoveSpeed = 14, AttackRange = 5, AttackCooldown = 1.1,
+		XP = 38, Gold = 23, Color = Color3.fromRGB(170, 224, 240),
+		Size = Vector3.new(3.5, 6, 2.2), Tier = 7, Behavior = "trail",
+		Trick = { patch = "frost", radius = 4, life = 4.5, hurt = 0.2, chill = { 0.35, 1.5 } },
+	},
+	RimeArcher = {
+		Id = "RimeArcher", Name = "Rime Archer", MaxHealth = 75, Damage = 22,
+		MoveSpeed = 11, AttackRange = 46, AttackCooldown = 1.9,
+		XP = 36, Gold = 22, Color = Color3.fromRGB(150, 200, 230),
+		Size = Vector3.new(3.6, 5.5, 2.4), Tier = 7, Ranged = true, Behavior = "fan",
+		Shot = "arrow", Trick = { count = 4, spread = 36, mult = 0.7, chill = { 0.3, 2 } },
+	},
+	FrozenKnight = {
+		Id = "FrozenKnight", Name = "Frozen Knight", MaxHealth = 125, Damage = 28,
+		MoveSpeed = 9, AttackRange = 6.5, AttackCooldown = 1.5,
+		XP = 50, Gold = 31, Color = Color3.fromRGB(140, 190, 226),
+		Size = Vector3.new(4.2, 6.5, 4.3), Tier = 7, Behavior = "barrier",
+	},
+	SnowStalker = {
+		Id = "SnowStalker", Name = "Snow Stalker", MaxHealth = 110, Damage = 30,
+		MoveSpeed = 16, AttackRange = 5.5, AttackCooldown = 1.1,
+		XP = 46, Gold = 29, Color = Color3.fromRGB(224, 234, 242),
+		Size = Vector3.new(3, 4.3, 6), Tier = 8, Behavior = "stalk",
+	},
+	Yeti = {
+		Id = "Yeti", Name = "Yeti", MaxHealth = 260, Damage = 36,
+		MoveSpeed = 8, AttackRange = 7.5, AttackCooldown = 1.8,
+		XP = 64, Gold = 40, Color = Color3.fromRGB(232, 238, 246),
+		Size = Vector3.new(6.8, 7.2, 3.8), Tier = 8, Behavior = "boulder",
+		Trick = { look = "ice", radius = 8 },
+	},
+	-- depth 5, the Emberdeep
+	Cinderling = {
+		Id = "Cinderling", Name = "Cinderling", MaxHealth = 45, Damage = 22,
+		MoveSpeed = 17, AttackRange = 4.5, AttackCooldown = 1.2,
+		XP = 24, Gold = 15, Color = Color3.fromRGB(255, 130, 50),
+		Size = Vector3.new(2.5, 2.6, 1.9), Tier = 8, Behavior = "bomb",
+		Trick = { radius = 8, patch = "fire", patchRadius = 5, life = 3.5, hurt = 0.3 }, Pack = 2,
+	},
+	MagmaCrab = {
+		Id = "MagmaCrab", Name = "Magma Crab", MaxHealth = 135, Damage = 26,
+		MoveSpeed = 9, AttackRange = 6, AttackCooldown = 1.5,
+		XP = 42, Gold = 26, Color = Color3.fromRGB(220, 86, 40),
+		Size = Vector3.new(5.5, 3.3, 5.2), Tier = 8, Behavior = "lob",
+		Trick = { look = "lava", count = 2, radius = 5.5, patch = "fire", life = 4, hurt = 0.3 },
+	},
+	EmberDrake = {
+		Id = "EmberDrake", Name = "Ember Drake", MaxHealth = 130, Damage = 28,
+		MoveSpeed = 13, AttackRange = 6, AttackCooldown = 1.3,
+		XP = 48, Gold = 30, Color = Color3.fromRGB(240, 110, 50),
+		Size = Vector3.new(5.6, 4.1, 5.5), Tier = 9, Behavior = "breath",
+	},
+	AshKnight = {
+		Id = "AshKnight", Name = "Ash Knight", MaxHealth = 165, Damage = 33,
+		MoveSpeed = 11, AttackRange = 7, AttackCooldown = 1.4,
+		XP = 56, Gold = 35, Color = Color3.fromRGB(96, 86, 90),
+		Size = Vector3.new(3.5, 7.2, 2.8), Tier = 9, Behavior = "onslaught",
+	},
+	LavaSerpent = {
+		Id = "LavaSerpent", Name = "Lava Serpent", MaxHealth = 145, Damage = 29,
+		MoveSpeed = 10, AttackRange = 6.5, AttackCooldown = 1.5,
+		XP = 50, Gold = 31, Color = Color3.fromRGB(255, 96, 30),
+		Size = Vector3.new(5.6, 5.4, 5.6), Tier = 9, Behavior = "erupt",
+		Trick = { count = 5, spread = 60, range = 34, mult = 0.6 },
+	},
+	ForgeBrute = {
+		Id = "ForgeBrute", Name = "Forge Brute", MaxHealth = 280, Damage = 41,
+		MoveSpeed = 8, AttackRange = 8, AttackCooldown = 1.9,
+		XP = 74, Gold = 46, Color = Color3.fromRGB(170, 80, 50),
+		Size = Vector3.new(7.2, 8.1, 4), Tier = 10, Behavior = "shockwave",
+	},
+	-- anywhere from floor 20 down
+	VoidStalker = {
+		Id = "VoidStalker", Name = "Void Stalker", MaxHealth = 112, Damage = 30,
+		MoveSpeed = 15, AttackRange = 6, AttackCooldown = 1.1,
+		XP = 50, Gold = 32, Color = Color3.fromRGB(90, 60, 150),
+		Size = Vector3.new(5, 5.9, 2.6), Tier = 9, Behavior = "riftstrike",
+	},
+	Duskcaller = {
+		Id = "Duskcaller", Name = "Duskcaller", MaxHealth = 105, Damage = 25,
+		MoveSpeed = 10, AttackRange = 52, AttackCooldown = 2.0,
+		XP = 50, Gold = 32, Color = Color3.fromRGB(120, 70, 160),
+		Size = Vector3.new(4.4, 5.8, 3), Tier = 9, Ranged = true, Behavior = "summon",
+		Trick = { calls = "Duskling", count = 3 },
+	},
+}
+for id, def in CASTS do Enemies[id] = def end
+
+-- what a Mirror Wisp's false copies are: they pay nothing and go when it goes
+Enemies.MirrorImage = {
+	Id = "MirrorImage", Name = "Mirror Wisp", MaxHealth = 16, Damage = 6,
+	MoveSpeed = 14, AttackRange = 5, AttackCooldown = 1.4,
+	XP = 0, Gold = 0, Color = Color3.fromRGB(210, 180, 255),
+	Size = Vector3.new(2.4, 3.7, 2), Tier = 6, Visual = "MirrorWisp", Minion = true,
+}
+-- what comes out of a Duskcaller's rifts
+Enemies.Duskling = {
+	Id = "Duskling", Name = "Duskling", MaxHealth = 20, Damage = 8,
+	MoveSpeed = 17, AttackRange = 4.5, AttackCooldown = 1.1,
+	XP = 4, Gold = 1, Color = Color3.fromRGB(110, 80, 170),
+	Size = Vector3.new(1.9, 2.4, 1.9), Tier = 9, Visual = "Imp", Minion = true,
+}
+
+-- the older foes' special moves; plain fodder (Bat, Skeleton, Archer, Imp) has none
 local BEHAVIOR = {
 	Slime = "split",
 	Spider = "leap", Ghoul = "leap",
@@ -237,22 +475,53 @@ for id, b in BEHAVIOR do
 	(Enemies[id] :: Enemy).Behavior = b
 end
 
--- Pools used by the dungeon generator, keyed loosely by floor band.
+-- Who is met where: a foe, and the first and last floor of its stay. The first
+-- floors teach the game, so each brings one new kind and no more (two or more
+-- hard newcomers at once made floor 4 a wall): nothing that shoots or hides
+-- before floor 4, and what floor 2 brings is only dangerous to stand in. Deeper
+-- down two or three new kinds a floor take over from the depth above.
+local CAST: { { any } } = {
+	-- the Old Workings, floors 1 to 6
+	{ "Slime", 1, 5 }, { "Skeleton", 1, 11 }, { "Bat", 1, 6 },
+	{ "Kobold", 1, 7 }, { "Sporeling", 2, 8 }, { "CaveCrawler", 3, 9 },
+	{ "Rockslinger", 4, 9 }, { "PowderRat", 5, 10 }, { "Tunneler", 6, 11 },
+	-- the Forsaken Delvings, floors 7 to 12
+	{ "Ghoul", 7, 12 }, { "ShieldBones", 7, 13 }, { "Brute", 7, 13 },
+	{ "Archer", 8, 12 }, { "BonePikeman", 8, 14 }, { "Mimic", 9, 15 },
+	{ "GraveDrummer", 9, 14 }, { "Cultist", 10, 14 }, { "WrappedOne", 10, 15 },
+	{ "CryptPriest", 11, 16 }, { "Wraith", 11, 17 }, { "Necromancer", 12, 16 },
+	-- the Amethyst Hollows, floors 13 to 18
+	{ "Spider", 13, 17 }, { "ShardSpider", 13, 19 }, { "Crystalback", 13, 18 },
+	{ "GemLeech", 14, 20 }, { "GeodeBeetle", 14, 19 }, { "Wisp", 15, 20 },
+	{ "PrismWatcher", 15, 20 }, { "HollowArmor", 16, 21 }, { "Golem", 16, 20 },
+	{ "Sorcerer", 17, 22 }, { "MirrorWisp", 17, 22 },
+	-- the Frostvein Depths, floors 19 to 24
+	{ "FrostWolf", 19, 25 }, { "Rimeghast", 19, 24 }, { "Troll", 19, 23 },
+	{ "RimeArcher", 20, 25 }, { "FrozenKnight", 20, 24 }, { "VoidStalker", 20, 30 },
+	{ "SnowStalker", 21, 25 }, { "Yeti", 21, 25 }, { "Banshee", 21, 24 },
+	{ "Duskcaller", 22, 30 }, { "Wendigo", 23, 26 },
+	-- the Emberdeep, floors 25 to 30
+	{ "Hellhound", 24, 30 }, { "Imp", 25, 30 }, { "Cinderling", 25, 30 },
+	{ "MagmaCrab", 25, 30 }, { "EmberDrake", 26, 30 }, { "AshKnight", 26, 30 },
+	{ "Revenant", 26, 30 }, { "LavaSerpent", 27, 30 }, { "ForgeBrute", 28, 30 },
+	{ "Abomination", 28, 30 },
+}
+local LAST_CAST = 30 -- the endless floors past it keep the last depth's foes
+
+-- The kinds of foe on a floor, always in the same order (a daily's dice pick from
+-- it). Each list is made once and shared: don't change it.
+local pools: { [number]: { string } } = {}
 function Enemies.poolForFloor(floor: number): { string }
-	local pool = { "Slime", "Skeleton", "Bat" }
-	if floor >= 2 then table.insert(pool, "Spider") end
-	-- the first foes that shoot come one kind a floor, and never on floor 2;
-	-- two or more hard newcomers at once made floor 4 a wall
-	if floor >= 3 then table.insert(pool, "Imp"); table.insert(pool, "Ghoul") end
-	if floor >= 4 then table.insert(pool, "Archer") end
-	if floor >= 5 then table.insert(pool, "Cultist") end
-	if floor >= 6 then table.insert(pool, "Hellhound"); table.insert(pool, "Crystalback") end
-	if floor >= 7 then table.insert(pool, "Wisp"); table.insert(pool, "Brute") end
-	if floor >= 8 then table.insert(pool, "Golem"); table.insert(pool, "Troll") end
-	if floor >= 9 then table.insert(pool, "Necromancer"); table.insert(pool, "Wraith") end
-	if floor >= 10 then table.insert(pool, "Banshee"); table.insert(pool, "Sorcerer") end
-	if floor >= 11 then table.insert(pool, "Wendigo") end
-	if floor >= 12 then table.insert(pool, "Revenant"); table.insert(pool, "Abomination") end
+	local f = math.clamp(math.floor(floor), 1, LAST_CAST)
+	local pool = pools[f]
+	if not pool then
+		pool = {}
+		for _, stay in CAST do
+			if f >= stay[2] and f <= stay[3] then table.insert(pool, stay[1]) end
+		end
+		table.freeze(pool)
+		pools[f] = pool
+	end
 	return pool
 end
 

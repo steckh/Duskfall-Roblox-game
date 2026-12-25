@@ -25,6 +25,7 @@ local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
 local EnemyMoves = require(script.Parent.EnemyMoves)
+local FoePowers = require(script.Parent.FoePowers)
 local ProjectileStyles = require(ReplicatedStorage.Shared.ProjectileStyles)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Prestige = require(ReplicatedStorage.Shared.Prestige)
@@ -132,6 +133,11 @@ local DESIGN: { [string]: { string } } = {
 	Imp = {"horns", "wings"}, Ghoul = {"spikes"}, Hellhound = {"horns"},
 	Crystalback = {"spikes"}, Wisp = {"ghost", "orb"}, Necromancer = {"orb"},
 	Troll = {"horns"}, Banshee = {"ghost"}, Wendigo = {"horns"}, Abomination = {"spikes"},
+	Tunneler = {"spikes"}, BonePikeman = {"spikes"}, CryptPriest = {"orb"}, ShardSpider = {"spider"},
+	GeodeBeetle = {"spikes"}, PrismWatcher = {"orb"}, MirrorWisp = {"ghost"}, MirrorImage = {"ghost"},
+	FrostWolf = {"horns"}, Rimeghast = {"ghost"}, FrozenKnight = {"spikes"}, Yeti = {"horns"},
+	EmberDrake = {"wings", "horns"}, AshKnight = {"spikes"}, LavaSerpent = {"spikes"}, ForgeBrute = {"horns"},
+	VoidStalker = {"spikes"}, Duskcaller = {"ghost", "orb"},
 	Boss_SlimeKing = {"crown"}, Boss_BoneLord = {"crown", "spikes"},
 	Boss_SpiderQueen = {"spider", "crown"}, Boss_BruteChieftain = {"horns", "crown"},
 	Boss_Lich = {"orb", "crown"}, Boss_Archmage = {"orb", "crown"},
@@ -541,6 +547,7 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 
 	damage = model:GetAttribute("Damage") :: number
 	if opts and opts.goal then model:SetAttribute("Goal", opts.goal) end -- before its first thought
+	FoePowers.begin(model, def, opts ~= nil and opts.noElite == true)
 	EnemyService:_runAI(model, def, damage)
 	if def.IsBoss then EnemyService:_runBoss(model, def, damage) end
 	return model
@@ -592,6 +599,10 @@ function EnemyService:_onEnemyDied(model: Model, def)
 			EnemyService:SpawnMinion(model, "Slimelet", root.Position + Vector3.new(math.cos(a) * 2.5, 0, math.sin(a) * 2.5))
 		end
 	end
+
+	-- what the depths' own foes leave behind (spores, fire), or take with them
+	local ok, err = pcall(FoePowers.died, model, def)
+	if not ok then warn("[EnemyService] " .. tostring(err)) end
 
 	-- Splitting elites break into two lesser copies at half health (worth nothing)
 	if model:GetAttribute("Elite") == "Splitting" and root and not def.IsBoss then
@@ -749,14 +760,17 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		-- wind-up, and the hit lands after it (if the target is still in reach)
 		local windup = def.IsBoss and 0.45 or GameConfig.FoeWindup((model:GetAttribute("Floor") :: number?) or 1)
 		local behavior = def.Behavior
-		-- gap closers (charge, leap) open with their move on the approach
-		local opener = behavior == "charge" or behavior == "leap"
+		local opener = EnemyMoves.OPENS[behavior or ""] == true
 		local nextSpecial = os.clock() + (opener and 0.6 + math.random() * 0.8 or 2 + math.random() * 3)
 		local function dmgNow(): number
 			return damage * ((model:GetAttribute("DamageMult") :: number?) or 1)
 		end
+		-- a drummer's beat (FoePowers) hurries foes for a few seconds
+		local function rallied(): boolean
+			return os.clock() < ((model:GetAttribute("RalliedUntil") :: number?) or 0)
+		end
 		local function cooldown(): number
-			return def.AttackCooldown * ((model:GetAttribute("CooldownMult") :: number?) or 1)
+			return def.AttackCooldown * ((model:GetAttribute("CooldownMult") :: number?) or 1) * (rallied() and 0.7 or 1)
 		end
 		-- eyes a little above the middle of the body
 		local eyeUp = def.Size and math.min(def.Size.Y * 0.25, 3) or 1
@@ -945,7 +959,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			if model:GetAttribute("Slowed") or (def.IsBoss and hum.WalkSpeed == 0) then return end
 			local base = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1)
 				* (def.IsBoss and model:GetAttribute("Enraged") and 1.3 or 1)
-			local want = math.max(base, math.min(base * mult, GameConfig.FoeRushCap))
+			local want = math.max(base, math.min(base * mult * (rallied() and 1.25 or 1), GameConfig.FoeRushCap))
 			if math.abs(hum.WalkSpeed - want) > 0.05 then hum.WalkSpeed = want end
 		end
 		local function telegraph(): boolean
@@ -974,6 +988,12 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			if goal == "asleep" then
 				stand()
 				task.wait(0.2)
+				continue
+			end
+			-- a chest that isn't one yet, or whatever else it does between moves
+			if FoePowers.think(model, def, root, hum) then
+				stand()
+				task.wait(0.18)
 				continue
 			end
 			local lamp: BasePart? = goal == "lamp" and services.RoomGoals:LampFor(model) or nil
@@ -1216,8 +1236,9 @@ function EnemyService:GetEnemiesNear(pos: Vector3, radius: number): { Model }
 	local out = {}
 	for _, enemy in CollectionService:GetTagged("Enemy") do
 		-- distance first: most foes in the server belong to other runs
+		-- (nothing reaches one that has dug itself under)
 		local root = enemy.PrimaryPart
-		if root and (root.Position - pos).Magnitude <= radius then
+		if root and (root.Position - pos).Magnitude <= radius and not enemy:GetAttribute("Buried") then
 			local hum = enemy:FindFirstChildOfClass("Humanoid")
 			if hum and hum.Health > 0 then table.insert(out, enemy) end
 		end

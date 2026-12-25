@@ -189,6 +189,10 @@ local function build(style: string, color: Color3, size: number?): (BasePart, nu
 		edge.Parent = p
 		trail(p, color, 1.6 * scale, 0.12)
 		return p, 22
+	elseif style == "stone" then
+		local p = ball(1.1 * scale, color, Enum.Material.Slate)
+		trail(p, color, 0.5, 0.12)
+		return p, 0
 	elseif style == "enemy" then
 		local core = ball(0.7 * scale, Color3.fromRGB(25, 12, 20), Enum.Material.SmoothPlastic)
 		local halo = ball(1.4 * scale, color, Enum.Material.Neon, 0.35)

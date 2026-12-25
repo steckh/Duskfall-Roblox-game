@@ -9,6 +9,8 @@
 --   orb     staff / wand / tome magic (glowing orb, sparks, trail)
 --   disc    boomerang / chakram (spinning blade)
 --   enemy   enemy bolts (dark-cored orb in the enemy's colour)
+--   stone   a slinger's rock
+-- A foe's own Shot (Enemies) comes before the look its kind gets here.
 
 local ProjectileStyles = {}
 

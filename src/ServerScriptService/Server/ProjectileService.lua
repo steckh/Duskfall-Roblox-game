@@ -23,6 +23,7 @@ type Shot = {
 	id: number, pos: Vector3, dir: Vector3, speed: number, left: number, born: number,
 	hostile: boolean, damage: number, pierce: number, hit: { [Instance]: boolean },
 	owner: Player?, weaponId: string?, knockback: number,
+	chill: { number }?, -- slows the hero it hits: by how much, for how long
 	seenBy: { Player }, -- who was told of it, so who must hear how it ended
 }
 
@@ -63,6 +64,7 @@ local function new(opts, hostile: boolean): Shot
 		born = os.clock(), hostile = hostile,
 		damage = opts.damage or 0, pierce = opts.pierce or 0, hit = {},
 		owner = opts.owner, weaponId = opts.weaponId, knockback = opts.knockback or 15,
+		chill = opts.chill,
 		seenBy = {},
 	}
 	table.insert(shots, s)
@@ -123,7 +125,8 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 		for _, h in heroesNow() do
 			local flat, up, along = sweep(from, s.dir, len, h.pos)
 			if flat <= 2.2 and up <= 4 and along <= reach then
-				services.CombatService:ApplyDamageToPlayer(h.player, s.damage, from + s.dir * along)
+				local landed = services.CombatService:ApplyDamageToPlayer(h.player, s.damage, from + s.dir * along)
+				if landed and s.chill then services.RunManager:Chill(h.player, s.chill[1], s.chill[2]) end
 				finish(s, from + s.dir * along, true)
 				return true
 			end
@@ -198,7 +201,7 @@ function ProjectileService:FirePlayerProjectile(opts)
 end
 
 -- Fire a projectile from an enemy toward a player.
--- opts = { origin, direction, speed, damage, range, color, style }
+-- opts = { origin, direction, speed, damage, range, color, style, chill }
 function ProjectileService:FireEnemyProjectile(opts)
 	local s = new(opts, true)
 	announce(s, opts.style or "enemy", opts.color or Color3.fromRGB(255, 90, 90), opts.size)

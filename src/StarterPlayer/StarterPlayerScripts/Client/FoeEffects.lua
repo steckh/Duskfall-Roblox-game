@@ -1,0 +1,317 @@
+--!strict
+-- FoeEffects (client)
+-- Draws what the depths' own foes do (server: FoePowers): thrown rocks, diggers'
+-- mounds, rays, breath, waves and patches on the ground. The warnings here are
+-- the shapes SlamWarn and LineWarn don't cover.
+--
+-- Effects.lua hands in its toolkit; it also skips anything too far to see.
+
+local Players = game:GetService("Players")
+local TweenService = game:GetService("TweenService")
+local Workspace = game:GetService("Workspace")
+local Perf = require(script.Parent.PerfController)
+
+local TEX_SPARK = "rbxasset://textures/particles/sparkles_main.dds"
+local TEX_FIRE = "rbxasset://textures/particles/fire_main.dds"
+local TEX_SMOKE = "rbxasset://textures/particles/smoke_main.dds"
+local WHITE = Color3.new(1, 1, 1)
+local WARN = Color3.fromRGB(255, 80, 50)
+local DIRT = Color3.fromRGB(104, 86, 70)
+
+-- what a thrown thing is made of
+local THROWN = {
+	rock = { color = Color3.fromRGB(110, 100, 92), mat = Enum.Material.Slate },
+	ice = { color = Color3.fromRGB(176, 226, 255), mat = Enum.Material.Ice },
+	lava = { color = Color3.fromRGB(255, 110, 40), mat = Enum.Material.Neon },
+}
+-- patches: the pool's colour and what rises from it
+local PATCH = {
+	poison = { color = Color3.fromRGB(120, 200, 60), tex = TEX_SMOKE, size = 1.4, rate = 5, light = 0.2 },
+	spore = { color = Color3.fromRGB(190, 200, 90), tex = TEX_SPARK, size = 0.5, rate = 16, light = 0.6 },
+	frost = { color = Color3.fromRGB(160, 220, 255), tex = TEX_SPARK, size = 0.45, rate = 8, light = 1 },
+	fire = { color = Color3.fromRGB(255, 110, 40), tex = TEX_FIRE, size = 2, rate = 14, light = 1 },
+}
+
+return function(kit: any): { [string]: (any) -> () }
+	local quickPart, expandFade, recycle, onFrame = kit.quickPart, kit.expandFade, kit.recycle, kit.onFrame
+	local smokePuff, sparks = kit.smokePuff, kit.sparks
+	local FX: { [string]: (any) -> () } = {}
+
+	local function grow(a: number, b: number): NumberSequence
+		return NumberSequence.new({ NumberSequenceKeypoint.new(0, a), NumberSequenceKeypoint.new(1, b) })
+	end
+
+	-- lay a bar between two points
+	local function span(p: BasePart, a: Vector3, b: Vector3, width: number)
+		local len = (b - a).Magnitude
+		if len < 0.05 then return end
+		p.Size = Vector3.new(width, width, len)
+		p.CFrame = CFrame.lookAt(a, b) * CFrame.new(0, 0, -len / 2)
+	end
+
+	-- heroes, foes and anything soft let a ray through
+	local solid = RaycastParams.new()
+	solid.FilterType = Enum.RaycastFilterType.Exclude
+	solid.RespectCanCollide = true
+	local function skipBodies()
+		local list: { Instance } = {}
+		local foes = Workspace:FindFirstChild("Enemies")
+		if foes then table.insert(list, foes) end
+		for _, p in Players:GetPlayers() do
+			if p.Character then table.insert(list, p.Character) end
+		end
+		solid.FilterDescendantsInstances = list
+	end
+
+	-- a rock, a lump of ice or lava in a high arc onto its mark
+	function FX.Lob(d)
+		local from, goal = d.cframe.Position, d.goal
+		if typeof(goal) ~= "Vector3" then return end
+		local look = THROWN[d.look or "rock"] or THROWN.rock
+		local size = math.clamp(d.size or 3, 1.5, 5)
+		local rock = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * size, Color = look.color, Material = look.mat,
+			CastShadow = false, CFrame = CFrame.new(from) })
+		local high = 9 + (goal - from).Magnitude * 0.25
+		local time = math.max(0.2, d.time or 1)
+		local t0 = os.clock()
+		onFrame(function(): any
+			local a = (os.clock() - t0) / time
+			if a >= 1 then
+				recycle(rock, 0)
+				smokePuff(goal + Vector3.new(0, 0.5, 0), 6, look.color:Lerp(DIRT, 0.5), size * 0.5)
+				return false
+			end
+			rock.CFrame = CFrame.new(from:Lerp(goal, a) + Vector3.new(0, 4 * high * a * (1 - a), 0)) * CFrame.Angles(a * 9, a * 5, 0)
+			return nil
+		end)
+	end
+
+	-- lumps of earth thrown up where something digs, or all the way to `goal`
+	function FX.Burrow(d)
+		local from = d.cframe.Position
+		local r = math.clamp(d.radius or 4, 2, 8)
+		local goal = typeof(d.goal) == "Vector3" and d.goal or nil
+		smokePuff(from + Vector3.new(0, 0.6, 0), 8, DIRT, r * 0.35)
+		local n = Perf.low() and 4 or 7
+		for i = 1, n do
+			local a = i / n
+			local ang = a * math.pi * 2
+			local at = goal and from:Lerp(goal, a) or from + Vector3.new(math.cos(ang) * r * 0.5, 0, math.sin(ang) * r * 0.5)
+			task.delay(goal and a * (d.time or 0.8) * 0.85 or 0, function()
+				local lump = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * r * 0.55, Color = DIRT,
+					Material = Enum.Material.Slate, CastShadow = false, Position = at - Vector3.new(0, r * 0.3, 0) })
+				local up = TweenService:Create(lump, TweenInfo.new(0.16, Enum.EasingStyle.Quad, Enum.EasingDirection.Out, 0, true, 0.12),
+					{ Position = at + Vector3.new(0, r * 0.12, 0) })
+				up:Play()
+				recycle(lump, 0.46, up)
+			end)
+		end
+	end
+
+	-- a chain, a wrap or a pike: one bright line, there and gone
+	function FX.Lash(d)
+		local len, w = d.length or 20, d.width or 1
+		local line = quickPart({ Size = Vector3.new(w, w * 0.6, len), CFrame = d.cframe * CFrame.new(0, 0, -len / 2),
+			Color = (d.color or WHITE):Lerp(WHITE, 0.3), Transparency = 0.1, CastShadow = false })
+		expandFade(line, Vector3.new(w * 0.15, w * 0.15, len), d.time or 0.3)
+	end
+
+	-- the local hero is pulled to a spot. Their own body is this client's to move,
+	-- as with a roll (InputController); walls still stop it
+	function FX.Drag(d)
+		local char = Players.LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then return end
+		local to = (d.cframe.Position - root.Position) * Vector3.new(1, 0, 1)
+		if to.Magnitude < 2 or to.Magnitude > 40 then return end
+		local time = math.max(0.15, d.time or 0.35)
+		local att = Instance.new("Attachment")
+		att.Parent = root
+		local pull = Instance.new("LinearVelocity")
+		pull.Attachment0 = att
+		pull.RelativeTo = Enum.ActuatorRelativeTo.World
+		pull.VelocityConstraintMode = Enum.VelocityConstraintMode.Plane
+		pull.PrimaryTangentAxis = Vector3.xAxis
+		pull.SecondaryTangentAxis = Vector3.zAxis
+		pull.MaxForce = 1e6
+		pull.PlaneVelocity = Vector2.new(to.X, to.Z) / time
+		pull.Parent = root
+		task.delay(time, function()
+			pull:Destroy()
+			att:Destroy()
+		end)
+	end
+
+	-- a link between a healer and the foe it mends, for as long as it holds
+	function FX.Mend(d)
+		local healer, foe = d.foe, d.target
+		local a = healer and healer:IsA("Model") and healer.PrimaryPart
+		local b = foe and foe:IsA("Model") and foe.PrimaryPart
+		if not a or not b then return end
+		local link = quickPart({ Color = Color3.fromRGB(120, 230, 130), Transparency = 0.35, CastShadow = false })
+		span(link, a.Position, b.Position, 0.5)
+		local t0, time = os.clock(), d.time or 1.4
+		onFrame(function(): any
+			local t = os.clock() - t0
+			-- (the mark may reach this client a moment after the effect)
+			if t > time or not a.Parent or not b.Parent or (t > 0.4 and not healer:GetAttribute("Mending")) then
+				recycle(link, 0)
+				return false
+			end
+			span(link, a.Position, b.Position, 0.35 + 0.2 * math.sin(t * 18))
+			return nil
+		end)
+	end
+
+	-- A ray that sweeps round its foe. First a thin line runs along the whole
+	-- sweep, so a hero sees which way it goes, then the ray itself.
+	function FX.Beam(d)
+		local eye, foe = d.cframe.Position, d.foe
+		local color = d.color or Color3.fromRGB(150, 220, 255)
+		local warnFor, time, reach = d.warn or 0.9, d.time or 2, d.length or 40
+		local ray = quickPart({ Color = color, Transparency = 0.6, CastShadow = false })
+		local core = quickPart({ Color = WHITE, Transparency = 1, CastShadow = false })
+		skipBodies()
+		local t0, dust = os.clock(), 0
+		onFrame(function(): any
+			local t = os.clock() - t0
+			if t > warnFor + time or not foe or not foe.Parent or (t > 0.4 and not foe:GetAttribute("Beaming")) then
+				recycle(ray, 0)
+				recycle(core, 0)
+				return false
+			end
+			local live = t >= warnFor
+			local a = d.start + d.span * (live and (t - warnFor) / time or t / warnFor)
+			local dir = Vector3.new(math.cos(a), 0, math.sin(a))
+			local hit = Workspace:Raycast(eye, dir * reach, solid)
+			local tip = hit and hit.Position or eye + dir * reach
+			span(ray, eye, tip, live and 2 + 0.3 * math.sin(t * 40) or 0.25)
+			ray.Transparency = live and 0.45 or 0.5
+			if live then
+				core.Transparency = 0.05
+				span(core, eye, tip, 0.7)
+				if t > dust then
+					dust = t + 0.15
+					sparks(tip, 3, color, 10)
+				end
+			end
+			return nil
+		end)
+	end
+
+	-- the ground a breath will cover, lit row by row from the mouth outward
+	function FX.ConeWarn(d)
+		local r, half, time = d.radius or 20, d.half or 0.5, d.time or 0.9
+		local rows = 8
+		for i = 1, rows do
+			local far = r * (i - 0.5) / rows
+			local wide = math.min(far * math.tan(half), math.sqrt(math.max(0, r * r - far * far))) * 2
+			local row = quickPart({ Size = Vector3.new(math.max(1, wide), 0.12, r / rows), CFrame = d.cframe * CFrame.new(0, 0.12, -far),
+				Color = WARN, Transparency = 0.78, CastShadow = false })
+			local fill = TweenService:Create(row, TweenInfo.new(time / rows, Enum.EasingStyle.Linear, Enum.EasingDirection.Out, 0, false, time * (i - 1) / rows),
+				{ Transparency = 0.42, Color = Color3.fromRGB(255, 130, 70) })
+			fill:Play()
+			recycle(row, time + 0.05, fill)
+		end
+	end
+
+	function FX.Breath(d)
+		local r, time = d.radius or 20, d.time or 1
+		local mouth = quickPart({ Size = Vector3.new(1.5, 1.5, 0.5), CFrame = d.cframe, Transparency = 1, CastShadow = false })
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = TEX_FIRE
+		pe.Color = ColorSequence.new(Color3.fromRGB(255, 220, 120), Color3.fromRGB(255, 80, 30))
+		pe.LightEmission = 1
+		pe.LightInfluence = 0
+		pe.EmissionDirection = Enum.NormalId.Front
+		pe.SpreadAngle = Vector2.new(math.deg(d.half or 0.5), 8)
+		pe.Size = grow(1.5, 6)
+		pe.Transparency = grow(0.1, 1)
+		pe.Lifetime = NumberRange.new(0.4, 0.55)
+		pe.Speed = NumberRange.new(r * 1.7, r * 2.1)
+		pe.Rate = Perf.low() and 45 or 90
+		pe.Parent = mouth
+		task.delay(time, function() pe.Enabled = false end)
+		recycle(mouth, time + 0.6)
+		kit.flash(d.cframe.Position, Color3.fromRGB(255, 130, 50), 24, time)
+	end
+
+	-- a ridge of glowing rock that runs down its marked lane
+	function FX.Wave(d)
+		local len, w, time = d.length or 30, d.width or 7, math.max(0.1, d.time or 0.7)
+		local from = d.cframe
+		local rock = quickPart({ Size = Vector3.new(w, 4, 2.2), Color = Color3.fromRGB(70, 50, 46), Material = Enum.Material.Slate, CFrame = from, CastShadow = false })
+		local glow = quickPart({ Size = Vector3.new(w * 0.92, 2.6, 2.6), Color = Color3.fromRGB(255, 110, 40), Transparency = 0.15, CFrame = from, CastShadow = false })
+		local t0, dust = os.clock(), 0
+		onFrame(function(): any
+			local a = (os.clock() - t0) / time
+			if a >= 1 then
+				expandFade(rock, Vector3.new(w, 0.4, 3), 0.25)
+				expandFade(glow, Vector3.new(w, 0.2, 4), 0.25)
+				return false
+			end
+			local at = from * CFrame.new(0, 0.6 + 0.4 * math.sin(a * 30), -len * a) * CFrame.Angles(math.rad(-25), 0, 0)
+			rock.CFrame = at
+			glow.CFrame = at
+			if a > dust then
+				dust = a + 0.14
+				smokePuff(at.Position, 4, DIRT, 1.6)
+			end
+			return nil
+		end)
+	end
+
+	-- a shell of ice flies apart
+	function FX.Shatter(d)
+		local at, r = d.cframe.Position, math.clamp(d.radius or 3, 1.5, 8)
+		local color = d.color or Color3.fromRGB(176, 226, 255)
+		for i = 1, Perf.low() and 5 or 9 do
+			local ang = i * 2.4
+			local out = Vector3.new(math.cos(ang), 0.2 + 0.3 * (i % 3), math.sin(ang))
+			local shard = quickPart({ Size = Vector3.new(0.5, 1.6, 0.4) * (0.7 + (i % 3) * 0.3), Color = color, Material = Enum.Material.Ice,
+				Transparency = 0.2, CastShadow = false, CFrame = CFrame.new(at + out * r * 0.6) * CFrame.Angles(ang, ang * 2, 0) })
+			local fly = TweenService:Create(shard, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+				{ CFrame = CFrame.new(at + out * r * 2 - Vector3.new(0, r * 0.4, 0)) * CFrame.Angles(ang * 3, ang, 0), Transparency = 1 })
+			fly:Play()
+			recycle(shard, 0.5, fly)
+		end
+		sparks(at, 14, color, 16)
+		kit.flash(at, color, 14, 0.3)
+	end
+
+	-- a pool on the ground: drawn in while it does nothing, gone when it's over.
+	-- One part and one emitter each, as a room can hold more than a dozen
+	function FX.Patch(d)
+		local look = PATCH[d.kind or ""]
+		if not look then return end
+		local r, arm, time = d.radius or 4, d.arm or 0.5, d.time or 4
+		-- (a hair apart in height, or overlapping pools flicker)
+		local at = d.cframe.Position + Vector3.new(0, 0.1 + math.random() * 0.06, 0)
+		local pool = quickPart({ Shape = Enum.PartType.Cylinder, Size = Vector3.new(0.12, r * 0.4, r * 0.4), Color = look.color,
+			Transparency = 0.85, CastShadow = false, CFrame = CFrame.new(at) * CFrame.Angles(0, 0, math.rad(90)) })
+		local open = TweenService:Create(pool, TweenInfo.new(arm, Enum.EasingStyle.Quad, Enum.EasingDirection.Out),
+			{ Size = Vector3.new(0.12, r * 2, r * 2), Transparency = 0.55 })
+		open:Play()
+		local pe = Instance.new("ParticleEmitter")
+		pe.Texture = look.tex
+		pe.Color = ColorSequence.new(look.color:Lerp(WHITE, 0.3), look.color)
+		pe.LightEmission = look.light
+		pe.LightInfluence = 0
+		pe.Size = grow(look.size, look.size * 0.3)
+		pe.Transparency = grow(0.35, 1)
+		pe.Lifetime = NumberRange.new(0.6, 1.1)
+		pe.Speed = NumberRange.new(1, 2.5)
+		-- the cylinder lies on its side, right end up
+		pe.EmissionDirection = Enum.NormalId.Right
+		pe.Rate = Perf.low() and look.rate * 0.4 or look.rate
+		pe.Parent = pool
+		task.delay(math.max(arm, time - 0.4), function()
+			if not pool.Parent then return end
+			pe.Enabled = false
+			TweenService:Create(pool, TweenInfo.new(0.4), { Transparency = 1 }):Play()
+		end)
+		recycle(pool, time + 0.5, open)
+	end
+
+	return FX
+end

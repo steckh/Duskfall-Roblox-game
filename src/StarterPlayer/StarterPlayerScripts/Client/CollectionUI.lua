@@ -194,7 +194,13 @@ local UNKNOWN = Color3.fromRGB(70, 64, 76)
 
 local TYPE_WORD = { Melee = "melee", Ranged = "ranged", AoE = "area" }
 -- icon for a foe, by its special move
-local FOE_GLYPH = { charge = "dash", leap = "wing", stomp = "hammer", fan = "arrows", blink = "ghost", summon = "skull", split = "drop" }
+local FOE_GLYPH = {
+	charge = "dash", leap = "wing", stomp = "hammer", fan = "arrows", blink = "ghost", summon = "skull", split = "drop",
+	bomb = "bomb", lob = "hammer", boulder = "hammer", shockwave = "hammer", burrow = "drop", erupt = "arrows",
+	guard = "shield", barrier = "shield", rally = "star", hook = "claw", ambush = "chest", mend = "flask",
+	thrust = "sword", combo = "sword", onslaught = "sword", riftstrike = "ghost", stalk = "claw", mirror = "ghost",
+	roll = "dash", beam = "eye", latch = "fang", breath = "burst", trail = "drop", spores = "drop",
+}
 
 local function rgb(c: Color3, text: string): string
 	return ('<font color="#%s">%s</font>'):format(c:ToHex(), text)

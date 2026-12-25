@@ -1025,6 +1025,7 @@ local STATUS_LOOK = {
 	hobble = { tex = TEX_SPARK, c0 = Color3.fromRGB(190, 255, 200), c1 = Color3.fromRGB(80, 180, 100), rate = 8, accel = Vector3.new(0, -6, 0), size = 0.4, speed = 1 },
 	poison = { tex = TEX_SMOKE, c0 = Color3.fromRGB(190, 235, 90), c1 = Color3.fromRGB(70, 130, 30), rate = 10, accel = Vector3.new(0, 4, 0), size = 0.9, speed = 1.5 },
 	mark = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 120, 230), c1 = Color3.fromRGB(150, 30, 160), rate = 12, accel = Vector3.new(0, 7, 0), size = 0.55, speed = 1.5 },
+	rally = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 200, 120), c1 = Color3.fromRGB(255, 90, 40), rate = 10, accel = Vector3.new(0, 9, 0), size = 0.6, speed = 1.5 },
 	stun = { tex = TEX_SPARK, c0 = Color3.fromRGB(255, 240, 150), c1 = Color3.fromRGB(255, 200, 60), rate = 0, size = 0.6, speed = 0 },
 }
 -- the emitter each foe wears now, by status: hitting it again only extends it
@@ -1387,6 +1388,13 @@ local handlers: { [string]: (any) -> () } = {
 	Chain = chainBolt,
 	Cleave = cleave,
 }
+-- and the moves of the depths' own foes, in another
+for name, fn in require(script.Parent.FoeEffects)({
+	quickPart = quickPart, expandFade = expandFade, recycle = recycle, onFrame = onFrame,
+	sparks = sparks, smokePuff = smokePuff, flash = flash,
+}) do
+	handlers[name] = fn
+end
 
 -- where an effect happens, from whichever field it carries
 local PLACES = { "cframe", "position", "at", "origin", "from", "pos" }

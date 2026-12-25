@@ -9,8 +9,11 @@
 --   AttackSeq attribute (+1 per attack) -> wind-up, strike, recover
 --   HitSeq attribute (+1 per hit)       -> flinch
 --   Dead attribute                      -> collapse and dissolve
+--   Fading, Veiled, Buried, Copy        -> how much of it shows
+--   Hiding, Rolling, Latched            -> still as a chest, a spinning ball, on a hero's back
 -- and plays an emerge when an enemy first appears.
 
+local Players = game:GetService("Players")
 local RunService = game:GetService("RunService")
 local CollectionService = game:GetService("CollectionService")
 
@@ -27,6 +30,13 @@ local GAIT: { [string]: string } = {
 	Spider = "quad", Hellhound = "quad", Crystalback = "quad", Boss_SpiderQueen = "quad",
 	Brute = "heavy", Golem = "heavy", Troll = "heavy", Abomination = "heavy",
 	Boss_Titan = "heavy", Boss_BruteChieftain = "heavy",
+	-- the five depths' own
+	PowderRat = "quad", CaveCrawler = "crawl", Tunneler = "quad", Mimic = "hop",
+	ShardSpider = "quad", GeodeBeetle = "scuttle", PrismWatcher = "float", GemLeech = "crawl",
+	MirrorWisp = "float", MirrorImage = "float",
+	FrostWolf = "quad", Yeti = "heavy", Rimeghast = "float", SnowStalker = "quad",
+	MagmaCrab = "crab", EmberDrake = "quad", LavaSerpent = "sway", ForgeBrute = "heavy",
+	Duskcaller = "float", Duskling = "flap",
 	Shade = "hero", -- arms and legs are EquipmentController's
 }
 
@@ -46,7 +56,10 @@ type State = {
 	conn: RBXScriptConnection?,
 	slot: number,          -- spreads the foes posed at a lower rate over the frames
 	wait: number,          -- time since the last pose
-	fading: boolean?,      -- mid-blink: the mesh is ghosted out
+	ghost: number,         -- how far the mesh is ghosted out: mid-blink, veiled, underground
+	hiding: boolean?,      -- a chest, for now
+	rolling: boolean?,
+	latched: Player?,      -- the hero whose back it is on
 	h: number,             -- hitbox height
 	reach: number,         -- hitbox depth/width, scales lunges
 	gait: string,
@@ -89,7 +102,7 @@ local function register(model: Model)
 	end
 	local st: State = {
 		model = model, root = root, joint = joint, rest = joint.C0, restInv = joint.C0:Inverse(),
-		changed = true, slot = math.random(0, 3), wait = 0,
+		changed = true, ghost = 0, slot = math.random(0, 3), wait = 0,
 		h = root.Size.Y, reach = math.max(root.Size.X, root.Size.Z),
 		gait = GAIT[id] or "walk",
 		ranged = model:GetAttribute("Ranged") == true,
@@ -142,7 +155,24 @@ local function pose(st: State, now: number, dt: number): CFrame
 	local t = now + st.seed
 	local cf = CFrame.identity
 
-	if st.gait == "hop" then
+	-- on a hero's back: held there, whatever the hitbox is doing
+	local prey = st.latched and st.latched.Character
+	local back = prey and prey:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if back and not st.deadAt then
+		return root.CFrame:ToObjectSpace(back.CFrame * CFrame.new(0, 0.5, 1.2))
+			* CFrame.Angles(math.rad(-20 + math.sin(t * 16) * 9), 0, math.rad(math.sin(t * 11) * 6))
+	end
+	-- a chest keeps still, but for a small shudder now and then: look twice
+	if st.hiding then
+		st.born = 0 -- (it doesn't climb out of the ground either)
+		local k = t % 7
+		return k < 0.35 and CFrame.Angles(0, 0, math.rad(math.sin(k * 60) * 1.6)) or cf
+	end
+
+	if st.rolling then
+		st.phase += dt * (9 + 12 * m)
+		cf = CFrame.Angles(-st.phase % (2 * math.pi), 0, 0)
+	elseif st.gait == "hop" then
 		st.phase += dt * (4 + 4 * m)
 		local hop = math.abs(math.sin(st.phase)) * m
 		local wobble = math.sin(t * 3) * (1 - m)
@@ -163,6 +193,22 @@ local function pose(st: State, now: number, dt: number): CFrame
 		local idle = math.sin(t * 2) * 0.01 * h * (1 - m)
 		cf = CFrame.new(0, bob + idle, 0)
 			* CFrame.Angles(math.rad(math.sin(st.phase * 2) * 3 * m), 0, st.bank * 0.4)
+	elseif st.gait == "crawl" then
+		-- low to the ground, the body winding from side to side
+		st.phase += dt * (3 + 9 * m)
+		local wind = math.sin(st.phase) * (0.35 + 0.65 * m)
+		cf = CFrame.new(wind * 0.08 * st.reach, math.abs(math.cos(st.phase)) * 0.03 * h * m, 0)
+			* CFrame.Angles(0, math.rad(wind * 13) + st.bank * 0.5, math.rad(math.cos(st.phase) * 5 * m))
+	elseif st.gait == "scuttle" or st.gait == "crab" then
+		-- many quick short steps; a crab takes them sideways
+		st.phase += dt * (8 + 14 * m)
+		cf = CFrame.new(0, math.abs(math.sin(st.phase)) * 0.03 * h * m + math.sin(t * 1.8) * 0.012 * h * (1 - m), 0)
+			* CFrame.Angles(0, st.gait == "crab" and math.rad(72) * m or 0, math.rad(math.sin(st.phase) * 4 * m))
+	elseif st.gait == "sway" then
+		-- a coil that glides along while the neck weaves
+		local weave = math.sin(t * 2.4)
+		cf = CFrame.new(0, 0.02 * h * math.sin(t * 4.8), 0)
+			* aboutFeet(h, CFrame.Angles(math.rad(-7 * m), math.rad(weave * 9) + st.bank * 0.5, math.rad(weave * 5)))
 	elseif st.gait == "heavy" then
 		st.phase += dt * (2.5 + 4 * m)
 		local step = math.sin(st.phase)
@@ -398,13 +444,22 @@ local function readAttributes(st: State, now: number, seen: boolean)
 		st.attackAt = nil
 		pcall(deathBurst, st)
 	end
-	-- a blinking enemy ghosts out while it vanishes and reappears
-	local fading = model:GetAttribute("Fading") == true
-	if fading ~= (st.fading == true) then
-		st.fading = fading
+	st.hiding = model:GetAttribute("Hiding") == true
+	st.rolling = model:GetAttribute("Rolling") == true
+	local on = model:GetAttribute("Latched") :: number?
+	st.latched = on and Players:GetPlayerByUserId(on) or nil
+	-- a blinking enemy ghosts out while it vanishes and reappears; a stalker is
+	-- hard to see, a false copy a little thin, and one underground not there
+	local ghost = 0
+	if model:GetAttribute("Buried") then ghost = 1
+	elseif model:GetAttribute("Veiled") then ghost = 0.88
+	elseif model:GetAttribute("Fading") == true then ghost = 0.85
+	elseif model:GetAttribute("Copy") then ghost = 0.3 end
+	if ghost ~= st.ghost then
+		st.ghost = ghost
 		local vis = model:FindFirstChild("Visual")
 		for _, d in (vis or model):GetDescendants() do
-			if d:IsA("BasePart") then d.LocalTransparencyModifier = fading and 0.85 or 0 end
+			if d:IsA("BasePart") then d.LocalTransparencyModifier = ghost end
 		end
 	end
 end

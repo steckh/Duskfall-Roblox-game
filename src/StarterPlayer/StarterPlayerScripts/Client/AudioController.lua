@@ -194,7 +194,7 @@ function AudioController:OnCombatFeedback(d)
 	local k = d.kind
 	if k == "damage" then
 		-- effect ticks (bleed, burn, chain) stay quiet
-		if not d.dot then self:Play(d.crit and "Crit" or "Hit", d.position) end
+		if not d.dot then self:Play(d.blocked and "Block" or (d.crit and "Crit" or "Hit"), d.position) end
 	elseif k == "hurt" then
 		self:Play("Hurt")
 	elseif k == "block" then
@@ -231,6 +231,14 @@ local EFFECT_SOUNDS: { [string]: { string } } = {
 	LevelUp = { "Chime" },
 	Phoenix = { "Chime", "Magic" },
 	SetBonus = { "Chime" },
+	Lob = { "Whoosh" }, -- and the rest of FoeEffects
+	Lash = { "Swing" },
+	Burrow = { "Whoosh" },
+	Mend = { "Magic" },
+	Beam = { "Magic" },
+	Breath = { "Whoosh" },
+	Wave = { "Slam" },
+	Shatter = { "Block" },
 	Swing = { "Swing" },
 	Roll = { "Whoosh" },
 }
