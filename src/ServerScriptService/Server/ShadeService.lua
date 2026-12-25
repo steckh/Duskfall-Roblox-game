@@ -168,7 +168,7 @@ local function dress(model: Model, shade: any)
 	plate.StudsOffset = Vector3.new(0, def.Size.Y / 2 + 2.4, 0)
 	plate.MaxDistance = 90
 	plate.LightInfluence = 0
-	for i, text in { def.Name, ("fell on floor %d"):format(shade.rec.floor) } do
+	for i, text in { def.Name, shade.line or ("fell on floor %d"):format(shade.rec.floor) } do
 		local label = Instance.new("TextLabel")
 		label.BackgroundTransparency = 1
 		label.Position = UDim2.fromOffset(0, i == 1 and 0 or 22)
@@ -200,6 +200,7 @@ local function dress(model: Model, shade: any)
 	light.Range = 14
 	light.Parent = body
 end
+ShadeService.Dress = dress -- (the shade that guards a camp, see CampRaids)
 
 -- the room's fight begins: put its shade in it
 function ShadeService:Spawn(room: any, floor: number, runId: number): Model?

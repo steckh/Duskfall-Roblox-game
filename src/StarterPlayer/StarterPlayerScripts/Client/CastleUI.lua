@@ -280,6 +280,7 @@ function CastleUI.ApplySettings(s: any)
 	player:SetAttribute("OptNumbers", s.numbers ~= false)
 	player:SetAttribute("OptRmbAbility", s.rmbAbility == true)
 	player:SetAttribute("OptFx", (s.fx == "low" or s.fx == "high") and s.fx or "auto")
+	player:SetAttribute("OptCampRaids", s.campRaids ~= false)
 end
 
 local function currentSettings()
@@ -288,6 +289,7 @@ local function currentSettings()
 		shake = player:GetAttribute("OptShake") ~= false, numbers = player:GetAttribute("OptNumbers") ~= false,
 		rmbAbility = player:GetAttribute("OptRmbAbility") == true,
 		fx = player:GetAttribute("OptFx") or "auto",
+		campRaids = player:GetAttribute("OptCampRaids") ~= false,
 	}
 end
 
@@ -321,6 +323,8 @@ local function drawSettings()
 		row("Damage numbers", ONOFF, s.numbers, function(v) player:SetAttribute("OptNumbers", v) end)
 		-- lighter effects for slower phones (Auto follows the device and graphics level)
 		row("Effects", { { "Auto", "auto" }, { "Low", "low" }, { "High", "high" } }, s.fx, function(v) player:SetAttribute("OptFx", v) end)
+		-- off: no raids on or by you in this server, and your camp isn't kept for others
+		row("Camp raids", ONOFF, s.campRaids, function(v) player:SetAttribute("OptCampRaids", v) end)
 		local keyboard = not UIKit.touch() and not UIKit.gamepad()
 		if keyboard then
 			row("Right mouse button", { { "Camera", false }, { "Skill", true } }, s.rmbAbility, function(v)

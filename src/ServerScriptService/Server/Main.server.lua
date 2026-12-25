@@ -58,6 +58,8 @@ local services = {
 	PartyService = require(server.PartyService),
 	PrestigeService = require(server.PrestigeService),
 	ShadeService = require(server.ShadeService),
+	CampService = require(server.CampService),
+	CampRaids = require(server.CampRaids),
 }
 
 local Hub = require(server.Hub)
@@ -105,6 +107,8 @@ local initOrder = {
 	"PrestigeService",
 	"RunManager",
 	"ShadeService", -- after RunManager: a kill is paid before its shade is
+	"CampService",
+	"CampRaids",
 	"PlayerManager",
 }
 for name, svc in services do
@@ -283,7 +287,14 @@ onServer(Net.Names.SaveSettings, function(player, s)
 		shake = s.shake ~= false, numbers = s.numbers ~= false,
 		rmbAbility = s.rmbAbility == true,
 		fx = (s.fx == "low" or s.fx == "high") and s.fx or "auto",
+		campRaids = s.campRaids ~= false,
 	}
+	services.CampService:SettingChanged(player)
+end)
+
+onServer(Net.Names.CampAction, function(player, op, arg)
+	if typeof(op) ~= "string" then return end
+	services.CampService:HandleAction(player, op, arg)
 end)
 
 onServer(Net.Names.MarkTutorialDone, function(player)

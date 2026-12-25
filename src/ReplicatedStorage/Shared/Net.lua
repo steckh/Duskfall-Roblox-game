@@ -51,6 +51,7 @@ Net.Names = {
 	CosmeticAction = "CosmeticAction",
 	SaveSettings = "SaveSettings",
 	AdminAction = "AdminAction", -- owner only; checked on the server
+	CampAction = "CampAction", -- (op, n?): sleep | wake | camps | raid n | defend (CampService)
 	PartyAction = "PartyAction", -- (op, userId?): invite | accept | decline | kick | leave | sync
 
 	-- server -> client
@@ -72,6 +73,7 @@ Net.Names = {
 	PlayEffect = "PlayEffect",
 	Minimap = "Minimap",
 	RoomGoal = "RoomGoal", -- { id, left?, done?, of?, frac? } while a room's goal is on, { over, id } after
+	CampState = "CampState", -- { kind, ... }: the campfire's panel, sleep and raids (Client/CampUI)
 	OpenShop = "OpenShop",
 	DailyBoard = "DailyBoard",
 	PartyState = "PartyState", -- { max, leader, members, invites }

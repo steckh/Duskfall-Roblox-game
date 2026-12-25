@@ -267,6 +267,9 @@ end
 CombatService.Evade = function(player: Player, dur: number)
 	iframesUntil[player] = math.max(iframesUntil[player] or 0, os.clock() + dur)
 end
+CombatService.Untouchable = function(player: Player): boolean
+	return os.clock() < (iframesUntil[player] or 0)
+end
 
 -- ===== healing from fighting =====
 -- Lifesteal, heal on kill and weapon siphons all draw on one pool that refills
@@ -488,6 +491,8 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 			runState.LastHitBoss = best:GetAttribute("IsBoss") == true or best:GetAttribute("Boss") == true
 		end
 	end
+	-- on a raid nobody dies: that blow knocks the hero out (CampRaids)
+	if runState and amount >= hum.Health and services.CampRaids:Fell(player) then return end
 	-- Last Stand (Soul Tree): once per floor, a killing blow leaves 1 health
 	-- (not while a spawn shield is up: that hit wouldn't land anyway)
 	if runState and runState.Modifiers.LastStand and not runState.LastStandUsed and amount >= hum.Health
@@ -651,7 +656,7 @@ end
 -- the last friend standing fell too: a hero with a feather offer gets the
 -- usual time to decide, the rest are lost
 function CombatService:OnWipe(player: Player, runState)
-	if runState.WipeTold then return end
+	if runState.WipeTold or runState._knockedOut then return end
 	runState.WipeTold = true
 	if runState.PanelOffer then
 		if not runState.Buying then CombatService:_offerRevive(player, runState, REVIVE_WINDOW, false, true) end
@@ -706,7 +711,7 @@ end
 -- burn one feather and rise; false when the player has none
 function CombatService:TryRevive(player: Player): boolean
 	local runState = services.RunManager:GetRunState(player)
-	if not runState or not runState.Downed then return false end
+	if not runState or not runState.Downed or runState._knockedOut then return false end
 	local profile = services.DataService:Get(player)
 	local s = profile and profile.Store
 	if not s or (s.Feathers or 0) <= 0 then return false end
@@ -726,7 +731,7 @@ end
 
 function CombatService:HandleReviveChoice(player: Player, choice: string)
 	local runState = services.RunManager:GetRunState(player)
-	if not runState or not runState.Downed then return end
+	if not runState or not runState.Downed or runState._knockedOut then return end -- (a raid costs no feather)
 	if choice == "use" then
 		CombatService:TryRevive(player)
 	elseif choice == "buying" and not runState.Buying then
@@ -776,6 +781,7 @@ function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?
 	elseif weapon.Type == "AoE" then
 		CombatService:_resolveAoE(player, runState, weapon, root)
 	end
+	services.CampRaids:OnAttack(player, weapon, dir, cooldown) -- heroes of the other side, in a live raid
 
 	local flatDir = Vector3.new(dir.X, 0, dir.Z)
 	if flatDir.Magnitude < 0.01 then flatDir = root.CFrame.LookVector end

@@ -26,7 +26,7 @@ local RNG = require(ReplicatedStorage.Shared.RNG)
 local RoomController = {}
 local services
 
--- active[player] = { floorData, floor, loopConn, current, asked, told, open, runId }
+-- active[player] = { floorData, floor, loopConn, current, asked, told, open, runId, away, raided }
 -- Heroes in one party point at the same table; `current`, `asked` and `told` are
 -- per hero.
 local active: { [Player]: any } = {}
@@ -232,8 +232,10 @@ local function clearRoom(player: Player, st, room)
 		-- the rooms still to do show on the map, so nobody hunts for them
 		for _, other in st.floorData.rooms do other.known = true end
 	end
-	if openWayDown(st) or trial then
-		-- that, or the trial's prize, says it all
+	local camp = room.campFight
+	room.campFight = nil
+	if openWayDown(st) or trial or camp then
+		-- that, the trial's prize or CampService says it all
 	elseif room.isExit then
 		tellAll(st, { text = ("The way down stays sealed. %s left to clear."):format(roomsText(roomsLeft(st))), rarity = "Rare" })
 	else
@@ -440,6 +442,38 @@ function RoomController:StartTrial(player: Player, room)
 	pushAll(st)
 end
 
+-- Monsters found the camp (CampService): shut the spawn room again. The one who
+-- calls this brings the foes and ends it with GoalOver. Friends elsewhere on the
+-- floor are not pulled in, and no other room starts meanwhile.
+function RoomController:StartCampFight(player: Player, room): boolean
+	local st = active[player]
+	if not st or st.away or st.floorData.rooms[room.id] ~= room or not room.cleared then return false end
+	room.cleared = false
+	room.campFight = true
+	room.goalHolds = true
+	room.enemyCount = 0
+	sealRoom(room)
+	pushAll(st)
+	return true
+end
+
+-- is a fight on anywhere on this hero's floor?
+function RoomController:FightOn(player: Player): boolean
+	local st = active[player]
+	if not st then return false end
+	for _, room in st.floorData.rooms do
+		if room.entered and not room.cleared then return true end
+	end
+	return false
+end
+
+-- For raids (CampRaids). away: the group is off its floor, so nothing here is
+-- watched. raided: heroes are fighting at the camp, so nobody jogs.
+function RoomController:SetRaid(player: Player, away: boolean, raided: boolean)
+	local st = active[player]
+	if st then st.away, st.raided = away, raided end
+end
+
 local function enterRoom(player: Player, st, room)
 	room.entered = true
 	st.current[player] = room.id
@@ -534,6 +568,10 @@ end
 
 -- main tick: room entry and the exit door, for each hero on the floor
 local function tick(st)
+	if st.away then -- off raiding another camp
+		for _, player in folks(st) do services.RunManager:SetTravelling(player, false) end
+		return
+	end
 	local exitRoom = st.floorData.rooms[st.floorData.exitRoomId]
 	local fight, left = nil, 0
 	for _, room in st.floorData.rooms do
@@ -546,7 +584,7 @@ local function tick(st)
 		if one then tendFoes(one, st, fight) end
 	end
 	for _, player in folks(st) do
-		services.RunManager:SetTravelling(player, fight == nil)
+		services.RunManager:SetTravelling(player, fight == nil and not st.raided)
 		if active[player] ~= st then return end -- the floor changed under us
 		local root = Util.getRoot(player.Character)
 		if not root then continue end
@@ -555,7 +593,7 @@ local function tick(st)
 		for _, room in st.floorData.rooms do
 			if isInside(pos, room) then
 				if not room.entered then
-					enterRoom(player, st, room)
+					if not (fight and fight.campFight) then enterRoom(player, st, room) end
 				elseif st.current[player] ~= room.id then
 					st.current[player] = room.id
 					RoomController:_pushMinimap(player)
@@ -680,6 +718,7 @@ function RoomController:HandleInteract(player: Player)
 	local root = Util.getRoot(player.Character)
 	if not root then return end
 	local room = st.floorData.rooms[st.current[player]]
+	if room and room.isSpawn then services.CampService:Open(player, room) end
 	if not room or room.roomType == "combat" then return end
 	local rs = services.RunManager:GetRunState(player)
 	if not rs or rs.Downed then return end

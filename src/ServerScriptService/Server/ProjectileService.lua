@@ -147,6 +147,17 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 				s.pierce -= 1
 			end
 		end
+		-- a hero of the other side, in a live raid (CampRaids)
+		if s.owner and services.CampRaids:Live(s.owner) then
+			for _, h in heroesNow() do
+				local flat, up, along = sweep(from, s.dir, len, h.pos)
+				if flat <= 2.2 and up <= 4 and along <= reach and services.CampRaids:Rivals(s.owner, h.player) then
+					services.CampRaids:Hit(s.owner, h.player)
+					finish(s, from + s.dir * along, true)
+					return true
+				end
+			end
+		end
 	end
 	if wall then
 		finish(s, wall.Position, false)

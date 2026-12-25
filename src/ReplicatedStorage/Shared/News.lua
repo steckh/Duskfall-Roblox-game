@@ -14,6 +14,12 @@ local News = {}
 
 News.List = {
 	{
+		Number = 3, Date = "January 2027", Title = "Camps and Raids", Released = false,
+		Lines = {
+			"Sleep at the campfire to heal, if no monsters find you, and raid other heroes' camps from floor 4.",
+		},
+	},
+	{
 		Number = 2, Date = "December 2026", Title = "The Shades Rise", Released = true,
 		Lines = {
 			"Fall on floor 4 or deeper and your shade waits there. Beat it to win back gold and gear.",
