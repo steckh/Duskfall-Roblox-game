@@ -13,6 +13,8 @@ local ServerEvents = {
 	AbilityUsed = Signal.new(),      -- (player, abilityId)
 	GoldCollected = Signal.new(),    -- (player, amount)
 	FloorReached = Signal.new(),     -- (player, floor)
+	FloorCleared = Signal.new(),     -- (player, floor) a hero is through with a floor; may repeat
+	RunWon = Signal.new(),           -- (player) at the last door, once a run, after Wins went up
 	RunStarted = Signal.new(),       -- (player, runState)
 	RunEnded = Signal.new(),         -- (player, summary)
 }

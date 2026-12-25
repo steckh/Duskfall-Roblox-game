@@ -41,6 +41,8 @@ local services = {
 	RoomController = require(server.RoomController),
 	SpecialRooms = require(server.SpecialRooms),
 	Hub = require(server.Hub),
+	NewsBoard = require(server.NewsBoard),
+	BadgeAwards = require(server.BadgeAwards),
 	MonetizationService = require(server.MonetizationService),
 	SkillService = require(server.SkillService),
 	SoulService = require(server.SoulService),
@@ -84,6 +86,8 @@ local initOrder = {
 	"RoomController",
 	"SpecialRooms",
 	"Hub",
+	"NewsBoard", -- after the Hub: it stands in it
+	"BadgeAwards",
 	"MonetizationService",
 	"SkillService",
 	"SoulService",

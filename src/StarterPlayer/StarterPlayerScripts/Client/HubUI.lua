@@ -159,6 +159,7 @@ local NAV = {
 	{ "Quests", "scroll", function() S.ui:ShowQuests() end },
 	{ "Daily", "hourglass", function() S.ui:ShowDaily() end },
 	{ "Settings", "cog", function() S.ui:ShowSettings() end },
+	{ "News", "rune", function() S.ui:ShowNews() end },
 	{ "Store", "coin", function()
 		HubUI.Hide()
 		Net:Get(Net.Names.StoreAction):FireServer({ op = "open" })
