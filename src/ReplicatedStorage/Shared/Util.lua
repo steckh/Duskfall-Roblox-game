@@ -50,6 +50,7 @@ end
 
 -- a foe's name in the middle of a sentence: "the Lich", "a Skeleton", "an Abomination"
 function Util.foe(name: string): string
+	if name:match("'s Shade$") then return name end -- somebody's own
 	if name:sub(1, 4) == "The " then return "the " .. name:sub(5) end
 	return (name:match("^[AEIOUaeiou]") and "an " or "a ") .. name
 end

@@ -12,6 +12,7 @@
 --   blink   vanishes and reappears out of reach
 --   summon  raises skeletons (at most three at a time)
 --   split   bursts into two Slimelets on death (handled by EnemyService)
+--   shade   a fallen hero's own ability (def.Power, see Shared/Shades)
 --
 -- Bosses get a signature move (Boss[id]) that EnemyService alternates with
 -- their slam or volley.
@@ -21,6 +22,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
+local Shades = require(ReplicatedStorage.Shared.Shades)
 
 local EnemyMoves = {}
 local services
@@ -28,7 +30,7 @@ local enemyService
 
 -- cooldown between uses of each move, seconds
 EnemyMoves.COOLDOWN = {
-	charge = 6, leap = 5, stomp = 7, fan = 4.5, blink = 5, summon = 10,
+	charge = 6, leap = 5, stomp = 7, fan = 4.5, blink = 5, summon = 10, shade = 6,
 }
 
 function EnemyMoves:Init(s, es)
@@ -214,7 +216,7 @@ local function fanAt(model, def, root, damage, troot, count: number, spread: num
 			origin = root.Position + Vector3.new(0, def.Size.Y * 0.2, 0),
 			direction = (base * CFrame.Angles(0, a, 0)).LookVector,
 			speed = speed or 62, range = def.AttackRange + 15, damage = damage * mult,
-			color = color or def.Color:Lerp(Color3.new(1, 1, 1), 0.3),
+			color = color or def.Color:Lerp(Color3.new(1, 1, 1), 0.3), style = def.Shot,
 		})
 	end
 end
@@ -299,6 +301,108 @@ function Moves.summon(model, def, root, hum, damage, troot, dist): boolean
 	local floor = (model:GetAttribute("Floor") :: number?) or 1
 	raise(model, def, root, floor >= 12 and "Ghoul" or "Skeleton", 2)
 	return true
+end
+
+-- ===== a fallen hero's ability =============================================
+-- The hero's own move, slowed down and marked on the ground like any foe's.
+-- Each returns false when the situation doesn't fit.
+
+local Power = {}
+
+-- rooted, the ring goes off around the shade itself
+local function around(radius: number, warn: number, mult: number)
+	return function(model, def, root, hum, damage, troot, dist): boolean
+		if dist > radius - 1 then return false end
+		hum:MoveTo(root.Position)
+		hum.WalkSpeed = 0
+		local p = root.Position
+		stompAt(model, def, root, hum, damage, Vector3.new(p.X, groundY(root, def), p.Z), radius, warn, mult)
+		task.wait(0.35)
+		unroot(model, def, hum)
+		return true
+	end
+end
+Power.Whirlwind = around(11, 0.9, 1.2)
+Power.SoulHarvest = around(13, 1.05, 1.3)
+
+-- rooted, `count` marks land one after another where the hero stands
+local function onto(count: number, radius: number, warn: number, mult: number)
+	return function(model, def, root, hum, damage, troot, dist): boolean
+		if dist > 45 then return false end
+		hum:MoveTo(root.Position)
+		hum.WalkSpeed = 0
+		for _ = 1, count do
+			if not alive(model, hum) or not troot.Parent then break end
+			local p = troot.Position
+			stompAt(model, def, root, hum, damage, Vector3.new(p.X, groundY(root, def), p.Z), radius, warn, mult)
+		end
+		task.wait(0.35)
+		unroot(model, def, hum)
+		return true
+	end
+end
+Power.Meteor = onto(1, 10, 1.1, 1.4)
+Power.Thunderstorm = onto(3, 6.5, 0.7, 0.8)
+
+-- one way up close, another from afar
+local function either(near, far)
+	return function(model, def, root, hum, damage, troot, dist): boolean
+		return near(model, def, root, hum, damage, troot, dist) or far(model, def, root, hum, damage, troot, dist)
+	end
+end
+Power.FrostNova = either(around(14, 1.1, 1.1), onto(1, 9, 1.1, 1.1))
+Power.Leap = either(around(9.5, 0.85, 1.2), Moves.leap)
+
+-- a volley: `count` shots over `spread` degrees
+local function volley(count: number, spread: number, mult: number)
+	return function(model, def, root, hum, damage, troot, dist): boolean
+		if dist > def.AttackRange then return false end
+		hum:MoveTo(root.Position)
+		attackSeq(model)
+		task.wait(0.45)
+		if not alive(model, hum) or not troot.Parent then return true end
+		fanAt(model, def, root, damage, troot, count, spread, mult)
+		return true
+	end
+end
+Power.FanTheHammer = volley(6, 50, 0.6)
+local arrows = volley(5, 44, 0.7)
+-- the Ranger slips away first, when the hero is close
+function Power.Dash(model, def, root, hum, damage, troot, dist): boolean
+	if dist < 14 then blinkNear(model, def, root, troot, 22) end
+	return arrows(model, def, root, hum, damage, troot, math.min(dist, def.AttackRange))
+end
+
+-- behind the hero, then a marked cut
+function Power.Shadowstep(model, def, root, hum, damage, troot, dist): boolean
+	if dist > 45 then return false end
+	model:SetAttribute("Fading", true)
+	task.wait(0.3)
+	if not alive(model, hum) or not troot.Parent then
+		model:SetAttribute("Fading", false)
+		return true
+	end
+	blinkNear(model, def, root, troot, 5, true)
+	model:SetAttribute("Fading", false)
+	hum.WalkSpeed = 0
+	local p = root.Position
+	stompAt(model, def, root, hum, damage, Vector3.new(p.X, groundY(root, def), p.Z), 8, 0.7, 1.2)
+	task.wait(0.4)
+	unroot(model, def, hum)
+	return true
+end
+
+function Moves.shade(model, def, root, hum, damage, troot, dist): boolean
+	local fn = (Power :: any)[def.Power] or Power.Whirlwind
+	-- the client plays the ability's own body move while this is set
+	model:SetAttribute("ShadeCast", Shades.POWERS[def.Power])
+	local ok, used = pcall(fn, model, def, root, hum, damage, troot, dist)
+	model:SetAttribute("ShadeCast", nil)
+	if not ok then
+		warn("[EnemyMoves] shade: " .. tostring(used))
+		unroot(model, def, hum)
+	end
+	return ok and used == true
 end
 
 function EnemyMoves.try(kind: string, model, def, root, hum, damage, troot, dist): boolean

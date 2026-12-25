@@ -76,8 +76,9 @@ end
 
 -- ===== the body ============================================================
 
+-- (a figure made below is its own body)
 function HeroBody.of(char: Model): Model?
-	return char:FindFirstChild(NAME) :: Model?
+	return (char:FindFirstChild(NAME) or (char:GetAttribute("Figure") and char or nil)) :: Model?
 end
 
 -- the body's part of that name, or the avatar's own when there is no body
@@ -156,6 +157,19 @@ local function colour(body: Model, template: Model, dye: string)
 		local own = template:FindFirstChild("Fold") :: BasePart?
 		p.Color = def and def.Color and def.Color:Lerp(Color3.new(), 0.5) or (own and own.Color) or p.Color
 	end
+end
+
+-- The body by itself, with no character under it: whoever asks poses its joints.
+function HeroBody.figure(classId: string, lookText: any): Model?
+	local look = HeroLooks.decode(lookText)
+	local template = modelFor(classId, look.Body)
+	if not template then return nil end
+	local body = template:Clone() :: Model
+	body:SetAttribute("Figure", true)
+	body:SetAttribute("Hero", classId)
+	body:SetAttribute("Model", template.Name)
+	colour(body, template, look.Dye)
+	return body
 end
 
 -- Give the character the body of `classId`. Safe to call again: the same body

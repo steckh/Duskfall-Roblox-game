@@ -181,6 +181,11 @@ local function spawnRoomEnemies(player: Player, st, room)
 		local fewest, most = GameConfig.RoomFoes(floor)
 		local count = rng:Int(fewest, most)
 		count = math.min(count, 14)
+		if room.shade then -- a fallen hero, and half the usual foes
+			count = math.max(1, count // 2)
+			local shade = services.ShadeService:Spawn(room, floor, st.runId)
+			if shade then shade:SetAttribute("RoomId", room.id); total += 1 end
+		end
 		local pool = Enemies.poolForFloor(floor)
 		for _ = 1, count do
 			local sp = rng:Pick(room.spawnPoints) + Vector3.new(rng:Int(-5,5), 0, rng:Int(-5,5))
@@ -298,10 +303,12 @@ local PREVIEW = {
 	exit = { "↓", "Way Down", Color3.fromRGB(110, 230, 255) },
 	boss = { "☠", "Boss", Color3.fromRGB(255, 70, 70) },
 }
+local SHADE_COLOR = Color3.fromRGB(176, 142, 255)
 local function previewFor(st, room)
 	if room.isExit then
 		return GameConfig.IsBossFloor(st.floor) and PREVIEW.boss or PREVIEW.exit
 	end
+	if room.shade then return { "☠", room.shade.label, SHADE_COLOR } end
 	return PREVIEW[room.roomType] or PREVIEW.combat
 end
 

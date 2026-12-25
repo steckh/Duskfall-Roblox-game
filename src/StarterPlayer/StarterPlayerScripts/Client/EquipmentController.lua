@@ -278,6 +278,8 @@ type Rig = {
 	slot: number,               -- spreads the heroes posed at a lower rate over the frames
 	wait: number,               -- time since the last pose
 	owner: Player?,             -- nil for a hero on show in a menu
+	shade: boolean?,            -- a foe with a hero's body: nothing else moves its joints
+	stride: number?,            -- how far through its step
 	downed: RBXScriptConnection?, -- listens on the owner, who outlives the character
 	goneAt: number?,            -- out of the world since then
 	base: Pose?,                -- the last base pose, and what it was made from
@@ -867,12 +869,25 @@ local function stepRig(rig: Rig, dt: number, now: number, inWorld: boolean)
 
 	-- a hero on show in a menu has no animation writing its joints: start from
 	-- rest, or what is added below piles up and the body sinks out of sight
-	if not inWorld then
+	if not inWorld or rig.shade then
 		for _, keys in { HeroMoves.TORSO, HeroMoves.LEGS, { "root" } } do
 			for _, key in keys do
 				local j = joint(rig, key)
 				if j then j.Transform = CFrame.new() end
 			end
+		end
+	end
+
+	-- a shade has no walk of its own either
+	if rig.shade then
+		local m = math.clamp(speed / 10, 0, 1)
+		local stride = (rig.stride or 0) + dt * (4 + speed * 0.42)
+		rig.stride = stride
+		local s = math.sin(stride) * m
+		for key, r in { rh = { 34 * s, 0, 0 }, lh = { -34 * s, 0, 0 },
+			rk = { -46 * math.max(0, -math.cos(stride)) * m, 0, 0 }, lk = { -46 * math.max(0, math.cos(stride)) * m, 0, 0 } } do
+			local j = joint(rig, key)
+			if j then j.Transform = rotOf(r) end
 		end
 	end
 
@@ -906,7 +921,7 @@ local function stepRig(rig: Rig, dt: number, now: number, inWorld: boolean)
 	reachSecond(rig, pose, bodyW)
 end
 
-local function setup(char: Model)
+local function setup(char: Model, shade: boolean?)
 	if rigs[char] then return end
 	local t0 = os.clock()
 	while not (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) do
@@ -918,7 +933,7 @@ local function setup(char: Model)
 		char = char, family = "Sword", swingAt = -math.huge, swingKind = nil, swingTime = 0.4,
 		combo = 0, lastSwing = -math.huge, stance = 0, arcDone = true, abilityKind = nil, abilityAt = -math.huge, abilityDist = 0,
 		rollAt = -math.huge, freezeUntil = -math.huge, hurtAt = -math.huge, aimUntil = -math.huge, aim = 0,
-		slot = math.random(0, 3), wait = 0,
+		slot = math.random(0, 3), wait = 0, shade = shade,
 	}
 	rigs[char] = rig
 	local function jointChanged(d: Instance)
@@ -1080,7 +1095,7 @@ local function step(dt: number)
 		local inWorld = char:IsDescendantOf(workspace)
 		-- (without a body the avatar itself shows, and its animation is written
 		-- anew each step: leaving one out would make it flicker)
-		if inWorld and char ~= mine and HeroBody.follows(char) and not due(rig, view, low) then continue end
+		if inWorld and char ~= mine and (rig.shade or HeroBody.follows(char)) and not due(rig, view, low) then continue end
 		local since = rig.wait
 		rig.wait = 0
 		stepRig(rig, since, now, inWorld)
@@ -1138,6 +1153,10 @@ function EquipmentController:Init(c)
 		ctx.dressDummy = function(model: Model)
 			task.spawn(setup, model)
 			browse(model)
+		end
+		-- a shade's body (ShadeBody) gets its weapon and moves like a hero
+		ctx.dressShade = function(body: Model)
+			setup(body, true)
 		end
 		ctx.playRollFor = function(char: Model)
 			local rig = rigs[char]

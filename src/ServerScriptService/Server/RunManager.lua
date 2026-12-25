@@ -763,6 +763,8 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?)
 			RunManager:_buildRestSite(floorData.model, exitRoom.center)
 		end
 	end
+	-- a fallen hero's shade may wait here
+	services.ShadeService:Place(members, floorData, floor)
 	-- a Soul Geode may have grown here
 	if services.SoulService then services.SoulService:MaybeSpawnGeode(members[1], runs[members[1]], floorData, floor) end
 	for i, p in members do
@@ -929,6 +931,8 @@ function RunManager:EndRun(player: Player, reason: string)
 	-- the last foe to land a blow slew the hero only if they died of it
 	local killer = reason == "death" and runState.LastHitBy or nil
 	local echoes = 0
+	-- the dead leave a shade behind, on the floor where they fell
+	local shadeFloor = reason == "death" and services.ShadeService:Remember(player, runState) or nil
 	if profile then
 		echoes = echoesFor(runState)
 		-- reaching the dawn is worth half again, plus a flat purse
@@ -973,7 +977,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		won = runState.Won == true,
 		kills = runState.Kills or 0, seconds = playedFor(runState),
 		newBest = runState.Floor > (runState.StartBest or 0) and (runState.StartBest or 0) > 0,
-		prevBest = runState.StartBest or 0,
+		prevBest = runState.StartBest or 0, shadeFloor = shadeFloor,
 		prestige = reason == "prestige" and runState.NewPrestige or nil,
 		-- where the way out leads: a lair once floor 10 is cleared, else the castle
 		home = profile and services.SanctuaryService and services.SanctuaryService.NAMES[services.SanctuaryService.homeBand(profile)] or nil,

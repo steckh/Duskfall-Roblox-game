@@ -27,6 +27,7 @@ local GAIT: { [string]: string } = {
 	Spider = "quad", Hellhound = "quad", Crystalback = "quad", Boss_SpiderQueen = "quad",
 	Brute = "heavy", Golem = "heavy", Troll = "heavy", Abomination = "heavy",
 	Boss_Titan = "heavy", Boss_BruteChieftain = "heavy",
+	Shade = "hero", -- arms and legs are EquipmentController's
 }
 
 local BOSS_WINDUP = 0.45 -- must match EnemyService (other foes: GameConfig.FoeWindup)
@@ -65,7 +66,10 @@ type State = {
 	hitAt: number?,
 	deadAt: number?,
 	telegraph: Highlight?,
+	glow: Highlight?,      -- a shade's: a foe shows one highlight, so the warning colours this
 	parts: { BasePart },
+	warned: boolean?,
+	glowColor: Color3?,
 }
 
 local states: { [Model]: State } = {}
@@ -166,6 +170,9 @@ local function pose(st: State, now: number, dt: number): CFrame
 		local breathe = math.sin(t * 1.4) * 0.012 * h * (1 - m)
 		cf = CFrame.new(0, -stomp + breathe, 0)
 			* aboutFeet(h, CFrame.Angles(math.rad(-6 * m), 0, math.rad(step * 7 * m)))
+	elseif st.gait == "hero" then
+		st.phase += dt * (4 + 8 * m)
+		cf = CFrame.new(0, math.abs(math.sin(st.phase)) * 0.025 * h * m, 0) * CFrame.Angles(0, 0, st.bank * 0.3)
 	else -- walk
 		st.phase += dt * (3 + 7 * m)
 		local step = math.sin(st.phase)
@@ -209,7 +216,10 @@ local function pose(st: State, now: number, dt: number): CFrame
 			local j = math.sin(now * 55 + st.seed) * back * back
 			cf = cf * CFrame.Angles(0, math.rad(j * (st.boss and 2.5 or 3.5)), math.rad(j * 2))
 		end
-		if st.ranged then
+		if st.gait == "hero" then
+			-- the swing itself is the hero's own
+			cf = cf * CFrame.new(0, 0, back * 0.1 * st.reach - fwd * 0.25 * st.reach)
+		elseif st.ranged then
 			-- casters rear up and recoil instead of lunging
 			cf = cf * CFrame.new(0, back * 0.06 * h, back * 0.05 * st.reach - fwd * 0.05 * st.reach)
 				* aboutFeet(h, CFrame.Angles(math.rad(back * 10 - fwd * 6), 0, 0))
@@ -245,6 +255,7 @@ local function pose(st: State, now: number, dt: number): CFrame
 			cf = CFrame.new(0, -k * 0.35 * h, 0) * cf * aboutFeet(h, CFrame.Angles(math.rad(-15 * easeOut(a)), 0, math.rad(80 * side * easeOut(a))))
 		end
 		for _, p in st.parts do p.LocalTransparencyModifier = math.clamp((a - 0.35) / 0.65, 0, 1) end
+		if st.glow and a > 0.5 then st.glow.Enabled = false end
 	end
 
 	return cf
@@ -341,6 +352,13 @@ end
 
 -- one outline per foe, made at its first attack and switched on and off after
 local function setTelegraph(st: State, on: boolean)
+	if st.glow then
+		if st.warned ~= on then
+			st.warned = on
+			st.glow.OutlineColor = on and Color3.fromRGB(255, 120, 60) or st.glowColor :: Color3
+		end
+		return
+	end
 	local hl = st.telegraph
 	if hl then
 		if hl.Enabled ~= on then hl.Enabled = on end
@@ -424,6 +442,15 @@ local function step(dt: number)
 		st.wait = 0
 		-- the pose is in hitbox space; express it in the joint's own frame
 		st.joint.Transform = st.restInv * pose(st, now, since) * st.rest
+	end
+end
+
+-- a body made on this client (ShadeBody) is ready to be moved
+function EnemyAnimator.adopt(model: Model, glow: Highlight?)
+	register(model)
+	local st = states[model]
+	if st and glow then
+		st.glow, st.glowColor = glow, glow.OutlineColor
 	end
 end
 

@@ -324,6 +324,10 @@ local function buildRig(def, scaledHealth: number): Model
 	if attachVisual(body, def) then
 		return model
 	end
+	if def.Shade then -- each client gives it a hero's body (ShadeBody)
+		body.Transparency = 1
+		return model
+	end
 
 	-- primitive fallback: simple "eyes" so facing is readable
 	local face = Instance.new("Part")
@@ -448,9 +452,9 @@ end
 local nextUID = 0
 
 -- Spawn one enemy at a position, scaled to the floor. opts.noElite keeps it
--- plain (minions, scripted spawns).
-function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean?, forceElite: boolean?, rng: any? }?): Model?
-	local def = Enemies[enemyId]
+-- plain (minions, scripted spawns); opts.def is a foe not in the table (shades).
+function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, ownerUserId: number?, opts: { noElite: boolean?, forceElite: boolean?, rng: any?, def: any? }?): Model?
+	local def = opts and opts.def or Enemies[enemyId]
 	if not def then return nil end
 
 	local diff = GameConfig.GetFloorDifficulty(floor)
@@ -488,6 +492,12 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	model:SetAttribute("GoldValue", def.Gold * share)
 	model:SetAttribute("Floor", floor)
 	model:SetAttribute("Ranged", def.Ranged == true)
+	if def.Shade then
+		model:SetAttribute("ShadeClass", def.Shade.class)
+		model:SetAttribute("ShadeLook", def.Shade.look)
+		model:SetAttribute("ShadeWeapon", def.Shade.weapon)
+		model:SetAttribute("ShadeGear", def.Shade.gear)
+	end
 	nextUID += 1
 	model:SetAttribute("UID", nextUID)
 	if ownerUserId then
@@ -1032,7 +1042,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 						services.ProjectileService:FireEnemyProjectile({
 							origin = root.Position + Vector3.new(0, 1, 0),
 							direction = dir, speed = 80, range = attackRange + 10,
-							damage = dmgNow(), style = ProjectileStyles.forEnemy(def.Id),
+							damage = dmgNow(), style = def.Shot or ProjectileStyles.forEnemy(def.Id),
 							color = def.Color:Lerp(Color3.new(1, 1, 1), 0.25),
 						})
 					end

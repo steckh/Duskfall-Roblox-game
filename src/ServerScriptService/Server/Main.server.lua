@@ -53,6 +53,7 @@ local services = {
 	AdminService = require(server.AdminService),
 	PartyService = require(server.PartyService),
 	PrestigeService = require(server.PrestigeService),
+	ShadeService = require(server.ShadeService),
 }
 
 local Hub = require(server.Hub)
@@ -95,6 +96,7 @@ local initOrder = {
 	"PartyService",
 	"PrestigeService",
 	"RunManager",
+	"ShadeService", -- after RunManager: a kill is paid before its shade is
 	"PlayerManager",
 }
 for name, svc in services do

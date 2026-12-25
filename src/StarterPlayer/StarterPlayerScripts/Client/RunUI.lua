@@ -362,6 +362,7 @@ function RunUI.ShowEnding(d: any)
 	refs.tile_echoes.Text = Util.abbreviate(d.echoes or 0)
 
 	local notes = {}
+	if d.shadeFloor then table.insert(notes, ("Your shade now waits on floor %d. Beat it to win back gold and gear."):format(d.shadeFloor)) end
 	local secs = d.seconds or 0
 	table.insert(notes, ("%d slain in %s."):format(d.kills or 0,
 		secs >= 3600 and ("%dh %02dm"):format(secs // 3600, secs % 3600 // 60) or ("%dm %02ds"):format(secs // 60, secs % 60)))
