@@ -139,6 +139,7 @@ function PlayerManager:SyncProfile(player: Player)
 	if services.QuestService then
 		services.QuestService:Sync(player)
 	end
+	if services.BountyService then services.BountyService:Sync(player) end
 end
 
 -- Teleport a player to the Hub. `fromRun` just tags that we're coming back from

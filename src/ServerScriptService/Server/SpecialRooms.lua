@@ -272,6 +272,7 @@ function SpecialRooms:GiveTreasure(player, room, pedestal)
 	local pos = pedestal.Position
 	services.DropService:SpawnDrops(player.UserId, pos, 60, false)
 	services.DropService:SpawnDrops(player.UserId, pos, 60, false)
+	if services.BountyService then services.BountyService:RoomOpened(player) end
 
 	services.RunManager:PushHUD(player)
 end
@@ -291,6 +292,7 @@ function SpecialRooms:UseAltar(player, room, pedestal)
 		-- every boon already taken: the altar pays out instead
 		services.UpgradeService:Grant(player, runState, "GoldCache", "The altar grants")
 	end
+	if services.BountyService then services.BountyService:RoomOpened(player) end
 	services.RunManager:PushHUD(player)
 end
 
@@ -390,6 +392,14 @@ function SpecialRooms:UseShrine(player, room, pedestal)
 		spend(pedestal, room)
 		setHint(pedestal, "Survive the trial")
 		services.RoomController:StartTrial(player, room)
+	end
+	-- a bounty may be counting these (a Shrine of Chance once, however often it is
+	-- asked; the trial is everyone's)
+	if services.BountyService and not room.counted then
+		room.counted = true
+		for _, p in kind == "trial" and services.RunManager:Members(player) or { player } do
+			services.BountyService:RoomOpened(p)
+		end
 	end
 	services.RunManager:PushHUD(player)
 end

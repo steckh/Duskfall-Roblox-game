@@ -225,6 +225,7 @@ local function clearRoom(player: Player, st, room)
 	room.trial = nil
 	for _, p in folks(st) do
 		if services.Analytics then services.Analytics:RoomCleared(p) end
+		if services.BountyService then services.BountyService:RoomCleared(p) end
 		if trial then services.SpecialRooms:TrialReward(p, room) end
 	end
 	if room.isExit then

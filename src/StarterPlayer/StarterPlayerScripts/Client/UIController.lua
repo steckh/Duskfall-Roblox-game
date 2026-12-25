@@ -3,6 +3,7 @@
 -- controllers ask for. The screens themselves:
 --   HubUI         the castle's home screen, the first hero pick
 --   CastleUI      Forge, Quests, Run options, Daily, Settings
+--   BountyUI      the goals of the day and the week
 --   GearUI        Gear, Armory
 --   CollectionUI  Wardrobe, Codex
 --   NewsUI        what changed in each update
@@ -16,6 +17,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Pacts = require(ReplicatedStorage.Shared.Pacts)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
+local BountyUI = require(script.Parent.BountyUI)
 local CastleUI = require(script.Parent.CastleUI)
 local CollectionUI = require(script.Parent.CollectionUI)
 local GearUI = require(script.Parent.GearUI)
@@ -108,6 +110,7 @@ end
 
 function UIController:ShowForge() CastleUI.ShowForge() end
 function UIController:ShowQuests() CastleUI.ShowQuests() end
+function UIController:ShowBounties() BountyUI.Show() end
 function UIController:ShowPacts() CastleUI.ShowOptions() end
 function UIController:ShowDaily() CastleUI.ShowDaily() end
 function UIController:FillDailyBoard(d: any) CastleUI.FillDailyBoard(d) end
@@ -132,6 +135,7 @@ function UIController:UpdateHUD(d: any)
 		GearUI.CloseAll()
 		CollectionUI.CloseAll()
 		NewsUI.Close()
+		BountyUI.Close()
 		-- a party's leader may start while these are open
 		SoulTreeUI:Close()
 		StoreUI:Close()
@@ -230,6 +234,7 @@ function UIController:Init(c: any)
 	GearUI.Init(S)
 	CollectionUI.Init(S)
 	NewsUI.Init(S) -- after HubUI: it puts a dot on its News button
+	BountyUI.Init(S) -- after HubUI and HudUI: it puts itself in their menus
 
 	-- the build sheet's key works to open and to close it
 	UserInputService.InputBegan:Connect(function(input, processed)

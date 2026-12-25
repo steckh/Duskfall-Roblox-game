@@ -3,7 +3,7 @@
 -- client, in the castle, with ui_tour loaded and UiOnlyShow set on PlayerGui:
 --   return require(thisModule)(require(uiCoverModule))
 -- A line "== forge: ForgeOverlay" with nothing under it is a clean screen.
-local MENUS = { "hub", "forge", "quests", "pacts", "daily", "settings", "stash", "wares", "armory", "wardrobe", "codex", "party", "store" }
+local MENUS = { "hub", "forge", "quests", "bounties", "pacts", "daily", "settings", "stash", "wares", "armory", "wardrobe", "codex", "party", "store" }
 
 return function(cover: (number) -> ()): string
 	local pg = game.Players.LocalPlayer.PlayerGui
