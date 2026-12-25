@@ -73,6 +73,31 @@ attack, always telegraphed by a ground marker or a wind-up:
 - **Summon** (Necromancer): raises skeletons, at most three at a time.
 - **Split** (Slime): bursts into two Slimelets when it dies.
 
+**The casts.** Each depth of six floors has foes of its own (32 in all), and
+`Enemies.poolForFloor` says who is met on a floor: the `CAST` table gives every
+foe the first and last floor of its stay. Floors 1 to 6 bring one new kind each.
+Their moves are in `Server/FoePowers`, drawn by `Client/FoeEffects`:
+- **The Old Workings:** Kobold Miners (in threes), Sporeling (spores when it
+  dies), Cave Crawler (poison trail), Rockslinger (thrown rocks), Powder Rat
+  (bursts beside you), Tunneler (comes up under you).
+- **The Forsaken Delvings:** Shieldbearer (hit it from behind, or as it
+  strikes), Bone Pikeman (long stab), Grave Drummer (hurries the rest), The
+  Wrapped One (drags you in), Mimic (a chest until you come near), Crypt Priest
+  (heals the others).
+- **The Amethyst Hollows:** Shard Spider, Geode Beetle (rolls and bounces once),
+  Prism Watcher (sweeping ray), Hollow Armor (three swings), Gem Leech (roll to
+  shake it off), Mirror Wisp (two false copies).
+- **The Frostvein Depths:** Frost Wolves (in threes), Rimeghast and Rime Archer
+  (their frost slows you), Frozen Knight (a shell of ice), Snow Stalker (hard to
+  see), Yeti (throws boulders).
+- **The Emberdeep:** Cinderling, Magma Crab, Ember Drake (cone of fire), Ash
+  Knight, Lava Serpent, Forge Brute (a wave down a lane).
+- From floor 20: Void Stalker and Duskcaller.
+
+A foe without a mesh in `Assets/Enemies` gets a plain body. The server's
+`FoePowers` puts every foe back on its feet after a move, as a room only opens
+once all its foes are dead.
+
 Summoned and split enemies count toward clearing the room.
 
 **Elites.** From floor 3, some enemies (up to 15% at depth) spawn as elites.
@@ -405,6 +430,8 @@ type, boss and descent, and reports errors and instance leaks. Run it before
 publishing (instructions at the top of the file). `tools/qa/bot_server.lua` and
 `bot_client.lua` are a bot that really fights, to see how hard floors are.
 `badges.lua` checks who gets which badge, with a pretend Roblox, and the news hint.
+`foes.lua` checks who is met on each floor, then fights two of every foe of the
+five depths, and `foe_line.lua` stands them all in a row to look at.
 `paths.lua` casts every path ability and reports what it did; `saves.lua`
 checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
 `QAStore` name each time). `elites.lua` checks that one seed gives everyone the
@@ -629,6 +656,7 @@ src/
     RoomGoals                    -- fight rooms with a goal: lamp, nests, thief, quiet
     DungeonGenerator             -- legacy single-arena builder (superseded)
     EnemyService, CombatService, ProjectileService, DropService
+    EnemyMoves, FoePowers        -- foes' and bosses' special moves; the casts' own tricks
     AbilityService, UpgradeService, QuestService, BountyService, MetaService
     SoulService, PathService     -- the Soul Tree, and what paths add to a fight
     Hub, LightingController
@@ -651,6 +679,7 @@ src/
     ShadeBody                    -- draws a shade as the hero it was
     GoalPanel                    -- what a room's goal asks for, its clock and count
     CombatFeedback, Effects      -- damage numbers, hit flashes, world VFX
+    PathEffects, FoeEffects      -- what the heroes' paths and the casts' foes do
 ```
 
 `default.project.json` maps these folders to the matching Studio services for

@@ -116,6 +116,12 @@ function CombatFeedback:Handle(d)
 		if d.position and not crowded() then
 			floatingNumber(d.position + Vector3.new(math.random() * 2 - 1, -0.6, 0), Util.abbreviate(d.amount), DOT[d.dot] or Color3.fromRGB(200, 200, 200), false)
 		end
+	elseif d.kind == "damage" and d.blocked then
+		-- a shield, ice or the ground took it: say so, with whatever got through
+		if d.position then
+			local text = d.amount >= 1 and d.blocked .. " " .. Util.abbreviate(d.amount) or d.blocked
+			floatingNumber(d.position, text, Color3.fromRGB(170, 190, 215), false)
+		end
 	elseif d.kind == "damage" then
 		local color = d.crit and Color3.fromRGB(255, 196, 92) or Color3.fromRGB(250, 242, 228)
 		if d.crit or not crowded() then

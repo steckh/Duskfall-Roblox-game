@@ -13,6 +13,8 @@
 --   summon  raises skeletons (at most three at a time)
 --   split   bursts into two Slimelets on death (handled by EnemyService)
 --   shade   a fallen hero's own ability (def.Power, see Shared/Shades)
+-- and the ones of the five depths' own foes, which live in FoePowers. def.Trick
+-- holds the numbers of a move where they differ from its usual ones.
 --
 -- Bosses get a signature move (Boss[id]) that EnemyService alternates with
 -- their slam or volley.
@@ -23,6 +25,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Shades = require(ReplicatedStorage.Shared.Shades)
+local FoePowers = require(script.Parent.FoePowers)
 
 local EnemyMoves = {}
 local services
@@ -32,10 +35,16 @@ local enemyService
 EnemyMoves.COOLDOWN = {
 	charge = 6, leap = 5, stomp = 7, fan = 4.5, blink = 5, summon = 10, shade = 6,
 }
+for kind, secs in FoePowers.COOLDOWN do EnemyMoves.COOLDOWN[kind] = secs end
+-- gap closers and the like open with their move on the approach
+EnemyMoves.OPENS = { charge = true, leap = true }
+for kind in FoePowers.OPENS do EnemyMoves.OPENS[kind] = true end
 
+local toolkit: { [string]: any } = {} -- what FoePowers borrows from here
 function EnemyMoves:Init(s, es)
 	services = s
 	enemyService = es
+	FoePowers:Init(s, es, toolkit)
 end
 
 local function effectAll(payload)
@@ -80,6 +89,12 @@ local function clearTo(from: Vector3, to: Vector3, margin: number): Vector3
 		return from + delta.Unit * back
 	end
 	return to
+end
+
+-- the first thing in the way of a ray, heroes and foes aside
+local function cast(from: Vector3, delta: Vector3): RaycastResult?
+	refreshFilter()
+	return workspace:Raycast(from, delta, rayParams)
 end
 
 -- there is floor under this point (so blinks never land in a pit or a wall)
@@ -207,6 +222,7 @@ end
 
 -- a fan of bolts aimed at the target; shared with bosses
 local function fanAt(model, def, root, damage, troot, count: number, spread: number, mult: number, speed: number?, color: Color3?)
+	local T = def.Trick or {}
 	local aim = (troot.Position - root.Position) * Vector3.new(1, 0, 1)
 	if aim.Magnitude < 0.1 then return end
 	local base = CFrame.lookAt(Vector3.zero, aim)
@@ -215,18 +231,19 @@ local function fanAt(model, def, root, damage, troot, count: number, spread: num
 		services.ProjectileService:FireEnemyProjectile({
 			origin = root.Position + Vector3.new(0, def.Size.Y * 0.2, 0),
 			direction = (base * CFrame.Angles(0, a, 0)).LookVector,
-			speed = speed or 62, range = def.AttackRange + 15, damage = damage * mult,
-			color = color or def.Color:Lerp(Color3.new(1, 1, 1), 0.3), style = def.Shot,
+			speed = speed or 62, range = (T.range or def.AttackRange) + 15, damage = damage * mult,
+			color = color or def.Color:Lerp(Color3.new(1, 1, 1), 0.3), style = def.Shot, chill = T.chill,
 		})
 	end
 end
 
 function Moves.fan(model, def, root, hum, damage, troot, dist): boolean
-	if dist > def.AttackRange then return false end
+	local T = def.Trick or {}
+	if dist > (T.range or def.AttackRange) then return false end
 	attackSeq(model)
 	task.wait(0.4)
 	if not alive(model, hum) or not troot.Parent then return true end
-	fanAt(model, def, root, damage, troot, 3, 34, 0.8)
+	fanAt(model, def, root, damage, troot, T.count or 3, T.spread or 34, T.mult or 0.8)
 	return true
 end
 
@@ -299,7 +316,8 @@ function Moves.summon(model, def, root, hum, damage, troot, dist): boolean
 	task.wait(0.5)
 	if not alive(model, hum) then return true end
 	local floor = (model:GetAttribute("Floor") :: number?) or 1
-	raise(model, def, root, floor >= 12 and "Ghoul" or "Skeleton", 2)
+	local T = def.Trick or {}
+	raise(model, def, root, T.calls or (floor >= 12 and "Ghoul" or "Skeleton"), T.count or 2)
 	return true
 end
 
@@ -404,6 +422,16 @@ function Moves.shade(model, def, root, hum, damage, troot, dist): boolean
 	end
 	return ok and used == true
 end
+
+-- the depths' own moves join these, and may use them
+for name, tool in {
+	effect = effectAll, alive = alive, attackSeq = attackSeq, groundY = groundY, clearTo = clearTo, cast = cast,
+	hasFloor = hasFloor, hitPlayersNear = hitPlayersNear, glide = glide, blinkNear = blinkNear,
+	minionsAlive = minionsAlive, moves = Moves,
+} :: { [string]: any } do
+	toolkit[name] = tool
+end
+for kind, fn in FoePowers.Moves do (Moves :: any)[kind] = fn end
 
 function EnemyMoves.try(kind: string, model, def, root, hum, damage, troot, dist): boolean
 	local fn = (Moves :: any)[kind]
