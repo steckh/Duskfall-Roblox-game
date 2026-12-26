@@ -546,6 +546,11 @@ in gold (1500, eight wins). They are only to look at, and anyone in the server c
 at yours. `Shared/Trophies` has the numbers, `Server/TrophyService` the shelf and the
 buying, `Client/TrophyShelf` and `TrophyUI` what is seen. Test: `tools/qa/trophies.lua`.
 
+**Weapon mastery.** Foes felled with each of the 14 kinds of weapon count towards three
+ranks (`Shared/Mastery`, 150 / 600 / 2500; a boss counts for ten). Ranks open shines, a
+lit edge worn from the Wardrobe on kinds that have the rank. Looks only. Counted in
+`Server/MasteryService`, read in the Codex. Test: `tools/qa/mastery.lua`.
+
 **Squads.** From floor 8 about a third of the fight rooms hold foes who fight as one: a
 shield wall that keeps between you and its archers, a drummer who stays back behind a
 gang. Fell the lead and the rest falter for a moment. The list and the numbers are in

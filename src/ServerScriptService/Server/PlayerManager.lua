@@ -91,6 +91,7 @@ local function buildProfilePayload(player: Player)
 			local book = type(profile.Contests) == "table" and profile.Contests.week == week and profile.Contests or {}
 			return { week = week, went = book.went == true, weekly = book.weekly, rush = book.rush, rushDone = book.rushDone == true }
 		end)(),
+		mastery = type(profile.Mastery) == "table" and profile.Mastery or {},
 		codex = (function()
 			local c = profile.Codex or {}
 			local weapons = table.clone(c.Weapons or {})

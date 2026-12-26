@@ -1,7 +1,7 @@
 --!strict
 -- CosmeticService
--- Owns and equips cosmetics (Shared/Cosmetics): slash colours, auras and
--- trails. Looks only. Echo purchases are saved in profile.Cosmetics.Owned;
+-- Owns and equips cosmetics (Shared/Cosmetics): slash colours, auras, trails
+-- and weapon shines. Looks only. Echo purchases are saved in profile.Cosmetics.Owned;
 -- depth unlocks follow BestFloor; Robux items are Game Passes, checked with
 -- MonetizationService (so ownership always comes from Roblox, never the
 -- profile). The equipped looks are set as character attributes, which every
@@ -11,13 +11,14 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
 
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Mastery = require(ReplicatedStorage.Shared.Mastery)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
 local Net = require(ReplicatedStorage.Shared.Net)
 
 local CosmeticService = {}
 local services
 
-local ATTR = { Slash = "CosmeticSlash", Aura = "CosmeticAura", Trail = "CosmeticTrail" }
+local ATTR = { Slash = "CosmeticSlash", Aura = "CosmeticAura", Trail = "CosmeticTrail", Shine = "CosmeticShine" }
 
 local function dataOf(profile)
 	local c = profile.Cosmetics
@@ -41,6 +42,7 @@ function CosmeticService:Owns(player: Player, profile, id: string): boolean
 	if it.Free then return true end
 	if it.Echoes then return dataOf(profile).Owned[id] == true end
 	if it.Floor then return (profile.BestFloor or 0) >= it.Floor end
+	if it.Rank then return Mastery.best(profile.Mastery) >= it.Rank end
 	if it.Pass or it.Supporter then
 		local passId = passFor(it)
 		return passId ~= 0 and services.MonetizationService:Owns(player, passId)
@@ -65,6 +67,8 @@ function CosmeticService:Apply(player: Player)
 	for _, kind in Cosmetics.KINDS do
 		char:SetAttribute(ATTR[kind], self:Equipped(player, profile, kind))
 	end
+	-- (a shine shows only on the kinds of weapon that have its rank)
+	char:SetAttribute("WeaponMastery", Mastery.pack(profile.Mastery))
 end
 
 local function sync(player: Player)

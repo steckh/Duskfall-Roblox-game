@@ -53,6 +53,7 @@ local SHOW: { [string]: () -> () } = {
 	stash = function() UI:ShowGear("stash") end, wares = function() UI:ShowGear("wares") end,
 	armory = function() UI:ShowArmory({ id = "Warrior", name = "Warrior" }) end,
 	wardrobe = function() UI:ShowWardrobe(Cosmetics.KINDS[1]) end, codex = function() UI:ShowCodex("Arsenal") end,
+	mastery = function() UI:ShowCodex("Mastery") end, shines = function() UI:ShowWardrobe("Shine") end,
 	party = function() Party.Open() end,
 	bag = function() Bag.Open() end, build = function() Run.ShowBuild() end,
 	prestige = function() Prestige.Open({ next = 1, className = "Warrior", ready = true }, function() end) end,

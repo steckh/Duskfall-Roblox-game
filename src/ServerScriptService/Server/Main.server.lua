@@ -52,6 +52,7 @@ local services = {
 	Hub = require(server.Hub),
 	NewsBoard = require(server.NewsBoard),
 	TrophyService = require(server.TrophyService),
+	MasteryService = require(server.MasteryService),
 	BadgeAwards = require(server.BadgeAwards),
 	MonetizationService = require(server.MonetizationService),
 	SkillService = require(server.SkillService),
@@ -108,6 +109,7 @@ local initOrder = {
 	"SpecialRooms",
 	"Hub",
 	"NewsBoard", -- after the Hub: it stands in it
+	"MasteryService",
 	"TrophyService", -- and so does its shelf
 	"BadgeAwards",
 	"MonetizationService",

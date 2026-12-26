@@ -27,6 +27,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
+local Mastery = require(ReplicatedStorage.Shared.Mastery)
 
 local player = Players.LocalPlayer
 local EquipmentController = {}
@@ -500,6 +501,32 @@ local function addGlow(model: Model, glow: string?)
 	pe.Parent = best
 end
 
+-- A shine worn on the weapon: its outline lit in one colour, a glint now and
+-- then from the second rank on. Only on a kind that has the shine's rank.
+local function addShine(model: Model, char: Model, family: string, low: boolean)
+	local it = Cosmetics.ITEMS[char:GetAttribute("CosmeticShine") or ""]
+	if not it or not it.Rank or Mastery.read(char:GetAttribute("WeaponMastery"), family) < it.Rank then return end
+	local edge = Instance.new("Highlight")
+	edge.Name = "Shine"
+	edge.Adornee = model
+	edge.DepthMode = Enum.HighlightDepthMode.Occluded
+	edge.FillColor, edge.FillTransparency = it.Colors[1], it.Rank >= 3 and 0.82 or 0.92
+	edge.OutlineColor, edge.OutlineTransparency = it.Colors[1], it.Rank >= 2 and 0.05 or 0.35
+	edge.Parent = model
+	local at = WeaponAuraFX.mainPart(model)
+	if low or not at or not it.Rate then return end
+	local pe = Instance.new("ParticleEmitter")
+	pe.Name = "ShineGlint"
+	pe.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+	pe.Color = Cosmetics.sequence(it)
+	pe.LightEmission, pe.LightInfluence, pe.Brightness = 1, 0, 2
+	pe.Size = NumberSequence.new({ NumberSequenceKeypoint.new(0, 0), NumberSequenceKeypoint.new(0.3, 0.34), NumberSequenceKeypoint.new(1, 0) })
+	pe.Lifetime, pe.Rate, pe.Speed = NumberRange.new(0.35, 0.6), it.Rate, NumberRange.new(0, 0.2)
+	pe.Rotation, pe.LockedToPart = NumberRange.new(0, 90), true
+	pe.Shape, pe.ShapeStyle = Enum.ParticleEmitterShape.Box, Enum.ParticleEmitterShapeStyle.Surface
+	pe.Parent = at
+end
+
 -- Where the free hand goes on the weapon. A bow gets a string that can be drawn
 -- and an arrow to put on it.
 local function secondGrip(model: Model, hand: BasePart, g: Grip, left: boolean): Second?
@@ -574,6 +601,7 @@ local function equip(rig: Rig)
 	local low = PerfController.low()
 	local function finish(model: Model)
 		if aura then WeaponAuraFX.onWeapon(model, aura, low) FxKit.repaint(model) else addGlow(model, glow) end
+		addShine(model, char, rig.family, low)
 	end
 	local style = STYLES[g.style]
 	local left = style.hand == "Left"
@@ -977,7 +1005,7 @@ local function setup(char: Model, shade: boolean?)
 	end
 	pcall(dress, char)
 	equip(rig)
-	for _, name in { "WeaponId", "WeaponFamily", "HeroFamily", "WeaponGlow" } do
+	for _, name in { "WeaponId", "WeaponFamily", "HeroFamily", "WeaponGlow", "CosmeticShine", "WeaponMastery" } do
 		char:GetAttributeChangedSignal(name):Connect(function() queueEquip(rig) end)
 	end
 	local plr = Players:GetPlayerFromCharacter(char)

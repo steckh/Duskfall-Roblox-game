@@ -12,6 +12,7 @@ local Codex = require(ReplicatedStorage.Shared.Codex)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local Gear = require(ReplicatedStorage.Shared.Gear)
+local Mastery = require(ReplicatedStorage.Shared.Mastery)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -115,6 +116,8 @@ local function lookCard(i: number, id: string, owned: { [string]: boolean }, wor
 		action = function() Net:Get(Net.Names.CosmeticAction):FireServer("buy", id) end
 	elseif it.Floor then
 		text = ("Reach floor %d"):format(it.Floor)
+	elseif it.Rank then
+		text = Mastery.RANKS[it.Rank].Name .. " with any weapon"
 	else
 		local passId = passes[id] or 0
 		text = "Coming soon"
@@ -261,6 +264,36 @@ function LIST.Arsenal(book: any): { any }
 	return out
 end
 
+-- how well each kind of weapon is known (Shared/Mastery)
+function LIST.Mastery(): { any }
+	local out = {}
+	local book = (S.profile and S.profile.mastery) or {}
+	for _, family in Mastery.ORDER do
+		local kills = tonumber(book[family]) or 0
+		local rank = Mastery.rank(kills)
+		local at, up = Mastery.RANKS[rank], Mastery.RANKS[rank + 1]
+		local shines = {}
+		for i, r in Mastery.RANKS do
+			local names = {}
+			for _, id in Cosmetics.ORDER.Shine do
+				if Cosmetics.ITEMS[id].Rank == i then table.insert(names, Cosmetics.ITEMS[id].Name) end
+			end
+			table.insert(shines, (rank >= i and rgb(r.Color, "<b>" .. r.Name .. "</b>") or r.Name) .. (", %d foes: %s"):format(r.Kills, table.concat(names, " and ")))
+		end
+		table.insert(out, {
+			found = true, done = rank == #Mastery.RANKS, name = Mastery.NAME[family], tag = up and ("%s / %s to %s"):format(Util.abbreviate(kills), Util.abbreviate(up.Kills), up.Name) or "Master",
+			color = at and at.Color or Color3.fromRGB(170, 164, 176), icon = IconFactory.forItem({ kind = "weapon", family = family }),
+			rarity = ({ "Uncommon", "Rare", "Legendary" })[rank] or "Common",
+			lines = {
+				("%d foes felled with one in hand. A boss counts for %d."):format(kills, Mastery.BOSS), table.concat(shines, "\n"),
+				"Shines are worn from the Wardrobe and show on every kind of weapon that has their rank. Looks only.",
+			},
+			hint = "",
+		})
+	end
+	return out
+end
+
 function LIST.Boons(book: any): { any }
 	local ids = {}
 	for id, u in Upgrades do
@@ -360,7 +393,7 @@ function CollectionUI.ShowCodex(to: string?)
 	cards = {}
 	local found = 0
 	for i, e in entries do
-		if e.found then found += 1 end
+		if e.done or e.done == nil and e.found then found += 1 end
 		-- undiscovered entries keep a dark silhouette of their icon
 		cards[i] = UIKit.row(refs.entries, {
 			name = "Entry_" .. i, order = i, h = 56, icon = e.icon, iconColor = e.found and e.color or UNKNOWN, rarity = e.found and e.rarity or "Common", dim = not e.found,
@@ -368,7 +401,7 @@ function CollectionUI.ShowCodex(to: string?)
 			onClick = function() read(i) end,
 		})
 	end
-	codex:money("Found", ("%d / %d found"):format(found, #entries), COL.dim)
+	codex:money("Found", (tab == "Mastery" and "%d / %d mastered" or "%d / %d found"):format(found, #entries), COL.dim)
 	if changed or not codex.isOpen then refs.entries.CanvasPosition = Vector2.zero end
 	codex:open()
 	read(open)
@@ -376,7 +409,7 @@ end
 
 function buildCodex()
 	codex = UIKit.window({ parent = S.gui, name = "CodexOverlay", title = "Codex", w = 1000, h = 640 })
-	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Boons", "Boons" }, { "Gear", "Gear" } },
+	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Mastery", "Mastery" }, { "Boons", "Boons" }, { "Gear", "Gear" } },
 		function(id) CollectionUI.ShowCodex(id) end)
 	refs.entries = UIKit.grid(codex.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, -334, 1, -UIKit.TOUCH - 4), 250, 56, 8)
 	local page = UIKit.page(codex.body, { Position = UDim2.new(1, -320, 0, UIKit.TOUCH + 4), Size = UDim2.new(0, 320, 1, -UIKit.TOUCH - 4) })

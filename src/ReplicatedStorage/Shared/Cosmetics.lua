@@ -1,9 +1,11 @@
 --!strict
 -- Cosmetics
--- Looks only: nothing here changes a stat. Three kinds:
+-- Looks only: nothing here changes a stat. Four kinds:
 --   Slash  the colour of your swing arcs
 --   Aura   particles that drift around your hero
 --   Trail  a streak behind you as you move
+--   Shine  a lit edge on the weapon in your hands, opened by Shared/Mastery and
+--          worn on the kinds of weapon that have reached its rank
 -- Each item is free, bought with Echoes, unlocked by a depth milestone, or
 -- (for a few premium looks) owned through a Roblox Game Pass. Pass IDs live in
 -- Shared/Monetization.lua (CosmeticPass, SupporterPass); until an ID is filled
@@ -15,8 +17,8 @@
 
 local Cosmetics = {}
 
-Cosmetics.KINDS = { "Slash", "Aura", "Trail" }
-Cosmetics.KIND_NAME = { Slash = "Slash Colours", Aura = "Auras", Trail = "Trails" }
+Cosmetics.KINDS = { "Slash", "Shine", "Aura", "Trail" }
+Cosmetics.KIND_NAME = { Slash = "Slash Colours", Shine = "Weapon Shines", Aura = "Auras", Trail = "Trails" }
 
 export type Item = {
 	Id: string,
@@ -26,6 +28,7 @@ export type Item = {
 	Colors: { Color3 }, -- one colour, or several for a gradient
 	Echoes: number?, -- price in Echoes
 	Floor: number?, -- unlocked by reaching this floor
+	Rank: number?, -- unlocked by this rank with any kind of weapon (Shared/Mastery)
 	Pass: boolean?, -- owned through its own Game Pass
 	Supporter: boolean?, -- comes with the Supporter pass
 	Free: boolean?,
@@ -62,6 +65,21 @@ local list: { Item } = {
 		Colors = { Color3.fromRGB(220, 250, 255), Color3.fromRGB(90, 200, 255) }, Pass = true },
 	{ Id = "SlashAbyss", Kind = "Slash", Name = "Abyssal", Blurb = "Black at the heart, crimson at the edge.",
 		Colors = { Color3.fromRGB(30, 10, 30), Color3.fromRGB(220, 30, 60) }, Pass = true },
+
+	-- weapon shines
+	{ Id = "ShineNone", Kind = "Shine", Name = "None", Blurb = "Bare steel.", Colors = { Color3.fromRGB(120, 120, 120) }, Free = true },
+	{ Id = "ShineWhetted", Kind = "Shine", Name = "Whetted", Blurb = "An edge that catches any light there is.",
+		Colors = { Color3.fromRGB(206, 224, 246) }, Rank = 1 },
+	{ Id = "ShineMoss", Kind = "Shine", Name = "Verdigris", Blurb = "Old copper green, worked into the grain.",
+		Colors = { Color3.fromRGB(96, 206, 150) }, Rank = 1 },
+	{ Id = "ShineKindled", Kind = "Shine", Name = "Kindled", Blurb = "Never quite cooled since the forge.",
+		Colors = { Color3.fromRGB(255, 124, 44) }, Rank = 2, Rate = 3 },
+	{ Id = "ShineRimed", Kind = "Shine", Name = "Rimed", Blurb = "Frost that keeps to the edge.",
+		Colors = { Color3.fromRGB(110, 206, 255) }, Rank = 2, Rate = 3 },
+	{ Id = "ShineMasterwork", Kind = "Shine", Name = "Masterwork", Blurb = "Gold, for a hand that has earned it.",
+		Colors = { Color3.fromRGB(255, 206, 96), Color3.fromRGB(255, 246, 214) }, Rank = 3, Rate = 6 },
+	{ Id = "ShineDuskglass", Kind = "Shine", Name = "Duskglass", Blurb = "Violet, and darker the longer you look.",
+		Colors = { Color3.fromRGB(176, 92, 255), Color3.fromRGB(255, 150, 240) }, Rank = 3, Rate = 6 },
 
 	-- auras
 	{ Id = "AuraNone", Kind = "Aura", Name = "None", Blurb = "No aura.", Colors = { Color3.fromRGB(120, 120, 120) }, Free = true },
@@ -103,7 +121,7 @@ local list: { Item } = {
 
 Cosmetics.ITEMS = {} :: { [string]: Item }
 Cosmetics.ORDER = {} :: { [string]: { string } }
-Cosmetics.DEFAULT = { Slash = "SlashEmber", Aura = "AuraNone", Trail = "TrailNone" }
+Cosmetics.DEFAULT = { Slash = "SlashEmber", Shine = "ShineNone", Aura = "AuraNone", Trail = "TrailNone" }
 for _, kind in Cosmetics.KINDS do Cosmetics.ORDER[kind] = {} end
 for _, it in list do
 	Cosmetics.ITEMS[it.Id] = it

@@ -92,6 +92,7 @@ local function defaultProfile()
 		Gear = { Stash = {}, Equip = {}, NextId = 1 }, -- see GearService
 		Lair = { HoardDay = 0, Keeps = {}, Sets = {} }, -- see LairService
 		Trophies = {}, -- [boss id] = grade (see Shared/Trophies)
+		Mastery = {}, -- [weapon family] = foes felled with it (see Shared/Mastery)
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,
