@@ -203,6 +203,10 @@ on(Net.Names.OpenHub, function(d)
 		UIController:ShowNews()
 		return
 	end
+	if d and (d.focus == "codex" or d.focus == "mastery") then
+		UIController:ShowCodex(d.focus == "mastery" and "Mastery" or nil)
+		return
+	end
 	if d and d.focus == "trophies" then
 		UIController:ShowTrophies()
 		return

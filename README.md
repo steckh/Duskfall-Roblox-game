@@ -546,6 +546,11 @@ in gold (1500, eight wins). They are only to look at, and anyone in the server c
 at yours. `Shared/Trophies` has the numbers, `Server/TrophyService` the shelf and the
 buying, `Client/TrophyShelf` and `TrophyUI` what is seen. Test: `tools/qa/trophies.lua`.
 
+**People of the castle.** Besides the Smith, an Archivist, an Old Delver and a Yard
+Master stand in the hall (`Server/CastleFolk`, bodies in `ReplicatedStorage.Assets.People`).
+Each has something to say about the last run and the profile (`Shared/CastleTalk`, shown by
+`Client/HubBanter`). Test: `tools/qa/folk.lua`.
+
 **Weapon mastery.** Foes felled with each of the 14 kinds of weapon count towards three
 ranks (`Shared/Mastery`, 150 / 600 / 2500; a boss counts for ten). Ranks open shines, a
 lit edge worn from the Wardrobe on kinds that have the rank. Looks only. Counted in

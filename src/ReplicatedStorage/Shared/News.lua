@@ -20,6 +20,7 @@ News.List = {
 			"The Weekly Descent: one dungeon and one strange rule for everyone, with a board of its own.",
 			"The Boss Rush: eight bosses in a row, against the clock.",
 			"Every boss has a second half now: hurt one badly and its hall turns on you. Webs, black ice, lava, falling rock.",
+			"New faces in the castle: an Archivist, an Old Delver and a Yard Master, with something to say about your last run.",
 			"Weapon mastery: use a kind of weapon to earn a shine for it. Looks only; see the Codex and the Wardrobe.",
 			"Foes fight together: shields cover archers, a drummer drives his gang. Fell the leader and the rest falter.",
 			"The practice yard: straw dummies, foes when you call them, and three minutes with any hero you don't own yet.",

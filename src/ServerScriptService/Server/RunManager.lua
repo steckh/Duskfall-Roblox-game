@@ -1317,7 +1317,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		profile.TotalRuns = (profile.TotalRuns or 0) + 1
 		profile.LastRun = {
 			floor = runState.Floor, class = runState.ClassId, reason = reason,
-			killedBy = killer, byBoss = killer ~= nil and runState.LastHitBoss,
+			killedBy = killer, killerId = killer and runState.LastHitId or nil, byBoss = killer ~= nil and runState.LastHitBoss,
 			newBest = not runState.Rush and runState.Floor > (runState.StartBest or 0) and (profile.TotalRuns or 0) > 1,
 			kills = runState.Kills or 0, gear = runState.GearFound or 0, heat = runState.Heat or 0,
 		}

@@ -4,6 +4,7 @@
 -- joints are rebuilt here so that at rest the arms hang down, like a Roblox
 -- character's, and the game's animations fit.
 --   require(thisModule).bake(model, "Warrior", 5.7)   -- feet to crown, in studs
+-- and with a fourth argument "People" for the people of the castle (Server/CastleFolk).
 local JOINTS = {
 	{ "LowerTorso", "HumanoidRootPart", "Root" }, { "UpperTorso", "LowerTorso", "Waist" }, { "Head", "UpperTorso", "Neck" },
 	{ "RightUpperArm", "UpperTorso", "RightShoulder" }, { "RightLowerArm", "RightUpperArm", "RightElbow" }, { "RightHand", "RightLowerArm", "RightWrist" },
@@ -64,7 +65,7 @@ local function close(body: any)
 	end
 end
 
-return { close = close, bake = function(from: Model, id: string, height: number): string
+return { close = close, bake = function(from: Model, id: string, height: number, folder: string?): string
 	local tmp: any = from:Clone()
 	for _, d in tmp:GetDescendants() do if d:IsA("BasePart") then d.Anchored = true end end
 	rest(tmp)
@@ -119,8 +120,8 @@ return { close = close, bake = function(from: Model, id: string, height: number)
 	tmp:Destroy()
 
 	local assets = game:GetService("ReplicatedStorage").Assets
-	local heroes = assets:FindFirstChild("Heroes") or Instance.new("Folder")
-	heroes.Name, heroes.Parent = "Heroes", assets
+	local heroes = assets:FindFirstChild(folder or "Heroes") or Instance.new("Folder")
+	heroes.Name, heroes.Parent = folder or "Heroes", assets
 	local old = heroes:FindFirstChild(id)
 	if old then old:Destroy() end
 	out.Parent = heroes

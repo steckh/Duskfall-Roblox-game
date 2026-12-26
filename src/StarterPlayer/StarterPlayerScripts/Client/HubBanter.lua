@@ -1,5 +1,7 @@
 --!strict
 -- HubBanter
+-- (The others in the castle, tagged "CastleFolk", talk the same way in words of
+-- their own: Shared/CastleTalk.)
 -- The Smith talks when you walk up to him. His first line after a run is about
 -- that run (what killed you, a new record, the gear you brought back); after
 -- that he has general advice. A speech bubble over his head, client-side only.
@@ -9,7 +11,9 @@ local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
 
 local CollectionService = game:GetService("CollectionService")
-local Util = require(game:GetService("ReplicatedStorage"):WaitForChild("Shared"):WaitForChild("Util"))
+local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
+local CastleTalk = require(Shared:WaitForChild("CastleTalk"))
+local Util = require(Shared:WaitForChild("Util"))
 
 local HubBanter = {}
 
@@ -17,7 +21,8 @@ local player = Players.LocalPlayer
 local profile: any = nil
 local ctx: any = nil
 local lastRunKey: string? = nil -- the run he has already talked about
-local near = false
+local nearTo: BasePart? = nil -- whoever is being talked to
+local told: { [string]: { run: string?, at: number } } = {} -- the same for each of the others
 local bubble: BillboardGui? = nil
 local label: TextLabel? = nil
 local idleIndex = 0
@@ -96,6 +101,25 @@ local function aboutRun(r): string
 	return ("Floor %d. Not bad. Not done, either."):format(r.floor or 1)
 end
 
+local function folkLine(who: string): string?
+	if not profile then return nil end
+	local t = told[who]
+	if not t then
+		t = { run = nil, at = 0 }
+		told[who] = t
+	end
+	local key = runKey(profile.lastRun)
+	if key and key ~= t.run then
+		t.run = key
+		local line = CastleTalk.about(who, profile)
+		if line then return line end
+	end
+	local lines = CastleTalk.idle(who, profile)
+	if #lines == 0 then return nil end
+	t.at = t.at % #lines + 1
+	return lines[t.at]
+end
+
 local function nextLine(): string
 	if not profile then return pick(IDLE) end
 	local r = profile.lastRun
@@ -112,13 +136,16 @@ local function nextLine(): string
 	return IDLE[idleIndex]
 end
 
--- the smith nearest the hero: the castle's, or the one keeping a lair's stall
-local function nearestSmith(at: Vector3): (BasePart?, number)
+-- whoever is nearest the hero: a smith (the castle's, or the one keeping a
+-- lair's stall) or one of the others
+local function nearest(at: Vector3): (BasePart?, number)
 	local best, bestD = nil, math.huge
-	for _, npc in CollectionService:GetTagged("SmithTalks") do
-		local head = npc:IsDescendantOf(workspace) and npc:FindFirstChild("Head") :: BasePart?
-		local d = head and (head.Position - at).Magnitude or math.huge
-		if d < bestD then best, bestD = head, d end
+	for _, tag in { "SmithTalks", "CastleFolk" } do
+		for _, npc in CollectionService:GetTagged(tag) do
+			local head = npc:IsDescendantOf(workspace) and npc:FindFirstChild("Head") :: BasePart?
+			local d = head and (head.Position - at).Magnitude or math.huge
+			if d < bestD then best, bestD = head, d end
+		end
 	end
 	return best, bestD
 end
@@ -128,6 +155,7 @@ local function ensureBubble(head: BasePart)
 	if bubble then bubble:Destroy() end
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "SmithBubble"
+	bb.ResetOnSpawn = false
 	bb.Size = UDim2.new(0, 300, 0, 80)
 	-- clear of the stall's own sign where he keeps one
 	bb.StudsOffset = Vector3.new(0, head.Parent and head.Parent:GetAttribute("BubbleHeight") or 4.6, 0)
@@ -187,22 +215,23 @@ function HubBanter:Init(c)
 		nextCheck = os.clock() + 0.15
 		if bubble and bubble.Enabled and os.clock() > hideAt then bubble.Enabled = false end
 		if ctx and ctx.state.inRun then
-			near = false
+			nearTo = nil
 			if bubble then bubble.Enabled = false end
 			return
 		end
 		local char = player.Character
 		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
 		if not root then return end
-		local head, d = nearestSmith(root.Position)
-		if not head then return end
-		if not near and d <= TALK_RANGE then
-			near = true
-			say(head, nextLine())
-		elseif near and d > LEAVE_RANGE then
-			near = false
+		if nearTo and (not nearTo:IsDescendantOf(workspace) or (nearTo.Position - root.Position).Magnitude > LEAVE_RANGE) then
+			nearTo = nil
 			if bubble then bubble.Enabled = false end
 		end
+		local head, d = nearest(root.Position)
+		if not head or d > TALK_RANGE or head == nearTo then return end
+		nearTo = head
+		local who = head.Parent and head.Parent:GetAttribute("Talks")
+		local line = if who then folkLine(who) else nextLine()
+		if line then say(head, line) end
 	end)
 end
 
