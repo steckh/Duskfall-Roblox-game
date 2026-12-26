@@ -21,6 +21,7 @@ local PathfindingService = game:GetService("PathfindingService")
 
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Contests = require(ReplicatedStorage.Shared.Contests)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
@@ -144,6 +145,9 @@ local DESIGN: { [string]: { string } } = {
 	Boss_Lich = {"orb", "crown"}, Boss_Archmage = {"orb", "crown"},
 	Boss_Titan = {"spikes", "crown"}, Boss_DuskWyrm = {"horns", "crown"},
 	Boss_Nightmare = {"horns", "crown"},
+	DrownedMiner = {"spikes"}, PitHand = {"spikes"}, BrineCrawler = {"spider"}, LureFish = {"orb"},
+	BilgeEel = {"spikes"}, TideCaller = {"orb"}, OldDiver = {"horns"},
+	Boss_Foreman = {"crown"}, Boss_Tide = {"horns", "crown"},
 }
 
 local function deco(body: BasePart, size: Vector3, color: Color3, cf: CFrame, material: Enum.Material?): Part
@@ -470,10 +474,12 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	-- Pacts of the Deep chosen for the owner's run
 	local pacts: { [string]: boolean } = {}
 	local eliteMult = 1
+	local rule: Contests.Rule? = nil
 	if ownerUserId and services and services.RunManager then
 		local members = services.RunManager:MembersOf(ownerUserId)
 		local rs = members[1] and services.RunManager:GetRunState(members[1])
 		if rs and rs.Pacts then pacts = rs.Pacts end
+		rule = rs and rs.Rule and Contests.ById[rs.Rule] or nil -- (the Weekly Descent's)
 		-- a party meets foes for its average rank, so nobody carries the whole weight
 		local ranks = 0
 		for _, p in members do
@@ -490,6 +496,15 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 			health *= dark.Health
 			damage *= dark.Damage
 			eliteMult = dark.Elite
+		end
+	end
+	if rule then
+		health *= rule.Health or 1
+		damage *= rule.Damage or 1
+		if rule.Size then
+			-- (a boss keeps to its hall)
+			def = table.clone(def)
+			def.Size *= def.IsBoss and 1 + (rule.Size - 1) * 0.4 or rule.Size
 		end
 	end
 	if pacts.Hardened then health *= 1.4 end
@@ -529,6 +544,12 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	end
 	if pacts.Restless then
 		model:SetAttribute("SpeedMult", ((model:GetAttribute("SpeedMult") :: number?) or 1) * 1.2)
+	end
+	if rule and rule.Speed then
+		model:SetAttribute("SpeedMult", ((model:GetAttribute("SpeedMult") :: number?) or 1) * rule.Speed)
+	end
+	if rule and rule.Cooldown then
+		model:SetAttribute("CooldownMult", ((model:GetAttribute("CooldownMult") :: number?) or 1) * rule.Cooldown)
 	end
 	if pacts.Wrath and def.IsBoss then
 		model:SetAttribute("Enraged", true)

@@ -447,6 +447,74 @@ local CASTS: { [string]: Enemy } = {
 }
 for id, def in CASTS do Enemies[id] = def end
 
+-- past the Nightmare, the Drowned Works. What lives there breathes water, so the
+-- floods of its rooms (Shared/Hazards) don't hurt it
+local DROWNED: { [string]: Enemy } = {
+	BrineCrawler = {
+		Id = "BrineCrawler", Name = "Brine Crawler", MaxHealth = 58, Damage = 23,
+		MoveSpeed = 16, AttackRange = 4.5, AttackCooldown = 1.1,
+		XP = 22, Gold = 14, Color = Color3.fromRGB(150, 196, 200),
+		Size = Vector3.new(3.6, 2.2, 3.6), Tier = 11, Behavior = "spores", Pack = 3,
+		Trick = { radius = 5, patch = "brine", life = 3.5, hurt = 0.22, chill = { 0.3, 1 } },
+	},
+	DrownedMiner = {
+		Id = "DrownedMiner", Name = "Drowned Miner", MaxHealth = 172, Damage = 33,
+		MoveSpeed = 11, AttackRange = 6.5, AttackCooldown = 1.3,
+		XP = 56, Gold = 35, Color = Color3.fromRGB(94, 142, 138),
+		Size = Vector3.new(3.7, 6.2, 3), Tier = 11, Behavior = "hook",
+	},
+	LureFish = {
+		Id = "LureFish", Name = "Lure Fish", MaxHealth = 150, Damage = 32,
+		MoveSpeed = 14, AttackRange = 6, AttackCooldown = 1.2,
+		XP = 54, Gold = 34, Color = Color3.fromRGB(44, 120, 128),
+		Size = Vector3.new(4.2, 4.8, 5.6), Tier = 11, Behavior = "lure",
+	},
+	BilgeEel = {
+		Id = "BilgeEel", Name = "Bilge Eel", MaxHealth = 145, Damage = 30,
+		MoveSpeed = 12, AttackRange = 6.5, AttackCooldown = 1.3,
+		XP = 54, Gold = 34, Color = Color3.fromRGB(60, 200, 220),
+		Size = Vector3.new(4.6, 5.8, 5), Tier = 11, Behavior = "voltage",
+	},
+	TideCaller = {
+		Id = "TideCaller", Name = "Tide Caller", MaxHealth = 118, Damage = 28,
+		MoveSpeed = 10, AttackRange = 48, AttackCooldown = 2,
+		XP = 56, Gold = 36, Color = Color3.fromRGB(70, 190, 186),
+		Size = Vector3.new(3.6, 6.6, 3), Tier = 11, Ranged = true, Behavior = "surge",
+	},
+	OldDiver = {
+		Id = "OldDiver", Name = "Old Diver", MaxHealth = 300, Damage = 42,
+		MoveSpeed = 7.5, AttackRange = 8, AttackCooldown = 1.9,
+		XP = 78, Gold = 48, Color = Color3.fromRGB(190, 146, 78),
+		Size = Vector3.new(6.6, 8.2, 4.6), Tier = 12, Behavior = "plunge",
+		Trick = { radius = 10, patch = "brine", patchRadius = 9, life = 4, hurt = 0.2, chill = { 0.35, 1.2 } },
+	},
+	-- floors 35 and 40, and by turns with the others after that
+	Boss_Foreman = {
+		Id = "Boss_Foreman", Name = "The Foreman", MaxHealth = 5700,
+		Damage = 62, MoveSpeed = 10, AttackRange = 11, AttackCooldown = 1.7,
+		XP = 900, Gold = 700, Color = Color3.fromRGB(120, 176, 164),
+		Size = Vector3.new(9, 13, 6.5), Tier = 12, IsBoss = true, SlamRadius = 20,
+	},
+	Boss_Tide = {
+		Id = "Boss_Tide", Name = "The Tide Below", MaxHealth = 6200,
+		Damage = 64, MoveSpeed = 8, AttackRange = 13, AttackCooldown = 1.8,
+		XP = 1000, Gold = 800, Color = Color3.fromRGB(60, 200, 206),
+		Size = Vector3.new(12, 13, 9), Tier = 13, IsBoss = true, SlamRadius = 22,
+	},
+}
+for id, def in DROWNED do
+	Enemies[id] = def;
+	(def :: any).Swims = true
+end
+-- the Foreman's crew: half a Drowned Miner
+Enemies.PitHand = {
+	Id = "PitHand", Name = "Pit Hand", MaxHealth = 62, Damage = 20,
+	MoveSpeed = 13, AttackRange = 5.5, AttackCooldown = 1.3,
+	XP = 6, Gold = 2, Color = Color3.fromRGB(94, 142, 138),
+	Size = Vector3.new(3, 5, 2.4), Tier = 12, Visual = "DrownedMiner", Minion = true,
+}
+;(Enemies.PitHand :: any).Swims = true
+
 -- what a Mirror Wisp's false copies are: they pay nothing and go when it goes
 Enemies.MirrorImage = {
 	Id = "MirrorImage", Name = "Mirror Wisp", MaxHealth = 16, Damage = 6,
@@ -506,8 +574,13 @@ local CAST: { { any } } = {
 	{ "MagmaCrab", 25, 30 }, { "EmberDrake", 26, 30 }, { "AshKnight", 26, 30 },
 	{ "Revenant", 26, 30 }, { "LavaSerpent", 27, 30 }, { "ForgeBrute", 28, 30 },
 	{ "Abomination", 28, 30 },
+	-- the Drowned Works, floor 31 and on
+	{ "DrownedMiner", 31, 99 }, { "BrineCrawler", 31, 99 }, { "LureFish", 31, 99 },
+	{ "Revenant", 31, 33 }, { "VoidStalker", 31, 36 }, { "Duskcaller", 31, 34 },
+	{ "BilgeEel", 32, 99 }, { "TideCaller", 33, 99 }, { "OldDiver", 34, 99 },
+	{ "FrozenKnight", 36, 99 }, { "Abomination", 37, 99 },
 }
-local LAST_CAST = 30 -- the endless floors past it keep the last depth's foes
+local LAST_CAST = 40 -- the floors past it keep its foes
 
 -- The kinds of foe on a floor, always in the same order (a daily's dice pick from
 -- it). Each list is made once and shared: don't change it.
@@ -536,10 +609,18 @@ local BOSS_SLOTS = {
 	{ "Boss_Archmage", "Boss_Lich" },
 	{ "Boss_DuskWyrm", "Boss_Titan" },
 	{ "Boss_Nightmare" },
+	-- below the Nightmare, for those who go on
+	{ "Boss_Foreman" },
+	{ "Boss_Tide" },
 }
--- endless, past the final floor: every boss in turn, the deep ones first
+-- and past them: every boss in turn, the deep ones first
 local ENDLESS = { "Boss_DuskWyrm", "Boss_Titan", "Boss_Lich", "Boss_Archmage", "Boss_SpiderQueen",
-	"Boss_BruteChieftain", "Boss_BoneLord", "Boss_SlimeKing", "Boss_Nightmare" }
+	"Boss_BruteChieftain", "Boss_BoneLord", "Boss_SlimeKing", "Boss_Nightmare", "Boss_Foreman", "Boss_Tide" }
+
+-- how many bosses the Boss Rush has: each slot once
+function Enemies.rushLength(): number
+	return #BOSS_SLOTS
+end
 
 function Enemies.bossForFloor(floor: number, seed: number?): string
 	local slot = math.max(1, math.floor(floor / 5))

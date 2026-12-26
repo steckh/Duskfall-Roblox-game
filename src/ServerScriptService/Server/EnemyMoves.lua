@@ -587,6 +587,112 @@ function Boss.Boss_Nightmare(model, def, root, hum, damage, troot)
 	end
 end
 
+-- waves in a fan of lanes from the boss: `angles` in degrees off its aim. A
+-- hero is struck once, however many lanes cross them.
+local function fanWaves(model, def, root, hum, damage, aim: Vector3, angles: { number }, T: any): boolean
+	local gy = groundY(root, def)
+	local from = Vector3.new(root.Position.X, gy, root.Position.Z)
+	local base = CFrame.lookAt(Vector3.zero, aim)
+	local lanes = {}
+	for _, a in angles do
+		local dir = (base * CFrame.Angles(0, math.rad(a), 0)).LookVector
+		local to = clearTo(root.Position, root.Position + dir * T.length, 0.5)
+		local length = (to - root.Position).Magnitude
+		if length < 8 then continue end
+		table.insert(lanes, { dir = dir, length = length })
+		effectAll({ name = "LineWarn", cframe = CFrame.lookAt(from + dir * length / 2, from + dir * length), length = length, width = T.width, time = T.warn })
+	end
+	task.wait(T.warn - 0.45)
+	if not alive(model, hum) then return false end
+	attackSeq(model)
+	task.wait(0.45)
+	if not alive(model, hum) then return false end
+	for _, l in lanes do
+		effectAll({ name = "Wave", cframe = CFrame.lookAt(from, from + l.dir), length = l.length, width = T.width, time = l.length / T.speed, look = T.look })
+	end
+	local struck: { [Player]: boolean } = {}
+	local t0, front = os.clock(), 0
+	repeat
+		local behind = front - 5
+		front = (os.clock() - t0) * T.speed + 3
+		for _, player in services.RunManager:MembersOf(model:GetAttribute("RunOwnerUserId")) do
+			local proot = Util.getRoot(player.Character)
+			if struck[player] or not proot or math.abs(proot.Position.Y - gy) > 10 then continue end
+			local rel = proot.Position - from
+			for _, l in lanes do
+				local along = rel.X * l.dir.X + rel.Z * l.dir.Z
+				local side = math.abs(rel.X * l.dir.Z - rel.Z * l.dir.X)
+				if side > T.width / 2 + 0.5 or along < behind or along > front or along > l.length then continue end
+				struck[player] = true
+				if services.CombatService:ApplyDamageToPlayer(player, damage * 1.2, from) and T.carry then
+					Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "Drag", cframe = CFrame.new(from + l.dir * (along + T.carry)), time = 0.45 })
+				end
+				break
+			end
+		end
+		task.wait(0.1)
+	until front >= T.length or not alive(model, hum)
+	return true
+end
+
+local function nextTurn(model: Model): number
+	local n = ((model:GetAttribute("Turn") :: number?) or 0) + 1
+	model:SetAttribute("Turn", n)
+	return n
+end
+
+local function flatAim(root: BasePart, troot: BasePart): Vector3
+	local aim = (troot.Position - root.Position) * Vector3.new(1, 0, 1)
+	return aim.Magnitude > 0.1 and aim or root.CFrame.LookVector * Vector3.new(1, 0, 1)
+end
+
+-- He calls a shift, or has them dig: seams break open in a fan before him, and
+-- once he is hurt a second row where the first left room.
+function Boss.Boss_Foreman(model, def, root, hum, damage, troot)
+	local angry = model:GetAttribute("Enraged")
+	if nextTurn(model) % 2 == 1 and minionsAlive(model) < 3 then
+		bossBanner(model, "The Foreman blows his whistle: back to work!")
+		attackSeq(model)
+		task.wait(0.6)
+		if not alive(model, hum) then return end
+		raise(model, def, root, "PitHand", angry and 4 or 3)
+		return
+	end
+	hum.WalkSpeed = 0
+	local aim = flatAim(root, troot)
+	local T = { width = 8, length = 54, speed = 62, warn = 1.25 }
+	if fanWaves(model, def, root, hum, damage, aim, { -36, 0, 36 }, T) and angry then
+		fanWaves(model, def, root, hum, damage, flatAim(root, troot), { -54, -18, 18, 54 }, T)
+	end
+	if model.Parent then hum.WalkSpeed = def.MoveSpeed * (angry and 1.3 or 1) end
+end
+
+-- It breathes in, and everything slides toward it; or it breathes out.
+function Boss.Boss_Tide(model, def, root, hum, damage, troot)
+	local angry = model:GetAttribute("Enraged")
+	hum.WalkSpeed = 0
+	if nextTurn(model) % 2 == 1 then
+		bossBanner(model, "The Tide Below draws breath!")
+		local p = root.Position
+		local at = Vector3.new(p.X, groundY(root, def), p.Z)
+		local secs = 2.1
+		effectAll({ name = "Lure", cframe = CFrame.new(p), foe = model, radius = 44, time = secs, color = def.Color })
+		for _, player in services.RunManager:MembersOf(model:GetAttribute("RunOwnerUserId")) do
+			local proot = Util.getRoot(player.Character)
+			if proot and Util.flatDistance(proot.Position, p) <= 46 then
+				Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "Pull", cframe = CFrame.new(at), foe = model, time = secs, speed = angry and 13 or 11 })
+			end
+		end
+		stompAt(model, def, root, hum, damage, at, 19, secs, 1.5)
+	else
+		local T = { width = 11, length = 60, speed = 34, warn = 1.35, look = "water", carry = 9 }
+		if fanWaves(model, def, root, hum, damage, flatAim(root, troot), { -40, 0, 40 }, T) and angry then
+			fanWaves(model, def, root, hum, damage, flatAim(root, troot), { -60, -20, 20, 60 }, T)
+		end
+	end
+	if model.Parent then hum.WalkSpeed = def.MoveSpeed * (angry and 1.3 or 1) end
+end
+
 function EnemyMoves.hasSignature(bossId: string): boolean
 	return (Boss :: any)[bossId] ~= nil
 end

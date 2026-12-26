@@ -1,4 +1,4 @@
--- Duskfall QA: the foes of the five depths (Studio only; not part of the game).
+-- Duskfall QA: the foes of the six depths (Studio only; not part of the game).
 -- First the table: who is met on each floor, that all can be met and none is a
 -- minion. Then two of each foe fight a shielded hero in a real room of a floor
 -- where they live. One is stunned in the middle of its first move, both have to
@@ -24,7 +24,8 @@ local NEW = { "Kobold", "Sporeling", "CaveCrawler", "Rockslinger", "PowderRat", 
 	"ShardSpider", "GemLeech", "GeodeBeetle", "PrismWatcher", "HollowArmor", "MirrorWisp",
 	"FrostWolf", "Rimeghast", "RimeArcher", "FrozenKnight", "SnowStalker", "Yeti",
 	"VoidStalker", "Duskcaller", -- (in the order of their floors: building one takes a while)
-	"Cinderling", "MagmaCrab", "EmberDrake", "AshKnight", "LavaSerpent", "ForgeBrute" }
+	"Cinderling", "MagmaCrab", "EmberDrake", "AshKnight", "LavaSerpent", "ForgeBrute",
+	"DrownedMiner", "BrineCrawler", "LureFish", "BilgeEel", "TideCaller", "OldDiver" }
 -- marks that belong to a move and must be gone once it is over
 local MARKS = { "Buried", "Rolling", "Latched", "Beaming", "Mending", "Fuse" }
 
@@ -49,7 +50,7 @@ end)
 
 -- ===== the table =====
 local stay = {}
-for floor = 1, GameConfig.FinalFloor do
+for floor = 1, 41 do -- (the endless ones past 40 keep its foes)
 	local pool = Enemies.poolForFloor(floor)
 	local fresh = {}
 	for _, id in pool do

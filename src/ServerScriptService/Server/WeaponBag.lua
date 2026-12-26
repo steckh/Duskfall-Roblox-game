@@ -48,6 +48,10 @@ local function swap(player: Player, id: any)
 	if not rs.Alive or rs.Downed or services.UpgradeService:IsChoosing(player) then return end
 	local profile = services.DataService:Get(player)
 	if not services.RunManager:OwnsWeapon(profile, rs.ClassId, id) and not (rs.Found and rs.Found[id]) then return end
+	if rs.Rule == "Borrowed" then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "This week the floor picks your weapon.", rarity = "Common" })
+		return
+	end
 	nextSwap[player] = now + SWAP_WAIT
 	-- (the attack timer keeps running: swapping is not a way to hit sooner)
 	services.RunManager:EquipWeapon(player, id)

@@ -21,6 +21,7 @@ local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
+local Contests = require(ReplicatedStorage.Shared.Contests)
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local Stairs = require(ReplicatedStorage.Shared.Stairs)
 
@@ -183,7 +184,8 @@ local function spawnRoomEnemies(player: Player, st, room)
 		local bossId = Enemies.bossForFloor(floor, rs and rs.Seed)
 		local boss = services.EnemyService:Spawn(bossId, room.center + Vector3.new(0, 6, 0), floor, st.runId)
 		if boss then boss:SetAttribute("RoomId", room.id); total += 1 end
-		for _ = 1, 2 + math.floor(floor / 5) do
+		-- (in the Boss Rush it comes alone, and the clock starts)
+		for _ = 1, run and run.Rush and 0 or 2 + math.floor(floor / 5) do
 			local sp = rng:Pick(room.spawnPoints)
 			local e = services.EnemyService:Spawn(rng:Pick(Enemies.poolForFloor(floor)), sp, floor, st.runId, { rng = rng })
 			if e then e:SetAttribute("RoomId", room.id); total += 1 end
@@ -195,7 +197,10 @@ local function spawnRoomEnemies(player: Player, st, room)
 	else
 		local fewest, most = GameConfig.RoomFoes(floor)
 		local count = rng:Int(fewest, most)
-		count = math.min(count, 14)
+		-- (the Weekly Descent may change how many)
+		local rule = run and run.Rule and Contests.ById[run.Rule]
+		if rule and rule.Count then count = math.max(1, math.floor(count * rule.Count + 0.5)) end
+		count = math.min(count, rule and rule.Count and rule.Count > 1 and 18 or 14)
 		if room.shade then -- a fallen hero, and half the usual foes
 			count = math.max(1, count // 2)
 			local shade = services.ShadeService:Spawn(room, floor, st.runId)
@@ -251,6 +256,7 @@ local function clearRoom(player: Player, st, room)
 		if trial then services.SpecialRooms:TrialReward(p, room) end
 	end
 	services.PactRules:RoomCleared(folks(st), room)
+	if room.isExit then services.RunManager:RushBeaten(player) end
 	if room.isExit then
 		-- the rooms still to do show on the map, so nobody hunts for them
 		for _, other in st.floorData.rooms do other.known = true end
@@ -564,6 +570,7 @@ local function enterRoom(player: Player, st, room)
 	end
 	gather(player, st, room)
 	sealRoom(room)
+	if room.isExit then services.RunManager:RushBegins(player) end
 	local n = room.goal and services.RoomGoals:Start(player, st, room) or 0
 	if n == 0 then n = spawnRoomEnemies(player, st, room) end
 	if n == 0 then
@@ -591,7 +598,9 @@ local function atExit(player: Player, st)
 	local rs = services.RunManager:GetRunState(player)
 	if not rs then return end
 	st.asked[player] = true
-	if rs.Floor == GameConfig.FinalFloor and not rs.Endless then
+	if rs.Rush then
+		services.RunManager:RushOn(player)
+	elseif rs.Floor == GameConfig.FinalFloor and not rs.Endless then
 		-- the last door: win, or keep going into the endless dark
 		services.RunManager:ReachDawn(player)
 	elseif services.RunManager.isRestFloor(rs.Floor) then

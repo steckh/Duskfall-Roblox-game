@@ -37,6 +37,8 @@ local GAIT: { [string]: string } = {
 	FrostWolf = "quad", Yeti = "heavy", Rimeghast = "float", SnowStalker = "quad",
 	MagmaCrab = "crab", EmberDrake = "quad", LavaSerpent = "sway", ForgeBrute = "heavy",
 	Duskcaller = "float", Duskling = "flap",
+	BrineCrawler = "scuttle", LureFish = "quad", BilgeEel = "sway", TideCaller = "float", OldDiver = "heavy",
+	Boss_Foreman = "heavy", Boss_Tide = "sway",
 	Shade = "hero", -- arms and legs are EquipmentController's
 }
 

@@ -307,5 +307,21 @@ return function(kit: any): { [string]: (any) -> () }
 		end)
 	end
 
+	-- ===== the flood: a bell, and a ring of light on every raft =====
+	function FX.FloodBell(d)
+		local r, time, here = d.radius or 4.6, d.time or 2.6, d.cframe.Position
+		local rings = {}
+		for i, at in d.spots or {} do rings[i] = disc(at, r * 1.45, 0.7, SAFE, 0.1, "rune") end
+		for i = 0, 2 do task.delay(i * 0.55, function() sound("Chime", here, 1, 0.55) end) end
+		sound("Whoosh", here, 0.8, 0.5)
+		run(d, time, rings, function(a)
+			for i, p in rings do
+				p.Transparency = 0.35 - 0.3 * math.sin(a * time * 9)
+				-- (they rise with the raft)
+				p.CFrame = p.CFrame.Rotation + d.spots[i] + Vector3.new(0, 0.7 + a * 1.9, 0)
+			end
+		end)
+	end
+
 	return FX
 end

@@ -155,6 +155,9 @@ onServer(Net.Names.StartRun, function(player, classId, seed, pacts, mode)
 	if mode == "daily" then
 		services.RunManager:StartRun(player, classId, nil, nil, { daily = true })
 		return
+	elseif mode == "weekly" or mode == "rush" then
+		services.RunManager:StartRun(player, classId, nil, nil, { contest = mode })
+		return
 	end
 	local cleanSeed = nil
 	if typeof(seed) == "number" and math.abs(seed) < 2 ^ 53 then -- (not NaN, not infinite)

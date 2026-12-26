@@ -111,7 +111,7 @@ function ArgusTargeting:Begin(by: Player, runId: number, floor: number, roomId: 
 	if #members < 2 then return end
 	for _, p in members do
 		local rs = services.RunManager:GetRunState(p)
-		if rs and rs.Daily then return end
+		if rs and (rs.Daily or rs.Contest) then return end
 	end
 	-- four seconds of a hero's work, about: what an ordinary foe here can take
 	local health, n = 0, 0

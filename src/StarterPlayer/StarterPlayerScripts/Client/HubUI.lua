@@ -1,6 +1,6 @@
 -- HubUI: the castle's home screen, and the first hero pick.
 --   left    where to go: Gear, Forge, Armory, Wardrobe, Codex, Quests,
---           Bounties, Daily, Settings, Store
+--           Bounties, Contests, Settings, Store
 --   middle  the hero, turning slowly, over a strip of all heroes
 --   right   who they are, run options, and the one big button: DESCEND
 -- Tapping a hero you own makes them yours at once; a locked one can be looked
@@ -158,7 +158,7 @@ local NAV = {
 	{ "Codex", "book", function() S.ui:ShowCodex() end },
 	{ "Quests", "scroll", function() S.ui:ShowQuests() end },
 	{ "Bounties", "target", function() S.ui:ShowBounties() end },
-	{ "Daily", "hourglass", function() S.ui:ShowDaily() end },
+	{ "Contests", "hourglass", function() S.ui:ShowDaily() end },
 	{ "Settings", "cog", function() S.ui:ShowSettings() end },
 	{ "News", "rune", function() S.ui:ShowNews() end },
 	{ "Store", "coin", function()
@@ -358,7 +358,8 @@ function HubUI.Refresh()
 	UIKit.redraw(home, function()
 		refs.echoes.Text = "◈ " .. Util.abbreviate(S.profile.echoes or 0)
 		local daily = S.profile.daily
-		refs.dailyDot.Visible = daily ~= nil and not daily.played
+		local week = S.profile.contests
+		refs.dailyDot.Visible = daily ~= nil and not daily.played or week ~= nil and not week.went
 		drawStrip()
 		local c = S.class(viewing)
 		-- the hero being looked at was just unlocked: play as them
@@ -466,8 +467,8 @@ local function build()
 		UIKit.glyph(b, n[2], COL.gold, 20, UDim2.new(0, 14, 0.5, 0), Vector2.new(0, 0.5))
 		UIKit.text(b, n[1], "head", { Position = UDim2.fromOffset(44, 0), Size = UDim2.new(1, -50, 1, 0) })
 		b.Activated:Connect(n[3])
-		if n[1] == "Daily" then
-			-- today's ranked attempt is still open
+		if n[1] == "Contests" then
+			-- today's ranked attempt, or the week's first, is still open
 			refs.dailyDot = create("Frame", {
 				Name = "Dot", BackgroundColor3 = COL.gold, BorderSizePixel = 0, AnchorPoint = Vector2.new(1, 0.5),
 				Position = UDim2.new(1, -12, 0.5, 0), Size = UDim2.fromOffset(8, 8), Visible = false, Parent = b,

@@ -5,6 +5,8 @@
 --   "combo Shatter"   that combined ability's effect 9 studs ahead
 --   "signal look"     a word ahead of the hero, or a gesture ("signal wave")
 --   "foe Skeleton 3"  so many of them standing ahead
+--   "live Skeleton 3" the same, free to act
+--   "hazard flood"    an untouched room of this floor gets it, and the hero in it
 --   "weapon FirstWolf" that weapon in hand
 --   "path Hollow/Beast" the next run is on that path
 --   "look F:Crimson"  the hero's body and colour
@@ -81,6 +83,21 @@ function DO.foe(id: string, n: string?)
 		local e = ES:Spawn(id, ahead(14) + Vector3.new((i - 1) * 5, 3, 0), RM:GetRunState(p).Floor, RM:RunId(p), { noElite = true })
 		if e and e.PrimaryPart then e.PrimaryPart.Anchored = true end
 	end
+end
+function DO.live(id: string, n: string?)
+	DO.foe(id, n)
+	for _, e in CS:GetTagged("Enemy") do if e.PrimaryPart then e.PrimaryPart.Anchored = false end end
+end
+function DO.hazard(id: string)
+	local HZ, floor = require(SSS.Hazards), RM:GetRunState(p).Floor_
+	for i, room in floor.rooms do
+		if not room.entered and HZ:Force(room, floor, id, i) then
+			root().CFrame = CFrame.new(room.center + Vector3.new(0, 4, 18))
+			workspace:SetAttribute("StageAt", room.center)
+			return
+		end
+	end
+	error("no room takes it")
 end
 local n = 0
 workspace:GetAttributeChangedSignal("Stage"):Connect(function()

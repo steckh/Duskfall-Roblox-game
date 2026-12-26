@@ -44,6 +44,7 @@ local SignalUI = require(controllers.SignalUI)
 local DarkEyes = require(controllers.DarkEyes)
 local LampEffects = require(controllers.LampEffects)
 local LootPrompts = require(controllers.LootPrompts)
+local WaterSheen = require(controllers.WaterSheen)
 
 -- shared client context
 local ctx = {
@@ -86,6 +87,7 @@ SignalUI:Init(ctx)
 DarkEyes:Init()
 LampEffects:Init()
 LootPrompts:Init()
+WaterSheen:Init()
 
 -- no auto-jump on phones (the server sets it too; the client owns movement)
 local function noAutoJump(char: Model)

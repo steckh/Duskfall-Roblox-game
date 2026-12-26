@@ -25,6 +25,10 @@
 --   breath      a marked cone of fire
 --   onslaught   a charge from afar, two swings up close
 --   shockwave   a wave that runs down a marked lane
+--   lure        a light that draws heroes in, then a bite round itself
+--   voltage     three strokes of lightning, each where a hero stands
+--   surge       a broad wave of water that carries heroes along
+--   plunge      a heavy marked jump that leaves brine where it lands
 --   riftstrike  behind the hero in a blink, then three swings
 --   trail, spores   patches on the ground, left behind while walking or at death
 --
@@ -50,12 +54,14 @@ FoePowers.COOLDOWN = {
 	bomb = 1.5, lob = 4.5, burrow = 7, erupt = 7, guard = 4, rally = 9, hook = 6, ambush = 4.5,
 	mend = 8, thrust = 4, roll = 7, beam = 7, combo = 5, latch = 8, mirror = 12, boulder = 5,
 	stalk = 6, barrier = 6, breath = 6, onslaught = 5.5, shockwave = 6, riftstrike = 6,
+	lure = 8, voltage = 6, surge = 6, plunge = 7,
 }
 -- these open with their move instead of waiting a few seconds for the first:
 -- most need some distance, which they only have on the way in
 FoePowers.OPENS = {
 	bomb = true, lob = true, burrow = true, hook = true, ambush = true, thrust = true,
 	roll = true, latch = true, stalk = true, onslaught = true,
+	lure = true, plunge = true, surge = true,
 }
 
 type Mind = { [string]: any }
@@ -842,7 +848,9 @@ function Moves.breath(model, def, root, hum, damage, troot, dist)
 	return true
 end
 
-function Moves.shockwave(model, def, root, hum, damage, troot, dist)
+-- a wave down a marked lane. `T`: width, speed, look ("water" or rock) and how
+-- far it carries whoever it hits
+local function wave(model: Model, def, root: BasePart, hum: Humanoid, damage: number, troot: BasePart, dist: number, T: any): boolean
 	if dist > 38 then return false end
 	local dir = toward(root, troot)
 	local from = root.Position
@@ -851,11 +859,11 @@ function Moves.shockwave(model, def, root, hum, damage, troot, dist)
 	if length < 6 then return false end
 	plant(root, hum)
 	face(model, root, dir)
-	local secs, width, speed = 1.05 * ease(model), 7, 48
+	local secs, width, speed = 1.05 * ease(model), T.width or 7, T.speed or 48
 	local ground = onGround(root, def, from)
 	warnLane(ground, onGround(root, def, to), width, secs)
 	if not tell(model, hum, secs) then return true end
-	kit.effect({ name = "Wave", cframe = CFrame.lookAt(ground, ground + dir), length = length, width = width, time = length / speed })
+	kit.effect({ name = "Wave", cframe = CFrame.lookAt(ground, ground + dir), length = length, width = width, time = length / speed, look = T.look })
 	local struck: { [Player]: boolean } = {}
 	local t0 = os.clock()
 	local front = 0
@@ -865,11 +873,74 @@ function Moves.shockwave(model, def, root, hum, damage, troot, dist)
 		onStrip(from, dir, length, width + 1, function(player, along)
 			if struck[player] or along < behind or along > front then return end
 			struck[player] = true
-			hurt(player, damage * 1.3, from)
+			if hurt(player, damage * 1.3, from) and T.carry then
+				Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "Drag", cframe = CFrame.new(from + dir * (along + T.carry)), time = 0.45 })
+			end
 		end)
 		task.wait(0.1)
 	until front >= length or not kit.alive(model, hum)
 	hold(model, hum, 0.7)
+	return true
+end
+
+function Moves.shockwave(model, def, root, hum, damage, troot, dist)
+	return wave(model, def, root, hum, damage, troot, dist, {})
+end
+
+function Moves.surge(model, def, root, hum, damage, troot, dist)
+	return wave(model, def, root, hum, damage, troot, dist, { width = 13, speed = 34, look = "water", carry = 10 })
+end
+
+-- Its light flares and heroes nearby feel it pull. The pull is slower than any
+-- hero walks: turning away is enough.
+function Moves.lure(model, def, root, hum, damage, troot, dist)
+	if dist > 24 then return false end
+	plant(root, hum)
+	face(model, root, (toward(root, troot)))
+	local at, radius, secs = onGround(root, def, root.Position), 8, 1.7 * ease(model)
+	kit.effect({ name = "Lure", cframe = CFrame.new(root.Position + Vector3.new(0, def.Size.Y * 0.6, 0)), foe = model, radius = 26, time = secs, color = def.Color })
+	for _, player in services.RunManager:MembersOf(model:GetAttribute("RunOwnerUserId")) do
+		local proot = Util.getRoot(player.Character)
+		if proot and Util.flatDistance(proot.Position, root.Position) <= 26 then
+			Net:Get(Net.Names.PlayEffect):FireClient(player, { name = "Pull", cframe = CFrame.new(at), foe = model, time = secs, speed = 10 })
+		end
+	end
+	if not strikeAt(model, hum, at, radius, secs, damage * 1.5) then return true end
+	hold(model, hum, 0.8)
+	return true
+end
+
+function Moves.voltage(model, def, root, hum, damage, troot, dist)
+	if dist > 32 then return false end
+	plant(root, hum)
+	face(model, root, (toward(root, troot)))
+	if not tell(model, hum, 0.5) then return true end
+	local run = model:GetAttribute("RunOwnerUserId") :: number?
+	for _ = 1, 3 do
+		if not able(model, hum) or not troot.Parent then return true end
+		local spot = onGround(root, def, kit.clearTo(root.Position, Vector3.new(troot.Position.X, root.Position.Y, troot.Position.Z), 1))
+		local secs = 0.8 * ease(model)
+		warnRing(spot, 5.5, secs)
+		task.delay(secs, function()
+			if not model.Parent or hum.Health <= 0 or enemyService:IsOwnerFrozen(run) then return end
+			kit.effect({ name = "Lightning", cframe = CFrame.new(spot + UP2) })
+			kit.hitPlayersNear(spot + UP2, 5.5, damage, spot)
+		end)
+		if not hold(model, hum, 0.55) then return true end
+	end
+	hold(model, hum, 0.6)
+	return true
+end
+
+function Moves.plunge(model, def, root, hum, damage, troot, dist)
+	local T = def.Trick
+	if dist < 7 or dist > 34 then return false end
+	local ground = pounce(model, def, root, hum, troot, T.radius, 1.25 * ease(model))
+	if not ground then return true end
+	land(ground, T.radius, damage * 1.4)
+	kit.effect({ name = "Splash", cframe = CFrame.new(ground), radius = T.radius })
+	leavePatch(model, def, ground, 0.5)
+	hold(model, hum, 0.9)
 	return true
 end
 

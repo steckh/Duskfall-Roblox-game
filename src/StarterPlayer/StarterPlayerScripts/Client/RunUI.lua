@@ -11,6 +11,7 @@ local UserInputService = game:GetService("UserInputService")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Daily = require(ReplicatedStorage.Shared.Daily)
+local Contests = require(ReplicatedStorage.Shared.Contests)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Prestige = require(ReplicatedStorage.Shared.Prestige)
 local Theme = require(ReplicatedStorage.Shared.Theme)
@@ -380,8 +381,21 @@ function RunUI.ShowEnding(d: any)
 		if rank < Prestige.MAX then table.insert(notes, ("The next rank asks for floor %d."):format(Prestige.floorFor(rank + 1))) end
 	end
 	if (d.gearFound or 0) > 0 then table.insert(notes, ("%d gear found and kept."):format(d.gearFound)) end
+	local c = d.contest
+	if c and c.kind == "rush" then
+		refs.endRecord.Text = c.best and "Your best this week." or ""
+		if d.reason == "rush" then
+			ending.title.Text, ending.title.TextColor3 = "Every boss is down", COL.good
+			refs.endSub.Text = name .. " walks out over all of them."
+		end
+		table.insert(notes, ("Boss Rush: %d of %d in %s of fighting."):format(c.bosses, c.of, Contests.clock(c.time)))
+	elseif c then
+		local rule = Contests.ById[c.rule or ""]
+		table.insert(notes, ("Weekly Descent%s.%s"):format(rule and ", " .. rule.Name or "", c.best and " Your deepest this week." or ""))
+		if c.first then table.insert(notes, ("First of the week: ×%d Echoes."):format(Contests.ECHO_MULT)) end
+	end
 	if d.dailyRanked then table.insert(notes, ("Daily bonus: ×%d Echoes."):format(Daily.ECHO_MULT)) end
-	table.insert(notes, d.daily and "Daily Descent." or ("Seed %s."):format(tostring(d.seed)))
+	table.insert(notes, d.daily and "Daily Descent." or c and "" or ("Seed %s."):format(tostring(d.seed)))
 	refs.endNote.Text = table.concat(notes, "  ")
 
 	local ids = {}

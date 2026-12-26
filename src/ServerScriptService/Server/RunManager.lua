@@ -12,6 +12,7 @@ local Potions = require(ReplicatedStorage.Shared.Potions)
 local Pacts = require(ReplicatedStorage.Shared.Pacts)
 local Prestige = require(ReplicatedStorage.Shared.Prestige)
 local Daily = require(ReplicatedStorage.Shared.Daily)
+local Contests = require(ReplicatedStorage.Shared.Contests)
 local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local Util = require(ReplicatedStorage.Shared.Util)
@@ -657,6 +658,24 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 		dailyRanked = profile.LastDailyRun ~= daily
 		profile.LastDailyRun = daily -- set at the start, so quitting can't reroll it
 	end
+	-- the Weekly Descent and the Boss Rush: this week's seed, for everyone
+	local contest: string? = opts and opts.contest or nil
+	local week = Contests.week()
+	local rule = contest == "weekly" and Contests.ruleFor(week) or nil
+	local firstOfWeek = false
+	if contest == "rush" and (profile.BestFloor or 0) < Contests.RUSH_FROM then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = ("The Boss Rush opens once you reach floor %d."):format(Contests.RUSH_FROM), rarity = "Common" })
+		return
+	end
+	if contest then
+		seed = Contests.seedFor(week, contest)
+		if type(profile.Contests) ~= "table" or profile.Contests.week ~= week then profile.Contests = { week = week } end
+		if contest == "weekly" then
+			firstOfWeek = not profile.Contests.went
+			profile.Contests.went = true -- at the start, so quitting can't reroll it
+		end
+		for name, k in rule and rule.Hero or {} do modifiers[name] *= k end
+	end
 	local runState = {
 		Player = player,
 		ClassId = classId,
@@ -690,6 +709,15 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	}
 	runState.Daily = daily
 	runState.DailyRanked = dailyRanked
+	runState.Contest = contest
+	runState.Week = contest and week or nil
+	runState.Rule = rule and rule.Id or nil
+	runState.FirstOfWeek = firstOfWeek or nil
+	if contest == "rush" then
+		runState.Rush = true
+		runState.RushBosses, runState.RushTime = 0, 0
+		runState.KeyStart = true -- (it starts deep: no prestige, no bounty for a run)
+	end
 	-- Pacts of the Deep, once the hero has reached deep enough; the daily's
 	-- featured pact applies to everyone
 	if daily then
@@ -698,6 +726,12 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 			text = dailyRanked and ("Daily Descent · %s · ranked attempt"):format(Daily.label(daily))
 			or "Daily Descent · practice (today's ranked attempt is spent)",
 			rarity = "Epic",
+		})
+	elseif contest then
+		runState.Pacts = Pacts.sanitize(rule and rule.Pacts or {}) -- (part of the rule: they pay no Heat)
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = rule and ("Weekly Descent · <b>%s</b>\n%s"):format(rule.Name, rule.Desc)
+			or "Boss Rush · every boss in a row. The clock runs while you fight.", rarity = "Epic",
 		})
 	elseif g.Coop then
 		-- the leader's pacts bind the whole party, and pay the whole party
@@ -730,7 +764,7 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	-- a Descent Key: start past a boss already beaten, with the levels and gold
 	-- those floors would have given
 	-- (a party always starts at the top: the key stays unspent)
-	local deep = (not daily) and not g.Coop and services.MonetizationService and services.MonetizationService:TakeDeepStart(player) or nil
+	local deep = (not daily) and not contest and not g.Coop and services.MonetizationService and services.MonetizationService:TakeDeepStart(player) or nil
 	if deep then
 		local skipped = deep - 1
 		runState.Floor = skipped
@@ -831,6 +865,8 @@ function RunManager:StartRun(player: Player, classId: string, seed: number?, pac
 		local leader = services.PartyService:Leader(player)
 		if opts and opts.daily then
 			tellAll({ player }, "The Daily Descent is walked alone. Leave the party to try it.", "Common")
+		elseif opts and opts.contest then
+			tellAll({ player }, "That one is walked alone. Leave the party to try it.", "Common")
 		elseif leader ~= player then
 			tellAll({ player }, ("<b>%s</b> leads the party and starts the run. Leave the party to go alone."):format(leader.DisplayName), "Common")
 		else
@@ -851,7 +887,7 @@ end
 -- a new home lobby (SanctuaryService.homeBand)
 function RunManager:_noteCleared(player: Player, floor: number)
 	local profile = services.DataService:Get(player)
-	if not profile or floor <= 0 then return end
+	if not profile or floor <= 0 or runs[player] and runs[player].Rush then return end
 	local S = services.SanctuaryService
 	local before = S and S.homeBand(profile) or 0
 	profile.Cleared = math.max(profile.Cleared or 0, floor)
@@ -886,7 +922,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 	services.CampService:Settle(living(g), true) -- before anyone is held or moved
 	g.AdvancingUntil = os.clock() + 12
 	g.Vote = nil
-	local floor = lead.Floor + 1
+	local floor = lead.Floor + (lead.Rush and Contests.RUSH_STEP or 1)
 	local oldFloor = lead.Floor_
 	-- (a run saved on a dark floor comes back to it)
 	local dark = Stairs.canBeDark(floor) and (stair == Stairs.DARK or lead.DarkFloor == floor)
@@ -919,7 +955,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 	-- Building yields: other runs go on meanwhile, and heroes may leave this one.
 	-- The old floor stays under their feet until the next one is whole (both
 	-- stand at the run's origin, but never in the same frame)
-	local floorData = services.FloorGenerator:Build(floor, lead.Seed, g.Origin, Stairs.gloom(dark, lead.Pacts.Snuffed == true))
+	local floorData = services.FloorGenerator:Build(floor, lead.Seed, g.Origin, Stairs.gloom(dark, lead.Pacts.Snuffed == true), lead.Rush)
 	if oldFloor and oldFloor.model then oldFloor.model:Destroy() end
 	local members = living(g)
 	if #members == 0 then
@@ -933,19 +969,21 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 	-- set for everyone first: whoever leaves last from here on clears it away
 	for _, p in members do runs[p].Floor_ = floorData end
 	-- every 10 floors the exit room holds a rest site
-	if RunManager.isRestFloor(floor) and not (floor == GameConfig.FinalFloor and not lead.Endless) then
+	if RunManager.isRestFloor(floor) and not lead.Rush and not (floor == GameConfig.FinalFloor and not lead.Endless) then
 		local exitRoom = floorData.rooms and floorData.rooms[floorData.exitRoomId]
 		if exitRoom and exitRoom.center and floorData.model then
 			RunManager:_buildRestSite(floorData.model, exitRoom.center)
 		end
 	end
-	-- some floors have a second way down
-	services.DarkStair:Place(floorData, floor, lead.Seed)
-	-- a fallen hero's shade may wait here
-	services.ShadeService:Place(members, floorData, floor)
-	services.PactRules:Haunt(members, floorData, floor)
+	if not lead.Rush then
+		-- some floors have a second way down
+		services.DarkStair:Place(floorData, floor, lead.Seed)
+		-- a fallen hero's shade may wait here
+		services.ShadeService:Place(members, floorData, floor)
+		services.PactRules:Haunt(members, floorData, floor)
+	end
 	-- a Soul Geode may have grown here
-	if services.SoulService then services.SoulService:MaybeSpawnGeode(members[1], runs[members[1]], floorData, floor) end
+	if services.SoulService and not lead.Rush then services.SoulService:MaybeSpawnGeode(members[1], runs[members[1]], floorData, floor) end
 	for i, p in members do
 		local rs = runs[p]
 		-- Last Stand comes back on every floor
@@ -974,9 +1012,10 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 			healed = math.floor((hum.Health - before) / hum.MaxHealth * 100 + 0.5)
 		end
 		p:SetAttribute("RunFloor", floor)
-		ServerEvents.FloorReached:Fire(p, floor)
+		if not rs.Rush then ServerEvents.FloorReached:Fire(p, floor) end
+		RunManager:_readyFor(p, rs, floor)
 		local profile = services.DataService:Get(p)
-		if profile and floor > (profile.BestFloor or 0) then
+		if profile and not rs.Rush and floor > (profile.BestFloor or 0) then
 			profile.BestFloor = floor
 		end
 		Net:Get(Net.Names.FloorChanged):FireClient(p, {
@@ -988,6 +1027,96 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 	members = living(g)
 	if #members > 0 then services.RoomController:StartFloor(members, floorData, floor) end
 end
+-- ===== the Weekly Descent's and the Boss Rush's own =====
+
+-- a weapon put in the hero's hand for this run only: never the one they hold
+local function lend(player: Player, rs, floor: number)
+	local dice = RNG.new(rs.Seed + floor * 4421)
+	for _ = 1, 6 do
+		local id = Weapons.classDropId(rs.ClassId, Weapons.dropRank(floor, true, dice), dice)
+		if id and id ~= rs.WeaponId then
+			if rs.Lent then rs.Found[rs.Lent] = nil end
+			RunManager:EquipWeapon(player, id)
+			if not RunManager:OwnsWeapon(services.DataService:Get(player), rs.ClassId, id) then rs.Lent = id else rs.Lent = nil end
+			return
+		end
+	end
+end
+
+-- what a hero gets on the way into a floor of a shared run
+function RunManager:_readyFor(player: Player, rs, floor: number)
+	if rs.Rule == "Borrowed" then lend(player, rs, floor) end
+	if not rs.Rush then return end
+	-- the level a run would have reached by here (as a Descent Key gives)
+	local level = math.min(GameConfig.MaxRunLevel, 1 + math.floor((floor - 1) * 0.8 + 0.5))
+	while rs.Level < level do
+		rs.Level += 1
+		rs.XP = 0
+		if services.UpgradeService.boonLevel(rs.Level) then services.UpgradeService:Offer(player, rs) end
+	end
+	rs.XPToNext = GameConfig.GetXPToLevel(rs.Level)
+	RunManager:DeriveStats(rs)
+	-- and a weapon to match, if theirs is behind
+	local mine = Weapons[rs.WeaponId]
+	if (Weapons.RANK[mine and mine.Rarity] or 1) < math.min(4, (floor - 1) // 10 + 1) then lend(player, rs, floor) end
+end
+
+-- the boss of a hall is dead: stop the clock
+function RunManager:RushBeaten(player: Player)
+	local rs = runs[player]
+	if not rs or not rs.Rush or not rs.RushFrom then return end
+	rs.RushTime += os.clock() - rs.RushFrom
+	rs.RushFrom = nil
+	rs.RushBosses += 1
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("<b>%d of %d</b> down.  %s"):format(rs.RushBosses, Enemies.rushLength(), Contests.clock(rs.RushTime)), rarity = "Epic",
+	})
+end
+-- the door shuts behind the hero: the clock runs (RoomController)
+function RunManager:RushBegins(player: Player)
+	local rs = runs[player]
+	if rs and rs.Rush then rs.RushFrom = os.clock() end
+end
+-- at the way out of a hall: on to the next, or done
+function RunManager:RushOn(player: Player)
+	local rs = runs[player]
+	if not rs or not rs.Rush then return end
+	services.RoomController:Stop(player)
+	if rs.RushBosses >= Enemies.rushLength() then
+		RunManager:EndRun(player, "rush")
+	else
+		RunManager:AdvanceFloor(player)
+	end
+end
+
+-- a contest's run is over: its Echoes, its board, and what the summary says
+local function settleContest(player: Player, rs, profile, echoes: number): (number, any)
+	local book = type(profile.Contests) == "table" and profile.Contests.week == rs.Week and profile.Contests or { week = rs.Week }
+	if Contests.week() == rs.Week then profile.Contests = book end
+	if rs.Rush then
+		local all = rs.RushBosses >= Enemies.rushLength()
+		echoes = rs.RushBosses * Contests.RUSH_ECHOES
+		if all and not book.rushDone then
+			book.rushDone = true
+			echoes += Contests.RUSH_ALL
+		end
+		local score = Contests.rushScore(rs.RushBosses, rs.RushTime)
+		local better = rs.RushBosses > 0 and score > (book.rush or 0)
+		if better then
+			book.rush = score
+			services.DailyService:Submit(player, "rush", rs.Week, score)
+		end
+		return echoes, { kind = "rush", bosses = rs.RushBosses, of = Enemies.rushLength(), time = rs.RushTime, best = better }
+	end
+	if rs.FirstOfWeek then echoes = math.floor(echoes * Contests.ECHO_MULT) end
+	local better = rs.Floor > (book.weekly or 0)
+	if better then
+		book.weekly = rs.Floor
+		services.DailyService:Submit(player, "weekly", rs.Week, rs.Floor)
+	end
+	return echoes, { kind = "weekly", rule = rs.Rule, first = rs.FirstOfWeek, best = better }
+end
+
 -- weapon loot is rare and only ever for this hero's class. Its rarity
 -- follows the floor band (see Weapons.dropRank). It lands on the floor,
 -- where the player can equip it for this run, and it is kept in the
@@ -1042,7 +1171,8 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 		services.CombatService:OnKill(p)
 		services.DataService:Discover(p, "Foes", enemy:GetAttribute("EnemyId"))
 		-- (a boss pays its spoils once, however often its floor is played over)
-		local again = info.isBoss == true and RunManager:Paid(p, "boss")
+		-- (the Boss Rush pays in Echoes alone)
+		local again = runState.Rush or info.isBoss == true and RunManager:Paid(p, "boss")
 		if not again then services.GearService:OnKill(p, runState.Floor, info) end
 		if p == killer then runState.Kills = (runState.Kills or 0) + 1 end
 		-- Sanguine set bonus: kills heal
@@ -1050,10 +1180,15 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 			local hum = Util.getHumanoid(p.Character)
 			if hum then services.CombatService:Sustain(p, hum.MaxHealth * math.min(0.025, runState.Modifiers.KillHealPct)) end
 		end
+		local feed = runState.Rule and Contests.ById[runState.Rule].Feed
+		if feed and p == killer and not runState.Downed then -- (not for a foe that blew itself up)
+			local hum = Util.getHumanoid(p.Character)
+			if hum and hum.Health > 0 then hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * feed) end
+		end
 		if info.isBoss then
 			runState.BossFloorCleared += 1
 			RunManager:NotePaid(p, "boss")
-			if services.SoulService then services.SoulService:OnBossKilled(p, enemy:GetAttribute("EnemyId")) end
+			if services.SoulService and not runState.Rush then services.SoulService:OnBossKilled(p, enemy:GetAttribute("EnemyId")) end
 		end
 		-- (potions are gone from the game: nothing drops them any more)
 		-- each hero's find lands a step apart, so two never sit in one spot
@@ -1122,7 +1257,8 @@ function RunManager:EndRun(player: Player, reason: string)
 	local killer = reason == "death" and runState.LastHitBy or nil
 	local echoes = 0
 	-- the dead leave a shade behind, on the floor where they fell
-	local shadeFloor = reason == "death" and services.ShadeService:Remember(player, runState) or nil
+	local contest = nil
+	local shadeFloor = reason == "death" and not runState.Rush and services.ShadeService:Remember(player, runState) or nil
 	if profile then
 		echoes = echoesFor(runState)
 		-- reaching the dawn is worth half again, plus a flat purse
@@ -1133,8 +1269,9 @@ function RunManager:EndRun(player: Player, reason: string)
 			if type(best) ~= "table" or best.day ~= runState.Daily then best = { day = runState.Daily, floor = 0 } end
 			best.floor = math.max(best.floor, runState.Floor)
 			profile.DailyBest = best
-			services.DailyService:Submit(player, runState.Daily, runState.Floor)
+			services.DailyService:Submit(player, "daily", runState.Daily, runState.Floor)
 		end
+		if runState.Contest then echoes, contest = settleContest(player, runState, profile, echoes) end
 		-- the Echo Lantern pass
 		if services.MonetizationService then
 			echoes = math.floor(echoes * services.MonetizationService:EchoMult(player))
@@ -1149,10 +1286,10 @@ function RunManager:EndRun(player: Player, reason: string)
 		profile.LastRun = {
 			floor = runState.Floor, class = runState.ClassId, reason = reason,
 			killedBy = killer, byBoss = killer ~= nil and runState.LastHitBoss,
-			newBest = runState.Floor > (runState.StartBest or 0) and (profile.TotalRuns or 0) > 1,
+			newBest = not runState.Rush and runState.Floor > (runState.StartBest or 0) and (profile.TotalRuns or 0) > 1,
 			kills = runState.Kills or 0, gear = runState.GearFound or 0, heat = runState.Heat or 0,
 		}
-		if runState.Floor > (profile.BestFloor or 0) then
+		if not runState.Rush and runState.Floor > (profile.BestFloor or 0) then
 			profile.BestFloor = runState.Floor
 		end
 	end
@@ -1166,7 +1303,8 @@ function RunManager:EndRun(player: Player, reason: string)
 		killedBy = killer,
 		won = runState.Won == true,
 		kills = runState.Kills or 0, seconds = playedFor(runState),
-		newBest = runState.Floor > (runState.StartBest or 0) and (runState.StartBest or 0) > 0,
+		contest = contest,
+		newBest = not runState.Rush and runState.Floor > (runState.StartBest or 0) and (runState.StartBest or 0) > 0,
 		prevBest = runState.StartBest or 0, shadeFloor = shadeFloor,
 		prestige = reason == "prestige" and runState.NewPrestige or nil,
 		-- where the way out leads: a lair once floor 10 is cleared, else the castle
@@ -1301,6 +1439,9 @@ function RunManager:PushHUD(player: Player)
 		abilityCooldown = services.AbilityService:GetCooldown(player),
 		enemiesRemaining = services.RoomController:CurrentRoomEnemies(player),
 		seed = runState.Seed,
+		rush = runState.Rush and ("%d/%d  %s"):format(runState.RushBosses, Enemies.rushLength(),
+			Contests.clock(runState.RushTime + (runState.RushFrom and os.clock() - runState.RushFrom or 0))) or nil,
+		rule = runState.Rule,
 		echoes = profile and profile.Echoes or 0,
 	}
 	local now = os.clock()
@@ -1380,6 +1521,14 @@ function RunManager:_startHUDLoop(player: Player)
 				local maxMana = rs.DerivedStats.MaxMana or 100
 				rs.Mana = math.min(maxMana, (rs.Mana or maxMana) + 2 * (rs.Modifiers.ManaRegenMult or 1))
 			end
+			-- the Hungry Dark: a fight eats at the hero, but never the last tenth
+			local drain = rs.Rule and Contests.ById[rs.Rule].Drain
+			if drain and not rs.Downed and not services.EnemyService:IsOwnerFrozen(rs.Group.Id) and services.RoomController:FightOn(player) then
+				local hum = Util.getHumanoid(player.Character)
+				if hum and hum.Health > hum.MaxHealth * 0.1 then
+					hum.Health = math.max(hum.MaxHealth * 0.1, hum.Health - hum.MaxHealth * drain * 0.2)
+				end
+			end
 			RunManager:PushHUD(player)
 			task.wait(0.2)
 		end
@@ -1413,7 +1562,7 @@ end
 local NOT_SAVED = {
 	Player = true, ArenaOrigin = true, Floor_ = true, DerivedStats = true, SafeCFrame = true,
 	FloorToken = true, DownToken = true, Downed = true, Buying = true, AwaitingDawn = true,
-	AwaitingRest = true, Alive = true, Group = true, WipeTold = true, PanelOffer = true,
+	RushFrom = true, AwaitingRest = true, Alive = true, Group = true, WipeTold = true, PanelOffer = true,
 	Travelling = true, BeastUntil = true, Ward = true, Counter = true, FloorHeld = true,
 }
 -- a copy that a DataStore can hold: numbers, strings, booleans and tables of them
@@ -1645,7 +1794,7 @@ function RunManager:ResumeRun(player: Player)
 	-- resumes, and friends saved at the same floor come along. (A run cut off
 	-- by leaving the game, or a Daily, goes on alone.)
 	local group = { player }
-	if not saved.Disconnected and not saved.Daily then
+	if not saved.Disconnected and not saved.Daily and not saved.Contest then
 		local party = services.PartyService:Members(player)
 		local leader = services.PartyService:Leader(player)
 		if #party > 1 and leader ~= player then
@@ -1656,7 +1805,7 @@ function RunManager:ResumeRun(player: Player)
 			if p == player then continue end
 			local s = RunManager:GetSavedRun(p)
 			local hum = p.Character and Util.getHumanoid(p.Character)
-			if s and s.Floor == saved.Floor and not s.Daily and not runs[p] and not starting[p] and hum and hum.Health > 0 then
+			if s and s.Floor == saved.Floor and not s.Daily and not s.Contest and not runs[p] and not starting[p] and hum and hum.Health > 0 then
 				table.insert(group, p)
 			else
 				tellAll(party, ("<b>%s</b> has no run saved at floor %d, so they stay behind."):format(p.DisplayName, saved.Floor or 0), "Common")
@@ -1729,7 +1878,8 @@ function RunManager:SaveRunOnLeave(player: Player): boolean
 	local runState = runs[player]
 	local profile = services.DataService:Get(player)
 	if runState then pcall(services.CampService.Settle, services.CampService, { player }) end -- (a hero knocked out on a raid isn't lost)
-	if not runState or not profile or not runState.Alive or runState.Downed
+	-- (a Boss Rush is one sitting: leaving ends it)
+	if not runState or not profile or not runState.Alive or runState.Downed or runState.Rush
 		or (runState.Won and not runState.Endless) then return false end
 	local saved = snapshot(runState, player)
 	-- (a floor that was already won stays won)

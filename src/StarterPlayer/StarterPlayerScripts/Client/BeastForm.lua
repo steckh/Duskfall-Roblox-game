@@ -94,6 +94,8 @@ function BeastForm.apply(char: Model, body: Model?)
 			return a and a:IsA("Attachment") and a.Position or or_
 		end
 		local neck = joint("Neck", Vector3.new(0, s.Y * 0.4, 0))
+		-- a throat: hunched, a scarf can gape and show what is behind them
+		part(model, torso, "Throat", Vector3.new(0.95, 0.95, 0.95), HIDE, Enum.Material.Slate, CFrame.new(neck + Vector3.new(0, -0.12, 0)), Enum.PartType.Ball)
 		-- spines, longest between the shoulders
 		for i = 0, low and 2 or 4 do
 			local len = 0.95 - math.abs(i - 1) * 0.17

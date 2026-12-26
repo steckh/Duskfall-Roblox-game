@@ -418,7 +418,7 @@ function CampService:Open(player: Player, _room: any)
 		noSleep = whyNoSleep(player, rs, nap), noRaid = services.CampRaids:WhyNot(player),
 	})
 	-- look up friends' camps now, so the list of raids needs no long wait
-	if rs.Floor >= TUNE.Raid.FromFloor and not rs.Daily then task.spawn(function() CampService:_lookUp(player) end) end
+	if rs.Floor >= TUNE.Raid.FromFloor and not rs.Daily and not rs.Contest then task.spawn(function() CampService:_lookUp(player) end) end
 end
 
 local lastAsk: { [Player]: number } = {}
@@ -514,7 +514,7 @@ end
 -- what others would raid if they came now; nil for heroes whose camp isn't kept
 function CampService:RecordOf(player: Player): Camps.Record?
 	local rs = services.RunManager:GetRunState(player)
-	if not rs or rs.Daily or not CampService:RaidsOn(player) then return nil end
+	if not rs or rs.Daily or rs.Contest or not CampService:RaidsOn(player) then return nil end
 	local char = player.Character
 	return Camps.clean({
 		id = player.UserId, name = player.DisplayName, class = rs.ClassId, weapon = rs.WeaponId, floor = rs.Floor,

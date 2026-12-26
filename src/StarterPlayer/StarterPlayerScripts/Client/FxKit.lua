@@ -197,7 +197,7 @@ end
 
 -- ===== shapes ===============================================================
 local WHERE: { [string]: { string } } = {
-	LavaBall = { "Fx", "LavaBall" }, Spike = { "Props", "Spike" }, Rock = { "Props", "Rock" },
+	LavaBall = { "Fx", "LavaBall" }, Wave = { "Fx", "Wave" }, Spike = { "Props", "Spike" }, Rock = { "Props", "Rock" },
 	Sword = { "Gear", "Sword" }, Arrow = { "Projectiles", "Arrow" }, Keg = { "Props", "PowderKeg" },
 }
 local models: { [string]: BasePart } = {}

@@ -2,7 +2,7 @@
 --   Forge        permanent upgrades, bought with Echoes
 --   Quests       every questline and what it pays
 --   Run options  the Pacts and the seed for the next run
---   Daily        today's shared dungeon, its twist and its board
+--   Contests     the Daily and Weekly Descents and the Boss Rush, with their boards
 --   Settings     sound, effects and controls (also during a run)
 
 local Players = game:GetService("Players")
@@ -10,6 +10,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Net = require(ReplicatedStorage.Shared.Net)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Daily = require(ReplicatedStorage.Shared.Daily)
+local Contests = require(ReplicatedStorage.Shared.Contests)
+local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
 local Pacts = require(ReplicatedStorage.Shared.Pacts)
 local Quests = require(ReplicatedStorage.Shared.Quests)
@@ -206,58 +208,49 @@ function CastleUI.ShowOptions()
 	drawOptions()
 end
 
--- ===== the Daily Descent =====
+-- ===== the shared runs: the Daily Descent, the Weekly Descent, the Boss Rush =====
+
+local kind = "daily"
 
 local function boardRow(order: number, left: string, right: string, color: Color3)
 	local row = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 28), LayoutOrder = order, Parent = refs.board })
-	UIKit.text(row, left, "body", { TextColor3 = color, Size = UDim2.new(1, -110, 1, 0) })
-	UIKit.text(row, right, "strong", { TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -106, 0, 0), Size = UDim2.new(0, 106, 1, 0) })
+	UIKit.text(row, left, "body", { TextColor3 = color, Size = UDim2.new(1, -140, 1, 0) })
+	UIKit.text(row, right, "strong", { TextColor3 = color, TextXAlignment = Enum.TextXAlignment.Right, Position = UDim2.new(1, -136, 0, 0), Size = UDim2.new(0, 136, 1, 0) })
+end
+
+local function rushText(score: number): string
+	local bosses, secs = Contests.readRush(score)
+	return ("%d  in %s"):format(bosses, Contests.clock(secs))
 end
 
 function CastleUI.FillDailyBoard(d: any)
-	if not daily then return end
+	if not daily or (d and d.kind or "daily") ~= kind then return end -- (another tab's, late)
 	UIKit.clear(refs.board)
 	local rows = (d and d.rows) or {}
 	if #rows == 0 then
-		UIKit.empty(refs.board, (d and d.ok) and "No one has gone down yet today. Be the first." or "The board fills in once the game is published.")
+		UIKit.empty(refs.board, (d and d.ok) and ("No one has gone down yet %s. Be the first."):format(kind == "daily" and "today" or "this week") or "The board fills in once the game is published.")
 		return
 	end
 	for i, r in rows do
 		local me = r.userId == player.UserId
-		boardRow(i, ("%d.  %s"):format(r.rank or i, r.name or "?"), "Floor " .. tostring(r.floor), me and COL.gold or (i <= 3 and COL.text or COL.dim))
+		boardRow(i, ("%d.  %s"):format(r.rank or i, r.name or "?"), kind == "rush" and rushText(r.floor) or "Floor " .. tostring(r.floor), me and COL.gold or (i <= 3 and COL.text or COL.dim))
 	end
 end
 
-local function buildDaily()
-	daily = window("DailyOverlay", "Daily Descent", 760, 560)
-	local side = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.5, -10, 1, 0), Parent = daily.body })
-	local words = UIKit.scroll((UIKit.page(side, { Size = UDim2.new(1, 0, 1, -70) })), UDim2.new(), FULL, UIKit.list(14))
-	refs.dailySub = UIKit.para(words, "", "small", 1, COL.dim)
-	refs.dailyTwist = UIKit.para(words, "", "body", 2)
-	refs.dailyStatus = UIKit.para(words, "", "body", 3, COL.gold)
-	refs.dailyGo = UIKit.button(side, "Descend", "primary", UDim2.new(1, 0, 0, 56), UDim2.new(0, 0, 1, -56), function()
-		local classId = S.heroToStart()
-		if not classId then return end
-		daily:close()
-		Net:Get(Net.Names.StartRun):FireServer(classId, nil, nil, "daily")
-	end)
-	daily.first = function() return refs.dailyGo end
-	UIKit.text(daily.body, "Today's deepest", "head", { TextColor3 = COL.gold, Position = UDim2.new(0.5, 14, 0, 0), Size = UDim2.new(0.5, -14, 0, 24) })
-	local slate = UIKit.card(daily.body, { Position = UDim2.new(0.5, 14, 0, 30), Size = UDim2.new(0.5, -14, 1, -30) })
-	refs.board = UIKit.scroll(slate, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 1, -24), UIKit.list(2))
+local function leftText(left: number): string
+	if left >= 86400 then return ("%dd %dh"):format(left // 86400, left % 86400 // 3600) end
+	return ("%dh %02dm"):format(left // 3600, left % 3600 // 60)
 end
 
-function CastleUI.ShowDaily()
-	if not daily then buildDaily() end
+local PAGES: { [string]: (string) -> () } = {}
+
+function PAGES.daily(as: string)
 	local info = (S.profile and S.profile.daily) or {}
 	local day = info.day or Daily.day()
-	local left = info.secondsLeft or Daily.secondsLeft()
-	daily.title.Text = ('Daily Descent  <font size="16" face="BuilderSans" color="#%s">%s</font>'):format(COL.dim:ToHex(), Daily.label(day))
-	refs.dailySub.Text = ("The same dungeon for everyone. A new one opens in %dh %02dm."):format(math.floor(left / 3600), math.floor(left % 3600 / 60))
+	refs.dailySub.Text = ("%s. The same dungeon for everyone. A new one opens in %s."):format(Daily.label(day), leftText(info.secondsLeft or Daily.secondsLeft()))
 	local pact = Pacts.ById[info.pact or Daily.pactFor(day)]
 	refs.dailyTwist.Text = pact and ("Today's twist: <b>%s</b>\n%s"):format(pact.Name, pact.Desc) or ""
-	local cls = Classes[S.heroToStart() or ""]
-	local as = cls and (" as " .. cls.Name) or ""
+	refs.boardTitle.Text = "Today's deepest"
 	if info.played then
 		refs.dailyStatus.Text = "Your ranked attempt is spent" .. (info.best and (": floor %d"):format(info.best) or "") .. ". Practice runs stay open."
 		refs.dailyGo.Text = "Practice" .. as
@@ -265,9 +258,67 @@ function CastleUI.ShowDaily()
 		refs.dailyStatus.Text = ("Your first attempt today is ranked and earns ×%d Echoes."):format(Daily.ECHO_MULT)
 		refs.dailyGo.Text = "Descend" .. as
 	end
+end
+
+function PAGES.weekly(as: string)
+	local info = (S.profile and S.profile.contests) or {}
+	local rule = Contests.ruleFor(info.week or Contests.week())
+	refs.dailySub.Text = ("One dungeon and one strange rule, all week. The next opens in %s."):format(leftText(Contests.secondsLeft()))
+	refs.dailyTwist.Text = ("This week: <b>%s</b>\n%s"):format(rule.Name, rule.Desc)
+	refs.boardTitle.Text = "This week's deepest"
+	refs.dailyStatus.Text = (info.weekly and ("Your deepest this week: floor %d. "):format(info.weekly) or "")
+		.. (info.went and "Go again as often as you like. Your best counts." or ("Your first run this week earns ×%d Echoes. After that, go as often as you like."):format(Contests.ECHO_MULT))
+	refs.dailyGo.Text = "Descend" .. as
+end
+
+function PAGES.rush(as: string)
+	local info = (S.profile and S.profile.contests) or {}
+	local open = ((S.profile and S.profile.bestFloor) or 0) >= Contests.RUSH_FROM
+	refs.dailySub.Text = ("%d bosses in a row and nothing between. New faces in %s."):format(Enemies.rushLength(), leftText(Contests.secondsLeft()))
+	refs.dailyTwist.Text = "You are given levels, boons and a weapon on the way to each hall. The clock only runs while you fight."
+	refs.boardTitle.Text = "This week's fastest"
+	refs.dailyStatus.Text = not open and ("Opens once you reach floor %d."):format(Contests.RUSH_FROM)
+		or (info.rush and ("Your best this week: %s. "):format(rushText(info.rush)) or "")
+		.. ("%d Echoes for each boss%s."):format(Contests.RUSH_ECHOES, info.rushDone and "" or (", and %d for beating them all, once a week"):format(Contests.RUSH_ALL))
+	refs.dailyGo.Text = open and "Begin" .. as or "Locked"
+	return open
+end
+
+local function showKind(k: string)
+	kind = k
+	refs.dailyTab(k)
+	local cls = Classes[S.heroToStart() or ""]
+	local open = (PAGES[k] :: any)(cls and (" as " .. cls.Name) or "")
+	UIKit.setButton(refs.dailyGo, { on = open ~= false, color = COL.gold })
 	UIKit.clear(refs.board)
 	UIKit.empty(refs.board, "Reading the board…")
-	Net:Get(Net.Names.RequestDailyBoard):FireServer()
+	Net:Get(Net.Names.RequestDailyBoard):FireServer(k)
+end
+
+local function buildDaily()
+	daily = window("DailyOverlay", "Contests", 800, 600)
+	refs.dailyTab = UIKit.tabs(daily.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "daily", "Daily" }, { "weekly", "Weekly" }, { "rush", "Boss Rush" } }, showKind)
+	local under = create("Frame", { BackgroundTransparency = 1, Position = UDim2.fromOffset(0, UIKit.TOUCH + 12), Size = UDim2.new(1, 0, 1, -UIKit.TOUCH - 12), Parent = daily.body })
+	local side = create("Frame", { BackgroundTransparency = 1, Size = UDim2.new(0.5, -10, 1, 0), Parent = under })
+	local words = UIKit.scroll((UIKit.page(side, { Size = UDim2.new(1, 0, 1, -70) })), UDim2.new(), FULL, UIKit.list(14))
+	refs.dailySub = UIKit.para(words, "", "small", 1, COL.dim)
+	refs.dailyTwist = UIKit.para(words, "", "body", 2)
+	refs.dailyStatus = UIKit.para(words, "", "body", 3, COL.gold)
+	refs.dailyGo = UIKit.button(side, "Descend", "primary", UDim2.new(1, 0, 0, 56), UDim2.new(0, 0, 1, -56), function()
+		local classId = S.heroToStart()
+		if not classId or kind == "rush" and ((S.profile and S.profile.bestFloor) or 0) < Contests.RUSH_FROM then return end
+		daily:close()
+		Net:Get(Net.Names.StartRun):FireServer(classId, nil, nil, kind)
+	end)
+	daily.first = function() return refs.dailyGo end
+	refs.boardTitle = UIKit.text(under, "", "head", { TextColor3 = COL.gold, Position = UDim2.new(0.5, 14, 0, 0), Size = UDim2.new(0.5, -14, 0, 24) })
+	local slate = UIKit.card(under, { Position = UDim2.new(0.5, 14, 0, 30), Size = UDim2.new(0.5, -14, 1, -30) })
+	refs.board = UIKit.scroll(slate, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 1, -24), UIKit.list(2))
+end
+
+function CastleUI.ShowDaily()
+	if not daily then buildDaily() end
+	showKind(kind)
 	daily:open()
 end
 

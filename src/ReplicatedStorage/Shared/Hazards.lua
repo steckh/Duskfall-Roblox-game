@@ -69,6 +69,16 @@ Hazards.TUNE = {
 		Radius = 4.5,
 		Quiet = 2, Glow = 1, Jet = 1,
 	},
+	flood = {
+		Hero = 0.09,
+		Count = { 3, 4 }, Fewest = 2, Apart = 16, Foot = 5,
+		Half = 4.6,    -- half the side of a raft
+		Dry = 6.5,     -- between two floods
+		Rise = 2.6, High = 3, Fall = 1.4,
+		Deep = 2.1,    -- how high the water comes
+		Every = 1.5,   -- in the water, a blow this often
+		Chill = 0.3, ChillTime = 1.6,
+	},
 }
 
 -- what stands in the rooms of each depth (six floors each; the last one goes on)
@@ -78,6 +88,7 @@ local DEPTHS = {
 	{ "crystals" },        -- Amethyst Hollows
 	{ "ice" },             -- Frostvein Depths
 	{ "vents" },           -- Emberdeep
+	{ "flood", "cart" },   -- the Drowned Works
 }
 function Hazards.kindsFor(floor: number): { string }
 	return DEPTHS[math.clamp(math.floor((floor - 1) / 6) + 1, 1, #DEPTHS)]
@@ -91,12 +102,13 @@ Hazards.SAY = {
 	crystals = "Singing crystals. Strike one, then get well back or right beside it.",
 	ice = "Thin ice. It holds you for a second.",
 	vents = "Lava vents. They glow before they blow.",
+	flood = "The water rises here. When the bell rings, get on a raft.",
 } :: { [string]: string }
 
 -- what a hero was slain by, for the end screen
 Hazards.SLAYER = {
 	ceiling = "Falling Rock", kegs = "Powder Keg", cart = "Runaway Cart", crystals = "Singing Crystal",
-	ice = "Sheet of Ice", vents = "Lava Vent", ground = "Patch of Fire",
+	ice = "Sheet of Ice", vents = "Lava Vent", flood = "The Rising Water", ground = "Patch of Fire",
 } :: { [string]: string }
 
 return Hazards

@@ -30,6 +30,7 @@ local PATCH = {
 	poison = { pic = "puddle", color = Color3.fromRGB(120, 200, 60), tex = TEX_SMOKE, size = 1.4, rate = 5, light = 0.2 },
 	spore = { pic = "puddle", color = Color3.fromRGB(190, 200, 90), tex = TEX_SPARK, size = 0.5, rate = 16, light = 0.6 },
 	frost = { pic = "frost", color = Color3.fromRGB(160, 220, 255), tex = TEX_SPARK, size = 0.45, rate = 8, light = 1 },
+	brine = { pic = "puddle", color = Color3.fromRGB(70, 200, 200), tex = TEX_SPARK, size = 0.45, rate = 9, light = 0.8 },
 	fire = { pic = "magma", color = Color3.fromRGB(255, 110, 40), tex = TEX_FIRE, size = 2, rate = 14, light = 1 },
 }
 
@@ -256,11 +257,154 @@ return function(kit: any): { [string]: (any) -> () }
 		kit.flash(d.cframe.Position, Color3.fromRGB(255, 130, 50), 24, time)
 	end
 
+	local FOAM = Color3.fromRGB(196, 250, 244)
+	local SEA = Color3.fromRGB(30, 130, 140)
+
+	-- drops thrown up in a ring, and foam that settles
+	function FX.Splash(d)
+		local at, r = d.cframe.Position, math.clamp(d.radius or 4, 2, 14)
+		local low = Perf.low()
+		kit.burst(at + Vector3.new(0, 0.4, 0), low and 8 or 18, { Texture = TEX_SPARK, Color = ColorSequence.new(FOAM, SEA), LightEmission = 0.7,
+			Size = grow(0.9, 0.15), Lifetime = NumberRange.new(0.4, 0.75), Speed = NumberRange.new(r * 1.6, r * 3.2),
+			SpreadAngle = Vector2.new(48, 48), Acceleration = Vector3.new(0, -46, 0) })
+		kit.burst(at + Vector3.new(0, 0.6, 0), low and 3 or 7, { Texture = TEX_SMOKE, Color = ColorSequence.new(FOAM), LightEmission = 0.3,
+			Size = grow(r * 0.35, r * 0.7), Transparency = grow(0.55, 1), Lifetime = NumberRange.new(0.4, 0.7), Speed = NumberRange.new(2, r) })
+		kit.mark("puddle", at, r * 2, 0.15, 0.9, SEA)
+	end
+
+	-- the light of something that wants heroes nearer: rings that shrink onto it
+	function FX.Lure(d)
+		local foe, color, r, time = d.foe, (d.color or SEA):Lerp(FOAM, 0.45), d.radius or 26, d.time or 1.7
+		local body = foe and foe:IsA("Model") and foe.PrimaryPart
+		if not body then return end
+		local foot = body.Position - Vector3.new(0, body.Size.Y / 2 - 0.35, 0)
+		kit.flash(d.cframe.Position, color, 34, time)
+		local rings: { BasePart } = {}
+		for i = 1, Perf.low() and 2 or 4 do rings[i] = FxKit.plate("swirl", foot + Vector3.new(0, i * 0.03, 0), r * 2, color, 0.5) end
+		local t0 = os.clock()
+		onFrame(function(): any
+			local a = (os.clock() - t0) / time
+			if a >= 1 or not body.Parent or foe:GetAttribute("Dead") then
+				for _, p in rings do recycle(p, 0) end
+				return false
+			end
+			for i, p in rings do
+				local k = (a * 2.4 + i / #rings) % 1 -- 0 wide, 1 at its feet
+				local wide = r * 2 * (1 - k) + 2
+				p.Size = Vector3.new(0.05, wide, wide)
+				p.Transparency = 1 - math.sin(k * math.pi) * 0.75
+			end
+			return nil
+		end)
+	end
+
+	-- the local hero slides toward it, slower than they walk. Their own body is
+	-- this client's to move; a wall still stops it. One at a time: two together
+	-- would be faster than anyone runs
+	local pulling: any = nil
+	function FX.Pull(d)
+		if pulling and os.clock() < pulling.till then return end
+		local char = Players.LocalPlayer.Character
+		local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if not root then return end
+		local t0, time, speed, foe = os.clock(), d.time or 1.7, d.speed or 10, d.foe
+		local last = t0
+		local mine = { till = t0 + time }
+		pulling = mine
+		local stun = foe and foe:GetAttribute("StunnedUntil")
+		onFrame(function(): any
+			local now = os.clock()
+			local dt = math.min(now - last, 0.05)
+			last = now
+			if now - t0 > time or not root.Parent or root.Anchored or not foe or not foe.Parent or foe:GetAttribute("Dead")
+				or foe:GetAttribute("StunnedUntil") ~= stun then -- (stunned meanwhile: it lets go)
+				if pulling == mine then pulling = nil end
+				return false
+			end
+			local to = (d.cframe.Position - root.Position) * Vector3.new(1, 0, 1)
+			if to.Magnitude < 4 then return nil end
+			skipBodies()
+			if not Workspace:Raycast(root.Position, to.Unit * 2.5, solid) then root.CFrame += to.Unit * speed * dt end
+			return nil
+		end)
+	end
+
+	-- a row of shapes across a lane, so a wide one isn't a single stretched
+	-- mesh: { shape, x, forward, scale }. Empty if the place lacks the mesh.
+	local function rowOf(name: string, w: number, each: number, height: number, props): { any }
+		local row = {}
+		local n = Perf.low() and 2 or math.max(2, math.ceil(w / each))
+		local step = w / n
+		for i = 1, n do
+			local k = 0.88 + 0.12 * ((i * 7) % 3)
+			local p = FxKit.shape(name, Vector3.new(step * 1.35, height * k, height), props)
+			if not p then return row end
+			table.insert(row, { p, (i - (n + 1) / 2) * step, (i % 2) * 0.8, k })
+		end
+		return row
+	end
+
+	-- the row sinks away and its shapes go back to the pool
+	local function dropRow(row: { any }, life: number)
+		for _, r in row do
+			local p = r[1] :: BasePart
+			local sink = TweenService:Create(p, TweenInfo.new(life, Enum.EasingStyle.Quad, Enum.EasingDirection.In), {
+				CFrame = p.CFrame - Vector3.new(0, p.Size.Y + 1, 0),
+			})
+			sink:Play()
+			FxKit.put(p, life, sink)
+		end
+	end
+
+	-- a breaking wave: a curl of water with foam on its lip
+	local function seaWave(d)
+		local len, w, time = d.length or 30, d.width or 12, math.max(0.1, d.time or 1)
+		local from = d.cframe
+		local low = Perf.low()
+		local row = rowOf("Wave", w, 4.4, 5, nil)
+		local meshed = #row > 0
+		local body = not meshed and quickPart({ Size = Vector3.new(w, 4.6, 2.6), Color = SEA, Material = Enum.Material.Glass, Transparency = 0.3, CFrame = from, CastShadow = false }) or nil
+		-- (with the mesh the lip is only where the spray comes from)
+		local lip = quickPart({ Size = Vector3.new(w * 0.98, 0.9, 2), Color = FOAM, Material = Enum.Material.SmoothPlastic, Transparency = meshed and 1 or 0.15, CFrame = from, CastShadow = false })
+		local spray = Instance.new("ParticleEmitter")
+		spray.Texture, spray.LightEmission, spray.LightInfluence = TEX_SMOKE, 0.35, 0.2
+		spray.Color = ColorSequence.new(FOAM)
+		spray.Size, spray.Transparency = grow(1.4, 3), grow(0.35, 1)
+		spray.Lifetime, spray.Rate = NumberRange.new(0.35, 0.6), low and 16 or 44
+		spray.Speed, spray.EmissionDirection, spray.Acceleration = NumberRange.new(4, 9), Enum.NormalId.Top, Vector3.new(0, -14, 0)
+		FxKit.dress(spray)
+		spray.Parent = lip
+		local t0 = os.clock()
+		onFrame(function(): any
+			local a = (os.clock() - t0) / time
+			if a >= 1 then
+				spray:Destroy()
+				FX.Splash({ cframe = from * CFrame.new(0, 0, -len), radius = w * 0.6 })
+				if body then expandFade(body, Vector3.new(w, 0.3, 5), 0.3) end
+				dropRow(row, 0.35)
+				expandFade(lip, Vector3.new(w, 0.3, 6), 0.3)
+				return false
+			end
+			-- it stands up as it leaves and leans into its run
+			local up = math.min(1, a * 6)
+			local at = from * CFrame.new(0, -1.6 + up * 3.4 + 0.25 * math.sin(a * 22), -len * a)
+			if body then body.CFrame = at * CFrame.Angles(math.rad(-24), 0, 0) end
+			for i, r in row do
+				r[1].CFrame = at * CFrame.new(r[2], (r[4] - 1) * 2.5 + 0.2 * math.sin(a * 18 + i * 2), -r[3]) * CFrame.Angles(math.rad(-6 + 4 * math.sin(a * 14 + i)), 0, 0)
+			end
+			lip.CFrame = at * CFrame.new(0, 2.1, -1.5) * CFrame.Angles(math.rad(-38), 0, 0)
+			return nil
+		end)
+	end
+
 	-- a ridge of glowing rock that runs down its marked lane
 	function FX.Wave(d)
+		if d.look == "water" then seaWave(d) return end
 		local len, w, time = d.length or 30, d.width or 7, math.max(0.1, d.time or 0.7)
 		local from = d.cframe
-		local rock = quickPart({ Size = Vector3.new(w, 4, 2.2), Color = Color3.fromRGB(70, 50, 46), Material = Enum.Material.Slate, CFrame = from, CastShadow = false })
+		-- boulders heaved up side by side, tumbling as they come
+		local row = rowOf("Rock", w, 2.8, 3.6, { Color = Color3.fromRGB(96, 74, 66), Material = Enum.Material.Basalt, MaterialVariant = "" })
+		local rock = quickPart({ Size = Vector3.new(w, 4, 2.2), Color = Color3.fromRGB(70, 50, 46), Material = Enum.Material.Slate, Transparency = #row > 0 and 1 or 0, CFrame = from, CastShadow = false })
 		local flames = Instance.new("ParticleEmitter")
 		flames.Texture, flames.LightEmission, flames.LightInfluence, flames.Brightness = TEX_FIRE, 0.6, 0, 1.4
 		flames.Size, flames.Lifetime, flames.Rate = grow(3, 1), NumberRange.new(0.3, 0.5), Perf.low() and 14 or 32
@@ -273,12 +417,16 @@ return function(kit: any): { [string]: (any) -> () }
 			local a = (os.clock() - t0) / time
 			if a >= 1 then
 				expandFade(rock, Vector3.new(w, 0.4, 3), 0.25)
+				dropRow(row, 0.25)
 				expandFade(glow, Vector3.new(w, 0.2, 4), 0.25)
 				return false
 			end
 			local at = from * CFrame.new(0, 0.6 + 0.4 * math.sin(a * 30), -len * a) * CFrame.Angles(math.rad(-25), 0, 0)
 			rock.CFrame = at
-			glow.CFrame = at
+			for i, r in row do
+				r[1].CFrame = at * CFrame.new(r[2], 0.3 * math.sin(a * 26 + i * 2), -r[3]) * CFrame.Angles(-a * 9 - i, i * 1.3, 0)
+			end
+			glow.CFrame = at * CFrame.new(0, -0.9, 0.5)
 			if a > dust then
 				dust = a + 0.14
 				smokePuff(at.Position, 4, DIRT, 1.6)

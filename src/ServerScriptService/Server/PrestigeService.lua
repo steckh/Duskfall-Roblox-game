@@ -24,6 +24,8 @@ function PrestigeService:InfoFor(player: Player, run)
 		why = "Highest rank reached"
 	elseif run.Daily then
 		why = "Not in the Daily Descent"
+	elseif run.Contest then
+		why = "Not in a weekly run"
 	elseif run.KeyStart then
 		why = "Only runs from floor 1 count"
 	elseif (run.Floor or 0) < need then

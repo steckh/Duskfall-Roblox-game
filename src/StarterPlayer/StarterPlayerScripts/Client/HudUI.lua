@@ -16,6 +16,7 @@ local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Theme = require(ReplicatedStorage.Shared.Theme)
+local Contests = require(ReplicatedStorage.Shared.Contests)
 local IconFactory = require(script.Parent.IconFactory)
 local UIKit = require(script.Parent.UIKit)
 local UISkin = require(script.Parent.UISkin)
@@ -674,7 +675,7 @@ function HudUI.Update(d: any)
 	refs.xp.Size = UDim2.fromScale(math.clamp(xp, 0, 1), 1)
 
 	local final = GameConfig.FinalFloor
-	refs.floorText.Text = d.floor > final and ("Floor %d"):format(d.floor) or ("Floor %d/%d"):format(d.floor, final)
+	refs.floorText.Text = d.rush or d.floor > final and ("Floor %d"):format(d.floor) or ("Floor %d/%d"):format(d.floor, final)
 	refs.floorText.TextColor3 = d.dark and COL.echo or COL.text
 	refs.darkMark.Visible = d.dark == true
 	refs.goldText.Text = Util.abbreviate(d.gold)
@@ -688,7 +689,7 @@ function HudUI.Update(d: any)
 	if refs.titleFloor ~= d.floor or refs.titleSeed ~= d.seed then
 		refs.titleFloor, refs.titleSeed = d.floor, d.seed
 		refs.mapTitle.Text = ('Floor %d  ·  %s   <font color="#%s">Seed %s</font>'):format(d.floor,
-			d.floor > final and "Beyond the Dusk" or Theme.biomeFor(d.floor).Name, COL.dim:ToHex(), tostring(d.seed))
+			(d.rule and Contests.ById[d.rule] and Contests.ById[d.rule].Name .. "  ·  " or "") .. Theme.biomeFor(d.floor).Name, COL.dim:ToHex(), tostring(d.seed))
 	end
 
 	refs.weapon.Text = d.weaponName or ""

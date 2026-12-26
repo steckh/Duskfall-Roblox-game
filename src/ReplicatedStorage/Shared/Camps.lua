@@ -223,7 +223,7 @@ export type Ready = {
 	asleep: boolean?, busy: boolean?,
 }
 function Camps.whyNoRaid(s: Ready): string?
-	if s.daily then return "There are no raids in the Daily Descent." end
+	if s.daily then return "There are no raids in a run that everyone shares." end
 	if s.floor < TUNE.Raid.FromFloor then return ("Raids start on floor %d."):format(TUNE.Raid.FromFloor) end
 	if not s.leads then return "Only the party's leader can call a raid." end
 	if s.raided then return "You have raided on this floor already." end

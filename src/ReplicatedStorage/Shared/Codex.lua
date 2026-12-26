@@ -18,6 +18,7 @@ Codex.FOE_ORDER = {
 	"Boss_Lich", "SnowStalker", "Yeti", "Banshee", "Duskcaller", "Wendigo", "Hellhound", "Imp",
 	"Cinderling", "MagmaCrab", "Boss_DuskWyrm", "Boss_Titan", "EmberDrake", "AshKnight", "Revenant",
 	"LavaSerpent", "ForgeBrute", "Abomination", "Boss_Nightmare",
+	"DrownedMiner", "BrineCrawler", "LureFish", "BilgeEel", "TideCaller", "OldDiver", "Boss_Foreman", "Boss_Tide",
 }
 
 Codex.FOE_LORE = {
@@ -83,6 +84,15 @@ Codex.FOE_LORE = {
 	LavaSerpent = "Swims the seams of molten rock and comes up where it is warm. You are warm.",
 	ForgeBrute = "It still swings the great hammer, though the anvil is long gone.",
 	VoidStalker = "Two blades and no footsteps. If you can see it, turn around.",
+	-- the Drowned Works
+	DrownedMiner = "The pumps failed on a Tuesday. Nobody told this shift. If the pick comes loose, get off its line.",
+	BrineCrawler = "It lived on the hulls of the ore barges. What is inside it stings, so don't stand where it falls.",
+	LureFish = "You have seen that light before. You walked toward it then, too.",
+	BilgeEel = "It learned what the water carries, and how far. Keep moving once it starts to hum.",
+	TideCaller = "Asked the water for one favour. The water has been asking ever since.",
+	OldDiver = "Sent down to find the others. The air line was cut from this end.",
+	Boss_Foreman = "He gave the order to dig past the bottom. He has not given the order to stop.",
+	Boss_Tide = "It was here before the mine. When it breathes in, find something that floats.",
 	Duskcaller = "Knows the name of everything small in the dark, and calls them one by one.",
 }
 

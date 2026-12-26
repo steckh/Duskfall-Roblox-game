@@ -590,7 +590,7 @@ function CampRaids:WhyNot(player: Player): string?
 	local leader = services.PartyService:Leader(player)
 	if not table.find(members, leader) then leader = members[1] end
 	local s: Camps.Ready = {
-		floor = rs.Floor, daily = rs.Daily ~= nil and rs.Daily ~= false, leads = leader == player,
+		floor = rs.Floor, daily = rs.Contest ~= nil or rs.Daily ~= nil and rs.Daily ~= false, leads = leader == player,
 		fight = services.RoomController:FightOn(player), asleep = services.CampService:AnyAsleep(services.RunManager:RunId(player)),
 		busy = rs.Floor_ == nil or services.RunManager:IsMoving(player) or CampRaids:Active(player),
 	}
@@ -610,7 +610,7 @@ local function isTarget(id: number, floor: number): boolean
 	if not rs or not rs.Floor_ then return false end
 	local room = rs.Floor_.rooms[rs.Floor_.spawnRoomId]
 	local t: Camps.Target = {
-		floor = rs.Floor, daily = rs.Daily ~= nil and rs.Daily ~= false, on = true, since = math.huge,
+		floor = rs.Floor, daily = rs.Contest ~= nil or rs.Daily ~= nil and rs.Daily ~= false, on = true, since = math.huge,
 		busy = services.RunManager:IsMoving(folk[1]) or not room or not room.camp or not room.entered,
 	}
 	for _, p in folk do

@@ -32,6 +32,7 @@ local SceneOptimizer = require(script.Parent.SceneOptimizer)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local Stairs = require(ReplicatedStorage.Shared.Stairs)
 local DarkStair = require(script.Parent.DarkStair)
+local Water = require(script.Parent.Water)
 
 local FloorGenerator = {}
 
@@ -429,6 +430,8 @@ local function buildRoom(model: Model, rng, center: Vector3, size: number, floor
 	end
 
 	local W = BIOME.Wild
+	-- the Drowned Works: a film of water, with the higher stones standing out of it
+	if BIOME.Water then Water.sheet(model, "FloorWater", center + Vector3.new(0, 1.6, 0), size) end
 
 	-- stalactites: cleared out of the worked mine, thick in the wild caves
 	for _ = 1, math.floor((10 + floor) * (0.3 + 0.7 * W)) do
@@ -1495,13 +1498,14 @@ end
 -- `gloom` (Shared/Stairs): fewer lights, and on a dark floor treasure rooms on top
 -- of the rest. They come after every throw of this floor's dice, so the other
 -- rooms are the ones the lit floor of this seed has.
-function FloorGenerator:Build(floor: number, seed: number, origin: Vector3, gloom: Stairs.Gloom?): any
+-- `bossOnly`: the way in and the boss's hall, nothing between (the Boss Rush)
+function FloorGenerator:Build(floor: number, seed: number, origin: Vector3, gloom: Stairs.Gloom?, bossOnly: boolean?): any
 	applyBiome(floor)
 	sliceEnd = os.clock() + SLICE
 	local rng = RNG.new(seed + floor * 104729)
 	-- floors grow with depth: quick early ones (3-6 rooms), sprawling deep ones
 	local minRooms, maxRooms = GameConfig.RoomRange(floor)
-	local roomCount = rng:Int(minRooms, maxRooms)
+	local roomCount = bossOnly and 1 or rng:Int(minRooms, maxRooms)
 
 	-- 1) lay out rooms on a grid using a random walk so they're always connected
 	local occupied = {}            -- ["x,y"] = roomId

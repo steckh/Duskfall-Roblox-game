@@ -1055,6 +1055,7 @@ function Weapons.classDropId(classId: string, rank: number, rng): string?
 	return nil
 end
 Weapons.RARITY_OF_RANK = RARITY_OF_RANK
+Weapons.RANK = RANK
 
 -- a relic for this class the player hasn't found yet (`owned` is the class
 -- armory), or nil when there is none left to find

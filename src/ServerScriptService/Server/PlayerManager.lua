@@ -17,6 +17,7 @@ local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local HeroLooks = require(ReplicatedStorage.Shared.HeroLooks)
 local Monetization = require(ReplicatedStorage.Shared.Monetization)
 local Daily = require(ReplicatedStorage.Shared.Daily)
+local Contests = require(ReplicatedStorage.Shared.Contests)
 local Hub = require(script.Parent.Hub)
 
 local PlayerManager = {}
@@ -84,6 +85,11 @@ local function buildProfilePayload(player: Player)
 				best = (type(best) == "table" and best.day == day) and best.floor or nil,
 				secondsLeft = Daily.secondsLeft(),
 			}
+		end)(),
+		contests = (function()
+			local week = Contests.week()
+			local book = type(profile.Contests) == "table" and profile.Contests.week == week and profile.Contests or {}
+			return { week = week, went = book.went == true, weekly = book.weekly, rush = book.rush, rushDone = book.rushDone == true }
 		end)(),
 		codex = (function()
 			local c = profile.Codex or {}

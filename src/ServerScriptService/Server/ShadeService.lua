@@ -131,7 +131,7 @@ function ShadeService:Place(members: { Player }, floorData: any, floor: number)
 	if floor < Shades.FIRST_FLOOR then return end
 	for _, p in members do
 		local rs = services.RunManager:GetRunState(p)
-		if not rs or rs.Daily or rs.ShadeMet then return end
+		if not rs or rs.Daily or rs.Contest or rs.ShadeMet then return end
 	end
 	local room = pickRoom(floorData)
 	if not room then return end

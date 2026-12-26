@@ -57,6 +57,8 @@ export type Biome = {
 	Custom: boolean?,
 	WallMaterial: Enum.Material?,
 	FloorMaterial: Enum.Material?,
+	-- a film of glowing water over every floor (Server/Water)
+	Water: boolean?,
 }
 
 local BIOMES: { Biome } = {
@@ -157,6 +159,35 @@ local BIOMES: { Biome } = {
 		Haze = Color3.fromRGB(100, 52, 36),
 		Tint = Color3.fromRGB(255, 240, 228),
 	},
+	{
+		-- past the Nightmare: the oldest part of the mine, given up to the water
+		Name = "The Drowned Works",
+		Wild = 0.4,
+		Water = true,
+		WallMaterial = Enum.Material.Slate, FloorMaterial = Enum.Material.Cobblestone,
+		StoneDark = Color3.fromRGB(30, 50, 54),
+		StoneMid = Color3.fromRGB(48, 76, 80),
+		StoneLight = Color3.fromRGB(80, 112, 112),
+		Floor = Color3.fromRGB(56, 80, 82),
+		Dirt = Color3.fromRGB(58, 60, 50),
+		Crystal = Color3.fromRGB(28, 148, 150),
+		CrystalCore = Color3.fromRGB(170, 255, 236),
+		CrystalLight = Color3.fromRGB(96, 226, 214),
+		Ambient = Color3.fromRGB(78, 100, 102),
+		FogColor = Color3.fromRGB(8, 24, 28),
+		FogStart = 45,
+		FogEnd = 235,
+		Haze = Color3.fromRGB(40, 86, 90),
+		Tint = Color3.fromRGB(232, 250, 246),
+	},
+}
+
+-- the glowing water of the Drowned Works; the picture is tools/fx/textures.js caustics
+Theme.Water = {
+	Texture = "rbxassetid://88842027694919",
+	Color = Color3.fromRGB(20, 92, 100),
+	Light = Color3.fromRGB(150, 255, 236),
+	Glow = Color3.fromRGB(70, 210, 220),
 }
 
 -- The stone textures are dark by themselves, so stone this deep a colour only
@@ -171,7 +202,7 @@ for _, b in BIOMES do
 	end
 end
 
-local FLOORS_PER_BIOME = 6 -- five biomes across the 30-floor descent
+local FLOORS_PER_BIOME = 6 -- five biomes across the 30-floor descent, one past it
 
 -- biome for a floor number (1-based). The list runs from the surface down, so
 -- the dungeon gets less explored with depth; past the last band it stays there.

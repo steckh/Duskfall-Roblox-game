@@ -20,6 +20,9 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local Rules = require(ReplicatedStorage.Shared.Hazards)
 local TUNE = Rules.TUNE
+local Enemies = require(ReplicatedStorage.Shared.Enemies)
+local Contests = require(ReplicatedStorage.Shared.Contests)
+local Water = require(script.Parent.Water)
 
 local Hazards = {}
 local services
@@ -908,6 +911,119 @@ KINDS.vents = {
 	end,
 }
 
+-- ===== the flood =====
+-- A bell, then the whole room fills to the knee and the rafts on its floor come
+-- up with it. Whoever stands in the water pays for it, heroes and those foes
+-- that never learned to breathe it (def.Swims). A jump keeps a hero dry too.
+
+local WOOD = Color3.fromRGB(104, 78, 52)
+
+-- one raft: planks on an anchored deck, so the whole of it moves as one
+local function raft(set, at: Vector3, turn: number): BasePart
+	local half = TUNE.flood.Half
+	local deck = part(set.folder, "Raft", Vector3.new(half * 2, 0.5, half * 2), CFrame.new(at + UP * 0.2) * CFrame.Angles(0, turn, 0), WOOD, Enum.Material.WoodPlanks)
+	deck.CanCollide = true
+	deck.CollisionGroup = "LowDecor"
+	local function on(name: string, size: Vector3, cf: CFrame, color: Color3, mat: Enum.Material)
+		local p = part(set.folder, name, size, deck.CFrame * cf, color, mat)
+		p.Anchored = false
+		p.Massless = true
+		local w = Instance.new("WeldConstraint")
+		w.Part0, w.Part1, w.Parent = deck, p, p
+	end
+	for s = -1, 1, 2 do
+		on("Beam", Vector3.new(half * 2 + 0.6, 0.3, 0.8), CFrame.new(0, 0.3, s * half * 0.72), WOOD:Lerp(Color3.new(), 0.35), Enum.Material.Wood)
+		-- the lines that hold the barrels under it
+		on("Rope", Vector3.new(0.35, 0.62, half * 2 + 0.1), CFrame.new(s * half * 0.6, 0.02, 0), Color3.fromRGB(186, 164, 120), Enum.Material.Fabric)
+	end
+	light(deck, Color3.fromRGB(120, 255, 226), 0.7, 13)
+	return deck
+end
+
+-- how high the water stands over the floor `t` seconds into a round
+local function level(t: number): number
+	local T = TUNE.flood
+	if t < T.Dry then return 0 end
+	t -= T.Dry
+	if t < T.Rise then return T.Deep * (t / T.Rise) end
+	t -= T.Rise
+	if t < T.High then return T.Deep end
+	return T.Deep * math.max(0, 1 - (t - T.High) / T.Fall)
+end
+
+local function showFlood(h, high: number)
+	if h.shown == high then return end
+	h.shown = high
+	h.sheet.CFrame = CFrame.new(h.base + UP * (high > 0 and high - 0.3 or -0.9))
+	for _, item in h.set.items do
+		-- (it lies on the floor until there is enough to carry it)
+		item.deck.CFrame = item.rest + UP * math.max(0, high - 0.25)
+	end
+end
+
+KINDS.flood = {
+	build = function(set, rng): boolean
+		local at = spots(set, rng, TUNE.flood)
+		if not at then return false end
+		for _, foot in at do
+			local deck = raft(set, foot, rng:Float(-0.5, 0.5))
+			table.insert(set.items, { at = foot, deck = deck, rest = deck.CFrame })
+		end
+		return true
+	end,
+	start = function(h)
+		h.base = h.room.center + UP * FOOT
+		h.sheet = Water.sheet(h.set.folder, "Flood", h.base - UP * 0.6, h.room.size - 1, true)
+		h.clock = TUNE.flood.Dry - TUNE.First
+		h.due = {}
+	end,
+	reset = function(h)
+		h.clock = 0
+		h.due = {}
+		h.rang = false
+		showFlood(h, 0)
+	end,
+	step = function(h, dt: number, stand: { Stand })
+		local T = TUNE.flood
+		h.clock += dt
+		if h.clock >= T.Dry + T.Rise + T.High + T.Fall then
+			h.clock, h.rang, h.due = 0, false, {}
+		end
+		if h.clock >= T.Dry and not h.rang then
+			h.rang = true
+			local at = {}
+			for _, item in h.set.items do table.insert(at, item.at) end
+			effect(h, { name = "FloodBell", cframe = CFrame.new(h.base), spots = at, radius = T.Half, time = T.Rise, size = h.room.size })
+		end
+		local high = level(h.clock)
+		showFlood(h, high)
+		if h.clock < T.Dry + T.Rise or high < T.Deep * 0.6 then return end
+		local top, now = h.base.Y + high, os.clock()
+		for _, s in stand do
+			local hum = Util.getHumanoid(s.player.Character)
+			local feet = s.root.Position.Y - s.root.Size.Y / 2 - (hum and hum.HipHeight or 2)
+			if feet > top - 0.55 or now < (h.due[s.player] or 0) or services.CombatService.Untouchable(s.player) then continue end
+			h.due[s.player] = now + T.Every
+			if Hazards:Hurt(s.player, T.Hero, "flood") then
+				services.RunManager:Chill(s.player, T.Chill, T.ChillTime)
+				effect(h, { name = "Splash", cframe = CFrame.new(s.root.Position.X, top, s.root.Position.Z), radius = 3 })
+			end
+		end
+		for _, foe in foes(h.runId, h.room.id) do
+			local def = Enemies[foe.model:GetAttribute("EnemyId") :: string]
+			if def and (def :: any).Swims or now < (h.due[foe.model] or 0) then continue end
+			if foe.root.Position.Y - foe.root.Size.Y / 2 > top - 0.55 then continue end
+			h.due[foe.model] = now + T.Every
+			hurtFoe(foe, T.Hero * TUNE.Foe, T.Hero * TUNE.Elite, nil, stand)
+		end
+	end,
+	-- the water goes, the rafts stay where they lay
+	tidy = function(h)
+		showFlood(h, 0)
+		h.sheet:Destroy()
+	end,
+}
+
 -- ===== the end, and the loop =====
 
 local function finish(h)
@@ -1000,7 +1116,12 @@ function Hazards:Assign(player: Player, floorData, floor: number)
 		if plain(room) then table.insert(fights, room) end
 	end
 	local rs = services.RunManager:GetRunState(player)
-	local everywhere = rs and rs.Pacts and rs.Pacts.Unquiet
+	-- the Tide Below is fought while its own hall floods
+	if floor % 5 == 0 and Enemies.bossForFloor(floor, rs and rs.Seed) == "Boss_Tide" then
+		build(floorData.rooms[floorData.exitRoomId], floorData, "flood", RNG.new((rs and rs.Seed or 0) + floor * 77))
+	end
+	local rule = rs and rs.Rule and Contests.ById[rs.Rule]
+	local everywhere = rs and rs.Pacts and rs.Pacts.Unquiet or rule and rule.Hazard ~= nil
 	if floor < TUNE.FromFloor and not everywhere then return end
 	table.sort(fights, function(a, b) return a.id < b.id end)
 	local seed = (rs and rs.Seed or floorData.origin and floorData.origin.X or 0) + floor * 6173 + 77003
@@ -1009,7 +1130,7 @@ function Hazards:Assign(player: Player, floorData, floor: number)
 		-- thrown for every room, so one with a goal doesn't shift the next one's
 		local hit, first = dice:Float(0, 1) < TUNE.Chance, dice:Float(0, 1)
 		if not (hit or everywhere) or room.goal or room.shade then continue end
-		local kinds = Rules.kindsFor(floor)
+		local kinds = rule and rule.Hazard and { rule.Hazard } or Rules.kindsFor(floor)
 		local rng = RNG.new(seed + room.id * 1301)
 		local n = #kinds
 		local from = math.min(n, 1 + math.floor(first * n))

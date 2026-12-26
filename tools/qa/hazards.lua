@@ -12,12 +12,15 @@ assert(workspace:GetAttribute("QAStore"), "set QAStore first")
 local SSS = game.ServerScriptService.Server
 local Shared = game.ReplicatedStorage.Shared
 local RM, DS, ES = require(SSS.RunManager), require(SSS.DataService), require(SSS.EnemyService)
+local RC = require(SSS.RoomController)
 local HZ, PR, RG = require(SSS.Hazards), require(SSS.PactRules), require(SSS.RoomGoals)
 local Combat, FG = require(SSS.CombatService), require(SSS.FloorGenerator)
 local Rules = require(Shared.Hazards)
 local TUNE = Rules.TUNE :: any
 local CS = game:GetService("CollectionService")
 local FLAT = Vector3.new(1, 0, 1)
+-- (its light would draw the hero off the raft, as it should)
+;(require(Shared.Enemies) :: any).LureFish.Behavior = nil
 
 local errors, seen = {}, {}
 game:GetService("LogService").MessageOut:Connect(function(msg, kind)
@@ -196,13 +199,23 @@ end
 local WARNS = {
 	ceiling = { "CeilingWarn", 8, 1.4 }, kegs = { "KegFuse", 11, 1.1 }, cart = { "CartBell", 8, 3.8 },
 	crystals = { "CrystalHum", 14.5, 1.3 }, ice = { "IceCrack", 8, 2 }, vents = { "Vents", 7, 2.2 },
+	flood = { "FloodBell", 0, 0 }, -- (nowhere on the floor is safe: up on a raft)
 }
-local FLOORS = { ceiling = 3, kegs = 4, cart = 8, crystals = 14, ice = 21, vents = 26 }
+local FLOORS = { ceiling = 3, kegs = 4, cart = 8, crystals = 14, ice = 21, vents = 26, flood = 31 }
 
 -- where to stand to be hit, and how it is set off
 local function bait(id: string, h): (Vector3, Vector3, () -> ())
 	local set = h.set
 	local item = set.items[1]
+	if id == "flood" then
+		-- well clear of every raft
+		for k = 0, 40 do
+			local at = h.room.center + Vector3.new(math.cos(k * 2.4), 0, math.sin(k * 2.4)) * k * 0.6 + Vector3.new(0, 1.5, 0)
+			local free = true
+			for _, it in set.items do if ((it.at - at) * FLAT).Magnitude < 9 then free = false end end
+			if free then return at, at + Vector3.new(3, 0, 0), function() end end
+		end
+	end
 	local function strike() Combat:ApplyDamageToEnemy(item.model, 1, { attacker = p }) end
 	if id == "ceiling" then
 		local at = h.room.center + Vector3.new(6, 1.5, 6)
@@ -230,6 +243,10 @@ local function moves(id: string, floor: number)
 	onDraw = function(d)
 		if d.name ~= warn then return end
 		for _, s in d.spots or { d.cframe.Position } do table.insert(marks, { at = s, lane = d.from and d.cframe, t = os.clock() }) end
+		if id == "flood" then
+			task.delay(0.8, function() tp(d.spots[1] + Vector3.new(0, 4, 0)) end)
+			return
+		end
 		task.delay(0.35, function() -- a person's reaction, more or less
 			for _ = 1, 200 do
 				local r = room.size / 2 - 14
@@ -249,7 +266,7 @@ local function moves(id: string, floor: number)
 		end)
 	end
 	setOff()
-	task.wait(id == "cart" and 13 or 9)
+	task.wait((id == "cart" or id == "flood") and 13 or 9)
 	onDraw = nil
 	check(count(warn, since) > 0, ("%s: warns (%d times)"):format(id, count(warn, since)))
 	check(#hits == 0, ("%s: misses a hero who steps away (%d hits)"):format(id, #hits))
@@ -278,7 +295,18 @@ local function stands(id: string, floor: number)
 	local st, room, h = begin(id, floor, 6200 + floor)
 	local at, foeAt, setOff = bait(id, h)
 	local whole, weak = nil, nil
-	for _, e in foesOf(room) do
+	local swimmer = nil
+	if id == "flood" then
+		-- what lives in the Works breathes water: two of the drier kind, and one that swims
+		for i, kind in { "Brute", "Brute", "DrownedMiner" } do
+			RC:AddToRoom(p, room.id, 1)
+			local e = ES:Spawn(kind, room.center + Vector3.new(i * 3, 3, 0), floor, RM:RunId(p), { noElite = true })
+			e:SetAttribute("RoomId", room.id)
+			if i == 1 then whole = e elseif i == 2 then weak = e else swimmer = e end
+		end
+		put(swimmer, foeAt + Vector3.new(4, 0, 0))
+	end
+	for _, e in whole and {} or foesOf(room) do
 		if e:GetAttribute("Elite") or e:GetAttribute("Buried") then continue end
 		if (require(game.ReplicatedStorage.Shared.Enemies) :: any)[e:GetAttribute("EnemyId")].Trick then continue end -- (a shell of ice, the ground over a digger: some shrug it off)
 		if not whole then whole = e elseif not weak then weak = e end
@@ -316,6 +344,7 @@ local function stands(id: string, floor: number)
 	untilTrue(12, function() return least < hum.MaxHealth * 0.99 end)
 	watch:Disconnect()
 	local lost = 1 - least / hum.MaxHealth
+	if swimmer then check(swimmer.Humanoid.Health == swimmer.Humanoid.MaxHealth, id .. ": a foe that swims loses nothing") end
 	check(lost > full, ("%s: %s loses %.0f%% (%.0f%% a hit wanted)"):format(id, tostring(whole:GetAttribute("EnemyId")), lost * 100, full * TUNE.Foe * 100))
 	if weak then check((st.Kills or 0) > kills and st.XP > xp, ("%s: a foe that dies of it counts (%d kills, %.0f XP)"):format(id, (st.Kills or 0) - kills, st.XP - xp)) end
 	local close = false
@@ -546,7 +575,7 @@ local function case(name: string, fn: () -> ())
 		stop()
 	end
 end
-for _, id in { "ceiling", "kegs", "cart", "crystals", "ice", "vents" } do
+for _, id in { "ceiling", "kegs", "cart", "crystals", "ice", "vents", "flood" } do
 	case(id, function() moves(id, FLOORS[id]) end)
 	case(id, function() stands(id, FLOORS[id]) end)
 end

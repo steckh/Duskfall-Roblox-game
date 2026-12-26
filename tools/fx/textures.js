@@ -334,6 +334,25 @@ const make = {
 			const v = clamp(0.2 + lit * 0.5 + lip * 0.35); return [clamp(v + shine), clamp(v + shine), clamp(v + shine), smooth(-0.012, 0.012, inn) * clamp(0.74 + lip * 0.3 + shine)]
 		})
 	},
+	// light on the floor of a pool: a net of bright lines that repeats at its edges
+	caustics() {
+		const N = 512
+		const net = (x, y, q, s) => { // distance to the nearest border between cells, q cells across, wrapping round
+			const X = x * q, Y = y * q, i = Math.floor(X), j = Math.floor(Y); let a = 9, b = 9
+			for (let m = -2; m <= 2; m++) for (let k = -2; k <= 2; k++) {
+				const u = ((i + k) % q + q) % q, w = ((j + m) % q + q) % q, d = Math.hypot(i + k + hash(u, w, s) - X, j + m + hash(u, w, s + 9) - Y)
+				if (d < a) { b = a; a = d } else if (d < b) b = d
+			}
+			return b - a
+		}
+		save("caustics", N, N, (x, y) => {
+			const u = x / N, v = y / N, P = 2 * Math.PI
+			const wx = u + 0.018 * Math.sin(P * (v * 2 + 0.1)) + 0.01 * Math.sin(P * (v * 5 + u)), wy = v + 0.018 * Math.sin(P * (u * 2 + 0.4)) + 0.01 * Math.sin(P * (u * 4 - v))
+			const a = net(wx, wy, 6, 301), b = net(wx + 0.3, wy + 0.2, 9, 321)
+			const line = Math.pow(1 - smooth(0, 0.3, a), 2.2) * 0.85 + Math.pow(1 - smooth(0, 0.34, b), 2.4) * 0.4
+			return [1, 1, 1, clamp(line)]
+		})
+	},
 	// light with no edge
 	glow() { disc("glow", 128, (dx, dy, r) => [1, 1, 1, clamp(Math.exp(-r * r * 5.5) * 0.75 + Math.exp(-r * r * 40) * 0.6) * smooth(1, 0.7, r)]) },
 	// a flying ember: drawn along its path
