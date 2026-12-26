@@ -117,7 +117,7 @@ local function lookCard(i: number, id: string, owned: { [string]: boolean }, wor
 	elseif it.Floor then
 		text = ("Reach floor %d"):format(it.Floor)
 	elseif it.Rank then
-		text = Mastery.RANKS[it.Rank].Name .. " with any weapon"
+		text = Mastery.RANKS[it.Rank].Name .. ": any weapon"
 	else
 		local passId = passes[id] or 0
 		text = "Coming soon"
