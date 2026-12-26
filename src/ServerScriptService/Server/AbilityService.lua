@@ -79,8 +79,9 @@ local function pathTools(ctx: any, player: Player, runState: any, ability: any, 
 		d.name, d.kind, d.cframe, d.color = "Path", kind, CFrame.new(at), color
 		combat.PlayNear(at, d)
 	end
-	ctx.pose = function(name: string)
-		combat.PlayNear(ctx.root.Position, { name = "Path", kind = "pose", pose = name, cframe = ctx.root.CFrame, userId = player.UserId })
+	-- (`dist`: how far behind it takes off, for a move that carries the body)
+	ctx.pose = function(name: string, dist: number?)
+		combat.PlayNear(ctx.root.Position, { name = "Path", kind = "pose", pose = name, dist = dist, cframe = ctx.root.CFrame, userId = player.UserId })
 	end
 	ctx.moveTo = function(spot: Vector3, dir: Vector3) ctx.root.CFrame = CFrame.lookAt(spot, spot + dir) end
 	ctx.canSee = function(enemy: Model): boolean
@@ -124,6 +125,7 @@ local function pathTools(ctx: any, player: Player, runState: any, ability: any, 
 		if hum and hum.Health > 0 then hum.Health = math.max(1, hum.Health - hum.MaxHealth * frac) end
 	end
 	ctx.lamps = services.Lamps
+	ctx.hunger = services.Hunger
 	ctx.refund = free
 	ctx.ready = ready
 end

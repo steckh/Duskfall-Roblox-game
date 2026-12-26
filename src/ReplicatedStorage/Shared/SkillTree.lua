@@ -53,6 +53,7 @@ local STARTING: { [string]: { [string]: number } } = {
 	Ranger      = { AttackSpeed = 40, AttackDamage = 40, Health = 20 },
 	Assassin    = { AttackDamage = 45, AttackSpeed = 40, Health = 15 },
 	Frostweaver = { MagicDamage = 35, Mana = 30, Health = 20, Armor = 15 },
+	Hollow      = { AttackDamage = 40, Health = 35, AttackSpeed = 25 },
 	Lamplighter = { Health = 30, AttackDamage = 25, MagicDamage = 25, Armor = 10, Mana = 10 },
 	Berserker   = { AttackDamage = 50, Health = 35, Armor = 15 },
 	Gunslinger  = { AttackSpeed = 40, AttackDamage = 40, Health = 20 },

@@ -5,6 +5,11 @@
 --   "combo Shatter"   that combined ability's effect 9 studs ahead
 --   "signal look"     a word ahead of the hero, or a gesture ("signal wave")
 --   "foe Skeleton 3"  so many of them standing ahead
+--   "weapon FirstWolf" that weapon in hand
+--   "path Hollow/Beast" the next run is on that path
+--   "look F:Crimson"  the hero's body and colour
+--   "cast 2"          the first, second or third skill, ready at once
+--   "beast"           the Hollow full, and let out ("beast full": only full)
 --   "home"            back to the castle
 assert(workspace:GetAttribute("QAStore"), "set QAStore first")
 local SSS = game.ServerScriptService.Server
@@ -46,6 +51,29 @@ function DO.run(class: string, floor: string?)
 	ff.Parent = p.Character
 end
 function DO.combo(id: string) Net:Get(Net.Names.PlayEffect):FireClient(p, { name = "Combo", id = id, cframe = CFrame.new(ahead(9) + Vector3.new(0, 2.5, 0)) }) end
+function DO.weapon(id: string) RM:EquipWeapon(p, id) end
+function DO.path(id: string) 
+	local w = id:split("/")
+	prof.Soul.Paths[w[1]] = { Active = w[2], Steps = { [w[2]] = 3 } }
+end
+function DO.look(text: string)
+	local rs = RM:GetRunState(p)
+	prof.HeroLook = prof.HeroLook or {}
+	local w = text:split(":")
+	if rs then prof.HeroLook[rs.ClassId] = { Body = w[1], Dye = w[2] } end;
+	(p.Character :: any):SetAttribute("HeroLook", text)
+end
+function DO.cast(slot: string?)
+	local AS = require(SSS.AbilityService)
+	AS:Clear(p)
+	RM:GetRunState(p).Mana = 1000
+	AS:HandleRequest(p, root().CFrame.LookVector, tonumber(slot or 1))
+end
+function DO.beast(only: string?)
+	RM:GetRunState(p).Hunger = 100
+	p:SetAttribute("Hunger", 100)
+	if not only then DO.cast("1") end
+end
 function DO.signal(id: string) Net:Get(Net.Names.Signal):FireClient(p, { id = id, at = ahead(12), by = p.UserId, name = p.DisplayName }) end
 function DO.foe(id: string, n: string?)
 	for _, e in CS:GetTagged("Enemy") do e:Destroy() end

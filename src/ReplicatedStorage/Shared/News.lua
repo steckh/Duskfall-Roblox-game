@@ -14,6 +14,15 @@ local News = {}
 
 News.List = {
 	{
+		Number = 5, Date = "January 2027", Title = "Bonds", Released = false,
+		Lines = {
+			"Boons that only work with friends: share healing, strike together, stand back to back.",
+			"Two heroes' skills can combine. Fire on ice, steel in a storm: nine of them to find.",
+			"Point things out with signals, wave, cheer or bow, and earn titles with the friends you fight beside.",
+			"An eleventh hero, the Hollow: feed what is inside them, then let it out.",
+		},
+	},
+	{
 		Number = 4, Date = "January 2027", Title = "The Dark Stair", Released = false,
 		Lines = {
 			"From floor 3, some floors have a second stair. The dark one is harder, with better gear and one more treasure room.",

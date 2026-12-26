@@ -13,7 +13,8 @@
 -- only paths use: HealPower (healing and wards), SummonPower (allies' damage),
 -- RaiseChance (a kill raises a skeleton), BleedChance, PoisonChance, Regen (health a second),
 -- and the Lamplighter's (Server/Lamps): LampMend (health a second in the light), LampBurn (damage
--- a second to foes in it, in shares of the hero's power), DarkBonus (more damage out of the light).
+-- a second to foes in it, in shares of the hero's power), DarkBonus (more damage out of the light),
+-- and the Hollow's (Server/Hunger): HungerKill, HungerGuard, HungerKept, HungerSplit.
 
 export type Path = {
 	Id: string, Name: string, Role: string, Color: Color3, Icon: string,
@@ -185,6 +186,20 @@ local LIST: { [string]: { Path } } = {
 			Calling = "Used to the Dark", Text = "+15% damage while you stand outside all lamplight.",
 			Apply = function(m) add(m, "DarkBonus", 0.15) end,
 			Skill = "SnuffOut", Mastery = "LightsOut" },
+	},
+	Hollow = {
+		{ Id = "Beast", Name = "Beast", Role = "Stays changed", Color = rgb(226, 74, 84), Icon = "claw",
+			Calling = "Not Yet", Text = "Each kill while you are changed keeps it out 1s longer, up to 6s more.",
+			Apply = function(m) add(m, "HungerKill", 1) end,
+			Skill = "Maul", Mastery = "OffTheChain" },
+		{ Id = "Jailer", Name = "Warden", Role = "Keeps it on a leash", Color = rgb(130, 150, 214), Icon = "shield",
+			Calling = "Short Leash", Text = "You take 12% less damage while changed, and a third of your hunger is left when you change back.",
+			Apply = function(m) add(m, "HungerGuard", 0.12); add(m, "HungerKept", 0.33) end,
+			Skill = "Leash", Mastery = "BlackGround" },
+		{ Id = "Swarm", Name = "Swarm", Role = "Comes apart", Color = rgb(156, 104, 240), Icon = "twin",
+			Calling = "Loose Ends", Text = "Two small shadows tear loose when you change, and 12% of your kills free another. They fight for you for 8s.",
+			Apply = function(m) add(m, "HungerSplit", 0.12) end,
+			Skill = "Scatter", Mastery = "ManyMouths" },
 	},
 }
 

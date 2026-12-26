@@ -99,6 +99,20 @@ local STYLES: { [string]: Style } = {
 		stance = with(STAND, { rs = { 14, -14, 0 }, re = { 84, 0, 0 }, rw = { -34, 0, 0 },
 			ls = { 36, 8, 0 }, le = { 76, 0, 0 }, lw = { -40, 0, 0 }, waist = { 8, -16, 0 }, neck = { -4, 15, 0 }, dip = 0.14 }),
 	},
+	-- claws over both fists, elbows out, leaning at the foe
+	claw = {
+		part = "Grip", at = v3(0, 0, 0.27), flat = true, combo = { "rakeR", "rakeL", "rend" },
+		carry = { rs = { 6, -12, 0 }, re = { 24, 0, 0 }, ls = { 6, 12, 0 }, le = { 24, 0, 0 } },
+		stance = with(STAND, { rs = { 14, -26, 0 }, re = { 78, 0, 0 }, ls = { 34, 18, 0 }, le = { 66, 0, 0 },
+			waist = { 14, -12, 0 }, neck = { -10, 11, 0 }, dip = 0.2 }),
+	},
+	-- the same, let out: bent low with the arms hanging wide (Client/BeastForm)
+	beast = {
+		part = "Grip", at = v3(0, 0, 0.27), flat = true, combo = { "rakeR", "rakeL", "rend" },
+		stance = { rs = { 18, -40, 0 }, re = { 46, 0, 0 }, ls = { 26, 36, 0 }, le = { 42, 0, 0 },
+			lh = { 34, 8, 0 }, lk = { -54, 0, 0 }, rh = { 8, -8, 0 }, rk = { -42, 0, 0 },
+			waist = { 36, -8, 0 }, neck = { -34, 8, 0 }, dip = 0.44 },
+	},
 	-- both hands on the haft, held across the chest
 	axe = {
 		at = v3(0, -0.1, 0), tilt = 0, combo = { "hewDown", "hewR", "hewL" },
@@ -237,6 +251,28 @@ local lampOver: { Key } = {
 		ls = { -30, 20, 0 }, le = { 40, 0, 0 }, waist = { 26, 12, 0 }, neck = { -12, -6, 0 }, dip = 0.46 }) },
 	{ t = 0.74, p = with(STEP_L, { rs = { 46, 14, 0 }, re = { 12, 0, 0 }, rw = { -66, -20, 0 },
 		ls = { -30, 20, 0 }, le = { 44, 0, 0 }, waist = { 30, 14, 0 }, neck = { -14, -6, 0 }, dip = 0.46 }) },
+	{ t = 1, p = REST },
+}
+
+-- claws: down across the body with each hand, then both torn apart
+local rakeR: { Key } = {
+	{ t = 0, p = REST },
+	{ t = 0.18, p = with(STAND, { rs = { 134, -62, 0 }, re = { 74, 0, 0 },
+		ls = { 44, 10, 0 }, le = { 84, 0, 0 }, waist = { -2, -36, 0 }, neck = { 0, 30, 0 }, dip = 0.1 }) },
+	{ t = 0.42, snap = true, p = with(STEP_R, { rs = { 62, 34, 0 }, re = { 12, 0, 0 },
+		ls = { 4, 30, 0 }, le = { 88, 0, 0 }, waist = { 24, 30, 0 }, neck = { -14, -22, 0 }, turn = 12, dip = 0.42 }) },
+	{ t = 0.62, p = with(STEP_R, { rs = { 38, 48, 0 }, re = { 26, 0, 0 },
+		ls = { 0, 30, 0 }, le = { 88, 0, 0 }, waist = { 26, 38, 0 }, neck = { -14, -28, 0 }, turn = 14, dip = 0.42 }) },
+	{ t = 1, p = REST },
+}
+local rend: { Key } = {
+	{ t = 0, p = REST },
+	{ t = 0.22, p = with(STAND, { rs = { 84, 40, 0 }, re = { 96, 0, 0 }, ls = { 90, -40, 0 }, le = { 96, 0, 0 },
+		waist = { 20, 0, 0 }, neck = { -12, 0, 0 }, dip = 0.34 }) },
+	{ t = 0.46, snap = true, p = with(STEP_L, { rs = { 84, -72, 0 }, re = { 12, 0, 0 }, ls = { 84, 72, 0 }, le = { 12, 0, 0 },
+		waist = { -6, 0, 0 }, neck = { -4, 0, 0 }, dip = 0.3 }) },
+	{ t = 0.68, p = with(STEP_L, { rs = { 66, -86, 0 }, re = { 20, 0, 0 }, ls = { 66, 86, 0 }, le = { 20, 0, 0 },
+		waist = { -10, 0, 0 }, neck = { -2, 0, 0 }, dip = 0.3 }) },
 	{ t = 1, p = REST },
 }
 
@@ -392,6 +428,7 @@ HeroMoves.SWINGS = {
 	stabR = stabR, stabL = mirror(stabR), cross = cross,
 	hewR = hewR, hewL = hewL, hewDown = hewDown,
 	lampR = lampR, lampL = lampL, lampOver = lampOver,
+	rakeR = rakeR, rakeL = mirror(rakeR), rend = rend,
 	thrust = thrustAt(0), thrustHigh = thrustAt(22),
 	staffBolt = staffBolt, staffSweep = staffSweep, flick = flick, flickBack = flickBack, raise = raise,
 	loose = loose, bolt = boltShot, shot = shot,
@@ -412,7 +449,11 @@ HeroMoves.ARCS = {
 	lampR = { from = -125, to = 125, tilt = 5, at = 0.22, span = 0.36 },
 	lampL = { from = 125, to = -125, tilt = -5, at = 0.22, span = 0.36 },
 	lampOver = { from = -90, to = 90, tilt = 74, at = 0.3, span = 0.28 },
-} :: { [string]: { from: number, to: number, tilt: number, at: number, span: number } }
+	-- (`lines`: one for each blade of a claw)
+	rakeR = { from = -78, to = 78, tilt = 38, at = 0.2, span = 0.22, lines = 3 },
+	rakeL = { from = 78, to = -78, tilt = -38, at = 0.2, span = 0.22, lines = 3 },
+	rend = { from = -88, to = 88, tilt = 4, at = 0.24, span = 0.2, lines = 3 },
+} :: { [string]: { from: number, to: number, tilt: number, at: number, span: number, lines: number? } }
 
 -- ===== ability moves =======================================================
 -- Keyframes like the attacks, plus `spin` (turns of the whole body over [from,
@@ -504,6 +545,41 @@ HeroMoves.ABILITIES = {
 				waist = { 32, 0, 0 }, neck = { -4, 0, 0 }, dip = 0.86, grip = 1 }) },
 			{ t = 1.0, p = {} },
 		},
+	},
+	-- a spring off the back foot, both claws out in front, then torn down
+	Pounce = {
+		time = 0.46, leap = { lift = 1.6, land = 0.38 },
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.16, p = { rs = { 128, -34, 0 }, re = { 48, 0, 0 }, ls = { 128, 34, 0 }, le = { 48, 0, 0 },
+				lh = { 44, 0, 0 }, lk = { -80, 0, 0 }, rh = { -30, 0, 0 }, rk = { -26, 0, 0 }, waist = { 16, 0, 0 }, neck = { -20, 0, 0 }, dip = 0.1 } },
+			{ t = 0.44, snap = true, p = with(LOW, { rs = { 56, 22, 0 }, re = { 8, 0, 0 }, ls = { 56, -22, 0 }, le = { 8, 0, 0 },
+				waist = { 38, 0, 0 }, neck = { -28, 0, 0 }, dip = 0.66 }) },
+			{ t = 0.7, p = with(LOW, { rs = { 34, 30, 0 }, re = { 18, 0, 0 }, ls = { 34, -30, 0 }, le = { 18, 0, 0 },
+				waist = { 38, 0, 0 }, neck = { -28, 0, 0 }, dip = 0.66 }) },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- it comes out: folded up small, then thrown open to roar
+	Change = {
+		time = 0.85,
+		keys = {
+			{ t = 0.0, p = {} },
+			{ t = 0.24, p = with(LOW, { rs = { 78, 44, 0 }, re = { 120, 0, 0 }, ls = { 78, -44, 0 }, le = { 120, 0, 0 },
+				waist = { 52, 0, 0 }, neck = { 30, 0, 0 }, dip = 1 }) },
+			{ t = 0.44, snap = true, p = with(STAND, { rs = { 30, -84, 0 }, re = { 40, 0, 0 }, ls = { 30, 84, 0 }, le = { 40, 0, 0 },
+				lh = { 22, 14, 0 }, lk = { -30, 0, 0 }, rh = { 10, -14, 0 }, rk = { -30, 0, 0 }, waist = { -20, 0, 0 }, neck = { -34, 0, 0 }, dip = 0.24 }) },
+			{ t = 0.78, p = with(STAND, { rs = { 34, -80, 0 }, re = { 46, 0, 0 }, ls = { 34, 80, 0 }, le = { 46, 0, 0 },
+				lh = { 22, 14, 0 }, lk = { -30, 0, 0 }, rh = { 10, -14, 0 }, rk = { -30, 0, 0 }, waist = { -16, 0, 0 }, neck = { -30, 0, 0 }, dip = 0.26 }) },
+			{ t = 1.0, p = {} },
+		},
+	},
+	-- one claw after the other, as fast as they go
+	Maul = {
+		time = 0.95,
+		keys = repeatKeys(3, 0.04, 0.9,
+			with(STEP_R, { rs = { 60, 32, 0 }, re = { 10, 0, 0 }, ls = { 130, 50, 0 }, le = { 72, 0, 0 }, waist = { 26, 28, 0 }, neck = { -16, -20, 0 }, dip = 0.46 }),
+			with(STEP_L, { ls = { 60, -32, 0 }, le = { 10, 0, 0 }, rs = { 130, -50, 0 }, re = { 72, 0, 0 }, waist = { 26, -28, 0 }, neck = { -16, 20, 0 }, dip = 0.46 })),
 	},
 	-- the light held up to look about, then a lamp stood on the ground with the free hand
 	PlantLamp = {

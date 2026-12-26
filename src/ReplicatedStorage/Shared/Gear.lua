@@ -436,6 +436,7 @@ Gear.OUTFITS = {
 	Gunslinger = { Chest = "Leather", Gloves = "Leather", Boots = "Leather" },
 	Reaper = { Helm = "Cloth", Chest = "Cloth", Boots = "Cloth" },
 	Tempest = { Chest = "Cloth", Boots = "Cloth" },
+	Hollow = { Chest = "Leather", Boots = "Leather" },
 	Lamplighter = { Chest = "Cloth", Gloves = "Leather", Boots = "Leather" },
 }
 

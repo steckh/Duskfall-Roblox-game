@@ -164,6 +164,7 @@ nearest your aim.
 | Ranger | Dash | a low lunge that cuts everything along its path |
 | Assassin | Shadowstep | vanish into smoke and reappear behind the nearest enemy, stabbing for a sure crit that bleeds |
 | Lamplighter | Waylight | stands a lamp at their feet for 12s: heroes in its light deal 12% more and take 10% less, foes in it are slower and hit 12% weaker |
+| Hollow | Let It Out | a lunge and a rake; when their hunger is full it changes them into a monster for 8s instead, and then it is a leaping pounce |
 | Frostweaver | Frost Nova | a slam that bursts rings of ice spikes: enemies freeze for 0.7s and slow 60% |
 | Berserker | Skullsplitter Leap | leap in and crash down, smashing everything nearby; each enemy hit heals 4% (up to 20%) |
 | Gunslinger | Fan the Hammer | six quick shots fanned across 60°, each passing through one enemy |
@@ -192,6 +193,10 @@ generated hands are flat: `HeroBody` shows the fist when something is in it.
 `tools/shape_hood.lua` made the cloth hood worn in the Helm slot: it lays the
 crown and back of the original mesh against the skull, so it doesn't stand out
 behind the head.
+
+`tools/unstick_hero.lua` mends a flaw in the generated rigs: bits of a coat or a
+robe that hang near a hand were tied to the arm's bones, and stretched across the
+body when the arms moved. `look` lists them, `mend` gives them back.
 
 `tools/shrink_hero.lua` brings a body's shine and metal maps down to 512 or
 256 px (the generator makes them up to 4096) and takes off metal maps that are
@@ -243,8 +248,9 @@ sheet of every set with its pieces and bonus, plus your Legendaries.
 
 **Weapon auras and the bag.** Every Epic and Legendary weapon carries an aura
 with its own passive (`Shared/Weapons` for the data, `Server/WeaponAuras` for
-the rules, `Shared/WeaponAuraFX` for the look). The 110 weapons of
-`Shared/Arsenal` (the Lamplighter's ten lanterns are written in `Shared/Lanterns`) each have an aura of their own at every rarity, worth about 5%
+the rules, `Shared/WeaponAuraFX` for the look). The 120 weapons of
+`Shared/Arsenal` (the Lamplighter's ten lanterns and the Hollow's ten claws are
+written in `Shared/Lanterns` and `Shared/Claws`) each have an aura of their own at every rarity, worth about 5%
 (Common), 8, 12, 17 or 28% (Legendary) of the hero's damage a second, or as much
 in defence; what those do is in `Server/AuraKinds`. **V** (D-pad down, or the bag
 button) opens the weapon bag during a run to swap between weapons found in it.
@@ -301,8 +307,8 @@ to that hero's **Armory** (click the weapon line on the hero card in the Hub),
 where you choose which weapon the hero starts runs with. `Shared/Arsenal` holds
 100 of them, 8 or 9 a family, as one table of numbers, colours and aura texts;
 their looks are in `Shared/ArsenalLooks`. The Lamplighter's lanterns are written
-the same way in `Shared/Lanterns` and `Shared/LanternLooks`. None of them is sold,
-and the 17 Legendary ones only drop as relics.
+the same way in `Shared/Lanterns` and `Shared/LanternLooks`, the Hollow's claws in
+`Shared/Claws` and `Shared/ClawLooks`. None of them is sold, and the 19 Legendary ones only drop as relics.
 
 **Evolutions.** Hold a weapon of a family and gather **3 boons of its set**
 and it evolves on the spot into a named Legendary relic: a melee Sword with
@@ -446,8 +452,8 @@ checks looks, shards, paths, saved runs, prestige and lairs (use a fresh
 `QAStore` name each time). `elites.lua` checks that one seed gives everyone the
 same foes and elites. `bounties.lua` checks how bounties are picked, counted,
 paid and saved, and the change of day. `lamplighter.lua` checks the Lamplighter: lamps,
-paths, lanterns and shade. `camps.lua` checks sleeping, monster raids,
-camp records and raids on camps. `arsenal.lua` checks the 110 weapons of
+paths, lanterns and shade; `hollow.lua` does the same for the Hollow. `camps.lua` checks sleeping, monster raids,
+camp records and raids on camps. `arsenal.lua` checks the 120 weapons of
 `Shared/Arsenal`: numbers, models, what each aura is worth and that each hits and
 kills; `arsenal_wall.lua` puts them all up on a wall to look at. `ui_tour.lua` with `ui_server.lua` and `ui_audit.lua` opens
 every menu and lists text that is cut or buttons that are too small.
@@ -653,6 +659,9 @@ one is walked at a time.
 | Lamplighter | **Beacon** | Healing and wards are 20% stronger, and wounded heroes slowly mend in your lamps' light, up to 10% health a floor. | Lampguard | Great Beacon |
 | Lamplighter | **Wildfire** | 8% chance to burn foes on hit, and foes in your lamps' light burn. | Oil and Spark | Every Flame at Once |
 | Lamplighter | **Snuffer** | +15% damage while you stand outside all lamplight. | Snuff Out | Lights Out |
+| Hollow | **Beast** | Each kill while you are changed keeps it out 1s longer, up to 6s more. | Maul | Off the Chain |
+| Hollow | **Warden** | 12% less damage taken while changed, and a third of your hunger is left when you change back. | Leash | Black Ground |
+| Hollow | **Swarm** | Two small shadows tear loose when you change, and 12% of your kills free another. They fight for 8s. | Scatter | Many Mouths |
 | Frostweaver | **Cryomancer** | +10% ability damage and a 10% chance to chill foes on hit. | Ice Lance | Blizzard |
 | Frostweaver | **Glacier Warden** | +10% health and +5 armor. | Ice Armor | Avalanche |
 | Frostweaver | **Wintercaller** | Your allies hit 25% harder. | Frost Wisps | Heart of Winter |
@@ -687,7 +696,7 @@ profile's Duelist weapons, points and prestige to the Warrior. A new player
 picks one on a full-screen hero select right after the intro; after that, the
 Hub's hero list switches heroes at any time, and the choice is saved. In the
 castle the hero carries the selected class's weapon. Assassin and Frostweaver
-unlock with Echoes or questlines, the Lamplighter with 1000 Echoes; Gunslinger, Reaper and Tempest are Game Pass
+unlock with Echoes or questlines, the Lamplighter with 1000 Echoes, the Hollow with 1500; Gunslinger, Reaper and Tempest are Game Pass
 heroes (fill in their pass IDs in `Shared/Monetization.lua`).
 
 **The Lamplighter** fights over ground. Their lantern hangs from its handle on a
@@ -726,11 +735,19 @@ bus, and every client⇄server message is mapped through `Net`.
 
 ### Project layout
 
+**The Hollow** has two sets of moves. Hits and kills fill their hunger (a bar under
+health); when it is full, Let It Out changes them for 8 seconds: a fifth larger,
+35% more damage, 20% less taken, faster, and claws half as long again. Beast stays
+changed longer, Warden is safer and never quite empty, Swarm sheds shadows that
+fight. They wield claws, one on each hand. Code: `Server/Hunger` (numbers in
+`Hunger.TUNE`) and `Client/BeastForm` (what they turn into, laid over their own body).
+
 ```
 src/
   ReplicatedStorage/Shared/      -- shared data + helpers (ModuleScripts)
     GameConfig, RNG, Signal, Net, Util,
     Weapons, Arsenal, ArsenalLooks, Lanterns, LanternLooks,
+    Claws, ClawLooks,
     Classes, Abilities, Enemies,
     Upgrades, Quests, Bounties, Shades, Stairs, Hazards, MetaShop,
     SoulTree, Paths, PathAbilities, HeroLooks
@@ -753,6 +770,7 @@ src/
     AbilityService, UpgradeService, QuestService, BountyService, MetaService
     SoulService, PathService     -- the Soul Tree, and what paths add to a fight
     Lamps                        -- the Lamplighter's lamps and who stands in their light
+    Hunger                       -- the Hollow's hunger, and what it lets out
     WeaponAuras, AuraKinds       -- what a weapon's aura does
     Hub, LightingController
 

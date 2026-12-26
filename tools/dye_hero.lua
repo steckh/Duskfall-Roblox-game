@@ -14,7 +14,7 @@ local function near(x: number, lo: number, hi: number, soft: number): number
 end
 
 -- how much a pixel is cloth: hue 0-360, saturation and value 0-1
-local RULES: { [string]: (number, number, number, string) -> number } = {}
+local RULES: { [string]: (number, number, number, string, number?, number?) -> number } = {}
 local function hue(lo: number, hi: number, sat: number)
 	return function(h: number, s: number, v: number)
 		return near(h, lo, hi, 14) * near(s, sat, 1, 0.08) * near(v, 0.05, 1, 0.03)
@@ -41,6 +41,39 @@ end
 local made: { [any]: { { part: any, image: any } } } = {}
 
 local dye = {}
+
+-- where on a part's texture the triangles lie whose middle passes `test` (given
+-- in the part's own space, -0.5 to 0.5 along each side): a scarf and a coat can
+-- be the same grey. Returns a function of the pixel, for a rule of your own:
+--   local scarf = dye.region(body.UpperTorso, function(p) return p.Y > 0.3 end)
+function dye.region(part: any, test: (Vector3) -> boolean): (number, number) -> boolean
+	local N = 256
+	local map = buffer.create(N * N)
+	local mesh = AssetService:CreateEditableMeshAsync(part.MeshContent)
+	local lo, hi = Vector3.one * math.huge, Vector3.one * -math.huge
+	for _, v in mesh:GetVertices() do
+		local at = mesh:GetPosition(v)
+		lo, hi = lo:Min(at), hi:Max(at)
+	end
+	local mid, size = (lo + hi) / 2, hi - lo
+	for n, f in mesh:GetFaces() do
+		local v, uv = mesh:GetFaceVertices(f), mesh:GetFaceUVs(f)
+		local at = ((mesh:GetPosition(v[1]) + mesh:GetPosition(v[2]) + mesh:GetPosition(v[3])) / 3 - mid) / size
+		if not test(at) then continue end
+		local a, b, c = mesh:GetUV(uv[1]), mesh:GetUV(uv[2]), mesh:GetUV(uv[3])
+		if not a or not b or not c then continue end
+		local steps = math.clamp(math.ceil(math.max((b - a).Magnitude, (c - a).Magnitude, (c - b).Magnitude) * N * 2), 1, 200)
+		for i = 0, steps do
+			for j = 0, steps - i do
+				local p = a + (b - a) * (i / steps) + (c - a) * (j / steps)
+				buffer.writeu8(map, math.clamp(math.floor(p.Y * N), 0, N - 1) * N + math.clamp(math.floor(p.X * N), 0, N - 1), 1)
+			end
+		end
+		if n % 2000 == 0 then task.wait() end
+	end
+	mesh:Destroy()
+	return function(x, y) return buffer.readu8(map, math.min(N - 1, math.floor(y * N)) * N + math.min(N - 1, math.floor(x * N))) == 1 end
+end
 
 function dye.preview(model: any, rule: any, big: number?): string
 	local pick = type(rule) == "function" and rule or RULES[rule]
@@ -69,7 +102,7 @@ function dye.preview(model: any, rule: any, big: number?): string
 			if d > 0 then
 				h = (hi == r and ((g - b) / d) % 6 or (hi == g and (b - r) / d + 2 or (r - g) / d + 4)) * 60
 			end
-			local w = pick(h, hi > 0 and d / hi or 0, hi, p.Name)
+			local w = pick(h, hi > 0 and d / hi or 0, hi, p.Name, (i % px + 0.5) / px, (i // px + 0.5) / px)
 			if w > 0 then
 				buffer.writeu8(mask, i, w * 255)
 				cover += w

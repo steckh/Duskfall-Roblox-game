@@ -274,6 +274,55 @@ local Abilities: { [string]: Ability } = {
 			end)
 		end,
 	},
+	-- ===== Hollow =====
+	-- how the hunger fills, and what letting it out is worth: Server/Hunger
+	LetItOut = {
+		Id = "LetItOut", Name = "Let It Out", Cooldown = 4.5, ManaCost = 20,
+		Description = "Lunge where you aim and rake what is there. Every blow feeds your hunger. Once it is full, this lets it out: for 8s you are the monster, stronger, faster and harder to hurt, and you pounce.",
+		Execute = function(ctx)
+			local root = ctx.root
+			-- full: out it comes, and the next press is a pounce
+			if ctx.hunger:Full(ctx.player) and not ctx.hunger:Changed(ctx.player) then
+				ctx.pose("Change")
+				ctx.hunger:Change(ctx.player)
+				for _, enemy in ctx.enemiesNear(root.Position, 13) do
+					ctx.damage(enemy, power(ctx) * 1.5, root.Position, { knockback = 34 })
+					ctx.stun(enemy, 0.8)
+				end
+				ctx.refund()
+				return
+			end
+			local dir = ctx.aim()
+			local awake = ctx.rank >= 3
+			local from = root.Position
+			if ctx.hunger:Changed(ctx.player) then
+				local target = landingSpot(ctx, dir, 6, 26, 18)
+				ctx.playEffect("Leap", CFrame.lookAt(target, target + dir), { from = from, to = target })
+				root.CFrame = CFrame.lookAt(target, target + dir)
+				task.delay(0.42, function()
+					if not root.Parent then return end
+					for _, enemy in ctx.enemiesNear(root.Position, 12) do
+						ctx.damage(enemy, power(ctx) * 2, root.Position, { knockback = 20 })
+						ctx.bleed(enemy, power(ctx) * 0.8, 3)
+						if awake then ctx.stun(enemy, 0.7) end
+					end
+				end)
+				return
+			end
+			-- as far as the first foe in the way, and through nothing
+			local reach = landingSpot(ctx, dir, 5, 17, 12)
+			local to = ctx.reach(from, dir, math.max(3, (reach - from).Magnitude - 3))
+			ctx.pose("Pounce", (to - from).Magnitude)
+			ctx.moveTo(to, dir)
+			ctx.after(0.16, function()
+				ctx.fx("slash", root.Position + dir * 5, { rake = true })
+				for _, enemy in inCone(ctx, root.Position, dir, 12, 60) do
+					ctx.damage(enemy, power(ctx) * 1.7, root.Position, { knockback = 14 })
+					ctx.bleed(enemy, power(ctx) * 0.6, 3)
+				end
+			end)
+		end,
+	},
 	-- ===== Berserker =====
 	Leap = {
 		Id = "Leap", Name = "Skullsplitter Leap", Cooldown = 7, ManaCost = 30,

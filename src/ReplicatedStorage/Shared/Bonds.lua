@@ -63,10 +63,11 @@ for element, ids in {
 	frost = { "FrostNova", "IceLance", "Blizzard", "IceArmor", "Avalanche", "IceGolem" },
 	storm = { "Thunderstorm", "BallLightning", "EyeOfTheStorm", "StaticField", "Thunderfall" },
 	steel = { "Whirlwind", "Dash", "Shadowstep", "ThousandCuts", "SwordRain", "Execution", "Carnage", "Riposte", "PerfectLunge", "BladeDance",
-		"GrimCleave", "DeathMark", "HeartPiercer", "ArrowStorm", "DeadMansHand", "HighNoon", "WraithForm", "PhantomBlades" },
-	force = { "Leap", "ShieldCharge", "Bulwark", "WarCry", "Fissure", "Worldbreaker", "GaleBurst", "Cyclone", "Singularity", "WildHunt" },
+		"GrimCleave", "DeathMark", "HeartPiercer", "ArrowStorm", "DeadMansHand", "HighNoon", "WraithForm", "PhantomBlades", "LetItOut", "Maul" },
+	force = { "Leap", "ShieldCharge", "Bulwark", "WarCry", "Fissure", "Worldbreaker", "GaleBurst", "Cyclone", "Singularity", "WildHunt", "OffTheChain" },
 	poison = { "PoisonFlask", "ToxicBloom" },
-	dark = { "SoulHarvest", "SoulDrain", "Doom", "Hex", "Nightfall", "SnuffOut", "LightsOut", "BoneColossus" },
+	dark = { "SoulHarvest", "SoulDrain", "Doom", "Hex", "Nightfall", "SnuffOut", "LightsOut", "BoneColossus",
+		"Leash", "BlackGround", "Scatter", "ManyMouths" },
 	light = { "Waylight", "HolyLight", "Consecration", "Sanctuary", "GreatBeacon", "Lampguard" },
 } :: { [string]: { string } } do
 	for _, id in ids do Bonds.ELEMENT[id] = element end

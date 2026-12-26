@@ -1414,7 +1414,7 @@ local NOT_SAVED = {
 	Player = true, ArenaOrigin = true, Floor_ = true, DerivedStats = true, SafeCFrame = true,
 	FloorToken = true, DownToken = true, Downed = true, Buying = true, AwaitingDawn = true,
 	AwaitingRest = true, Alive = true, Group = true, WipeTold = true, PanelOffer = true,
-	Travelling = true, Ward = true, Counter = true, FloorHeld = true,
+	Travelling = true, BeastUntil = true, Ward = true, Counter = true, FloorHeld = true,
 }
 -- a copy that a DataStore can hold: numbers, strings, booleans and tables of them
 local function storable(v, depth: number): any

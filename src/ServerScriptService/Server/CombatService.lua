@@ -371,6 +371,7 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	end
 	if sig then CombatService:_signature(enemy, opts.attacker, sig, sigProc, hitBefore, hum.Health <= 0) end
 	if not opts.dot then services.EnemyService:FlashHit(enemy) end
+	if opts.attacker and not opts.dot and not opts.sig then services.Hunger:OnHit(opts.attacker) end
 	if opts.weaponId and opts.attacker and hum.Health > 0 then
 		applyTrait(enemy, opts.attacker, amount, opts.weaponId)
 	end
@@ -465,7 +466,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 			-- armor (flat reduction): blocks only part of any hit, so stacking it
 			-- softens small hits a lot without making you immune
 			amount = math.max(1, amount * (1 - GameConfig.ArmorBlockCap), amount - runState.DerivedStats.Armor)
-			-- damage reduction from gear and boons, and from a Lamplighter's light
+			-- damage reduction from gear and boons, and from a Lamplighter's light or the Hollow's hide
 			local dr = math.min(GameConfig.DamageReductionCap, (runState.Modifiers.DamageReductionPct or 0) + (runState.Modifiers.LightGuard or 0)
 				+ services.BondService:Guard(player))
 			if dr > 0 then amount = math.max(1, amount * (1 - dr)) end

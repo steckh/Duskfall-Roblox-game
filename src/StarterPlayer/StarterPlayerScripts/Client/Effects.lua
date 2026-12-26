@@ -1309,8 +1309,8 @@ local pathFx = require(script.Parent.PathEffects)({
 	quickPart = quickPart, expandFade = expandFade, flatRing = flatRing, burst = burst, sparks = sparks,
 	smokePuff = smokePuff, bolt = bolt, flash = flash, shake = shake, groundBelow = groundBelow, traps = {},
 	onFrame = onFrame, recycle = recycle, mark = mark, boom = boom, chunks = chunks, embers = embers, slashFlat = SLASH_FLAT,
-	playAbility = function(char: Model, name: string)
-		if ctx and ctx.playAbilityFor then ctx.playAbilityFor(char, name) end
+	playAbility = function(char: Model, name: string, dist: number?)
+		if ctx and ctx.playAbilityFor then ctx.playAbilityFor(char, name, dist) end
 	end,
 })
 

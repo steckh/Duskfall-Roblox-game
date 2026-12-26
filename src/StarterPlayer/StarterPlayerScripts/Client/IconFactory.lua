@@ -304,7 +304,7 @@ IconFactory.SLOT = { Helm = "helm", Chest = "plate", Gloves = "fist", Boots = "b
 IconFactory.WEAPON_FAMILY = {
 	Sword = "sword", Axe = "axe", Dagger = "dagger", Mace = "hammer", Hammer = "hammer", Spear = "dagger",
 	Scythe = "claw", Bow = "bow", Crossbow = "bow", Pistol = "cannon", Gun = "cannon", Staff = "staff",
-	Wand = "staff", Tome = "book", Orb = "orb", Lantern = "lamp",
+	Wand = "staff", Tome = "book", Orb = "orb", Lantern = "lamp", Claw = "claw",
 }
 
 local function tone(name: string, color: Color3): Color3

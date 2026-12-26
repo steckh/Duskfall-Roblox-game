@@ -370,6 +370,7 @@ end
 Power.FrostNova = either(around(14, 1.1, 1.1), onto(1, 9, 1.1, 1.1))
 Power.Waylight = either(around(12, 1.05, 1), onto(1, 9, 1.1, 1)) -- a lamp stood down hard
 Power.Leap = either(around(9.5, 0.85, 1.2), Moves.leap)
+Power.LetItOut = either(around(9, 0.8, 1.1), Moves.leap) -- the Hollow's pounce
 
 -- a volley: `count` shots over `spread` degrees
 local function volley(count: number, spread: number, mult: number)

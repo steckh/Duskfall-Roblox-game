@@ -653,7 +653,7 @@ Weapons.TRAITS = TRAITS
 local TRAIT_BY_FAMILY = {
 	Sword = "Keen", Axe = "Cleave", Dagger = "Bleed", Mace = "Stagger", Spear = "Keen", Scythe = "Bleed",
 	Bow = "Hobble", Crossbow = "Stagger", Gun = "Burn", Tome = "Burn", Wand = "Chain", Staff = "Chill",
-	Lantern = "Lit",
+	Lantern = "Lit", Claw = "Bleed",
 }
 -- weapons whose own nature beats their family's
 local TRAIT_BY_ID = {
@@ -825,7 +825,7 @@ local AURA_BY_ID = {
 -- any other Epic (the Masterwork weapons)
 local AURA_BY_FAMILY = {
 	Sword = "Echo", Axe = "Aegis", Dagger = "Echo", Mace = "Quake", Spear = "Star", Scythe = "Soul", Bow = "Star",
-	Crossbow = "Blood", Gun = "Quake", Tome = "Cinder", Wand = "Echo", Staff = "Cinder", Lantern = "Cinder",
+	Crossbow = "Blood", Gun = "Quake", Tome = "Cinder", Wand = "Echo", Staff = "Cinder", Lantern = "Cinder", Claw = "Blood",
 }
 -- the numbers in an aura's text: {share%} as a percentage, {count#} as "4th",
 -- {every} as it stands
@@ -947,7 +947,7 @@ end
 -- the gaps are filled from the family's starter, hitting harder each tier.
 do
 	local NOUN = { Sword = "Blade", Axe = "Axe", Dagger = "Dagger", Mace = "Mace", Spear = "Spear", Scythe = "Scythe",
-		Bow = "Longbow", Crossbow = "Crossbow", Gun = "Pistol", Tome = "Grimoire", Wand = "Wand", Staff = "Staff", Lantern = "Lantern" }
+		Bow = "Longbow", Crossbow = "Crossbow", Gun = "Pistol", Tome = "Grimoire", Wand = "Wand", Staff = "Staff", Lantern = "Lantern", Claw = "Claws" }
 	local TIER = {
 		{ rarity = "Common", prefix = "Iron", dmg = 1.35, cd = 1.0 },
 		{ rarity = "Uncommon", prefix = "Fine", dmg = 1.75, cd = 0.97 },
@@ -1007,6 +1007,7 @@ Weapons.CLASS_FAMILIES = {
 	Reaper = { "Scythe" },
 	Tempest = { "Wand", "Staff", "Tome" },
 	Lamplighter = { "Lantern", "Mace" },
+	Hollow = { "Claw" },
 }
 local RARITY_OF_RANK = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
 

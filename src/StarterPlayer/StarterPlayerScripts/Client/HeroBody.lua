@@ -16,6 +16,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local HeroLooks = require(ReplicatedStorage.Shared.HeroLooks)
+local BeastForm = require(script.Parent.BeastForm)
 
 local HeroBody = {}
 
@@ -125,7 +126,7 @@ local function stand(char: Model, body: Model)
 	local w = body.PrimaryPart and body.PrimaryPart:FindFirstChild("Stand") :: Weld?
 	if not hum or not root or not w then return end
 	local ground = -(hum.HipHeight + root.Size.Y / 2)
-	w.C0 = CFrame.new(0, ground - ((body:GetAttribute("Feet") :: number?) or -3.4), 0)
+	w.C0 = CFrame.new(0, ground - ((body:GetAttribute("Feet") :: number?) or -3.4) * body:GetScale(), 0)
 end
 
 -- the model for a hero: "Mage" is the male body, "Mage_F" the female one. One
@@ -180,10 +181,17 @@ function HeroBody.wear(char: Model, classId: string?): Model?
 	local root = char:FindFirstChild("HumanoidRootPart") :: BasePart?
 	local body = HeroBody.of(char)
 	if not template or not root then return body end
-	if not body or body:GetAttribute("Hero") ~= classId or body:GetAttribute("Model") ~= template.Name then
+	-- (what the Hollow turns into is another body: larger, see BeastForm)
+	local beast = BeastForm.on(char)
+	if not body or body:GetAttribute("Hero") ~= classId or body:GetAttribute("Model") ~= template.Name
+		or (body:GetAttribute("Grown") == true) ~= beast then
 		if body then body:Destroy() end
 		local fresh = template:Clone() :: Model
 		fresh.Name = NAME
+		if beast then
+			fresh:ScaleTo(fresh:GetScale() * BeastForm.SCALE)
+			fresh:SetAttribute("Grown", true)
+		end
 		fresh:SetAttribute("Hero", classId)
 		fresh:SetAttribute("Model", template.Name)
 		local mine = fresh.PrimaryPart :: BasePart
@@ -195,7 +203,7 @@ function HeroBody.wear(char: Model, classId: string?): Model?
 		fresh.Parent = char
 		body = fresh
 	end
-	colour(body :: Model, template, look.Dye)
+	if not beast then colour(body :: Model, template, look.Dye) end
 	stand(char, body :: Model)
 	link(char, body :: Model)
 	if not char:GetAttribute("AvatarHidden") then

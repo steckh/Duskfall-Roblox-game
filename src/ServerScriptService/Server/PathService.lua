@@ -314,6 +314,7 @@ end
 function PathService:OnKill(player: Player, enemy: Model)
 	local run = services.RunManager:GetRunState(player)
 	if not run or not run.Alive then return end
+	services.Hunger:OnKill(player, enemy)
 	local chance = run.Modifiers.RaiseChance or 0
 	local root = enemy.PrimaryPart
 	if chance > 0 and root and not enemy:GetAttribute("IsBoss") and math.random() < chance then

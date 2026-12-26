@@ -1,4 +1,4 @@
--- Duskfall QA: the 110 weapons of Shared/Arsenal and their auras (Studio only;
+-- Duskfall QA: the 120 weapons of Shared/Arsenal and their auras (Studio only;
 -- not part of the game). Set the workspace attribute QAStore to a name of your
 -- own, paste this into a Script in ServerScriptService, press Play. Takes about
 -- three minutes. Results: workspace attribute ArsenalLog (ArsenalDone at the end).
@@ -37,11 +37,11 @@ end)
 workspace:SetAttribute("ArsenalDone", nil)
 
 local TIERS = { "Common", "Uncommon", "Rare", "Epic", "Legendary" }
-local WANT = { Common = 17, Uncommon = 22, Rare = 27, Epic = 27, Legendary = 17 }
+local WANT = { Common = 19, Uncommon = 24, Rare = 29, Epic = 29, Legendary = 19 }
 -- what an aura may be worth, as a share of the hero's damage a second
 local BUDGET = { Common = 0.05, Uncommon = 0.08, Rare = 0.12, Epic = 0.17, Legendary = 0.28 }
 -- how long EquipmentController makes each family
-local LENGTH = { Sword = 3.3, Mace = 3.2, Axe = 3.6, Dagger = 2, Spear = 6.6, Scythe = 5.6, Staff = 5.6, Wand = 2, Bow = 4.4, Crossbow = 3, Gun = 2, Tome = 0.72, Lantern = 3.2 }
+local LENGTH = { Sword = 3.3, Mace = 3.2, Axe = 3.6, Dagger = 2, Spear = 6.6, Scythe = 5.6, Staff = 5.6, Wand = 2, Bow = 4.4, Crossbow = 3, Gun = 2, Tome = 0.72, Lantern = 3.2, Claw = 1.9 }
 -- the kinds the older Epic and Legendary weapons share
 local OLD_KINDS = { siphon = true, wounded = true, star = true, quake = true, rift = true, zap = true, scorch = true, rime = true, gale = true, echo = true, aegis = true, fortune = true }
 
@@ -55,7 +55,7 @@ end)
 
 -- ===== data =====
 local function data()
-	check("110 weapons", #ids == 110, #ids)
+	check("120 weapons", #ids == 120, #ids)
 	local byTier, byFamily, byKind = {}, {}, {}
 	local names, auraNames, texts = {}, {}, {}
 	local wrong, dps = {}, {}
@@ -70,7 +70,7 @@ local function data()
 		byTier[w.Rarity] = (byTier[w.Rarity] or 0) + 1
 		byFamily[fam] = (byFamily[fam] or 0) + 1
 		-- (the lanterns are all there are of their family: not extra, and one is the starter)
-		if w.Id ~= id or (w.Starter == true) ~= (id == "StableLantern") or w.Premium or (w.Extra == true) ~= (fam ~= "Lantern") or (w.Rarity == "Legendary") ~= (w.Relic == true) then table.insert(wrong, id .. " flags") end
+		if w.Id ~= id or (w.Starter == true) ~= (id == "StableLantern" or id == "CellarHooks") or w.Premium or (w.Extra == true) ~= (fam ~= "Lantern" and fam ~= "Claw") or (w.Rarity == "Legendary") ~= (w.Relic == true) then table.insert(wrong, id .. " flags") end
 		if table.find(Weapons.PREMIUM, id) then table.insert(wrong, id .. " is sold") end
 		if not Weapons.traitOf(id) then table.insert(wrong, id .. " has no trait") end
 		if not a then table.insert(wrong, id .. " has no aura") continue end
@@ -83,7 +83,7 @@ local function data()
 	end
 	for _, t in TIERS do check(("%d %s"):format(WANT[t], t), byTier[t] == WANT[t], byTier[t]) end
 	for fam in LENGTH do
-		if fam == "Lantern" then check("10 lanterns", byFamily[fam] == 10, byFamily[fam]) continue end
+		if fam == "Lantern" or fam == "Claw" then check("10 of " .. fam, byFamily[fam] == 10, byFamily[fam]) continue end
 		check("8 or 9 of " .. fam, byFamily[fam] == 8 or byFamily[fam] == 9, byFamily[fam])
 	end
 	none("every entry is sound", wrong)
@@ -158,7 +158,7 @@ local function models()
 			end
 		end
 		if n > most then most, mostId = n, id end
-		if n < 5 or n > 22 then table.insert(wrong, ("%s has %d parts"):format(id, n)) end
+		if n < 5 or n > (Weapons.familyOf(id) == "Claw" and 36 or 22) then table.insert(wrong, ("%s has %d parts"):format(id, n)) end
 		local size = m:GetExtentsSize()
 		local long = math.max(size.X, size.Y, size.Z) / len
 		if long > 1.5 then table.insert(wrong, ("%s is %.2f of its length"):format(id, long)) end
@@ -171,7 +171,7 @@ local function models()
 		m:Destroy()
 		if i % 20 == 0 then task.wait() end
 	end
-	none("every model builds, 5 to 22 parts, a fair size, no two alike", wrong)
+	none("every model builds, 5 to 22 parts (a claw 36), a fair size, no two alike", wrong)
 	log(("      the most parts: %s, %d"):format(mostId, most))
 end
 

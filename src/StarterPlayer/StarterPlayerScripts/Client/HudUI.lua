@@ -60,6 +60,9 @@ local function buildVitals()
 	}))
 	refs.mp = UIKit.bar(v, UDim2.fromOffset(50, 26), UDim2.new(1, -54, 0, 8), COL.mp, 1)
 	refs.xp = UIKit.bar(v, UDim2.fromOffset(50, 40), UDim2.new(1, -62, 0, 4), COL.xp, 0)
+	-- the Hollow's hunger, under the rest (HudUI.Hunger)
+	refs.hunger = UIKit.bar(v, UDim2.fromOffset(50, 48), UDim2.new(1, -54, 0, 8), COL.accent, 1)
+	refs.hunger.Parent.Visible = false
 end
 
 -- ===== the strip on the right: floor, gold, foes left =====
@@ -334,7 +337,7 @@ end
 local ABILITY_GLYPH = {
 	Whirlwind = "burst", Meteor = "star", Dash = "dash", Shadowstep = "ghost", ["Frost Nova"] = "orb",
 	["Skullsplitter Leap"] = "axe", ["Thousand Cuts"] = "dagger", ["Fan the Hammer"] = "cannon",
-	["Soul Harvest"] = "claw", Thunderstorm = "bolt", Waylight = "lamp",
+	["Soul Harvest"] = "claw", Thunderstorm = "bolt", Waylight = "lamp", ["Let It Out"] = "claw",
 }
 HudUI.ABILITY_GLYPH = ABILITY_GLYPH
 
@@ -399,6 +402,37 @@ local function buildSlots()
 		s.frame.Visible = false
 		refs.extra[k + 1] = { slot = s, nextReady = 0, total = 6, known = false }
 	end
+end
+
+-- ===== the Hollow's hunger =====
+-- The server keeps it in attributes on the player (Server/Hunger): how full it
+-- is, and, once it is out, when that ends. The skill's slot burns when full.
+local HUNGER, HUNGER_FULL = Color3.fromRGB(150, 84, 224), Color3.fromRGB(226, 178, 255)
+local function drawHunger()
+	if not refs.hunger then return end
+	local n = player:GetAttribute("Hunger") :: number?
+	local ends = player:GetAttribute("BeastEnds") :: number?
+	local frame = refs.hunger.Parent
+	if frame.Visible ~= (n ~= nil) then
+		frame.Visible = n ~= nil
+		HudUI.Place()
+	end
+	if not n then
+		if refs.hungerGlow then refs.hungerGlow.Enabled = false end
+		return
+	end
+	local left = ends and ends - workspace:GetServerTimeNow() or nil
+	if left and left > (refs.beastSpan or 0) then refs.beastSpan = left elseif not left then refs.beastSpan = nil end
+	local frac = left and math.clamp(left / math.max(refs.beastSpan or 8, 0.1), 0, 1) or n / 100
+	refs.hunger.Size = UDim2.fromScale(frac, 1)
+	local lit = left ~= nil or n >= 100
+	refs.hunger.BackgroundColor3 = lit and HUNGER_FULL or HUNGER
+	if not refs.hungerGlow then
+		refs.hungerGlow = create("UIStroke", { Name = "Hunger", Color = HUNGER_FULL, Thickness = 3, ApplyStrokeMode = Enum.ApplyStrokeMode.Border, Parent = slots.Ability.frame })
+	end
+	refs.hungerGlow.Enabled = lit and left == nil
+	if lit and left == nil then refs.hungerGlow.Transparency = 0.15 + 0.35 * (0.5 + 0.5 * math.sin(os.clock() * 5)) end
+	ctx.hungerFull = lit and left == nil
 end
 
 function HudUI.StartAbilityCooldown()
@@ -562,7 +596,7 @@ function HudUI.Place()
 	local touch = isTouch()
 	local y = math.max(12, down + 4)
 	refs.vitals.Position = UDim2.fromOffset(SIDE, y)
-	y += VITALS_H + 10
+	y += VITALS_H + 10 + (refs.hunger.Parent.Visible and 14 or 0)
 	local rows = hud:FindFirstChild("PartyRows")
 	if rows then rows.Position = UDim2.fromOffset(SIDE, y) end
 	if partyRowsH > 0 then y += partyRowsH + 8 end
@@ -712,6 +746,7 @@ local function step()
 			cursor.Rotation = turn
 		end
 	end
+	drawHunger()
 	if isTouch() then return end -- the slots are hidden: its own buttons show these
 	showCooldown(slots.Roll, (ctx.dodgeReadyAt or 0) - now, ctx.dodgeCooldown or GameConfig.RollCooldown)
 	showCooldown(slots.Ability, (refs.abilityReady or 0) - now, refs.abilityTotal or 6)

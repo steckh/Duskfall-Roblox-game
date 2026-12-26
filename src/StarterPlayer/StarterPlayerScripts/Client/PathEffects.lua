@@ -165,7 +165,7 @@ return function(kit: any): (any) -> ()
 
 	function K.pose(d, _at, _c)
 		local r = rootOf(d.userId)
-		if r and r.Parent then kit.playAbility(r.Parent, d.pose) end
+		if r and r.Parent then kit.playAbility(r.Parent, d.pose, d.dist) end
 	end
 
 	-- a ring that opens out from the feet
@@ -534,7 +534,25 @@ return function(kit: any): (any) -> ()
 		end)
 	end
 
+	-- three cuts side by side, one for each claw
+	local function rake(d, at, c)
+		local r = rootOf(d.userId)
+		local dir = r and r.CFrame.LookVector or Vector3.zAxis
+		local side = d.side or 0
+		local face = CFrame.lookAt(at + Vector3.new(0, 1.2, 0), at + Vector3.new(0, 1.2, 0) + dir)
+		for _, s in side == 0 and { -1, 1 } or { side } do
+			for i = -1, 1 do
+				local p = FxKit.plate("slash", at, 6, i == 0 and c:Lerp(WHITE, 0.75) or c, 0)
+				p.CFrame = face * CFrame.new(0, 0, 1.6) * CFrame.Angles(0, 0, math.rad(s * 52)) * CFrame.new(0, i * 0.85, 0) * SLASH_FLAT
+				expandFade(p, Vector3.new(0.05, 9.5 - math.abs(i) * 1.6, 9.5 - math.abs(i) * 1.6), 0.24)
+			end
+		end
+		sparks(at + Vector3.new(0, 1, 0), 9, c, 16)
+		flash(at, c, 9, 0.16)
+	end
+
 	function K.slash(d, at, c)
+		if d.rake then rake(d, at, c) return end
 		local w = d.wide and 15 or 9
 		for i = -1, 1, 2 do
 			local p = FxKit.plate("slash", at, w * 0.7, i == 1 and c or c:Lerp(WHITE, 0.75), 0)

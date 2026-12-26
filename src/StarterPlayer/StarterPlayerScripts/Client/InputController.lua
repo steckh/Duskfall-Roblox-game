@@ -695,6 +695,7 @@ function InputController:Init(c)
 		cooldownFills[name].Size = UDim2.fromScale(1, frac)
 	end
 	local rollText = "Roll"
+	local hungry = false
 	RunService.RenderStepped:Connect(function()
 		if not touchGui.Enabled then return end
 		local inRun = ctx.state.inRun == true
@@ -720,6 +721,14 @@ function InputController:Init(c)
 		local ar, at = 0, 1
 		if ctx.abilityRemaining then ar, at = ctx.abilityRemaining() end
 		shade("Ability", ar, at)
+		-- the Hollow is full: the skill lets it out (HudUI)
+		local full = ctx.hungerFull == true
+		if full ~= hungry then
+			hungry = full
+			touchButtons.Ability.Text = full and "Let go" or "Skill"
+			touchButtons.Ability.TextColor3 = full and Color3.fromRGB(226, 178, 255) or INK
+			touchButtons.Ability.BackgroundColor3 = full and Color3.fromRGB(84, 44, 130) or PANEL
+		end
 	end)
 end
 

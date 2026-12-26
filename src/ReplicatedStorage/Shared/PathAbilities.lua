@@ -1007,5 +1007,90 @@ return function(kit: any): { [string]: any }
 		end)
 	end)
 
+	-- ===== Hollow: Beast =====
+	-- (the hunger is Server/Hunger; every hit below feeds it like any other)
+	add("Maul", "Maul", "claw", 9, 30,
+		"Tear into what is in front of you: five rakes in a second, each one bleeding. Seven while you are changed.", function(ctx)
+		local n = ctx.hunger:Changed(ctx.player) and 7 or 5
+		ctx.pose("Maul")
+		for i = 1, n do
+			ctx.after(0.06 + (i - 1) * 0.14, function()
+				local dir, from = ctx.aim(), ctx.root.Position
+				ctx.fx("slash", from + dir * 5, { rake = true, side = i % 2 == 0 and 1 or -1 })
+				for _, e in inCone(ctx, from, dir, 12, 55) do
+					strike(ctx, e, from, power(ctx) * 0.62, { kb = 3, bleed = 0.35 })
+				end
+			end)
+		end
+	end)
+	add("OffTheChain", "Off the Chain", "skull", 32, 60,
+		"A roar that stuns what is near, and it is out at once, hungry or not. If you are changed already, you stay so 5s longer.", function(ctx)
+		ctx.pose("Change")
+		local at = ctx.root.Position
+		ctx.fx("nova", at, { radius = 19 })
+		ctx.fx("quake", at, { radius = 13 })
+		hit(ctx, at, 19, power(ctx) * 2.6, { stun = 1.3, kb = 26 })
+		if not ctx.hunger:Change(ctx.player) then ctx.hunger:Longer(ctx.player, 5) end
+	end)
+	-- ===== Hollow: Warden =====
+	add("Leash", "Leash", "arrow", 11, 35,
+		"Black chains drag every foe within 20 studs to you and hold them for a second. You gain a ward worth 14% health for 5s.", function(ctx)
+		ctx.pose("FrostNova")
+		local at = ctx.root.Position
+		ctx.fx("nova", at, { radius = 20 })
+		for i, e in ctx.enemiesNear(at, 20) do
+			if i <= 8 and e.PrimaryPart then ctx.fx("zap", e.PrimaryPart.Position, { toUser = ctx.player.UserId, soft = true }) end
+			strike(ctx, e, at, power(ctx) * 1.5, { kb = -44 })
+		end
+		-- (held once they are here: a stunned foe can't be dragged)
+		ctx.after(0.35, function() hit(ctx, ctx.root.Position, 14, 0, { stun = 1 }) end)
+		ctx.wardHero(ctx.me, 0.14, 5)
+	end)
+	add("BlackGround", "Black Ground", "ward", 28, 55,
+		"The dark in you spreads over the ground for 8s. Foes on it are slowed by 40% and hurt, you and your friends take 20% less damage.", function(ctx)
+		ctx.pose("Storm")
+		local at = ctx.root.Position
+		ctx.fx("zone", at, { radius = 17, time = 8, flavour = "dark" })
+		hit(ctx, at, 17, power(ctx) * 1.6, { kb = 0 })
+		ctx.every(8, 0.5, function()
+			hit(ctx, at, 17, power(ctx) * 0.28, { slow = { 0.4, 0.9 }, kb = 0 })
+			for _, h in ctx.allies(17, at) do ctx.buffHero(h, "BlackGround", { LightGuard = { add = 0.2 } }, 0.9) end
+		end)
+	end)
+	-- ===== Hollow: Swarm =====
+	add("Scatter", "Scatter", "ghost", 14, 35,
+		"Fall apart into three shadows that go for your foes for 8s. For a second there is nothing left of you to hit.", function(ctx)
+		ctx.pose("Shadowstep")
+		ctx.evade(1)
+		local at = ctx.root.Position
+		ctx.fx("smoke", at, { radius = 7 })
+		hit(ctx, at, 11, power(ctx) * 1.2, { kb = 18 })
+		for i = 1, 3 do
+			ctx.summon("Shade", at + turned(ctx.root.CFrame.LookVector, (i - 2) * 100) * 5, { life = 8, damage = power(ctx) * 0.55, scale = 0.72 })
+		end
+	end)
+	add("ManyMouths", "Many Mouths", "twin", 32, 65,
+		"Six shadows pour out of you and fight for 9s. Then each of them bursts, wherever it is.", function(ctx)
+		ctx.pose("Storm")
+		local at = ctx.root.Position
+		ctx.fx("smoke", at, { radius = 9 })
+		local out = {}
+		for i = 1, 6 do
+			local m = ctx.summon("Shade", at + turned(Vector3.zAxis, i * 60) * 6, { life = 10, damage = power(ctx) * 0.6, scale = 0.72 })
+			if m then table.insert(out, m) end
+		end
+		ctx.after(9, function()
+			local seen: { [Model]: boolean } = {}
+			for _, m in out do
+				local r = m.Parent and m.PrimaryPart
+				if r then
+					ctx.fx("blast", r.Position, { radius = 8 })
+					hitOnce(ctx, seen, r.Position, 9, power(ctx) * 2, 0.4, { kb = 14 })
+					m:Destroy()
+				end
+			end
+		end)
+	end)
+
 	return out
 end

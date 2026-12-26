@@ -39,6 +39,7 @@ local WeaponModels = require(ReplicatedStorage.Shared.WeaponModels)
 local WeaponAuraFX = require(ReplicatedStorage.Shared.WeaponAuraFX)
 local PerfController = require(script.Parent.PerfController)
 local HeroBody = require(script.Parent.HeroBody)
+local BeastForm = require(script.Parent.BeastForm)
 local FxKit = require(script.Parent.FxKit)
 local HeroMoves = require(script.Parent.HeroMoves)
 local LanternSwing = require(script.Parent.LanternSwing)
@@ -83,6 +84,7 @@ local GRIPS: { [string]: Grip } = {
 	Gun = { len = 2.0, style = "gun" },
 	Tome = { len = 0.72, style = "tome" },
 	Lantern = { len = 3.2, style = "lantern" },
+	Claw = { len = 1.9, style = "claw", dual = true },
 }
 local STYLES = HeroMoves.STYLES
 
@@ -138,14 +140,15 @@ local function buildWeapon(char: Model, hand: BasePart, family: string, weaponId
 	end
 
 	local style = STYLES[g.style]
-	local built = WeaponModels.build(weaponId, g.len, family)
+	local built = WeaponModels.build(weaponId, g.len * (family == "Claw" and BeastForm.on(char) and 1.45 or 1), family)
 	local body = built.PrimaryPart :: BasePart
 	local long = math.max(body.Size.Y, body.Size.Z)
 	local held = (style.at or Vector3.zero) * long
 	local grip = style.part and built:FindFirstChild(style.part)
 	if grip and grip:IsA("BasePart") then held = body.CFrame:PointToObjectSpace(grip.Position) end
 	-- a blade's edge faces the knuckles, and it leans a little out of the fist
-	local turned = style.flat and CFrame.new() or CFrame.Angles(rad(-(style.tilt or 0)), rad(90), 0)
+	-- (a claw for the left hand is the right one turned over: its blades bend to the palm)
+	local turned = style.flat and (family == "Claw" and name and CFrame.Angles(0, 0, math.pi) or CFrame.new()) or CFrame.Angles(rad(-(style.tilt or 0)), rad(90), 0)
 	weld(hand, body, fistOf(hand) * turned * CFrame.new(-held))
 	built.Parent = model
 
@@ -231,7 +234,7 @@ local function spawnArc(root: BasePart, arc, duration: number, color: ColorSeque
 	core.Color = ColorSequence.new(Color3.fromRGB(255, 255, 255), coreTint or Color3.fromRGB(255, 206, 140))
 
 	local PIVOT = CFrame.new(0, 1.1, -0.6)
-	local TILT = CFrame.Angles(0, 0, rad(arc.tilt))
+	local TILT = CFrame.Angles(0, 0, rad(arc.tilt)) * CFrame.new(0, arc.rise or 0, 0)
 	local function at(t: number): CFrame
 		local theta = rad(arc.from + (arc.to - arc.from) * t)
 		return PIVOT * TILT * CFrame.Angles(0, theta, 0) * CFrame.new(0, 0, -REACH / 2)
@@ -376,8 +379,10 @@ end
 
 -- the hero's own modelled body, with the worn gear on top (see HeroBody)
 local function dress(char: Model)
-	HeroBody.wear(char, char:GetAttribute("HeroOutfit") :: string?)
-	HeroBody.gear(char, parseLook(char:GetAttribute("GearLook")), function(w)
+	local body = HeroBody.wear(char, char:GetAttribute("HeroOutfit") :: string?)
+	BeastForm.apply(char, body)
+	-- (nothing of what they wear shows on the beast)
+	HeroBody.gear(char, BeastForm.on(char) and {} or parseLook(char:GetAttribute("GearLook")), function(w)
 		return (w.set and SET_TRIM[w.set]) or RARITY_TRIM[w.rarity] or RARITY_TRIM.Common
 	end)
 end
@@ -783,7 +788,7 @@ end
 local function stepRig(rig: Rig, dt: number, now: number, inWorld: boolean)
 	local char = rig.char
 	local g = GRIPS[rig.family] or GRIPS.Sword
-	local style = STYLES[g.style]
+	local style = BeastForm.on(char) and STYLES.beast or STYLES[g.style]
 	if rig.retryAt and now >= rig.retryAt then rig.joints = nil end
 
 	-- armed stance fades in while in a run (Hub heroes walk relaxed)
@@ -832,7 +837,13 @@ local function stepRig(rig: Rig, dt: number, now: number, inWorld: boolean)
 					local look = Cosmetics.ITEMS[char:GetAttribute("CosmeticSlash") or ""]
 					local seq = look and Cosmetics.sequence(look) or nil
 					local tint = look and look.Colors[1]:Lerp(Color3.new(1, 1, 1), 0.45) or nil
-					task.spawn(spawnArc, root, arc, math.max(0.1, rig.swingTime * arc.span), seq, tint)
+					local time = math.max(0.1, rig.swingTime * arc.span)
+					-- claws leave a line for each blade
+					for i = 1, (arc :: any).lines and not PerfController.low() and (arc :: any).lines or 1 do
+						local a = table.clone(arc) :: any
+						a.rise = (arc :: any).lines and (i - 2) * 0.5 or 0
+						task.spawn(spawnArc, root, a, time, seq, tint)
+					end
 				end
 			end
 		end
@@ -976,7 +987,7 @@ local function setup(char: Model, shade: boolean?)
 		rig.downed = conn
 		char.Destroying:Connect(function() conn:Disconnect() end)
 	end
-	for _, name in { "GearLook", "HeroOutfit", "HeroLook" } do
+	for _, name in { "GearLook", "HeroOutfit", "HeroLook", "Beast" } do
 		char:GetAttributeChangedSignal(name):Connect(function() queueDress(rig) end)
 	end
 	pcall(buildAura, char)

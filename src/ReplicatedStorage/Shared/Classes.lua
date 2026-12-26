@@ -88,6 +88,17 @@ local Classes: { [string]: Class } = {
 		UnlockCost = 1000, Color = Color3.fromRGB(255, 186, 84),
 	},
 
+	Hollow = {
+		Id = "Hollow", Name = "Hollow",
+		Description = "Half taken by the Dusk. Claw at foes to feed it, then let it out and become the monster for a while.",
+		BaseStats = {
+			MaxHealth = 135, Damage = 5, MoveSpeed = 24, AttackSpeed = 1.1,
+			CritChance = 0.08, CritMult = 1.7, Armor = 2,
+		},
+		StartingWeapon = "CellarHooks", Ability = "LetItOut",
+		UnlockCost = 1500, Color = Color3.fromRGB(150, 90, 235),
+	},
+
 	-- ===== new heroes =====
 	Berserker = {
 		Id = "Berserker", Name = "Berserker",
@@ -132,7 +143,7 @@ local Classes: { [string]: Class } = {
 }
 
 -- Stable, ordered list for UIs (dictionaries have no guaranteed order).
-local Order = { "Warrior", "Mage", "Ranger", "Assassin", "Lamplighter", "Frostweaver", "Berserker", "Gunslinger", "Reaper", "Tempest" }
+local Order = { "Warrior", "Mage", "Ranger", "Assassin", "Lamplighter", "Hollow", "Frostweaver", "Berserker", "Gunslinger", "Reaper", "Tempest" }
 
 function Classes.getOrdered(): { Class }
 	local list = {}
