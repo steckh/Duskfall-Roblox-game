@@ -109,7 +109,7 @@ end
 
 -- a card with one offer (or two): bottom right, or beside the side buttons on a
 -- phone, where the right hand is on the action buttons
-local function showOffers(title: string, offers: { Offer })
+local function showOffers(title: string, offers: { Offer }, seconds: number)
 	if #offers == 0 then return end
 	closeCard()
 	local small = UIKit.compact()
@@ -143,6 +143,14 @@ local function showOffers(title: string, offers: { Offer })
 	c.Parent = gui
 	card = c
 	TweenService:Create(c, TweenInfo.new(0.15), { Position = at }):Play()
+	-- and it goes by itself, counted while it can be seen
+	task.spawn(function()
+		local left = seconds
+		while card == c and left > 0 do
+			left -= task.wait(0.25) * (c.Visible and 1 or 0)
+		end
+		if card == c then closeCard() end
+	end)
 end
 
 local function buildStoreButton()
@@ -185,8 +193,7 @@ local function offerLoop()
 				local list = featured()
 				if #list > 0 then
 					turn = turn % #list + 1
-					showOffers("Featured", { list[turn] })
-					task.delay(20, function() if card then closeCard() end end)
+					showOffers("Featured", { list[turn] }, 20)
 				end
 				nextAt = inCastleFor + OFFER_EVERY
 			end
@@ -289,7 +296,7 @@ function OfferController:OnRunEnd(d)
 		local o = productOffer("Echoes3000")
 		if o then table.insert(offers, o) end
 	end
-	task.delay(0.8, function() showOffers("For your next run", offers) end)
+	task.delay(0.8, function() showOffers("For your next run", offers, 15) end)
 end
 
 function OfferController:SetStoreData(d)

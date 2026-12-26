@@ -232,7 +232,8 @@ end
 -- where the hero stands on the way in: before the dummies
 function Yard.spot(floorData): CFrame
 	local room = floorData.rooms[floorData.exitRoomId]
-	local at = room.center + Vector3.new(0, YardRules.FOOT + 4, 16)
+	local at = room.center + Vector3.new(0, YardRules.FOOT + 4, 11)
+	services.FloorGenerator.clearRocks(floorData.model, at, 8)
 	return CFrame.lookAt(at, at - Vector3.zAxis)
 end
 

@@ -374,21 +374,18 @@ function MonetizationService:Init(s)
 	end)
 
 	-- check anyone already in, and everyone who joins
-	for _, p in Players:GetPlayers() do
-		task.spawn(function() MonetizationService:RefreshFor(p) end)
-	end
-	Players.PlayerAdded:Connect(function(p)
+	local function follow(p: Player)
 		-- as soon as the profile is there (a slow save, or a lock another server
 		-- still holds, can take a while), and again later for a check that failed
-		task.spawn(function()
-			while p.Parent and not services.DataService:Get(p) do task.wait(0.5) end
-			for _, wait in { 1, ASK_AGAIN + 5, 60 } do
-				task.wait(wait)
-				if not p.Parent then return end
-				MonetizationService:RefreshFor(p)
-			end
-		end)
-	end)
+		while p.Parent and not services.DataService:Get(p) do task.wait(0.5) end
+		for _, wait in { 1, ASK_AGAIN + 5, 60 } do
+			task.wait(wait)
+			if not p.Parent then return end
+			MonetizationService:RefreshFor(p)
+		end
+	end
+	for _, p in Players:GetPlayers() do task.spawn(follow, p) end
+	Players.PlayerAdded:Connect(function(p) task.spawn(follow, p) end)
 	Players.PlayerRemoving:Connect(function(p)
 		ownsCache[p.UserId] = nil
 	end)

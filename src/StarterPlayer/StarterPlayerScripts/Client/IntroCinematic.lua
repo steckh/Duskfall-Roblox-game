@@ -92,6 +92,9 @@ end
 -- speech for one line; returns the node and its length (0 if it failed)
 local skipped = false -- set by the Skip button, a gamepad, or Stop()
 
+local FIRST_WAIT = 1.2 -- seconds of black for the first line's voice
+local VOICE_LATE = 2.5 -- a voice later than this into its picture stays out
+
 local function speech(text: string, output: AudioDeviceOutput, folder: Instance): (AudioTextToSpeech?, number)
 	local ok, tts = pcall(function()
 		local t = make("AudioTextToSpeech", {
@@ -178,16 +181,21 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 	-- one line at a time: speech generation is rate limited per client, so
 	-- each line is generated while the one before it plays, with retries
 	local voices: { [number]: { tts: AudioTextToSpeech?, len: number } } = {}
+	local onShot = 0
 	task.spawn(function()
+		local tries = 4
 		for i, shot in SHOTS do
 			if skipped then break end
+			if i < onShot then continue end -- the film is past this one
 			local t, len = nil, 0
-			for attempt = 1, 4 do
+			for attempt = 1, tries do
 				t, len = speech(shot.line, output, folder)
 				if t or skipped then break end
 				task.wait(1.5 * attempt)
 			end
 			voices[i] = { tts = t, len = len }
+			-- no voice for the first line: there is none tonight, only words
+			if i == 1 and not t then tries = 1 end
 		end
 	end)
 
@@ -219,16 +227,12 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 
 	-- give the first line a moment to generate
 	local t0 = os.clock()
-	while not voices[1] and os.clock() - t0 < 6 and not skipped do task.wait() end
+	while not voices[1] and os.clock() - t0 < FIRST_WAIT and not skipped do task.wait() end
 
 	for i, shot in SHOTS do
 		if skipped then break end
+		onShot = i
 		local v = voices[i]
-		if not v then
-			local w0 = os.clock()
-			while not voices[i] and os.clock() - w0 < 4 and not skipped do task.wait() end
-			v = voices[i]
-		end
 		local spoken = (v and v.len or 0)
 		-- without speech, give readers time for the subtitle
 		local readTime = #string.split(shot.line, " ") * 0.38
@@ -237,11 +241,18 @@ function IntroCinematic:Play(onDone: (() -> ())?)
 		tween(fade, i == 1 and 1.4 or 0.6, { BackgroundTransparency = 1 })
 		sub.Text = shot.line
 		tween(sub, 0.5, { TextTransparency = 0 })
-		if v and v.tts then
-			wait(0.4)
-			v.tts:Play()
+		-- the picture doesn't wait for the voice: it joins in if it is ready soon
+		local s0, spoke = os.clock(), false
+		wait(0.4)
+		while not skipped and os.clock() - s0 < len - 0.2 do
+			local late = voices[i]
+			if not spoke and late and late.tts and os.clock() - s0 < VOICE_LATE then
+				spoke = true
+				late.tts:Play()
+				len = math.max(len, os.clock() - s0 + late.len + 0.8)
+			end
+			task.wait()
 		end
-		wait(len - 0.6)
 		tween(sub, 0.4, { TextTransparency = 1 })
 		if i < #SHOTS then tween(fade, 0.6, { BackgroundTransparency = 0 }) end
 		wait(0.6)

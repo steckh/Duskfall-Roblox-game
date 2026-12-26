@@ -74,6 +74,42 @@ return function(kit: any): { [string]: (any) -> () }
 			kit.burst(at, 1, { Texture = Tex.glow, Color = ColorSequence.new(Color3.fromRGB(255, 235, 180)), LightEmission = 1, Size = NumberSequence.new(8, 2),
 				Lifetime = NumberRange.new(0.3), Speed = NumberRange.new(0) })
 		end,
+		-- a cut of light with lightning running off both its ends
+		LiveBlade = function(at, ground, c)
+			local a = math.random() * math.pi * 2
+			local along = Vector3.new(math.cos(a), 0.45, math.sin(a)) * 4.5
+			FxKit.strip("streak", at - along, at + along, c:Lerp(WHITE, 0.5), 2.2, 0.35)
+			for i = 1, 3 do
+				local b = a + i * math.pi * 2 / 3 + math.random() * 0.6
+				FxKit.strip("bolt", at, ground + Vector3.new(math.cos(b) * 7, 0.1, math.sin(b) * 7), c, 2.4, 0.4)
+			end
+			kit.burst(at, 1, { Texture = Tex.glow, Color = ColorSequence.new(c), LightEmission = 1, Size = NumberSequence.new(6, 1), Lifetime = NumberRange.new(0.25), Speed = NumberRange.new(0) })
+			kit.sparks(at, 12, c, 20)
+		end,
+		-- lightning down into ice, and out along the frozen ground
+		Conduct = function(at, ground, c)
+			kit.mark("frost", ground, 11, 0.7, 0.8)
+			FxKit.strip("bolt", ground + Vector3.new(0, 14, 0), ground, c:Lerp(WHITE, 0.4), 4, 0.35)
+			for i = 1, 5 do
+				local b = i * math.pi * 2 / 5 + math.random() * 0.5
+				FxKit.strip("bolt", ground + Vector3.new(0, 0.3, 0), ground + Vector3.new(math.cos(b) * 6, 0.2, math.sin(b) * 6), c, 1.8, 0.45)
+			end
+			kit.chunks(ground, 5, 20, 0.6, ICE)
+			kit.sparks(at, 8, c, 16)
+		end,
+		-- two crossed cuts, and the poison they let out
+		OpenVein = function(at, ground, c)
+			local a = math.random() * math.pi * 2
+			for _, s in { -1, 1 } do
+				local along = Vector3.new(math.cos(a), s * 0.8, math.sin(a)) * 3.6
+				FxKit.strip("streak", at - along, at + along, c:Lerp(WHITE, 0.35), 1.6, 0.35)
+			end
+			kit.mark("puddle", ground, 7, 1, 0.9, c)
+			kit.burst(at, 8, { Texture = Tex.smoke, Color = ColorSequence.new(c, Color3.fromRGB(40, 70, 25)), LightEmission = 0.35, Size = NumberSequence.new(1.6, 4),
+				Transparency = NumberSequence.new(0.35, 1), Lifetime = NumberRange.new(0.5, 0.8), Speed = NumberRange.new(5, 11) })
+			kit.burst(at, 16, { Texture = Tex.glow, Color = ColorSequence.new(c), LightEmission = 0.5, Size = NumberSequence.new(0.7, 0.2),
+				Lifetime = NumberRange.new(0.5, 0.8), Speed = NumberRange.new(12, 22), Acceleration = Vector3.new(0, -60, 0) })
+		end,
 	}
 	local function spark(at: Vector3, _ground: Vector3, c: Color3)
 		kit.burst(at, 1, { Texture = Tex.glow, Color = ColorSequence.new(c), LightEmission = 1, Size = NumberSequence.new(5, 1), Lifetime = NumberRange.new(0.2), Speed = NumberRange.new(0) })

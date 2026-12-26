@@ -134,6 +134,8 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 		end
 	else
 		for _, foe in foesNow() do
+			-- (most are in other runs, far away)
+			if (foe.pos - from).Magnitude > len + foe.radius + foe.height then continue end
 			local flat, up, along = sweep(from, s.dir, len, foe.pos)
 			if flat <= foe.radius and up <= foe.height and along <= reach then
 				local enemy = foe.model

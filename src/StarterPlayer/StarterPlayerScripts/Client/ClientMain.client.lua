@@ -124,6 +124,8 @@ on(Net.Names.LightScene, function(d)
 	if d.kind == "cave" then LightScenes.cave(d.floor, d.gloom, PerfController.low()) else LightScenes.hub() end
 end)
 on(Net.Names.QuestUpdate, function(list) UIController:UpdateQuests(list) end)
+-- the hero is held while the next floor is built: black until it stands
+on(Net.Names.FloorSoon, function(d) FloorTitle:Soon(d.floor, d.dark) end)
 on(Net.Names.FloorChanged, function(d)
 	ctx.state.yard = d.practice == true
 	if d.practice then FloorTitle:Hide() else FloorTitle:Show(d.floor, d.dark) end
@@ -204,6 +206,10 @@ on(Net.Names.OpenHub, function(d)
 	end
 	if d and (d.focus == "codex" or d.focus == "mastery") then
 		UIController:ShowCodex(d.focus == "mastery" and "Mastery" or nil)
+		return
+	end
+	if d and d.focus == "forge" then
+		UIController:ShowForge()
 		return
 	end
 	if d and d.focus == "trophies" then

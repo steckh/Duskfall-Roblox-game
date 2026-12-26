@@ -1044,7 +1044,7 @@ local function setup(char: Model, shade: boolean?)
 		char.ChildRemoved:Connect(function(d)
 			if d.Name ~= "HumanoidRootPart" or bare or not char.Parent or owner.Character ~= char then return end
 			bare = true
-			for _, name in { "HeroBody", "EquippedArmor", "EquippedWeapon", "EquippedOffhand", "EquippedShield", "CosmeticAuraShell" } do
+			for _, name in { "HeroBody", "EquippedArmor", "EquippedWeapon", "EquippedOffhand", "EquippedShield", "CosmeticAuraShell", "BeastForm", "WeaponAuraBody" } do
 				local old = char:FindFirstChild(name)
 				if old then old:Destroy() end
 			end

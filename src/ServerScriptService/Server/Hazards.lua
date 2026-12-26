@@ -1264,7 +1264,11 @@ function Hazards:Start(st, room)
 	local set = room.hazardSet
 	if not set or room.cleared or room.goal then return end
 	if set.late then
-		waiting[st.runId] = { st = st, room = room } -- (until Wake)
+		-- (until Wake; a party that left before then leaves its floor behind here)
+		for id, w in waiting do
+			if not w.st.floorData.model.Parent then waiting[id] = nil end
+		end
+		waiting[st.runId] = { st = st, room = room }
 		return
 	end
 	nextId += 1

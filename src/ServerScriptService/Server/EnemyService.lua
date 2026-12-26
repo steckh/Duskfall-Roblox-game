@@ -292,6 +292,9 @@ end
 local function buildRig(def, scaledHealth: number): Model
 	local model = Instance.new("Model")
 	model.Name = def.Name
+	-- comes and goes as one: otherwise every player gets every foe's Humanoid and
+	-- attributes, and their changes, from runs thousands of studs away
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 
 	local body = Instance.new("Part")
 	body.Name = "HumanoidRootPart"
@@ -823,6 +826,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 		local size = def.Size or Vector3.new(4, 5, 4)
 		local pathObj: Path? = nil -- made when first needed: most foes never lose sight
 		local wps, wpi, repathAt = nil, 0, 0
+		local searchedAt = 0
 		-- where the last search that found no way ran from and to
 		local noWayFrom: Vector3?, noWayTo: Vector3? = nil, nil
 		-- where the foe was last told to stand
@@ -851,8 +855,9 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			local hopeless = not due and noWayFrom ~= nil and noWayTo ~= nil
 				and (root.Position - noWayFrom).Magnitude < 2
 				and (troot.Position - noWayTo).Magnitude < 2
-			if due or (not wps and not hopeless) then
+			if due or (not wps and not hopeless and os.clock() - searchedAt >= 0.5) then
 				repathAt = os.clock() + 1
+				searchedAt = os.clock()
 				local path = pathObj
 				if not path then
 					path = PathfindingService:CreatePath({
@@ -966,7 +971,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 			elseif now - movedAt > 1.2 then
 				movedAt = now
 				detourUntil = now + 2
-				wps = nil
+				wps, searchedAt = nil, 0
 				if not def.IsBoss then hum.Jump = true end
 			end
 		end

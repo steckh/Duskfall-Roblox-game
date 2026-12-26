@@ -116,8 +116,8 @@ function Lessons.nextStep(profile: any, classId: string): string?
 			if gain > bestGain then bestGain, best, bare = gain, item, now == nil end
 		end
 		if best then
-			return bare and ("Your %s slot is empty and %s is in your stash. Put it on under Gear."):format(Gear.BASES[best.base].Slot:lower(), Gear.nameOf(best))
-				or ("%s in your stash beats what you wear. Swap it under Gear."):format(Gear.nameOf(best))
+			return bare and ("Your %s slot is empty and %s is in your stash. Put it on in the castle: Heroes, then Gear."):format(Gear.BASES[best.base].Slot:lower(), Gear.nameOf(best))
+				or ("%s in your stash beats what you wear. Swap it in the castle: Heroes, then Gear."):format(Gear.nameOf(best))
 		end
 	end
 	-- a permanent upgrade within reach: the ones that keep a hero alive first
@@ -126,7 +126,7 @@ function Lessons.nextStep(profile: any, classId: string): string?
 		local have = levels[id] or 0
 		local cost = MetaShop.costFor(id, have)
 		if cost <= (profile.Echoes or 0) then
-			return ("You can afford %s %d (%d Echoes). It lasts for every run."):format(MetaShop[id].Name, have + 1, cost)
+			return ("You can afford %s %d (%d Echoes). Buy it at the castle's Forge: it lasts for every run."):format(MetaShop[id].Name, have + 1, cost)
 		end
 	end
 	local soul = profile.Soul

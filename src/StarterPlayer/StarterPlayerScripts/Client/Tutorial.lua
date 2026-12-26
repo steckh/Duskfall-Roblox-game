@@ -17,6 +17,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local UIKit = require(script.Parent.UIKit)
+local UISkin = require(script.Parent.UISkin)
 
 local player = Players.LocalPlayer
 local Tutorial = {}
@@ -59,7 +60,7 @@ local STEPS: { Step } = {
 		done = function() return moved >= 14 end,
 	},
 	{
-		text = function() return "Strike: " .. press("Attack") .. ". " .. (device() == Enum.PreferredInput.Touch and "Hold it" or "Hold it down") .. " to keep swinging." end,
+		text = function() return "Strike: " .. (device() == Enum.PreferredInput.KeyboardAndMouse and "click the <b>left mouse button</b>" or press("Attack")) .. ". " .. (device() == Enum.PreferredInput.Touch and "Hold it" or "Hold it down") .. " to keep swinging." end,
 		done = function() return counts.Attack >= 3 end,
 	},
 	{
@@ -71,7 +72,7 @@ local STEPS: { Step } = {
 		done = function() return counts.Ability >= 1 end,
 	},
 	{
-		text = function() return "Walk into a room and defeat every foe. The doors open once it's clear." end,
+		text = function() return "Walk into a room and defeat every foe to open its doors." end,
 		done = function()
 			local left = ctx.enemiesRemaining or 0
 			if left > 0 then sawFoes = true end
@@ -79,7 +80,7 @@ local STEPS: { Step } = {
 		end,
 	},
 	{
-		text = function() return "Clear every room to open the <b>way down</b> (gold on the map), then descend." end,
+		text = function() return "Clear every room to open the <b>way down</b>, then descend." end,
 		done = function() return (ctx.floor or 1) > startFloor end,
 	},
 }
@@ -88,8 +89,11 @@ local gui: ScreenGui
 local panel: Frame
 local stepLabel: TextLabel
 local textLabel: TextLabel
+local skipButton: TextButton
 local active = false
 local index = 0
+local reached = 1 -- the next descent goes on from this step
+local called = false -- the castle's card is up: the way to the first run
 local finished = false
 local wanted = false -- the profile says this hero hasn't done it yet
 
@@ -105,10 +109,15 @@ local function build()
 	textLabel = UIKit.text(panel, "", "body", { TextWrapped = true, RichText = true, Position = UDim2.fromOffset(14, 26), Size = UDim2.new(1, -90, 0, 38) })
 	local skip = UIKit.button(panel, "Skip", "quiet", UDim2.fromOffset(60, UIKit.TOUCH), UDim2.new(1, -70, 0.5, -UIKit.TOUCH / 2), function() Tutorial:Finish(true) end)
 	skip.Name = "Skip"
+	skipButton = skip
+	-- on a small screen the words shrink to fit the card
+	textLabel.TextScaled = true
+	local fit = UIKit.create("UITextSizeConstraint", { MaxTextSize = 16, MinTextSize = 9, Parent = textLabel })
 	skip.Selectable = false -- a gamepad fights here, it doesn't browse
 	-- between the vitals and the map buttons; under Roblox's own on a phone
 	UIKit.onResize("tutorial", function()
 		local down = UIKit.topbar()
+		fit.MaxTextSize = math.floor(16 * UIKit.scale())
 		panel.Size = UDim2.fromOffset(math.min(500, UIKit.canvas().X - 540), 68)
 		panel.Position = UDim2.new(0.5, 0, 0, UIKit.compact() and down + 2 or 12)
 	end)
@@ -128,7 +137,9 @@ end
 
 local function begin()
 	active = true
-	index = 1
+	index = reached
+	called = false
+	skipButton.Visible = true
 	counts = { Attack = 0, Dodge = 0, Ability = 0 }
 	moved = 0
 	lastPos = nil
@@ -146,6 +157,22 @@ function Tutorial:Finish(skipped: boolean?)
 	Net:Get(Net.Names.MarkTutorialDone):FireServer()
 	if not skipped and ctx.toast then
 		ctx.toast("Training complete. The deep is yours.")
+	end
+end
+
+-- before the first run nothing in the castle says where it starts: this does
+local function callDown()
+	local p = ctx.profile
+	local show = p ~= nil and (p.totalRuns or 0) < 1
+		and not (UISkin.MenuOpen() or UIKit.anyOpen() or (ctx.intro ~= nil and ctx.intro:IsPlaying()))
+	if show and not called then
+		stepLabel.Text = "Your first descent"
+		textLabel.Text = "Walk down the <b>great stair</b> in the middle of the castle."
+	end
+	if show ~= called then
+		called = show
+		skipButton.Visible = not show
+		gui.Enabled = show
 	end
 end
 
@@ -183,11 +210,11 @@ function Tutorial:Init(c)
 		if finished or not wanted then return end
 		local inRun = ctx.state.inRun == true and not ctx.state.yard -- (the practice yard has no stair to find)
 		if not active then
-			if inRun then begin() end
+			if inRun then begin() elseif not ctx.state.yard then callDown() end
 			return
 		end
 		-- leaving the run (death, return to the hub) pauses training: the next
-		-- descent picks it up from the top
+		-- descent picks it up from the same step
 		if not inRun then
 			active = false
 			gui.Enabled = false
@@ -209,6 +236,7 @@ function Tutorial:Init(c)
 				Tutorial:Finish(false)
 			else
 				index += 1
+				reached = index
 				flash()
 				render()
 			end

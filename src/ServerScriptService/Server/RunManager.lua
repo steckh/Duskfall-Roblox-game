@@ -807,9 +807,11 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	if not practice then ServerEvents.RunStarted:Fire(player, runState) end
 	if services.LightingController then services.LightingController:ApplyCave(player, 1) end
 	if practice then return runState end
-	Net:Get(Net.Names.Notify):FireClient(player, {
-		text = ("Run started — Seed %d"):format(runState.Seed), rarity = "Rare",
-	})
+	if seed then -- (only worth a word to someone who chose it)
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = ("Run started — Seed %d"):format(runState.Seed), rarity = "Rare",
+		})
+	end
 	if runState.Heat > 0 then
 		Net:Get(Net.Names.Notify):FireClient(player, {
 			text = ("Pacts of the Deep — Heat %d  (+%d%% Echoes)"):format(runState.Heat, math.floor(Pacts.ECHO_PER_HEAT * runState.Heat * 100 + 0.5)),
@@ -967,6 +969,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 		rs.SafeCFrame = nil
 		rs.Floor_ = nil
 		services.DropService:ClearForOwner(p.UserId)
+		if not lead.Practice then Net:Get(Net.Names.FloorSoon):FireClient(p, { floor = floor, dark = dark }) end
 	end
 	services.RoomController:Stop(player)
 	clearFoes(g.Id)
@@ -1428,6 +1431,10 @@ function RunManager:HandleRespawnChoice(player: Player, choice: string)
 	respawnToken[player] = nil
 	-- after a death the only way out is the castle (no instant restart)
 	services.PlayerManager:SendToHub(player, true)
+	-- a new player's first gift waits until they know what Echoes are for
+	task.delay(2, function()
+		if player.Parent then services.MetaService:ClaimDaily(player, true) end
+	end)
 end
 -- The HUD goes out when something on it changed. The boons and what is counted
 -- from them ride along only when they changed, and once every HUD_FULL seconds
@@ -1775,6 +1782,7 @@ local function restore(player: Player, saved, g)
 	runState.OwedBoons = nil
 	-- (runs saved before these were left out)
 	runState.Chill, runState.ChilledUntil, runState.WindReadyAt = nil, nil, nil
+	if runState.KeyStart and not runState.KeyBosses then runState.KeyBosses = runState.BossFloorCleared end
 	runState.ArenaOrigin = g.Origin
 	runState._since = os.clock()
 	return runState

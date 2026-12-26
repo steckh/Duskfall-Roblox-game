@@ -352,13 +352,22 @@ function SoulService:MaybeSpawnGeode(player: Player, runState, floorData, floor:
 	local room = candidates[math.random(1, #candidates)]
 	-- off the centre (where a shrine or chest may stand), on the real floor
 	local ang = math.random() * math.pi * 2
-	local off = Vector3.new(math.cos(ang), 0, math.sin(ang)) * ((room.size or 40) * 0.28)
-	local at = room.center + off
+	local at = room.center
 	local rp = RaycastParams.new()
 	rp.FilterType = Enum.RaycastFilterType.Include
 	rp.FilterDescendantsInstances = { floorData.model }
-	local hit = workspace:Raycast(at + Vector3.new(0, 30, 0), Vector3.new(0, -60, 0), rp)
-	if hit then at = hit.Position end
+	-- not on top of a rock or a crystal, where nobody could reach it
+	local ground = room.center.Y + 1.5
+	for i = 0, 11 do
+		local a = ang + i * math.pi / 6
+		local spot = room.center + Vector3.new(math.cos(a), 0, math.sin(a)) * ((room.size or 40) * 0.28)
+		local hit = workspace:Raycast(spot + Vector3.new(0, 30, 0), Vector3.new(0, -60, 0), rp)
+		at = Vector3.new(spot.X, ground, spot.Z)
+		if hit and hit.Position.Y < ground + 1 then
+			at = hit.Position
+			break
+		end
+	end
 	local model, heart = buildGeode(at, floorData.model or workspace)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.ActionText = "Mine"

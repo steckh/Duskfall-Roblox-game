@@ -295,7 +295,9 @@ function PlayerManager:OnPlayerAdded(player: Player)
 	end)
 	-- the login streak pays out by itself a moment after joining
 	task.delay(5, function()
-		if player.Parent and services.MetaService then services.MetaService:ClaimDaily(player, true) end
+		-- (a new player's first one comes after their first run)
+		local profile = services.DataService:Get(player)
+		if player.Parent and profile and (profile.TotalRuns or 0) >= 1 then services.MetaService:ClaimDaily(player, true) end
 	end)
 end
 

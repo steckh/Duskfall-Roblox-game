@@ -313,6 +313,17 @@ local function clearAround(model: Model, spot: Vector3, radius: number)
 	end
 end
 
+-- the same for rocks alone (crystals keep 16 studs from the middle as it is)
+local function clearRocks(model: Model, spot: Vector3, radius: number)
+	for _, d in model:GetChildren() do
+		if (d.Name == "Boulder" or d.Name == "Stalagmite") and d:IsA("BasePart")
+			and ((d.Position - spot) * Vector3.new(1, 0, 1)).Magnitude < radius then
+			d:Destroy()
+		end
+	end
+end
+FloorGenerator.clearRocks = clearRocks
+
 -- a camp: a fire ring, logs to sit on and a bedroll. Says where the fire burns,
 -- where the bedroll lies and which part holds the flames (CampService)
 local function buildCamp(model: Model, rng, pos: Vector3): any
@@ -1661,14 +1672,19 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3, gloo
 		-- IMPORTANT: all pieces start HIDDEN (Transparency=1, lights off, labels off)
 		-- so players can't tell a room is special until they enter; RoomController
 		-- reveals them on entry by walking the model for matching RoomId pieces.
+		-- (`center` is the middle of the floor slab: they stand on top of it)
+		local ground = center + Vector3.new(0, 1.5, 0)
+		if r.id == spawnRoomId then clearRocks(model, center, 10)
+		elseif rType == "altar" then clearRocks(model, center, 19)
+		elseif rType == "shop" or rType == "treasure" or SHRINES[rType] then clearRocks(model, center, 12) end
 		if rType == "shop" then
-			buildShopStall(model, center, r.id)
+			buildShopStall(model, ground, r.id)
 		elseif rType == "treasure" then
-			buildChest(model, center, r.id)
+			buildChest(model, ground, r.id)
 		elseif rType == "altar" then
 			buildAltarCrystal(model, center, r.id, roomRng)
 		elseif SHRINES[rType] then
-			buildShrine(model, center, r.id, rType)
+			buildShrine(model, ground, r.id, rType)
 		end
 		breathe(floor)
 	end

@@ -67,6 +67,7 @@ Net.Names = {
 	Notify = "Notify",
 	QuestUpdate = "QuestUpdate",
 	BountyUpdate = "BountyUpdate", -- the goals of the day and the week, see BountyService
+	FloorSoon = "FloorSoon",
 	FloorChanged = "FloorChanged",
 	FloorReady = "FloorReady",
 	RunEnded = "RunEnded",

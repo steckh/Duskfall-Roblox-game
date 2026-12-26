@@ -16,6 +16,7 @@ local FAR = 500          -- studs: more than this and the light starts from noth
 local HOLD_FAR = 2.6     -- seconds of black after such a jump
 local HOLD_NEAR = 0.9
 local FADE = 0.7
+local SOON_MAX = 12      -- no floor came: don't leave the player in the dark
 
 local gui: ScreenGui
 local black: Frame
@@ -58,10 +59,8 @@ function FloorTitle:Init()
 	end)
 end
 
-function FloorTitle:Show(floor: number, dark: boolean?)
+local function cover(floor: number, dark: boolean?): number
 	turn += 1
-	local mine = turn
-	local from = lastAt
 	number.Text = ("Floor %d"):format(floor)
 	name.Text = dark and "Dark floor  ·  " .. Theme.biomeFor(floor).Name or Theme.biomeFor(floor).Name
 	name.TextColor3 = dark and Theme.UI.echo or Theme.UI.dim
@@ -69,6 +68,20 @@ function FloorTitle:Show(floor: number, dark: boolean?)
 	number.TextTransparency = 0
 	name.TextTransparency = 0
 	gui.Enabled = true
+	return turn
+end
+
+-- the way down was taken, and the floor is being built: Show follows
+function FloorTitle:Soon(floor: number, dark: boolean?)
+	local mine = cover(floor, dark)
+	task.delay(SOON_MAX, function()
+		if turn == mine then FloorTitle:Hide() end
+	end)
+end
+
+function FloorTitle:Show(floor: number, dark: boolean?)
+	local mine = cover(floor, dark)
+	local from = lastAt
 	task.spawn(function()
 		task.wait(HOLD_NEAR)
 		if turn ~= mine then return end

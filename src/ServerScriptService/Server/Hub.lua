@@ -1001,6 +1001,13 @@ local function buildRift()
 		box("Chain", Vector3.new(0.6, top.Y - (G + 64), 0.6), CFrame.new(cx, (top.Y + G + 64) / 2, cz), { Color = STONE_DARKER, Material = Enum.Material.Metal }, GLOW)
 		light(Vector3.new(cx, G + 64 - size.Y * 0.6, cz), Color3.fromRGB(255, 190, 110), 2.5, 60, true)
 	end
+	-- what the stair is for
+	local sign = P({ Name = "RiftSign", Size = Vector3.one * 0.4, Position = Vector3.new(cx, topY + 15, southZ), Transparency = 1, CanCollide = false })
+	local bb = Instance.new("BillboardGui"); bb.Size = UDim2.new(0, 220, 0, 44)
+	bb.AlwaysOnTop = false; bb.MaxDistance = 130; bb.Adornee = sign; bb.Parent = sign
+	local lbl = Instance.new("TextLabel"); lbl.BackgroundTransparency = 1; lbl.Size = UDim2.new(1, 0, 1, 0)
+	lbl.Font = Enum.Font.Fondamento; lbl.TextSize = 24; lbl.TextColor3 = Color3.fromRGB(216, 190, 255); lbl.TextStrokeTransparency = 0.4
+	lbl.Text = "The way down"; lbl.Parent = bb
 	Hub.entryTrigger = {
 		yBelow = topY - 3,
 		cx = cx, hw = STAIR_HW + 2,

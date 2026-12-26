@@ -256,7 +256,8 @@ function Lamps:Step()
 	end
 	for id, list in byRun do
 		lightHeroes(id, list)
-		lightFoes(id, list, now, ticks % 2 == 0)
+		-- (nothing burns while a boon is being picked: foes can't move away)
+		lightFoes(id, list, now, ticks % 2 == 0 and not services.EnemyService:IsOwnerFrozen(id))
 	end
 	-- a Snuffer is at their best where no lamp reaches
 	for _, p in Players:GetPlayers() do
