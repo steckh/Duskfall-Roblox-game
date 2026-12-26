@@ -140,6 +140,7 @@ function PlayerManager:SyncProfile(player: Player)
 	local profile = services.DataService:Get(player)
 	if profile then leaderstats(player, profile) end
 	services.PrestigeService:Badge(player)
+	if profile then services.TrophyService:Show(player, profile) end
 	Net:Get(Net.Names.ProfileSync):FireClient(player, payload)
 	-- quests ride their own remote
 	if services.QuestService then

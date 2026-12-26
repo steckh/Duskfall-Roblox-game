@@ -30,6 +30,7 @@ Net.Names = {
 	AbilityAim = "AbilityAim", -- client -> server: the aim while a path's ability goes on
 	SelectUpgrade = "SelectUpgrade",
 	BuyMetaUpgrade = "BuyMetaUpgrade",
+	BuyTrophy = "BuyTrophy", -- client -> server: a boss's id
 	UnlockClass = "UnlockClass",
 	SoulData = "SoulData",
 	SoulAction = "SoulAction",

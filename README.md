@@ -40,16 +40,17 @@ waiting in the exit room.
 Special rooms and the exit door stay **hidden on the minimap and in the world
 until you actually enter their room** (fog-of-war).
 
-**Descent.** The caves get wilder the deeper you go. Every 3 floors is a new
+**Descent.** The caves get wilder the deeper you go. Every 6 floors is a new
 biome, ordered by how untouched it is:
 
 | Floors | Biome | Feel |
 | --- | --- | --- |
-| 1–3 | The Old Workings | a worked mine: timber shoring, lit lanterns, rail tunnels, flagstone paths, supply crates, a campfire by the spawn |
-| 4–6 | Forsaken Delvings | the same mine, abandoned: leaning or missing posts, dead lanterns, broken rails, toppled barrels |
-| 7–9 | Amethyst Hollows | the last timber gives way to raw cave and crystal veins |
-| 10–12 | Frostvein Depths | wild ice-blue caverns |
-| 13+ | Emberdeep | untouched, ember-lit and dark; the hero's own light carries the way |
+| 1–6 | The Old Workings | a worked mine: timber shoring, lit lanterns, rail tunnels, flagstone paths, supply crates, a campfire by the spawn |
+| 7–12 | Forsaken Delvings | the same mine, abandoned: leaning or missing posts, dead lanterns, broken rails, toppled barrels |
+| 13–18 | Amethyst Hollows | the last timber gives way to raw cave and crystal veins |
+| 19–24 | Frostvein Depths | wild ice-blue caverns |
+| 25–30 | Emberdeep | untouched, ember-lit and dark; the hero's own light carries the way |
+| 31+ | The Drowned Works | a mine under water: flooded floors, teal light, timber that never dried |
 
 Each biome's `Wild` value (0 to 1, in `Theme.BIOMES`) drives all of it in
 `FloorGenerator`: how much human work survives, how dense the stalactites and
@@ -73,7 +74,7 @@ attack, always telegraphed by a ground marker or a wind-up:
 - **Summon** (Necromancer): raises skeletons, at most three at a time.
 - **Split** (Slime): bursts into two Slimelets when it dies.
 
-**The casts.** Each depth of six floors has foes of its own (32 in all), and
+**The casts.** Each depth of six floors has foes of its own (38 in all), and
 `Enemies.poolForFloor` says who is met on a floor: the `CAST` table gives every
 foe the first and last floor of its stay. Floors 1 to 6 bring one new kind each.
 Their moves are in `Server/FoePowers`, drawn by `Client/FoeEffects`:
@@ -93,6 +94,12 @@ Their moves are in `Server/FoePowers`, drawn by `Client/FoeEffects`:
 - **The Emberdeep:** Cinderling, Magma Crab, Ember Drake (cone of fire), Ash
   Knight, Lava Serpent, Forge Brute (a wave down a lane).
 - From floor 20: Void Stalker and Duskcaller.
+- **The Drowned Works** (floor 31 on; all of them swim, so rising water does them no
+  harm): Brine Crawler, Drowned Miner, Lure Fish (its light pulls you in: walk away
+  from it), Bilge Eel (a charge that jumps from hero to hero), Tide Caller (a wave down
+  a lane), Old Diver (goes under and comes up at your feet). The boss of floor 35 is the
+  Foreman, who whistles for his crew; of floor 40 the Tide Below, who breathes in and
+  then sends the sea.
 
 A foe without a mesh in `Assets/Enemies` gets a plain body. The server's
 `FoePowers` puts every foe back on its feet after a move, as a room only opens
@@ -497,6 +504,8 @@ such a kill counts as yours:
   right beside it, on the green ground, nothing happens. It grows back.
 - **Thin ice** (Frostvein Depths) — it cracks under whoever stands on it, big foes too.
 - **Lava vents** (Emberdeep) — quiet, glow, jet, in two groups that take turns.
+- **Rising water** (Drowned Works) — a bell, then the room fills. Stand on a raft until
+  it falls. The Tide Below's own hall floods as well.
 
 One hit costs 10 to 14% of max health whatever you wear, at most once a second.
 Nothing stands on a way in from a door or where foes appear. Hazards run only while
@@ -521,6 +530,21 @@ the stash, drops and the Smith actions in `GearService`.
 **Daily Descent.** Once per UTC day everyone gets the same dungeon: a shared
 seed and a featured Pact. Your first attempt of the day is ranked (x2 Echoes,
 posted to that day's leaderboard); later attempts are practice.
+
+**Weekly Descent and Boss Rush.** Both are under Contests, beside the Daily, and start
+anew every week (`Shared/Contests`, boards in `DailyService`, the run's side in
+`RunManager`). The *Weekly Descent* is one dungeon with one strange rule for everyone
+(Land of Giants, Borrowed Blades, High Tide and five more), as often as you like; the
+first run of the week earns x2 Echoes. The *Boss Rush*, once you have reached floor 10,
+is every boss slot in a row. Levels, boons and a weapon are given on the way to each
+hall, and the clock only runs while you fight. It pays Echoes and nothing else: no gear,
+shards, records or saved run. Test: `tools/qa/contests.lua`.
+
+**Trophies.** A shelf in the castle and in every lair holds likenesses of the bosses a
+hero has beaten: carved in stone (150 Echoes, one win), painted (500, three wins), cast
+in gold (1500, eight wins). They are only to look at, and anyone in the server can look
+at yours. `Shared/Trophies` has the numbers, `Server/TrophyService` the shelf and the
+buying, `Client/TrophyShelf` and `TrophyUI` what is seen. Test: `tools/qa/trophies.lua`.
 
 **Shades.** A hero who falls on floor 4 or deeper leaves a shade there: a ghost
 with their class, armor and skill (`Server/ShadeService`, numbers in

@@ -49,6 +49,7 @@ local services = {
 	SpecialRooms = require(server.SpecialRooms),
 	Hub = require(server.Hub),
 	NewsBoard = require(server.NewsBoard),
+	TrophyService = require(server.TrophyService),
 	BadgeAwards = require(server.BadgeAwards),
 	MonetizationService = require(server.MonetizationService),
 	SkillService = require(server.SkillService),
@@ -103,6 +104,7 @@ local initOrder = {
 	"SpecialRooms",
 	"Hub",
 	"NewsBoard", -- after the Hub: it stands in it
+	"TrophyService", -- and so does its shelf
 	"BadgeAwards",
 	"MonetizationService",
 	"SkillService",
@@ -220,6 +222,11 @@ onServer(Net.Names.BuyMetaUpgrade, function(player, upgradeId)
 	if typeof(upgradeId) ~= "string" then return end
 	if locked(player) then return end
 	services.MetaService:BuyMetaUpgrade(player, upgradeId)
+end)
+
+onServer(Net.Names.BuyTrophy, function(player, id)
+	if locked(player) then return end
+	services.TrophyService:Buy(player, id)
 end)
 
 onServer(Net.Names.UnlockClass, function(player, classId)

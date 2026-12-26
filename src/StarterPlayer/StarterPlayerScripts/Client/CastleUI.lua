@@ -289,7 +289,7 @@ local function showKind(k: string)
 	refs.dailyTab(k)
 	local cls = Classes[S.heroToStart() or ""]
 	local open = (PAGES[k] :: any)(cls and (" as " .. cls.Name) or "")
-	UIKit.setButton(refs.dailyGo, { on = open ~= false, color = COL.gold })
+	UIKit.setButton(refs.dailyGo, { on = open ~= false })
 	UIKit.clear(refs.board)
 	UIKit.empty(refs.board, "Reading the board…")
 	Net:Get(Net.Names.RequestDailyBoard):FireServer(k)
@@ -316,9 +316,9 @@ local function buildDaily()
 	refs.board = UIKit.scroll(slate, UDim2.fromOffset(14, 12), UDim2.new(1, -28, 1, -24), UIKit.list(2))
 end
 
-function CastleUI.ShowDaily()
+function CastleUI.ShowDaily(which: string?)
 	if not daily then buildDaily() end
-	showKind(kind)
+	showKind(which or kind)
 	daily:open()
 end
 

@@ -14,6 +14,15 @@ local News = {}
 
 News.List = {
 	{
+		Number = 6, Date = "January 2027", Title = "Below the Nightmare", Released = false,
+		Lines = {
+			"Past floor 30 lie the Drowned Works: water that rises, six foes that swim in it, and two bosses, the Foreman and the Tide Below.",
+			"The Weekly Descent: one dungeon and one strange rule for everyone, with a board of its own.",
+			"The Boss Rush: eight bosses in a row, against the clock.",
+			"Trophies: have the bosses you beat carved in stone, painted or cast in gold, for a shelf everyone can look at.",
+		},
+	},
+	{
 		Number = 5, Date = "January 2027", Title = "Bonds", Released = false,
 		Lines = {
 			"Boons that only work with friends: share healing, strike together, stand back to back.",

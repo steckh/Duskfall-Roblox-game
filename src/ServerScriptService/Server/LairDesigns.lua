@@ -209,7 +209,7 @@ LairDesigns[1] = function(K)
 
 	return {
 		spawn = CF(0, 3, 28), portal = face(27, 0, -9, 4, 26), shrine = face(-82, 12, -61, -74, -46),
-		board = face(-39.6, 7.6, -9, -12, 6),
+		board = face(-39.6, 7.6, -9, -12, 6), trophies = CF(-27, 0, 18),
 		stations = {
 			hero = face(-34, 0, 5, 0, 14), soultree = face(34, 0, 26, 0, 20), store = face(-20, 0, 33, 0, 14),
 			forge = face(88, 0, -7, 74, 8), smith = face(82, 0, 24, 73, 10),
@@ -333,7 +333,7 @@ LairDesigns[2] = function(K)
 
 	return {
 		spawn = CF(0, 3, 32), portal = face(22, 0, -9, 4, 26), shrine = face(-24, 9, -112, 0, -96),
-		board = face(-33, 7.6, 4, -8, 18),
+		board = face(-33, 7.6, 4, -8, 18), trophies = CF(11.5, 0, 39.5),
 		stations = {
 			hero = face(-26, 0, 24, 0, 18), soultree = face(32, 0, 16, 0, 20), store = face(-31, 0, -14, 0, 6),
 			forge = face(-82, 0, -36, -64, -20), smith = face(-84, 0, -1, -66, -16),
@@ -442,7 +442,7 @@ LairDesigns[3] = function(K)
 
 	return {
 		spawn = CF(0, 3, 30), portal = face(28, 0, -4, 4, 26), shrine = face(86, 10, 44, 72, 26),
-		board = face(-44.6, 7.6, -1, -16, 12),
+		board = face(-44.6, 7.6, -1, -16, 12), trophies = CF(22, 0, 33.5) * ANG(0, rad(30), 0),
 		stations = {
 			hero = face(-31, 0, 11, 0, 20), soultree = face(32, 0, 25, 0, 20), store = face(-20, 0, 38, 0, 20),
 			forge = face(-104, 0, 36, -88, 24), smith = face(-80, 0, 37, -90, 22),
@@ -570,7 +570,7 @@ LairDesigns[4] = function(K)
 
 	return {
 		spawn = CF(0, 3, 30), portal = face(24, 0, -9, 4, 24), shrine = face(98, 9, -54, 96, -34),
-		board = face(-44, 7.6, 11, 0, 14),
+		board = face(-44, 7.6, 11, 0, 14), trophies = CF(13, 0, 35),
 		stations = {
 			hero = face(-20, 0, 27, 0, 20), soultree = face(-26, 0, -4, -4, 14), store = face(33, 0, 20, 4, 20),
 			forge = face(101, 0, 61, 88, 50), smith = face(81.5, 0, 35.5, 85, 47),
@@ -729,7 +729,7 @@ LairDesigns[5] = function(K)
 
 	return {
 		spawn = CF(0, 3, 28), portal = face(25.5, 0, -3, 4, 24), shrine = face(-19, 6, -108, 0, -84),
-		board = face(-36.6, 7.6, 1, -10, 14),
+		board = face(-36.6, 7.6, 1, -10, 14), trophies = CF(11.5, 0, 35.5),
 		stations = {
 			hero = face(-26, 0, 17, 0, 18), soultree = face(28, 0, 27, 0, 18), store = face(-29, 0, -13, 0, 4),
 			forge = face(-103, 7, -36, -88, -28), smith = face(-104, 7, -16, -88, -26),
@@ -852,7 +852,7 @@ LairDesigns[6] = function(K)
 
 	return {
 		spawn = CF(0, 3, 30), portal = face(20, 0, -8, 4, 24), shrine = face(-59, 0, 14, -48, 14),
-		board = face(-18, 7.6, -20, -2, 24),
+		board = face(-18, 7.6, -20, -2, 24), trophies = CF(16, 0, 38),
 		stations = {
 			hero = face(-19, 0, 24, 0, 22), soultree = face(19, 0, 21, 0, 18), store = face(-36.4, 0, -7, -10, 6),
 			forge = face(101, 0, 57, 88, 49), smith = face(80, 0, 34, 86, 46),

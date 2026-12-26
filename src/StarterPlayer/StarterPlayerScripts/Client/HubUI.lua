@@ -156,6 +156,7 @@ local NAV = {
 	end },
 	{ "Wardrobe", "star", function() S.ui:ShowWardrobe() end },
 	{ "Codex", "book", function() S.ui:ShowCodex() end },
+	{ "Trophies", "crown", function() S.ui:ShowTrophies() end },
 	{ "Quests", "scroll", function() S.ui:ShowQuests() end },
 	{ "Bounties", "target", function() S.ui:ShowBounties() end },
 	{ "Contests", "hourglass", function() S.ui:ShowDaily() end },
@@ -418,7 +419,7 @@ local function layout()
 	local navW = small and 272 or 208
 	refs.nav.Position = UDim2.fromOffset(m, top)
 	refs.nav.Size = UDim2.new(0, navW, 1, -top - m)
-	refs.navGrid.CellSize = small and UDim2.fromOffset(131, 52) or UDim2.fromOffset(208, 52)
+	refs.navGrid.CellSize = small and UDim2.fromOffset(131, 48) or UDim2.fromOffset(208, 48)
 	local infoW = small and 300 or 340
 	refs.info.Position = UDim2.new(1, -m - infoW, 0, top)
 	refs.info.Size = UDim2.new(0, infoW, 1, -top - m)

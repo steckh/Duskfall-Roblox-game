@@ -38,7 +38,7 @@ local function step(name: string, open: () -> (), close: (() -> ())?)
 end
 -- to look at one screen: set the attribute UiShow on PlayerGui to its name
 local function clean()
-	Castle.CloseAll(true) Gear.CloseAll() Coll.CloseAll() Party.Close() require(C.BountyUI).Close()
+	Castle.CloseAll(true) Gear.CloseAll() Coll.CloseAll() Party.Close() require(C.BountyUI).Close() require(C.TrophyUI).Close()
 	UI:HideHub()
 	Bag.Close() Prestige.Close() Hub.ClosePick()
 	Store:Close()
@@ -48,7 +48,8 @@ local SHOW: { [string]: () -> () } = {
 	hub = function() UI:ShowHub() end,
 	forge = function() UI:ShowForge() end, quests = function() UI:ShowQuests() end, pacts = function() UI:ShowPacts() end,
 	bounties = function() UI:ShowBounties() end,
-	daily = function() UI:ShowDaily() end, settings = function() UI:ShowSettings() end,
+	daily = function() UI:ShowDaily("daily") end, weekly = function() UI:ShowDaily("weekly") end, rush = function() UI:ShowDaily("rush") end,
+	trophies = function() UI:ShowTrophies() end, settings = function() UI:ShowSettings() end,
 	stash = function() UI:ShowGear("stash") end, wares = function() UI:ShowGear("wares") end,
 	armory = function() UI:ShowArmory({ id = "Warrior", name = "Warrior" }) end,
 	wardrobe = function() UI:ShowWardrobe(Cosmetics.KINDS[1]) end, codex = function() UI:ShowCodex("Arsenal") end,
@@ -92,7 +93,8 @@ step("forge", function() UI:ShowForge() end, Castle.CloseAll)
 step("quests", function() UI:ShowQuests() end, Castle.CloseAll)
 step("bounties", function() UI:ShowBounties() end, require(C.BountyUI).Close)
 step("pacts", function() UI:ShowPacts() end, Castle.CloseAll)
-step("daily", function() UI:ShowDaily() end, Castle.CloseAll)
+for _, k in { "daily", "weekly", "rush" } do step("contests " .. k, function() UI:ShowDaily(k) end, Castle.CloseAll) end
+step("trophies", function() UI:ShowTrophies() end, function() require(C.TrophyUI).Close() end)
 step("news", function() UI:ShowNews() end, function() require(C.NewsUI).Close() end)
 step("settings", function() UI:ShowSettings() end, function() Castle.CloseAll(true) end)
 step("gear stash", function() UI:ShowGear("stash") end, Gear.CloseAll)

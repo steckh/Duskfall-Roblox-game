@@ -91,6 +91,7 @@ local function defaultProfile()
 		Codex = { Foes = {}, Weapons = {}, Boons = {}, Gear = {} }, -- see Shared/Codex
 		Gear = { Stash = {}, Equip = {}, NextId = 1 }, -- see GearService
 		Lair = { HoardDay = 0, Keeps = {}, Sets = {} }, -- see LairService
+		Trophies = {}, -- [boss id] = grade (see Shared/Trophies)
 		TotalRuns = 0,
 		TotalKills = 0,
 		LastDailyClaim = 0,

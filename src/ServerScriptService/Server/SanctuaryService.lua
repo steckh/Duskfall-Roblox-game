@@ -26,6 +26,7 @@ local Classes = require(ReplicatedStorage.Shared.Classes)
 local LairKit = require(script.Parent.LairKit)
 local LairDesigns = require(script.Parent.LairDesigns)
 local LairService = require(script.Parent.LairService)
+local TrophyService = require(script.Parent.TrophyService)
 local SceneOptimizer = require(script.Parent.SceneOptimizer)
 
 local SanctuaryService = {}
@@ -418,6 +419,7 @@ local function build(band: number)
 	local spawn, portalAt, shrineAt = o * lair.spawn, o * lair.portal, o * lair.shrine
 	ambient(m, o, band, lair.air)
 	stations(m, o, lair.stations)
+	table.insert(stationParts, TrophyService.place(m, o * lair.trophies))
 	LairService.wire(band, lair, function() return services end)
 	local c = PORTAL_COLOR[band]
 	-- the descent portal

@@ -6,6 +6,7 @@
 --   BountyUI      the goals of the day and the week
 --   GearUI        Gear, Armory
 --   CollectionUI  Wardrobe, Codex
+--   TrophyUI      the shelf of bosses beaten
 --   NewsUI        what changed in each update
 --   HudUI         the HUD of a run, notices
 --   RunUI         boon pick, shop, build, run end, dawn
@@ -20,6 +21,7 @@ local Upgrades = require(ReplicatedStorage.Shared.Upgrades)
 local BountyUI = require(script.Parent.BountyUI)
 local CastleUI = require(script.Parent.CastleUI)
 local CollectionUI = require(script.Parent.CollectionUI)
+local TrophyUI = require(script.Parent.TrophyUI)
 local GearUI = require(script.Parent.GearUI)
 local HubUI = require(script.Parent.HubUI)
 local HudUI = require(script.Parent.HudUI)
@@ -85,6 +87,7 @@ function UIController:RefreshHub(profile: any)
 	CastleUI.Refresh()
 	GearUI.Refresh()
 	CollectionUI.Refresh()
+	TrophyUI.Refresh()
 end
 
 function UIController:ShowHub()
@@ -112,7 +115,7 @@ function UIController:ShowForge() CastleUI.ShowForge() end
 function UIController:ShowQuests() CastleUI.ShowQuests() end
 function UIController:ShowBounties() BountyUI.Show() end
 function UIController:ShowPacts() CastleUI.ShowOptions() end
-function UIController:ShowDaily() CastleUI.ShowDaily() end
+function UIController:ShowDaily(which: string?) CastleUI.ShowDaily(which) end
 function UIController:FillDailyBoard(d: any) CastleUI.FillDailyBoard(d) end
 function UIController:ShowSettings() CastleUI.ShowSettings() end
 function UIController.ApplySettings(s: any) CastleUI.ApplySettings(s) end
@@ -120,6 +123,7 @@ function UIController:ShowGear(mode: string?) GearUI.ShowGear(mode) end
 function UIController:ShowArmory(classInfo: any) GearUI.ShowArmory(classInfo) end
 function UIController:ShowWardrobe(kind: string?) CollectionUI.ShowWardrobe(kind) end
 function UIController:ShowCodex(tab: string?) CollectionUI.ShowCodex(tab) end
+function UIController:ShowTrophies() TrophyUI.Show() end
 function UIController:ShowNews() NewsUI.Show() end
 
 -- ===== a run =====
@@ -134,6 +138,7 @@ function UIController:UpdateHUD(d: any)
 		CastleUI.CloseAll()
 		GearUI.CloseAll()
 		CollectionUI.CloseAll()
+		TrophyUI.Close()
 		NewsUI.Close()
 		BountyUI.Close()
 		-- a party's leader may start while these are open
@@ -234,6 +239,7 @@ function UIController:Init(c: any)
 	CastleUI.Init(S)
 	GearUI.Init(S)
 	CollectionUI.Init(S)
+	TrophyUI.Init(S)
 	NewsUI.Init(S) -- after HubUI: it puts a dot on its News button
 	BountyUI.Init(S) -- after HubUI and HudUI: it puts itself in their menus
 

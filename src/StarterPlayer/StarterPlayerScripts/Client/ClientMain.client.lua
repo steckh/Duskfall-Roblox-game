@@ -45,6 +45,7 @@ local DarkEyes = require(controllers.DarkEyes)
 local LampEffects = require(controllers.LampEffects)
 local LootPrompts = require(controllers.LootPrompts)
 local WaterSheen = require(controllers.WaterSheen)
+local TrophyShelf = require(controllers.TrophyShelf)
 
 -- shared client context
 local ctx = {
@@ -88,6 +89,7 @@ DarkEyes:Init()
 LampEffects:Init()
 LootPrompts:Init()
 WaterSheen:Init()
+TrophyShelf:Init()
 
 -- no auto-jump on phones (the server sets it too; the client owns movement)
 local function noAutoJump(char: Model)
@@ -196,6 +198,10 @@ on(Net.Names.OpenHub, function(d)
 	end
 	if d and d.focus == "news" then
 		UIController:ShowNews()
+		return
+	end
+	if d and d.focus == "trophies" then
+		UIController:ShowTrophies()
 		return
 	end
 	UIController:ShowHub()
