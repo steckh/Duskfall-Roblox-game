@@ -242,7 +242,8 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 	pathTools(ctx, player, runState, ability, refund, ready)
 
 	ability.Execute(ctx)
-	ServerEvents.AbilityUsed:Fire(player, ability.Id)
+	-- (nothing done in the practice yard counts)
+	if not runState.Practice then ServerEvents.AbilityUsed:Fire(player, ability.Id) end
 
 	-- tell client the cooldown so the UI can show it
 	if not readied then tellCooldown(cooldown) end

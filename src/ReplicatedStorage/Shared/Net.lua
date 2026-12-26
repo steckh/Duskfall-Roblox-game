@@ -74,6 +74,8 @@ Net.Names = {
 	PlayEffect = "PlayEffect",
 	Minimap = "Minimap",
 	RoomGoal = "RoomGoal", -- { id, left?, done?, of?, frac? } while a room's goal is on, { over, id } after
+	YardAction = "YardAction", -- "foes", "deeper" or "leave", from the practice yard
+	YardInfo = "YardInfo",     -- { on, left?, dps, best, floor, deeper? } or { on = false, timeUp, hero, tried, castle } (Client/YardPanel)
 	StairVote = "StairVote", -- { lit, dark, of, mine?, left } while a party picks a stair, { over } after (Client/StairPanel)
 	CampState = "CampState", -- { kind, ... }: the campfire's panel, sleep and raids (Client/CampUI)
 	OpenShop = "OpenShop",

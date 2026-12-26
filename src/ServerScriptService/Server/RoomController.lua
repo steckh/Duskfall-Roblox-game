@@ -177,6 +177,7 @@ local function spawnRoomEnemies(player: Player, st, room)
 	local rng = RNG.new((run and run.Seed or st.floorData.origin.X) + room.id * 911 + floor * 17)
 	local total = 0
 
+	if run and run.Practice then return services.Yard:Enter(player, room, floor) end
 	local isBossFloor = GameConfig.IsBossFloor(floor)
 	if isBossFloor and room.isExit then
 		-- boss waits in the exit room on boss floors

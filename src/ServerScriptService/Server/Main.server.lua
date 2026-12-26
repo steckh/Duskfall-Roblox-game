@@ -44,6 +44,7 @@ local services = {
 	RoomController = require(server.RoomController),
 	RoomGoals = require(server.RoomGoals),
 	DarkStair = require(server.DarkStair),
+	Yard = require(server.Yard),
 	Hazards = require(server.Hazards),
 	PactRules = require(server.PactRules),
 	SpecialRooms = require(server.SpecialRooms),
@@ -100,6 +101,7 @@ local initOrder = {
 	"RoomController",
 	"RoomGoals",
 	"Hazards",
+	"Yard",
 	"PactRules",
 	"SpecialRooms",
 	"Hub",
@@ -150,12 +152,17 @@ local function locked(player: Player): boolean
 	return services.RunManager:UpgradesLocked(player)
 end
 
+onServer(Net.Names.YardAction, function(player, what) services.Yard:HandleAction(player, what) end)
+
 onServer(Net.Names.StartRun, function(player, classId, seed, pacts, mode)
 	if locked(player) then return end
 	if typeof(classId) ~= "string" then return end
 	-- the Daily Descent: the server picks the seed and pact, not the client
 	if mode == "daily" then
 		services.RunManager:StartRun(player, classId, nil, nil, { daily = true })
+		return
+	elseif mode == "practice" then
+		services.RunManager:StartRun(player, classId, nil, nil, { practice = true })
 		return
 	elseif mode == "weekly" or mode == "rush" then
 		services.RunManager:StartRun(player, classId, nil, nil, { contest = mode })

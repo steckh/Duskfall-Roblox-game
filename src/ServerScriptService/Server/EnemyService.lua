@@ -597,6 +597,11 @@ function EnemyService:SpawnMinion(parent: Model, enemyId: string, position: Vect
 	local e = EnemyService:Spawn(enemyId, position, floor, owner, { noElite = true })
 	if not e then return nil end
 	e:SetAttribute("SummonerUID", parent:GetAttribute("UID"))
+	if parent:GetAttribute("Brood") then -- what pays nothing makes nothing that pays
+		e:SetAttribute("Brood", true)
+		e:SetAttribute("XPValue", 0)
+		e:SetAttribute("GoldValue", 0)
+	end
 	local roomId = parent:GetAttribute("RoomId")
 	if roomId then
 		e:SetAttribute("RoomId", roomId)

@@ -508,11 +508,13 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 		end
 		if best then
 			runState.LastHitBy = best.Name
+			runState.LastHitId = best:GetAttribute("EnemyId")
 			runState.LastHitBoss = best:GetAttribute("IsBoss") == true or best:GetAttribute("Boss") == true
 		end
 	end
 	-- on a raid nobody dies: that blow knocks the hero out (CampRaids)
 	if runState and amount >= hum.Health and services.CampRaids:Fell(player) then return end
+	if runState and runState.Practice and amount >= hum.Health then return services.Yard:Fell(player, hum) end
 	-- Last Stand (Soul Tree): once per floor, a killing blow leaves 1 health
 	-- (not while a spawn shield is up: that hit wouldn't land anyway)
 	if runState and runState.Modifiers.LastStand and not runState.LastStandUsed and amount >= hum.Health

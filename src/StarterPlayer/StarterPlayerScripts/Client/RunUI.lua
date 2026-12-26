@@ -9,6 +9,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local UserInputService = game:GetService("UserInputService")
 local Net = require(ReplicatedStorage.Shared.Net)
+local Lessons = require(ReplicatedStorage.Shared.Lessons)
 local Classes = require(ReplicatedStorage.Shared.Classes)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Contests = require(ReplicatedStorage.Shared.Contests)
@@ -322,6 +323,7 @@ end
 
 -- ===== the end of a run =====
 
+local LESSON = 116 -- the height the lesson takes, when there is one
 local TILES = { { "floor", "Floor", COL.text }, { "level", "Level", COL.text }, { "gold", "Gold", COL.gold }, { "echoes", "Echoes kept", COL.echo } }
 
 function RunUI.IsEnding(): boolean
@@ -407,6 +409,16 @@ function RunUI.ShowEnding(d: any)
 		if ra ~= rb then return ra > rb end
 		return Upgrades[a].Name < Upgrades[b].Name
 	end)
+	local dodge = d.reason == "death" and Lessons.dodge(d.killedById, d.killedBy) or nil
+	local lesson = dodge ~= nil or d.nextStep ~= nil
+	refs.endLesson.Visible = lesson
+	refs.endDodge.Text = dodge or ""
+	refs.endNext.Text = d.nextStep or ""
+	refs.endNext.Position = UDim2.fromOffset(20, dodge and 54 or 32)
+	local down = lesson and LESSON or 0
+	refs.endNote.Position = UDim2.fromOffset(0, 134 + down)
+	refs.endBoons.Position, refs.endBoons.Size = UDim2.fromOffset(0, 178 + down), UDim2.new(1, 0, 1, -178 - 64 - down)
+
 	UIKit.clear(refs.endBoons)
 	for i, id in ids do
 		local def = Upgrades[id]
@@ -521,6 +533,10 @@ function RunUI.Init(shared: any)
 		UIKit.text(tile, t[2], "small", { TextXAlignment = CENTER, Position = UDim2.fromOffset(0, 42), Size = UDim2.new(1, 0, 0, 20) })
 	end
 	refs.endNote = UIKit.text(ending.body, "", "small", { TextXAlignment = CENTER, TextWrapped = true, Position = UDim2.fromOffset(0, 134), Size = UDim2.new(1, 0, 0, 38) })
+	-- after a death: how to answer what did it, and what would help most
+	refs.endLesson = UIKit.card(ending.body, { Position = UDim2.fromOffset(0, 134), Size = UDim2.new(1, 0, 0, LESSON - 8), Visible = false })
+	refs.endDodge = UIKit.text(refs.endLesson, "", "body", { TextWrapped = true, TextXAlignment = CENTER, TextYAlignment = Enum.TextYAlignment.Center, Position = UDim2.fromOffset(20, 10), Size = UDim2.new(1, -40, 0, 42) })
+	refs.endNext = UIKit.text(refs.endLesson, "", "body", { TextWrapped = true, TextColor3 = COL.gold, TextXAlignment = CENTER, TextYAlignment = Enum.TextYAlignment.Center, Position = UDim2.fromOffset(20, 54), Size = UDim2.new(1, -40, 0, 42) })
 	refs.endBoons = UIKit.scroll(ending.body, UDim2.fromOffset(0, 178), UDim2.new(1, 0, 1, -178 - 64), create("UIGridLayout", {
 		CellSize = UDim2.fromOffset(40, 40), CellPadding = UDim2.fromOffset(8, 8), SortOrder = Enum.SortOrder.LayoutOrder,
 	}))

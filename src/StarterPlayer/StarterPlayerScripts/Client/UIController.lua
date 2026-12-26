@@ -90,11 +90,11 @@ function UIController:RefreshHub(profile: any)
 	TrophyUI.Refresh()
 end
 
-function UIController:ShowHub()
+function UIController:ShowHub(hero: string?)
 	HudUI.Show(false)
 	HudUI.ClearMap()
 	ctx.state.inRun = false
-	HubUI.Show()
+	HubUI.Show(hero)
 end
 
 function UIController:HideHub()
@@ -114,6 +114,7 @@ end
 function UIController:ShowForge() CastleUI.ShowForge() end
 function UIController:ShowQuests() CastleUI.ShowQuests() end
 function UIController:ShowBounties() BountyUI.Show() end
+function UIController:Practice() HubUI.Practice() end
 function UIController:ShowPacts() CastleUI.ShowOptions() end
 function UIController:ShowDaily(which: string?) CastleUI.ShowDaily(which) end
 function UIController:FillDailyBoard(d: any) CastleUI.FillDailyBoard(d) end

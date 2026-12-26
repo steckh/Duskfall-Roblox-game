@@ -19,6 +19,7 @@ News.List = {
 			"Past floor 30 lie the Drowned Works: water that rises, six foes that swim in it, and two bosses, the Foreman and the Tide Below.",
 			"The Weekly Descent: one dungeon and one strange rule for everyone, with a board of its own.",
 			"The Boss Rush: eight bosses in a row, against the clock.",
+			"The practice yard: straw dummies, foes when you call them, and three minutes with any hero you don't own yet.",
 			"Trophies: have the bosses you beat carved in stone, painted or cast in gold, for a shelf everyone can look at.",
 		},
 	},

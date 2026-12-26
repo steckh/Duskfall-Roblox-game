@@ -13,7 +13,9 @@ local Pacts = require(ReplicatedStorage.Shared.Pacts)
 local Prestige = require(ReplicatedStorage.Shared.Prestige)
 local Daily = require(ReplicatedStorage.Shared.Daily)
 local Contests = require(ReplicatedStorage.Shared.Contests)
+local Lessons = require(ReplicatedStorage.Shared.Lessons)
 local MetaShop = require(ReplicatedStorage.Shared.MetaShop)
+local YardRules = require(ReplicatedStorage.Shared.YardRules)
 local RNG = require(ReplicatedStorage.Shared.RNG)
 local Util = require(ReplicatedStorage.Shared.Util)
 local Net = require(ReplicatedStorage.Shared.Net)
@@ -608,7 +610,8 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	local profile = services.DataService:Get(player)
 	if not profile then return end
 	local class = Classes[classId]
-	if not class or not profile.UnlockedClasses[classId] then
+	local practice = opts ~= nil and opts.practice == true
+	if not class or not (profile.UnlockedClasses[classId] or practice) then
 		Net:Get(Net.Names.Notify):FireClient(player, { text = "That class is locked.", rarity = "Common" })
 		return
 	end
@@ -649,7 +652,7 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	services.GearService:ApplyToRun(profile, classId, modifiers)
 	-- the marks of past prestiges, and how much tougher they make the dark
 	local prestige = services.PrestigeService:ApplyToRun(profile, classId, modifiers)
-	services.DataService:Discover(player, "Weapons", startWeapon)
+	if not practice then services.DataService:Discover(player, "Weapons", startWeapon) end
 	-- Daily Descent: today's shared seed; the first attempt of the day is ranked
 	local daily = opts and opts.daily and Daily.day() or nil
 	local dailyRanked = false
@@ -713,7 +716,18 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	runState.Week = contest and week or nil
 	runState.Rule = rule and rule.Id or nil
 	runState.FirstOfWeek = firstOfWeek or nil
-	if contest == "rush" then
+	if practice then
+		-- the practice yard (Server/Yard): like the rush it counts for nothing down here
+		runState.Practice = YardRules.DEPTHS[1]
+		runState.Rush = true
+		runState.RushBosses, runState.RushTime = 0, 0
+		runState.KeyStart = true
+		runState.YardEnds = not profile.UnlockedClasses[classId] and os.clock() + YardRules.TRY_SECONDS or nil
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = runState.YardEnds and ("Try the <b>%s</b> for %d minutes. Nothing here counts."):format(class.Name, YardRules.TRY_SECONDS // 60)
+				or "The practice yard. Nothing here counts.", rarity = "Rare",
+		})
+	elseif contest == "rush" then
 		runState.Rush = true
 		runState.RushBosses, runState.RushTime = 0, 0
 		runState.KeyStart = true -- (it starts deep: no prestige, no bounty for a run)
@@ -727,6 +741,8 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 			or "Daily Descent · practice (today's ranked attempt is spent)",
 			rarity = "Epic",
 		})
+	elseif practice then
+		runState.Pacts = {}
 	elseif contest then
 		runState.Pacts = Pacts.sanitize(rule and rule.Pacts or {}) -- (part of the rule: they pay no Heat)
 		Net:Get(Net.Names.Notify):FireClient(player, {
@@ -764,7 +780,7 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 	-- a Descent Key: start past a boss already beaten, with the levels and gold
 	-- those floors would have given
 	-- (a party always starts at the top: the key stays unspent)
-	local deep = (not daily) and not contest and not g.Coop and services.MonetizationService and services.MonetizationService:TakeDeepStart(player) or nil
+	local deep = (not daily) and not contest and not practice and not g.Coop and services.MonetizationService and services.MonetizationService:TakeDeepStart(player) or nil
 	if deep then
 		local skipped = deep - 1
 		runState.Floor = skipped
@@ -787,8 +803,9 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 			text = ("Descent Key: starting on <b>floor %d</b> with %d boons to choose."):format(deep, boons), rarity = "Epic",
 		})
 	end
-	ServerEvents.RunStarted:Fire(player, runState)
+	if not practice then ServerEvents.RunStarted:Fire(player, runState) end
 	if services.LightingController then services.LightingController:ApplyCave(player, 1) end
+	if practice then return runState end
 	Net:Get(Net.Names.Notify):FireClient(player, {
 		text = ("Run started — Seed %d"):format(runState.Seed), rarity = "Rare",
 	})
@@ -865,7 +882,7 @@ function RunManager:StartRun(player: Player, classId: string, seed: number?, pac
 		local leader = services.PartyService:Leader(player)
 		if opts and opts.daily then
 			tellAll({ player }, "The Daily Descent is walked alone. Leave the party to try it.", "Common")
-		elseif opts and opts.contest then
+		elseif opts and (opts.contest or opts.practice) then
 			tellAll({ player }, "That one is walked alone. Leave the party to try it.", "Common")
 		elseif leader ~= player then
 			tellAll({ player }, ("<b>%s</b> leads the party and starts the run. Leave the party to go alone."):format(leader.DisplayName), "Common")
@@ -922,7 +939,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 	services.CampService:Settle(living(g), true) -- before anyone is held or moved
 	g.AdvancingUntil = os.clock() + 12
 	g.Vote = nil
-	local floor = lead.Floor + (lead.Rush and Contests.RUSH_STEP or 1)
+	local floor = lead.Practice or lead.Floor + (lead.Rush and Contests.RUSH_STEP or 1)
 	local oldFloor = lead.Floor_
 	-- (a run saved on a dark floor comes back to it)
 	local dark = Stairs.canBeDark(floor) and (stair == Stairs.DARK or lead.DarkFloor == floor)
@@ -998,6 +1015,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 			local token = rs.FloorToken
 			-- side by side, not inside each other
 			local spot = floorData.spawnCFrame * CFrame.new(({ 0, 4, -4, 0 })[i] or 0, 0, i > 3 and 4 or 0)
+			if lead.Practice then spot = services.Yard.spot(floorData) end
 			root.Anchored = true
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.CFrame = spot
@@ -1019,7 +1037,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 			profile.BestFloor = floor
 		end
 		Net:Get(Net.Names.FloorChanged):FireClient(p, {
-			floor = floor, isBoss = GameConfig.IsBossFloor(floor), rooms = floorData.roomCount, healed = healed, dark = dark,
+			floor = floor, isBoss = GameConfig.IsBossFloor(floor), rooms = floorData.roomCount, healed = healed, dark = dark, practice = rs.Practice ~= nil,
 		})
 	end
 	task.wait(0.4)
@@ -1049,17 +1067,19 @@ function RunManager:_readyFor(player: Player, rs, floor: number)
 	if not rs.Rush then return end
 	-- the level a run would have reached by here (as a Descent Key gives)
 	local level = math.min(GameConfig.MaxRunLevel, 1 + math.floor((floor - 1) * 0.8 + 0.5))
+	if rs.Practice then level = math.max(level, YardRules.LEVEL) end
 	while rs.Level < level do
 		rs.Level += 1
 		rs.XP = 0
-		if services.UpgradeService.boonLevel(rs.Level) then services.UpgradeService:Offer(player, rs) end
+		-- (the yard opens with a fight, not with a choice)
+		if not (rs.Practice and floor == YardRules.DEPTHS[1]) and services.UpgradeService.boonLevel(rs.Level) then services.UpgradeService:Offer(player, rs) end
 	end
 	rs.XPToNext = GameConfig.GetXPToLevel(rs.Level)
 	RunManager:DeriveStats(rs)
 	-- and a weapon to match, if theirs is behind
 	local mine = Weapons[rs.WeaponId]
 	local rank = math.min(4, floor // 10 + 1)
-	if (Weapons.RANK[mine and mine.Rarity] or 1) < rank then lend(player, rs, floor, rank) end
+	if (Weapons.RANK[mine and mine.Rarity] or 1) < rank and not (rs.Practice and rs.WeaponPicked) then lend(player, rs, floor, rank) end
 end
 
 -- the boss of a hall is dead: stop the clock
@@ -1253,6 +1273,17 @@ function RunManager:EndRun(player: Player, reason: string)
 	services.CampService:Settle({ player })
 	runState.Alive = false
 	if runState._diedConn then runState._diedConn:Disconnect() end
+	if runState.Practice then
+		-- out of the yard: no summary, nothing kept
+		clearRunWorld(player, runState)
+		runs[player] = nil
+		services.Yard:Over(player, runState)
+		if player.Parent and reason ~= "leave" then
+			services.PlayerManager:SyncProfile(player)
+			services.PlayerManager:SendToHub(player, true)
+		end
+		return
+	end
 	local profile = services.DataService:Get(player)
 	-- the last foe to land a blow slew the hero only if they died of it
 	local killer = reason == "death" and runState.LastHitBy or nil
@@ -1302,6 +1333,9 @@ function RunManager:EndRun(player: Player, reason: string)
 		reason = reason, gearFound = runState.GearFound or 0, daily = runState.Daily ~= nil, dailyRanked = runState.DailyRanked == true,
 		boons = runState.UpgradeStacks, classId = runState.ClassId,
 		killedBy = killer,
+		-- what the hero can learn from it (Shared/Lessons)
+		killedById = killer and runState.LastHitId or nil,
+		nextStep = reason == "death" and profile and Lessons.nextStep(profile, runState.ClassId) or nil,
 		won = runState.Won == true,
 		kills = runState.Kills or 0, seconds = playedFor(runState),
 		contest = contest,
@@ -1440,7 +1474,7 @@ function RunManager:PushHUD(player: Player)
 		abilityCooldown = services.AbilityService:GetCooldown(player),
 		enemiesRemaining = services.RoomController:CurrentRoomEnemies(player),
 		seed = runState.Seed,
-		rush = runState.Rush and ("%d/%d  %s"):format(runState.RushBosses, Enemies.rushLength(),
+		rush = runState.Practice and "Practice" or runState.Rush and ("%d/%d  %s"):format(runState.RushBosses, Enemies.rushLength(),
 			Contests.clock(runState.RushTime + (runState.RushFrom and os.clock() - runState.RushFrom or 0))) or nil,
 		rule = runState.Rule,
 		echoes = profile and profile.Echoes or 0,

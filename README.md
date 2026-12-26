@@ -546,6 +546,17 @@ in gold (1500, eight wins). They are only to look at, and anyone in the server c
 at yours. `Shared/Trophies` has the numbers, `Server/TrophyService` the shelf and the
 buying, `Client/TrophyShelf` and `TrophyUI` what is seen. Test: `tools/qa/trophies.lua`.
 
+**Practice yard.** One hall with three straw dummies, alone: *Run options*, or *Try for
+3 minutes* on the page of a hero not owned yet. The panel at the top shows damage a
+second; foes come when called, from any depth the hero has reached. Nobody dies there
+and nothing there counts: no XP, gold, kills, quests, records or Echoes. Numbers in
+`Shared/YardRules`, the hall in `Server/Yard`, the panel in `Client/YardPanel`.
+Test: `tools/qa/yard.lua`.
+
+**The end of a run** names what struck the last blow, how to dodge it, and one next step
+worth taking (gear in the stash, an upgrade in reach, an open Soul Tree node). The tips
+are in `Shared/Lessons`: a new foe, boss or hazard needs one. Test: `tools/qa/lessons.lua`.
+
 **Shades.** A hero who falls on floor 4 or deeper leaves a shade there: a ghost
 with their class, armor and skill (`Server/ShadeService`, numbers in
 `Shared/Shades.lua`). On a later run it waits in one fight room of that floor, or

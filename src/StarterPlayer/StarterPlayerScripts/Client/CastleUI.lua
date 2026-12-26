@@ -197,7 +197,12 @@ local function buildOptions()
 		S.seedText = refs.seedBox.Text
 		S.optionsChanged()
 	end)
-	UIKit.text(options.body, "The same seed builds the same dungeon.", "small", { Position = UDim2.fromOffset(254, 0), Size = UDim2.new(1, -254, 0, UIKit.TOUCH) })
+	UIKit.text(options.body, "The same seed builds the same dungeon.", "small", { TextWrapped = true, Position = UDim2.fromOffset(254, 0), Size = UDim2.new(1, -254 - 190, 0, UIKit.TOUCH) })
+	-- the yard has no options, but this is where one looks before a run
+	UIKit.button(options.body, "Practice yard", "quiet", UDim2.fromOffset(176, UIKit.TOUCH), UDim2.new(1, -176, 0, 0), function()
+		options:close()
+		S.ui:Practice()
+	end).Name = "Practice"
 	refs.pactLine = UIKit.text(options.body, "", "small", { TextWrapped = true, Position = UDim2.fromOffset(0, 60), Size = UDim2.new(1, 0, 0, 38) })
 	refs.pactList = UIKit.scroll(options.body, UDim2.fromOffset(0, 104), UDim2.new(1, 0, 1, -104))
 end

@@ -19,6 +19,7 @@ local Gear = require(ReplicatedStorage.Shared.Gear)
 local HeroLooks = require(ReplicatedStorage.Shared.HeroLooks)
 local HeroStats = require(ReplicatedStorage.Shared.HeroStats)
 local Util = require(ReplicatedStorage.Shared.Util)
+local YardRules = require(ReplicatedStorage.Shared.YardRules)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local IconFactory = require(script.Parent.IconFactory)
 local PrestigeUI = require(script.Parent.PrestigeUI)
@@ -198,6 +199,15 @@ local function act()
 	end
 end
 
+-- a hero not owned yet can be tried in the practice yard; anyone else practises there
+function HubUI.Practice()
+	local c = S.class(viewing)
+	if not c then return end
+	Net:Get(Net.Names.StartRun):FireServer(c.id, nil, nil, "practice")
+	refs.options.Text = "To the yard…"
+	task.delay(3, HubUI.OptionsChanged)
+end
+
 local function drawAction()
 	local c = S.class(viewing)
 	if not c then return end
@@ -221,7 +231,9 @@ local function drawAction()
 	if heat > 0 then table.insert(words, ("Heat %d, +%d%% Echoes"):format(heat, math.floor(Pacts.ECHO_PER_HEAT * heat * 100 + 0.5))) end
 	refs.options.Text = #words > 0 and ("Run options:  " .. table.concat(words, "  ·  ")) or "Run options"
 	refs.options.TextColor3 = #words > 0 and COL.gold or COL.text
-	refs.options.Visible = c.unlocked
+	if not c.unlocked then
+		refs.options.Text, refs.options.TextColor3 = ("Try for %d minutes"):format(YardRules.TRY_SECONDS // 60), COL.gold
+	end
 end
 
 local function drawPreview(c: any)
@@ -374,8 +386,9 @@ function HubUI.HeroChanged()
 	HubUI.Refresh()
 end
 
-function HubUI.Show()
-	if S.hero then viewing = S.hero end
+-- `id`: the hero to show, else the one being played
+function HubUI.Show(id: string?)
+	if id or S.hero then viewing = id or S.hero end
 	shownKey = "" -- new gear may have changed how they look
 	screen.Visible = true
 	UIKit.push(home)
@@ -535,7 +548,10 @@ local function build()
 	refs.marks = UIKit.para(words, "", "small", 3, COL.gold)
 	refs.weapon = UIKit.para(words, "", "small", 4)
 	refs.skill = UIKit.para(words, "", "small", 5)
-	refs.options = UIKit.button(refs.info, "Run options", "quiet", UDim2.new(1, 0, 0, UIKit.TOUCH), UDim2.new(0, 0, 1, -120), function() S.ui:ShowPacts() end)
+	refs.options = UIKit.button(refs.info, "Run options", "quiet", UDim2.new(1, 0, 0, UIKit.TOUCH), UDim2.new(0, 0, 1, -120), function()
+		local c = S.class(viewing)
+		if c and not c.unlocked then HubUI.Practice() else S.ui:ShowPacts() end
+	end)
 	refs.options.Name = "Options"
 	refs.go = UIKit.button(refs.info, "DESCEND", "primary", UDim2.new(1, 0, 0, 64), UDim2.new(0, 0, 1, -64), act)
 	refs.go.Name = "Go"
