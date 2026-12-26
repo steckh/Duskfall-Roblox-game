@@ -152,8 +152,15 @@ for _, classId in (workspace:GetAttribute("BossClasses") or "Warrior,Mage"):spli
 		while not boss() and os.clock() - t < 8 do task.wait(0.1) end
 		local b = boss()
 		local lost, last, worst, extra, near, ticks = 0, h.Health, 0, 0, 0, 0
-		t = os.clock()
 		local bh = b and b:FindFirstChildOfClass("Humanoid")
+		-- BossHalf: only the second half, with its hall awake
+		local from = 1
+		if bh and workspace:GetAttribute("BossHalf") then
+			from = 0.499
+			bh.Health = bh.MaxHealth * from
+		end
+		table.clear(hurtBy)
+		t = os.clock()
 		while bh and b.Parent and bh.Health > 0 and os.clock() - t < LIMIT do
 			task.wait(0.03)
 			h = hum()
@@ -172,9 +179,10 @@ for _, classId in (workspace:GetAttribute("BossClasses") or "Warrior,Mage"):spli
 		end
 		local secs = os.clock() - t
 		local left = bh and b.Parent and bh.Health / bh.MaxHealth or 0
-		local whole = secs / math.max(0.05, 1 - left)
+		local whole = secs / math.max(0.05, from - left)
 		log(("%s f%d %s L%d %s hp %.0f: %.0fs (whole %.0fs), lost %.1f bars (whole %.1f, healed %.1f), worst %.0f%%, boss hp %.0f, close %.0f%%, dps %.0f"):format(classId, floor, b and b:GetAttribute("EnemyId") or "none",
-			rs.Level, rs.WeaponId, h and h.MaxHealth or 0, secs, whole, lost, lost * whole / math.max(secs, 0.1), extra, worst * 100, bh and bh.MaxHealth or 0, near / math.max(1, ticks) * 100, bh and bh.MaxHealth * (1 - left) / math.max(secs, 0.1) or 0))
+			rs.Level, rs.WeaponId, h and h.MaxHealth or 0, secs, whole, lost, lost * whole / math.max(secs, 0.1), extra, worst * 100, bh and bh.MaxHealth or 0, near / math.max(1, ticks) * 100, bh and bh.MaxHealth * (from - left) / math.max(secs, 0.1) or 0))
+		log("   hurt by: " .. most(hurtBy, 1))
 		if RM:GetRunState(p) then RM:EndRun(p, "Quit") end
 		task.wait(3)
 		if hum() and hum().Health <= 0 then task.wait(4) end

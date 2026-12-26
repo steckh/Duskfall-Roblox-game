@@ -546,6 +546,11 @@ in gold (1500, eight wins). They are only to look at, and anyone in the server c
 at yours. `Shared/Trophies` has the numbers, `Server/TrophyService` the shelf and the
 buying, `Client/TrophyShelf` and `TrophyUI` what is seen. Test: `tools/qa/trophies.lua`.
 
+**A boss's second half.** At half health the hall itself joins in (`HALLS` in
+`Shared/Hazards`): slime, webs, black pools, loose rock, ice, vents, a cart, or kegs and
+crystals that can be turned on the boss. It is built with the floor and hidden until
+`Hazards:Wake`. Test: `tools/qa/halls.lua`.
+
 **Practice yard.** One hall with three straw dummies, alone: *Run options*, or *Try for
 3 minutes* on the page of a hero not owned yet. The panel at the top shows damage a
 second; foes come when called, from any depth the hero has reached. Nobody dies there

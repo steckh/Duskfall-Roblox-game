@@ -81,4 +81,11 @@ function LightingController:ApplyCave(player: Player, floor: number?, host: any?
 	Net:Get(Net.Names.LightScene):FireClient(player, { kind = "cave", floor = floor or 1, gloom = Stairs.gloom(dark, snuffed) })
 end
 
+-- the lights of a hall go out in the middle of a fight; ApplyCave brings them back
+function LightingController:Douse(player: Player, floor: number)
+	local g: any = Stairs.gloom(true, false)
+	g.dim = 0.8
+	Net:Get(Net.Names.LightScene):FireClient(player, { kind = "cave", floor = floor, gloom = g })
+end
+
 return LightingController

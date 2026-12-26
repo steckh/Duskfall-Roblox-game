@@ -353,6 +353,25 @@ const make = {
 			return [1, 1, 1, clamp(line)]
 		})
 	},
+	// a web fallen flat: threads from an uneven middle, sagging rungs between them,
+	// some torn, dew on the crossings
+	web() {
+		const n = 13, at = i => (i + 0.5 * hash(i % n, 3, 211)) / n * 6.2832, long = i => 0.8 + 0.18 * hash(i % n, 5, 211)
+		disc("web", 512, (dx, dy, r, a) => {
+			let t = a; while (t < at(0)) t += 6.2832
+			let i = 0; while (i < n - 1 && at(i + 1) <= t) i++
+			const a0 = at(i), a1 = i === n - 1 ? at(0) + 6.2832 : at(i + 1), u = clamp((t - a0) / (a1 - a0))
+			const wob = (fbm(dx * 5 + 9, dy * 5 + 9, 212, 3) - 0.5) * 0.035
+			let v = 0
+			for (const [ang, k] of [[a0, i], [a1, (i + 1) % n]]) { const d = Math.abs(Math.sin(t - ang)) * r + wob * 0.4; if (r < long(k)) v = Math.max(v, smooth(0.013, 0.004, Math.abs(d)) * 0.95) }
+			for (let k = 1; k <= 10; k++) { // rungs hang inward between two threads
+				const R = Math.pow(k / 10, 0.85) * 0.86, sag = 1 - 0.17 * Math.sin(u * Math.PI), d = Math.abs(r - R * sag + wob), torn = hash(k, i, 213) < 0.13 && Math.abs(u - 0.5) < 0.32
+				if (!torn && R < Math.min(long(i), long((i + 1) % n))) { v = Math.max(v, smooth(0.0095, 0.003, d) * 0.85); if (Math.min(u, 1 - u) * r < 0.02) v = Math.max(v, smooth(0.016, 0.005, d)) }
+			}
+			const silk = smooth(0.95, 0.1, r) * (0.1 + 0.16 * fbm(dx * 9 + 9, dy * 9 + 9, 214, 4)) // the fine stuff between
+			return [1, 1, 1, clamp(Math.max(v, silk, smooth(0.09, 0.02, r) * 0.8)) * smooth(1, 0.94, r)]
+		})
+	},
 	// light with no edge
 	glow() { disc("glow", 128, (dx, dy, r) => [1, 1, 1, clamp(Math.exp(-r * r * 5.5) * 0.75 + Math.exp(-r * r * 40) * 0.6) * smooth(1, 0.7, r)]) },
 	// a flying ember: drawn along its path

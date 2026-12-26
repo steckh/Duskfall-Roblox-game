@@ -22,6 +22,7 @@ local Rules = require(ReplicatedStorage.Shared.Hazards)
 local TUNE = Rules.TUNE
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
 local Contests = require(ReplicatedStorage.Shared.Contests)
+local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local Water = require(script.Parent.Water)
 
 local Hazards = {}
@@ -107,8 +108,9 @@ end
 
 -- A hazard's hit on foes, by share of their own health. A kill is `by`'s, or
 -- the nearest hero's. No attacker is named, so nothing a hero wears goes off.
-local function hurtFoe(foe: Foe, share: number, elite: number, by: Player?, stand: { Stand })
-	if foe.hum.Health <= 0 or foe.model:GetAttribute("IsBoss") then return end
+local function hurtFoe(foe: Foe, share: number, elite: number, by: Player?, stand: { Stand }, boss: number?)
+	if foe.hum.Health <= 0 or foe.model:GetAttribute("IsBoss") and not boss then return end
+	if boss and foe.model:GetAttribute("IsBoss") then share, elite = boss, boss end
 	local amount = foe.hum.MaxHealth * ((foe.model:GetAttribute("Elite") or foe.model:GetAttribute("ShadeRoom")) and elite or share)
 	-- only when it may die of it: a foe goes after whoever hurt it from afar
 	if amount * 1.5 >= foe.hum.Health then
@@ -138,12 +140,12 @@ local function blow(h, stand: { Stand }, inside: (Vector3, number) -> boolean, b
 			if struck[s.player] or justHurt(s.player) or services.CombatService.Untouchable(s.player) then continue end
 			struck[s.player] = true
 		end
-		if Hazards:Hurt(s.player, T.Hero, h.id) and h.onHurt then h.onHurt(s.player) end
+		if Hazards:Hurt(s.player, T.Hero * (h.hall and TUNE.Hall.Hero or 1), h.id) and h.onHurt then h.onHurt(s.player) end
 	end
 	for _, foe in foes(h.runId, h.room.id) do
 		if struck and struck[foe.model] or not inside(foe.root.Position, foe.wide / 2) then continue end
 		if struck then struck[foe.model] = true end
-		hurtFoe(foe, T.Hero * TUNE.Foe, T.Hero * TUNE.Elite, by, stand)
+		hurtFoe(foe, T.Hero * TUNE.Foe, T.Hero * TUNE.Elite, by, stand, h.hall and (h.id == "kegs" and TUNE.Hall.Kegs or h.id == "crystals" and TUNE.Hall.Crystals) or nil)
 		if h.onFoe then h.onFoe(foe) end
 	end
 end
@@ -394,7 +396,7 @@ KINDS.ceiling = {
 		end
 		h.wait -= dt
 		if h.wait > 0 then return end
-		h.wait = T.Every
+		h.wait = T.Every * (h.hall and TUNE.Hall.Every or 1)
 		local room = h.room
 		local most = room.size / 2 - TUNE.Wall - T.Radius
 		local function drop(x: number, z: number)
@@ -411,6 +413,74 @@ KINDS.ceiling = {
 	end,
 	tidy = function() end,
 }
+
+-- ===== slime, webs and the night (the halls of bosses) =====
+-- A mark, then it lands and lies there: it slows whoever stands in it.
+
+local function mire(id: string)
+	return {
+		build = function() return true end,
+		start = function(h)
+			h.pools = {}
+			h.wait = 1.5
+			if id == "night" then
+				for _, p in heroes(h) do services.LightingController:Douse(p, h.floor) end
+			end
+		end,
+		reset = function(h)
+			table.clear(h.pools)
+			h.wait = 2
+		end,
+		step = function(h, dt: number, stand: { Stand })
+			local T = (TUNE :: any)[id]
+			for i = #h.pools, 1, -1 do
+				local pool = h.pools[i]
+				pool.left -= dt
+				if pool.falls then
+					if pool.left > 0 then continue end
+					pool.falls, pool.left = false, T.Stay
+					blow(h, stand, disc(pool.at, T.Radius))
+				elseif pool.left <= 0 then
+					table.remove(h.pools, i)
+					continue
+				end
+				for _, s in stand do
+					-- (whoever jumps is out of it)
+					if s.root.Position.Y - pool.at.Y > 5 or not disc(pool.at, T.Radius - 0.5)(s.root.Position, 0) then continue end
+					if os.clock() >= (h.stuck and h.stuck[s.player] or 0) then
+						h.stuck = h.stuck or {}
+						h.stuck[s.player] = os.clock() + 0.4
+						services.RunManager:Chill(s.player, T.Chill, 0.6)
+					end
+					if T.Again and os.clock() - (hurtAt[s.player] or 0) >= T.Again then
+						Hazards:Hurt(s.player, T.Hero * TUNE.Hall.Hero, id)
+					end
+				end
+			end
+			h.wait -= dt
+			if h.wait > 0 then return end
+			h.wait = T.Every
+			local room = h.room
+			local most = room.size / 2 - TUNE.Wall - T.Radius
+			local function drop(x: number, z: number)
+				local spot = room.center + Vector3.new(math.clamp(x, -most, most), 0, math.clamp(z, -most, most))
+				local at = Hazards.Ground(h.floorData.model, spot, T.Radius, room.center.Y + FOOT)
+				table.insert(h.pools, { at = at, left = T.Warn, falls = true })
+				effect(h, { name = "Mire", cframe = CFrame.new(at), skin = id, radius = T.Radius, time = T.Warn, stay = T.Stay })
+			end
+			local rel = stand[math.random(#stand)].root.Position - room.center
+			local a, r = math.random() * math.pi * 2, math.random() * T.Spread
+			drop(rel.X + math.cos(a) * r, rel.Z + math.sin(a) * r)
+			drop((math.random() * 2 - 1) * most, (math.random() * 2 - 1) * most)
+		end,
+		tidy = function(h)
+			if id == "night" then
+				for _, p in heroes(h) do services.LightingController:ApplyCave(p, h.floor) end
+			end
+		end,
+	}
+end
+for _, id in { "slime", "webs", "night" } do KINDS[id] = mire(id) end
 
 -- ===== powder kegs =====
 
@@ -985,6 +1055,7 @@ KINDS.flood = {
 	end,
 	step = function(h, dt: number, stand: { Stand })
 		local T = TUNE.flood
+		dt *= h.fast or 1
 		h.clock += dt
 		if h.clock >= T.Dry + T.Rise + T.High + T.Fall then
 			h.clock, h.rang, h.due = 0, false, {}
@@ -993,7 +1064,7 @@ KINDS.flood = {
 			h.rang = true
 			local at = {}
 			for _, item in h.set.items do table.insert(at, item.at) end
-			effect(h, { name = "FloodBell", cframe = CFrame.new(h.base), spots = at, radius = T.Half, time = T.Rise, size = h.room.size })
+			effect(h, { name = "FloodBell", cframe = CFrame.new(h.base), spots = at, radius = T.Half, time = T.Rise / (h.fast or 1), size = h.room.size })
 		end
 		local high = level(h.clock)
 		showFlood(h, high)
@@ -1116,9 +1187,21 @@ function Hazards:Assign(player: Player, floorData, floor: number)
 		if plain(room) then table.insert(fights, room) end
 	end
 	local rs = services.RunManager:GetRunState(player)
-	-- the Tide Below is fought while its own hall floods
-	if floor % 5 == 0 and Enemies.bossForFloor(floor, rs and rs.Seed) == "Boss_Tide" then
-		build(floorData.rooms[floorData.exitRoomId], floorData, "flood", RNG.new((rs and rs.Seed or 0) + floor * 77))
+	-- a boss's hall has something waiting in it, for when the boss is at half health
+	-- (the Tide Below floods its own from the start)
+	local boss = GameConfig.IsBossFloor(floor) and not (rs and rs.Practice) and Enemies.bossForFloor(floor, rs and rs.Seed) or nil
+	local hall = boss and Rules.HALLS[boss]
+	if hall then
+		local room = floorData.rooms[floorData.exitRoomId]
+		local dice = RNG.new((rs and rs.Seed or 0) + floor * 77)
+		-- (no clear lane for a cart: powder instead; rock is overhead everywhere)
+		if build(room, floorData, hall.Kind, dice) or hall.Kind == "cart" and build(room, floorData, "kegs", dice) or build(room, floorData, "ceiling", dice) then
+			local set = room.hazardSet
+			set.boss = boss
+			set.late = set.id ~= "flood"
+			-- out of sight until then; only the cart's track shows what is coming
+			if set.late and set.id ~= "cart" then set.folder.Parent = nil end
+		end
 	end
 	local rule = rs and rs.Rule and Contests.ById[rs.Rule]
 	local everywhere = rs and rs.Pacts and rs.Pacts.Unquiet or rule and rule.Hazard ~= nil
@@ -1144,13 +1227,49 @@ function Hazards:Assign(player: Player, floorData, floor: number)
 	end
 end
 
+-- bosses' halls that have not woken yet, by run
+local waiting: { [number]: { st: any, room: any } } = {}
+
+local function tell(h, text: string)
+	for _, p in heroes(h) do Net:Get(Net.Names.Notify):FireClient(p, { text = text, rarity = "Rare" }) end
+end
+
+-- the boss of this run's hall is at half health (EnemyService)
+function Hazards:Wake(runId: number, roomId: number?)
+	for h in live do
+		if h.runId == runId and h.hall and h.room.id == roomId then -- (already going: it goes harder)
+			h.fast = TUNE.flood.Hurry
+			tell(h, Rules.HALLS[h.set.boss].Say)
+			return
+		end
+	end
+	local w = waiting[runId]
+	local set = w and w.room.hazardSet
+	if not w or not set or w.room.id ~= roomId or not w.st.floorData.model.Parent then return end
+	waiting[runId] = nil
+	set.late = false
+	local hall = Rules.HALLS[set.boss]
+	set.woke = set.id == hall.Kind and hall.Say or Rules.SAY[set.id]
+	if not set.folder.Parent then
+		set.folder.Parent = set.model
+		local at = {}
+		for _, item in set.items do table.insert(at, item.at) end
+		if #at > 0 then services.EnemyService:EffectNear({ name = "HallWakes", cframe = CFrame.new(at[1]), spots = at }) end
+	end
+	Hazards:Start(w.st, w.room)
+end
+
 -- a room's fight has begun
 function Hazards:Start(st, room)
 	local set = room.hazardSet
 	if not set or room.cleared or room.goal then return end
+	if set.late then
+		waiting[st.runId] = { st = st, room = room } -- (until Wake)
+		return
+	end
 	nextId += 1
 	local h: any = {
-		id = set.id, hid = nextId, set = set, room = room, floorData = st.floorData, floor = st.floor, runId = st.runId, paused = false,
+		id = set.id, hid = nextId, set = set, room = room, floorData = st.floorData, floor = st.floor, runId = st.runId, paused = false, hall = set.boss ~= nil,
 	}
 	live[h] = true
 	local ok, err = pcall(KINDS[h.id].start, h)
@@ -1159,7 +1278,7 @@ function Hazards:Start(st, room)
 		finish(h)
 		return
 	end
-	for _, p in heroes(h) do Net:Get(Net.Names.Notify):FireClient(p, { text = Rules.SAY[h.id], rarity = "Rare" }) end
+	tell(h, set.woke and set.woke or Rules.SAY[h.id])
 	if not looping then
 		looping = true
 		task.spawn(loop)
@@ -1212,7 +1331,10 @@ end
 
 function Hazards:Init(s)
 	services = s
-	Players.PlayerRemoving:Connect(function(player) hurtAt[player] = nil end)
+	Players.PlayerRemoving:Connect(function(player)
+		hurtAt[player] = nil
+		waiting[player.UserId] = nil
+	end)
 end
 
 return Hazards

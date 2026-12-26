@@ -77,6 +77,9 @@ Lessons.HAZARDS = {
 	ice = "Thin ice holds you for a second. Cross it, never stop on it.",
 	vents = "The vents glow for a second before they blow. Move when they light up.",
 	flood = "When the bell rings, get on a raft and stay there until the water falls.",
+	slime = "Slime falls on the marks and slows whoever stands in it. Fight on clean ground.",
+	webs = "A web falls on every mark and holds you there. Step off before it lands.",
+	night = "The black pools keep hurting. Lead the fight to clear ground.",
 	ground = "Burning ground keeps hurting. Step off it first, then fight.",
 }
 local KIND_OF: { [string]: string } = {} -- what the end screen calls it -> the hazard

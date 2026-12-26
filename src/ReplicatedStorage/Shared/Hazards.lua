@@ -78,6 +78,19 @@ Hazards.TUNE = {
 		Deep = 2.1,    -- how high the water comes
 		Every = 1.5,   -- in the water, a blow this often
 		Chill = 0.3, ChillTime = 1.6,
+		Hurry = 1.4,   -- so much faster once the Tide is hurt
+	},
+
+	-- only in the halls of bosses: something falls on a mark, and stays
+	slime = { Hero = 0.05, Radius = 6.5, Warn = 1.2, Every = 5, Stay = 7, Spread = 7, Chill = 0.3 },
+	webs = { Hero = 0.05, Radius = 7.5, Warn = 1.2, Every = 4.2, Stay = 8, Spread = 7, Chill = 0.45 },
+	night = { Hero = 0.08, Radius = 7, Warn = 1.2, Every = 4.2, Stay = 6, Spread = 8, Chill = 0.2, Again = 1.4 },
+
+	-- in the hall of a boss (Hazards.HALLS)
+	Hall = {
+		Hero = 0.7,    -- a hero is hurt so much of the usual share: the boss is enough
+		Every = 1.5,   -- rocks fall this much less often
+		Kegs = 0.04, Crystals = 0.03, -- what one costs the boss, of its full health
 	},
 }
 
@@ -94,6 +107,22 @@ function Hazards.kindsFor(floor: number): { string }
 	return DEPTHS[math.clamp(math.floor((floor - 1) / 6) + 1, 1, #DEPTHS)]
 end
 
+-- At half health a boss's hall changes: what was only ground begins to fight.
+-- `Kind` is the hazard, `Say` what the heroes are told.
+Hazards.HALLS = {
+	Boss_SlimeKing = { Kind = "slime", Say = "The King is coming apart. Keep out of the slime." },
+	Boss_BoneLord = { Kind = "ceiling", Say = "The vault is coming down. Keep clear of the shadows." },
+	Boss_SpiderQueen = { Kind = "webs", Say = "Her webs are falling. They hold whoever stands in them." },
+	Boss_BruteChieftain = { Kind = "kegs", Say = "His powder is in the open. Blow a keg up beside him." },
+	Boss_Archmage = { Kind = "crystals", Say = "The crystals wake. Strike one when he stands in its ring." },
+	Boss_Lich = { Kind = "ice", Say = "The floor freezes. Don't stop on thin ice." },
+	Boss_DuskWyrm = { Kind = "vents", Say = "The ground splits. The vents glow before they blow." },
+	Boss_Titan = { Kind = "ceiling", Say = "He shakes the roof loose. Keep clear of the shadows." },
+	Boss_Nightmare = { Kind = "night", Say = "The light goes out. Stay off the black pools." },
+	Boss_Foreman = { Kind = "cart", Say = "The Foreman sends his cart. When the bell rings, stay off the rails." },
+	Boss_Tide = { Kind = "flood", Say = "The water comes faster now." },
+} :: { [string]: { Kind: string, Say: string } }
+
 -- said as the gates shut
 Hazards.SAY = {
 	ceiling = "Loose rock overhead. Keep clear of the shadows.",
@@ -108,6 +137,7 @@ Hazards.SAY = {
 -- what a hero was slain by, for the end screen
 Hazards.SLAYER = {
 	ceiling = "Falling Rock", kegs = "Powder Keg", cart = "Runaway Cart", crystals = "Singing Crystal",
+	slime = "Pool of Slime", webs = "Falling Web", night = "Pool of Night",
 	ice = "Sheet of Ice", vents = "Lava Vent", flood = "The Rising Water", ground = "Patch of Fire",
 } :: { [string]: string }
 

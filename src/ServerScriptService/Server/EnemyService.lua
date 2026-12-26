@@ -1216,9 +1216,14 @@ function EnemyService:_runBoss(model: Model, def, damage: number)
 		local root = model.PrimaryPart :: BasePart
 		local nextMove = os.clock() + 5
 		local useSignature = false
+		local halved = false -- (its hall wakes once: Shared/Hazards.HALLS)
 		while model.Parent and hum.Health > 0 do
 			task.wait(0.2)
 			if EnemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId")) then continue end
+			if not halved and hum.Health <= hum.MaxHealth * 0.5 then
+				halved = true
+				services.Hazards:Wake(model:GetAttribute("RunOwnerUserId"), model:GetAttribute("RoomId"))
+			end
 			-- below half health: faster, and the special comes round more often
 			if not model:GetAttribute("Enraged") and hum.Health <= hum.MaxHealth * 0.5 then
 				model:SetAttribute("Enraged", true)

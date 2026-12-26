@@ -93,6 +93,67 @@ return function(kit: any): { [string]: (any) -> () }
 		end)
 	end
 
+	-- ===== what falls in a boss's hall and stays: slime, webs, the night =====
+	local SKINS: { [string]: any } = {
+		slime = { pic = "puddle", color = Color3.fromRGB(120, 214, 96), clear = 0.12, fall = "Slam", pitch = 1.7 },
+		webs = { pic = "web", color = Color3.fromRGB(236, 238, 248), clear = 0, fall = "Whoosh", pitch = 0.8 },
+		night = { pic = "puddle", color = Color3.fromRGB(46, 24, 74), clear = 0, fall = "Magic", pitch = 0.5 },
+	}
+	function FX.Mire(d)
+		local skin = SKINS[d.skin]
+		if not skin then return end
+		local at, r, time = d.cframe.Position, d.radius or 7, d.time or 1.2
+		local rim = disc(at, r, 0.1, WARN, 0.35)
+		local parts = { rim }
+		-- a web comes down flat and turning, slime as a drop, the night out of the ground
+		local thing: BasePart
+		if d.skin == "slime" then
+			thing = quickPart({ Shape = Enum.PartType.Ball, Size = Vector3.one * r * 0.55, Color = skin.color, Material = Enum.Material.Glass, Transparency = 1, CastShadow = false })
+		else
+			thing = disc(at, d.skin == "webs" and r or 1, 0.2, skin.color, d.skin == "webs" and 1 or 0.2, skin.pic)
+		end
+		table.insert(parts, thing)
+		local flat = thing.CFrame - thing.CFrame.Position
+		local turn = math.random() * 6.28
+		sound(skin.fall, at, 0.5, skin.pitch)
+		run(d, time, parts, function(a)
+			if d.skin == "night" then
+				widen(thing, 1 + (r - 1) * a)
+				return
+			end
+			local fall = math.clamp((a - 0.35) / 0.65, 0, 1)
+			if fall <= 0 then return end
+			thing.Transparency = 0.1
+			local up = at + Vector3.new(0, 0.2 + 26 * (1 - fall * fall), 0)
+			thing.CFrame = CFrame.new(up) * CFrame.Angles(0, turn + fall * 1.2, 0) * flat
+		end, function()
+			local lies = disc(at, r, 0.14, skin.color, skin.clear, skin.pic)
+			local edge = disc(at, r, 0.08, skin.color, 0.55, "shock")
+			lies.CFrame = CFrame.Angles(0, turn + 1.2, 0) * (lies.CFrame - lies.CFrame.Position) + lies.CFrame.Position
+			if d.skin == "slime" then
+				kit.chunks(at, 5, 18, r * 0.12, { Color = skin.color, Material = Enum.Material.Glass, MaterialVariant = "" })
+			end
+			smokePuff(at + Vector3.new(0, 0.6, 0), 4, skin.color, 1.6)
+			local soft = d.skin == "night" and 0.4 or 0
+			run(d, d.stay or 7, { lies, edge }, function(a)
+				-- it thins out at the end, so nobody is held by what they can't see
+				local gone = math.clamp((a - 0.85) / 0.15, 0, 1)
+				lies.Transparency = skin.clear + (0.75 - skin.clear) * gone
+				edge.Transparency = 0.55 + 0.35 * gone
+				if soft > 0 then widen(lies, r * (1 + 0.03 * math.sin(a * 40))) end
+			end)
+		end)
+	end
+	-- a boss at half health: what the hall hid comes up out of the ground
+	function FX.HallWakes(d)
+		for _, at in d.spots or {} do
+			ring(at, 1, 6, HOT, 0.5)
+			smokePuff(at + Vector3.new(0, 1, 0), 10, ROCK, 2)
+		end
+		shake(d.cframe.Position, 1, 60)
+		sound("Slam", d.cframe.Position, 1, 0.6)
+	end
+
 	-- ===== powder kegs =====
 	function FX.KegFuse(d)
 		local at, r, time = d.cframe.Position, d.radius or 9, d.time or 0.9
