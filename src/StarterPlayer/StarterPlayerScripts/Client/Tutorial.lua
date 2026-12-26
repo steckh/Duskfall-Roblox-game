@@ -183,7 +183,7 @@ function Tutorial:Init(c)
 	end
 	RunService.Heartbeat:Connect(function()
 		if finished or not wanted then return end
-		local inRun = ctx.state.inRun == true
+		local inRun = ctx.state.inRun == true and not ctx.state.yard -- (the practice yard has no stair to find)
 		if not active then
 			if inRun then begin() end
 			return

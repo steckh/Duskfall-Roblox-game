@@ -126,6 +126,7 @@ on(Net.Names.LightScene, function(d)
 end)
 on(Net.Names.QuestUpdate, function(list) UIController:UpdateQuests(list) end)
 on(Net.Names.FloorChanged, function(d)
+	ctx.state.yard = d.practice == true
 	if d.practice then FloorTitle:Hide() else FloorTitle:Show(d.floor, d.dark) end
 	-- a friend may have moved the party on while these questions were open here
 	RestUI:CloseRest()

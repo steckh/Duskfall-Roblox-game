@@ -204,6 +204,7 @@ function HubUI.Practice()
 	local c = S.class(viewing)
 	if not c then return end
 	Net:Get(Net.Names.StartRun):FireServer(c.id, nil, nil, "practice")
+	S.ctx.state.yard = true -- (so training doesn't start on the way in)
 	refs.options.Text = "To the yard…"
 	task.delay(3, HubUI.OptionsChanged)
 end
