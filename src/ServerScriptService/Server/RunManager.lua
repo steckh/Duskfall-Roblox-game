@@ -411,7 +411,7 @@ function RunManager:EquipWeapon(player: Player, weaponId: string)
 	local runState = runs[player]
 	local w = Weapons[weaponId]
 	if not runState or not w then return end
-	services.DataService:Discover(player, "Weapons", weaponId)
+	if not runState.Practice then services.DataService:Discover(player, "Weapons", weaponId) end
 	runState.WeaponId = weaponId
 	-- a new weapon starts its "every Nth hit" count from nothing
 	runState.SigHits = nil
@@ -786,6 +786,7 @@ local function prepareRun(player: Player, classId: string, seed: number?, pactId
 		runState.Floor = skipped
 		runState.KeyStart = true -- a bought head start can't buy a prestige rank
 		runState.BossFloorCleared = math.floor(skipped / 5)
+		runState.KeyBosses = runState.BossFloorCleared -- (skipped, not beaten)
 		runState.Gold += skipped * 45
 		-- about the level a run would have reached by then: 5-6 past the first
 		-- boss, 10 past floor 10 (GameConfig XP curve; change them together)
@@ -1199,7 +1200,9 @@ function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 		-- Sanguine set bonus: kills heal
 		if (runState.Modifiers.KillHealPct or 0) > 0 and not runState.Downed then
 			local hum = Util.getHumanoid(p.Character)
-			if hum then services.CombatService:Sustain(p, hum.MaxHealth * math.min(0.025, runState.Modifiers.KillHealPct)) end
+			if hum then
+				services.CombatService:Sustain(p, hum.MaxHealth * runState.Modifiers.KillHealPct) -- (Sustain's pool is the limit)
+			end
 		end
 		local feed = runState.Rule and Contests.ById[runState.Rule].Feed
 		if feed and p == killer and not runState.Downed then -- (not for a foe that blew itself up)
@@ -1599,6 +1602,7 @@ local NOT_SAVED = {
 	FloorToken = true, DownToken = true, Downed = true, Buying = true, AwaitingDawn = true,
 	RushFrom = true, AwaitingRest = true, Alive = true, Group = true, WipeTold = true, PanelOffer = true,
 	Travelling = true, BeastUntil = true, Ward = true, Counter = true, FloorHeld = true,
+	Chill = true, ChilledUntil = true, WindReadyAt = true, -- (server clock times mean nothing elsewhere)
 }
 -- a copy that a DataStore can hold: numbers, strings, booleans and tables of them
 local function storable(v, depth: number): any
@@ -1769,6 +1773,8 @@ local function restore(player: Player, saved, g)
 	runState.SavedAt = nil
 	runState.Disconnected = nil
 	runState.OwedBoons = nil
+	-- (runs saved before these were left out)
+	runState.Chill, runState.ChilledUntil, runState.WindReadyAt = nil, nil, nil
 	runState.ArenaOrigin = g.Origin
 	runState._since = os.clock()
 	return runState
@@ -1854,6 +1860,7 @@ function RunManager:ResumeRun(player: Player)
 		local rs = s and resumeOne(p, s, g)
 		if rs then
 			owed[p] = s.OwedBoons or 0
+			rs._owed = owed[p] -- (leaving while the floor is still being built keeps them)
 			-- one floor for all of them: the leader's
 			rs.Seed, rs.Endless, rs.Floor = saved.Seed, saved.Endless, saved.Floor
 		end

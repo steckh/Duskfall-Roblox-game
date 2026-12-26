@@ -664,18 +664,18 @@ local function palmGlow(char: Model, time: number)
 	local id = weaponOf(char, "Tome")
 	local aura = id and Weapons.auraOf(id) or nil
 	local color = aura and aura.Color or Color3.fromRGB(190, 150, 255)
-	local orb = makePart("PalmGlow", Vector3.new(0.3, 0.3, 0.3), color:Lerp(Color3.new(1, 1, 1), 0.4), Enum.Material.Neon)
+	local orb = makePart("PalmGlow", Vector3.new(0.2, 0.2, 0.2), color, Enum.Material.Neon)
 	orb.Shape = Enum.PartType.Ball
 	orb.CastShadow = false
-	orb.Transparency = 0.15
-	weld(hand, orb, HeroBody.grip(hand) * CFrame.new(0, -0.55, 0))
+	orb.Transparency = 0.25
+	weld(hand, orb, HeroBody.grip(hand) * CFrame.new(0, -0.4, 0))
 	if not PerfController.low() then
 		local light = Instance.new("PointLight")
 		light.Color, light.Range, light.Brightness, light.Parent = color, 9, 2, orb
 	end
 	orb.Parent = char
 	local TweenService = game:GetService("TweenService")
-	TweenService:Create(orb, TweenInfo.new(time * 0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = Vector3.new(0.95, 0.95, 0.95) }):Play()
+	TweenService:Create(orb, TweenInfo.new(time * 0.4, Enum.EasingStyle.Back, Enum.EasingDirection.Out), { Size = Vector3.new(0.5, 0.5, 0.5) }):Play()
 	task.delay(time * 0.55, function()
 		if orb.Parent then TweenService:Create(orb, TweenInfo.new(0.16), { Size = Vector3.new(0.1, 0.1, 0.1), Transparency = 1 }):Play() end
 	end)
@@ -977,9 +977,17 @@ end
 local function setup(char: Model, shade: boolean?)
 	if rigs[char] then return end
 	local t0 = os.clock()
-	while not (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) do
-		if os.clock() - t0 > 6 or not char.Parent then return end
-		task.wait(0.1)
+	local owner = Players:GetPlayerFromCharacter(char)
+	-- a hero far off (in a run, in a lair) is a body without parts here until they
+	-- come near: wait for as long as it is theirs
+	while not (char:FindFirstChild("RightHand") or char:FindFirstChild("Right Arm")) or not char:FindFirstChild("HumanoidRootPart") do
+		local waited = os.clock() - t0
+		if owner then
+			if owner.Character ~= char or not owner.Parent then return end
+		elseif waited > 6 or not char.Parent then
+			return
+		end
+		task.wait(waited > 6 and 0.4 or 0.1)
 	end
 	if rigs[char] then return end -- set up while this one waited
 	local rig: Rig = {
@@ -1022,6 +1030,37 @@ local function setup(char: Model, shade: boolean?)
 	pcall(buildTrail, char)
 	char:GetAttributeChangedSignal("CosmeticAura"):Connect(function() pcall(buildAura, char) end)
 	char:GetAttributeChangedSignal("CosmeticTrail"):Connect(function() pcall(buildTrail, char) end)
+	-- A hero who goes far away loses their parts on this client, and what was
+	-- welded on here stays behind. Take it off, and dress them again when the
+	-- parts are back.
+	if owner then
+		local function whole(): boolean
+			for _, name in { "HumanoidRootPart", "Head", "UpperTorso", "LowerTorso", "RightHand", "LeftHand" } do
+				if not char:FindFirstChild(name) then return false end
+			end
+			return true
+		end
+		local bare = false
+		char.ChildRemoved:Connect(function(d)
+			if d.Name ~= "HumanoidRootPart" or bare or not char.Parent or owner.Character ~= char then return end
+			bare = true
+			for _, name in { "HeroBody", "EquippedArmor", "EquippedWeapon", "EquippedOffhand", "EquippedShield", "CosmeticAuraShell" } do
+				local old = char:FindFirstChild(name)
+				if old then old:Destroy() end
+			end
+			HeroBody.forget(char)
+			rig.joints, rig.second, rig.hang = nil, nil, nil
+		end)
+		char.ChildAdded:Connect(function(d)
+			if not bare or not d:IsA("BasePart") or not whole() then return end
+			bare = false
+			rig.joints = nil
+			rig.equipQueued = true
+			queueDress(rig)
+			pcall(buildAura, char)
+			pcall(buildTrail, char)
+		end)
+	end
 	-- (not AncestryChanged: the character can be briefly un-parented on teleport)
 	char.Destroying:Connect(function() rigs[char] = nil end)
 end

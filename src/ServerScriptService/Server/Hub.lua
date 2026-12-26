@@ -1730,6 +1730,11 @@ function Hub:Init(s)
 end
 
 function Hub:StartFromEntry(player: Player)
+	-- a run is waiting for them: the way down leads back to it, never over it
+	if services.RunManager:GetSavedRun(player) then
+		services.RunManager:ResumeRun(player)
+		return
+	end
 	local classId = services.RunManager:GetSelectedClass(player)
 	services.RunManager:StartRun(player, classId, nil)
 end

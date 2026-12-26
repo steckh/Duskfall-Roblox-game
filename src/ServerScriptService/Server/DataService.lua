@@ -369,15 +369,14 @@ function DataService:Init(s)
 	-- (Studio too: stopping a playtest closes the server, and skipping this
 	-- lost everything since the last autosave)
 	game:BindToClose(function()
-		-- a run still going is kept, not lost (RunManager saves it to the profile)
 		local rm = DataService._services and DataService._services.RunManager
-		if rm then
-			for player in profiles do pcall(function() rm:SaveRunOnLeave(player) end) end
-		end
 		local pending = 0
 		for player in profiles do
 			pending += 1
 			task.spawn(function()
+				-- a run still going is kept in the profile; one that can't be (a hero
+				-- who is down, the Boss Rush, a run already won) ends and pays out
+				if rm then pcall(function() rm:CleanupPlayer(player) end) end
 				saveLast(player)
 				pending -= 1
 			end)

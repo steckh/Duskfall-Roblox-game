@@ -378,9 +378,15 @@ function MonetizationService:Init(s)
 		task.spawn(function() MonetizationService:RefreshFor(p) end)
 	end
 	Players.PlayerAdded:Connect(function(p)
-		-- small delay so DataService has created the profile first
-		task.delay(1.5, function()
-			if p.Parent then MonetizationService:RefreshFor(p) end
+		-- as soon as the profile is there (a slow save, or a lock another server
+		-- still holds, can take a while), and again later for a check that failed
+		task.spawn(function()
+			while p.Parent and not services.DataService:Get(p) do task.wait(0.5) end
+			for _, wait in { 1, ASK_AGAIN + 5, 60 } do
+				task.wait(wait)
+				if not p.Parent then return end
+				MonetizationService:RefreshFor(p)
+			end
 		end)
 	end)
 	Players.PlayerRemoving:Connect(function(p)

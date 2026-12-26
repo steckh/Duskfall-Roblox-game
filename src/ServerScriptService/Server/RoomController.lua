@@ -495,6 +495,7 @@ end
 function RoomController:StartCampFight(player: Player, room): boolean
 	local st = active[player]
 	if not st or st.away or st.floorData.rooms[room.id] ~= room or not room.cleared then return false end
+	services.RunManager:CallOffVote(player) -- (or the party would leave in the middle of it)
 	room.cleared = false
 	room.campFight = true
 	room.goalHolds = true

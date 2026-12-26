@@ -269,7 +269,11 @@ end)
 
 onServer(Net.Names.SelectHero, function(player, classId)
 	if typeof(classId) ~= "string" then return end
-	if locked(player) then return end
+	if locked(player) then
+		-- the menu has already moved on: put it back on the hero of the saved run
+		Net:Get(Net.Names.Notify):FireClient(player, { kind = "hero", hero = services.RunManager:GetSelectedClass(player) })
+		return
+	end
 	services.RunManager:SetSelectedClass(player, classId)
 end)
 

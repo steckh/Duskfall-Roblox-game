@@ -353,6 +353,7 @@ local function touchButton(name: string, label: string, size: number, x: number,
 	return b
 end
 
+local unlockTouch: (() -> ())? = nil -- lets go of the touch Lock
 local function buildTouchGui()
 	touchGui = Instance.new("ScreenGui")
 	touchGui.Name = "TouchControls"
@@ -390,21 +391,25 @@ local function buildTouchGui()
 		lockBtn.BackgroundColor3 = locked and Color3.fromRGB(70, 90, 130) or PANEL
 	end
 	paint()
-	lockBtn.Activated:Connect(function()
-		locked = not locked
+	local function setLock(on: boolean)
+		if locked == on then return end
+		locked = on
 		paint()
 		local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
 		if not locked and hum then
 			hum.AutoRotate = true
 			hum.CameraOffset = Vector3.zero
 		end
-	end)
+	end
+	lockBtn.Activated:Connect(function() setLock(not locked) end)
+	-- its button goes away with the touch controls, so it can't stay on without them
+	unlockTouch = function() setLock(false) end
 	RunService:BindToRenderStep("TouchShiftLock", Enum.RenderPriority.Camera.Value + 1, function()
 		if not locked then return end
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local root = char and Util.getRoot(char)
-		if not hum or not root or hum.Health <= 0 then return end
+		if not hum or not root or hum.Health <= 0 or player:GetAttribute("Downed") then return end
 		hum.AutoRotate = false
 		hum.CameraOffset = Vector3.new(1.75, 0, 0)
 		local look = workspace.CurrentCamera.CFrame.LookVector
@@ -513,8 +518,8 @@ end
 
 -- what to call each verb on the player's current device
 local NAMES = {
-	[Enum.PreferredInput.KeyboardAndMouse] = { Interact = "E", Attack = "LMB", Ability = "Q / RMB", Dodge = "Shift", Potion = "1-5" },
-	[Enum.PreferredInput.Gamepad] = { Interact = "Y", Attack = "R2", Ability = "B / L2", Dodge = "X", Potion = "D-pad ↑" },
+	[Enum.PreferredInput.KeyboardAndMouse] = { Interact = "E", Attack = "LMB", Ability = "Q / RMB", Dodge = "Shift", Potion = "1-5", Ability2 = "R", Ability3 = "T" },
+	[Enum.PreferredInput.Gamepad] = { Interact = "Y", Attack = "R2", Ability = "B", Dodge = "X", Potion = "D-pad ↑", Ability2 = "L2", Ability3 = "L1" },
 	[Enum.PreferredInput.Touch] = { Interact = "Use", Attack = "Strike", Ability = "Skill", Dodge = "Roll", Potion = "tap a potion" },
 }
 
@@ -651,6 +656,7 @@ end
 
 local function refreshDevice()
 	refreshMenuState()
+	if preferred() ~= Enum.PreferredInput.Touch and unlockTouch then unlockTouch() end
 	for d in hinted do
 		if d:GetAttribute("KeyboardText") ~= nil then rewriteLabel(d) end
 	end

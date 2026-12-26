@@ -514,7 +514,7 @@ end
 -- what others would raid if they came now; nil for heroes whose camp isn't kept
 function CampService:RecordOf(player: Player): Camps.Record?
 	local rs = services.RunManager:GetRunState(player)
-	if not rs or rs.Daily or rs.Contest or not CampService:RaidsOn(player) then return nil end
+	if not rs or rs.Practice or rs.Daily or rs.Contest or not CampService:RaidsOn(player) then return nil end
 	local char = player.Character
 	return Camps.clean({
 		id = player.UserId, name = player.DisplayName, class = rs.ClassId, weapon = rs.WeaponId, floor = rs.Floor,

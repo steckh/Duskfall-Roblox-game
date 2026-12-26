@@ -126,7 +126,8 @@ local function glide(model: Model, root: BasePart, goal: Vector3, time: number, 
 	while t < time do
 		local dt = task.wait()
 		t += dt
-		if not model.Parent then return end
+		-- (a foe killed on the way stops there and hurts nobody)
+		if not model.Parent or model:GetAttribute("Dead") then return end
 		local a = math.min(t / time, 1)
 		local pos = startPos:Lerp(goal, a) + Vector3.new(0, math.sin(a * math.pi) * arc, 0)
 		model:PivotTo(CFrame.new(pos) * rot)
@@ -293,7 +294,8 @@ local function raise(model: Model, def, root: BasePart, minionId: string, count:
 		local spot = clearTo(root.Position, want, 2)
 		effectAll({ name = "Summon", cframe = CFrame.new(spot.X, gy, spot.Z), color = def.Color })
 		task.delay(0.6, function()
-			if model.Parent then
+			-- (killed in the meantime: its call dies with it)
+			if model.Parent and not model:GetAttribute("Dead") then
 				enemyService:SpawnMinion(model, minionId, Vector3.new(spot.X, gy + 1, spot.Z))
 			end
 		end)

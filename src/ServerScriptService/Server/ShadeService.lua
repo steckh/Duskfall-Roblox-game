@@ -50,7 +50,7 @@ end
 function ShadeService:Remember(player: Player, runState: any): number?
 	local profile = services.DataService:Get(player)
 	local char = player.Character
-	if not profile or runState.Daily then return nil end
+	if not profile or runState.Daily or runState.Contest then return nil end
 	local rec = Shades.clean({
 		class = runState.ClassId, weapon = runState.WeaponId, floor = runState.Floor, gold = runState.Gold, at = os.time(),
 		look = char and char:GetAttribute("HeroLook"), gear = char and char:GetAttribute("GearLook"),

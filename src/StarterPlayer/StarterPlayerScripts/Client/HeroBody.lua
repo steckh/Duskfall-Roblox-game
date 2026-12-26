@@ -66,7 +66,7 @@ end
 -- the avatar's own body, face, hair and hats (not what the hero wears or holds)
 local function isAvatar(char: Model, d: Instance): boolean
 	if d:IsA("BasePart") then
-		return (d.Parent == char and d.Name ~= "HumanoidRootPart" and d.Name ~= "CosmeticAuraShell")
+		return (d.Parent == char and d.Name ~= "HumanoidRootPart" and d.Name ~= "CosmeticAuraShell" and d.Name ~= "PalmGlow")
 			or d:FindFirstAncestorWhichIsA("Accessory") ~= nil
 	end
 	return d:IsA("Decal") and d.Parent ~= nil and d.Parent.Parent == char

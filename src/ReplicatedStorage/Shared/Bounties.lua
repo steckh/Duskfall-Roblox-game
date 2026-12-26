@@ -157,7 +157,7 @@ local HARD: { Goal } = {
 	{
 		Id = "Party", Kind = "party", Type = "PartyRoom", Icon = "heart", N = { 6, 8, 10 }, Floor = comfortable,
 		Say = function(e) return ("Clear %s in a party, or reach floor %d"):format(many(e.Target, "room"), e.Floor or 3) end,
-		Note = "Either one will do.",
+		Note = "Either one will do. A Descent Key's start doesn't count.",
 	},
 	{
 		Id = "Boss", Kind = "boss", Type = "Boss", Icon = "crown", N = { 1, 1, 2 }, Need = 5, Instead = "Elites",
@@ -188,7 +188,7 @@ local WEEKLY: { Goal } = {
 		Id = "WeekRuns", Kind = "runs", Type = "Run", Icon = "hourglass", N = { 4, 4, 4 },
 		Floor = function(best) return ({ 3, 5, 8 })[tierOf(best)] end,
 		Say = function(e) return ("Finish %d runs on floor %d or deeper"):format(e.Target, e.Floor or 3) end,
-		Note = "Falling there counts. A run you save counts once it ends.",
+		Note = "Falling there counts. Runs begun with a Descent Key don't.",
 	},
 	{
 		Id = "WeekFoes", Kind = "foes", Type = "Foe", Icon = "sword", N = { 200, 400, 700 },

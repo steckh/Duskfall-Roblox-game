@@ -92,7 +92,7 @@ local function foesNow(): { Foe }
 	local list: { Foe } = {}
 	for _, enemy in CollectionService:GetTagged("Enemy") do
 		local root = (enemy :: Model).PrimaryPart
-		if root then
+		if root and not enemy:GetAttribute("Dead") then -- (a corpse stops no arrow)
 			local size = root.Size
 			table.insert(list, {
 				model = enemy :: Model, pos = root.Position,
@@ -138,7 +138,7 @@ local function step(s: Shot, dt: number): boolean -- true when the shot is done
 			if flat <= foe.radius and up <= foe.height and along <= reach then
 				local enemy = foe.model
 				-- struck already, or cleared away earlier this frame
-				if s.hit[enemy] or not enemy.Parent then continue end
+				if s.hit[enemy] or not enemy.Parent or enemy:GetAttribute("Dead") then continue end
 				s.hit[enemy] = true
 				local at = from + s.dir * along
 				services.CombatService:ApplyDamageToEnemy(enemy, s.damage, {

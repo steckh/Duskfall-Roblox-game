@@ -88,7 +88,8 @@ local function fightOn(rs, n: number): any
 	RM:AdvanceFloor(p)
 	untilTrue(15, function() return rs.Floor == n and rs.Floor_ and rs.Group.AdvancingUntil == 0 end)
 	for _, room in rs.Floor_.rooms do
-		if (room.roomType == nil or room.roomType == "combat") and not room.isSpawn and not room.isExit and not room.goal and not room.shade then
+		if (room.roomType == nil or room.roomType == "combat") and not room.isSpawn and not room.isExit and not room.shade then
+			room.goal = nil -- (a small floor may have no plain fight)
 			tp(room.center + Vector3.new(0, 5, 0))
 			untilTrue(4, function() return room.entered and (room.enemyCount or 0) > 0 end)
 			return room
@@ -100,7 +101,7 @@ local function sizeUp(): (number, number, number, number)
 	local list, hp, dmg, vol, k = foes(), 0, 0, 0, 0
 	for _, e in list do
 		local def = Enemies[e:GetAttribute("EnemyId")]
-		if e:GetAttribute("Elite") then continue end
+		if e:GetAttribute("Elite") or not def then continue end -- (a powder keg is no foe)
 		k += 1
 		hp += e.Humanoid.MaxHealth / def.MaxHealth
 		dmg += e:GetAttribute("Damage") / def.Damage

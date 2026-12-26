@@ -258,7 +258,7 @@ function LIST.Arsenal(book: any): { any }
 		table.insert(out, {
 			found = (book.weapons or {})[id] == true, name = w.Name, tag = w.Rarity .. (w.Relic and " relic" or " " .. Weapons.familyOf(id):lower()), color = color,
 			icon = IconFactory.forItem({ kind = "weapon", family = Weapons.familyOf(id), weaponType = w.Type }), rarity = w.Rarity, lines = lines,
-			hint = w.Relic and "A unique relic. Only a boss can drop it, and rarely." or ("A %s weapon, still out there."):format(TYPE_WORD[w.Type] or w.Type),
+			hint = w.Relic and "A unique relic. A boss may drop it, rarely, or a weapon may grow into it." or ("A %s weapon, still out there."):format(TYPE_WORD[w.Type] or w.Type),
 		})
 	end
 	return out
@@ -317,7 +317,7 @@ function LIST.Boons(book: any): { any }
 			found = (book.boons or {})[id] == true, name = u.Name, tag = set and ("%s, %s"):format(tag, u.Rarity:lower()) or u.Bond and "Bond" or "Legendary", color = color,
 			icon = u.Icon or "question", rarity = u.Rarity,
 			lines = { u.Description, set and rgb(color, ("<b>%s</b>, the full set"):format(set.Name)) .. "  " .. set.Description or u.Bond and "A bond between two friends. One a run." or "In no set." },
-			hint = u.Bond and "A bond: offered only in a party." or "A boon you have not yet been offered.",
+			hint = u.Bond and "A bond: offered only in a party." or "A boon you have not taken yet.",
 		})
 	end
 	return out

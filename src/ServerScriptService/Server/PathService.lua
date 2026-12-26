@@ -240,13 +240,29 @@ end
 type Buff = { run: any, changes: any, untilT: number }
 local buffs: { [Player]: { [string]: Buff } } = {}
 
-local function change(run: any, changes: any, on: boolean)
+local function put(run: any, changes: any, on: boolean)
 	local m = run.Modifiers
 	for field, c in changes do
 		if c.mult then m[field] = (m[field] or 1) * (on and c.mult or 1 / c.mult) end
 		if c.add then m[field] = (m[field] or 0) + (on and c.add or -c.add) end
 	end
+end
+local function change(run: any, changes: any, on: boolean)
+	put(run, changes, on)
 	services.RunManager:DeriveStats(run)
+end
+
+-- Run `fn` with every buff off this run and put them back after: a boon adds to
+-- the hero's own numbers, never to ones a war cry has raised for a moment. The
+-- caller derives the stats.
+function PathService:Bare(player: Player, run: any, fn: () -> ())
+	local off = {}
+	for _, b in buffs[player] or {} do
+		if b.run == run then table.insert(off, b) end
+	end
+	for _, b in off do put(run, b.changes, false) end
+	fn()
+	for _, b in off do put(run, b.changes, true) end
 end
 
 function PathService:Buff(player: Player, id: string, changes: any, dur: number)

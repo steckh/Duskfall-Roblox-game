@@ -11,7 +11,7 @@
 --   "CollectGold" -> += gold collected this run
 --   "UseAbility"  -> +1 per ability cast
 --   "CompleteRuns"-> +1 per run finished (win or lose)
---   "WinRun"      -> +1 per run where a boss floor milestone is cleared
+--   "WinRun"      -> +1 per run in which a boss was beaten
 
 export type Quest = {
 	Id: string,
@@ -107,7 +107,7 @@ local Quests: { [string]: Quest } = {
 	},
 	Conqueror_2 = {
 		Id = "Conqueror_2", Name = "Champion", Line = "The Conqueror",
-		Description = "Win 3 runs (clear a boss milestone).", Type = "WinRun", Target = 3,
+		Description = "Beat a boss in 3 separate runs.", Type = "WinRun", Target = 3,
 		RewardEchoes = 900, Next = "Conqueror_3",
 	},
 	Conqueror_3 = {

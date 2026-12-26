@@ -732,10 +732,12 @@ return function(kit: any): { [string]: any }
 			for _, e in inCone(ctx, from, dir, 18, 70) do
 				local h = e:FindFirstChildOfClass("Humanoid")
 				local amount = power(ctx) * 2.3
+				local sure = false
 				if h and h.Health / h.MaxHealth < 0.3 then
-					amount = e:GetAttribute("IsBoss") and amount * 2 or math.max(amount, h.Health * 3)
+					sure = not e:GetAttribute("IsBoss")
+					amount = sure and math.max(amount, h.Health * 3) or amount * 2
 				end
-				ctx.damage(e, amount, from, { knockback = 15 })
+				ctx.damage(e, amount, from, { knockback = 15, sure = sure })
 			end
 		end)
 	end)

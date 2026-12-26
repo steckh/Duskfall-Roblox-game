@@ -64,6 +64,11 @@ function QuestService:Init(s)
 
 	ServerEvents.RunEnded:Connect(function(player)
 		QuestService:_bump(player, "CompleteRuns", 1)
+		-- (a Descent Key's skipped bosses weren't beaten, and the Boss Rush is its own thing)
+		local run = services.RunManager:GetRunState(player)
+		if run and not run.Rush and (run.BossFloorCleared or 0) > (run.KeyBosses or 0) then
+			QuestService:_bump(player, "WinRun", 1)
+		end
 	end)
 
 	Players.PlayerRemoving:Connect(function(player)

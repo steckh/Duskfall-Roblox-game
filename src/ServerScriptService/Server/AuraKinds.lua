@@ -150,8 +150,10 @@ end
 
 function HIT.venom(c, enemy, _hum, amount)
 	local note = noteOf(c, enemy)
+	local now = kit.now()
+	if now > note.untilT then note.n = 0 end
 	note.n = math.min(c.aura.count, note.n + 1)
-	note.untilT = kit.now() + c.aura.time
+	note.untilT = now + c.aura.time
 	return amount
 end
 

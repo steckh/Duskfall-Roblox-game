@@ -294,6 +294,37 @@ if wanted("party") then
 	end)
 end
 -- ===== squads, boss halls and shines for two =====
+if wanted("dress") then
+	-- a body that was far away when it came into being is a hero once it is near
+	case("friends stay dressed", function()
+		quit({ a, b })
+		PS:Handle(b, "leave")
+		task.wait(1)
+		check(look(a).dressed and look(b).dressed, "undressed in the castle")
+		RM:StartRun(b, "Warrior", 77)
+		check(untilTrue(15, function() return rs(b) and rs(b).Floor_ end), "no run for the second hero")
+		task.wait(2)
+		log("  b far away has " .. tostring(look(b).bodies))
+		a:LoadCharacter() -- in the castle, while the other is thousands of studs away
+		task.wait(9)
+		log("  b after a came back " .. tostring(look(b).bodies))
+		b:LoadCharacter()
+		task.wait(9)
+		quit({ a, b })
+		task.wait(5)
+		log("  a sees " .. tostring(look(a).bodies))
+		log("  b sees " .. tostring(look(b).bodies))
+		for i, p in { a, b } do
+			local seen = {}
+			for _ = 1, 6 do
+				table.insert(seen, tostring(look(p).dressed))
+				task.wait(0.5)
+			end
+			log("  dressed as " .. p.Name .. " sees it: " .. table.concat(seen, " "))
+			check(not table.find(seen, "false") and table.find(seen, "true") ~= nil, (i == 1 and "the first" or "the second") .. " hero sees a bare friend")
+		end
+	end)
+end
 if wanted("fresh") then
 	local FS, HZ, MS, COS = require(SSS.FoeSquads), require(SSS.Hazards), require(SSS.MasteryService), require(SSS.CosmeticService)
 	case("a squad against two", function()

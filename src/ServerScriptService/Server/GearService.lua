@@ -253,7 +253,7 @@ function GearService:SalvageSpares(player: Player)
 	if count == 0 then return end
 	profile.Echoes += value
 	if services.Analytics then services.Analytics:Echoes(player, value, "Salvage", "Salvage") end
-	Net:Get(Net.Names.Notify):FireClient(player, { text = ("Salvaged %d pieces for %d Echoes"):format(count, value), rarity = "Common" })
+	Net:Get(Net.Names.Notify):FireClient(player, { text = ("Salvaged %d %s for %d Echoes"):format(count, count == 1 and "piece" or "pieces", value), rarity = "Common" })
 	sync(player)
 end
 

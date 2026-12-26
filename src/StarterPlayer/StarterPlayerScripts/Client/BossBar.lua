@@ -147,6 +147,15 @@ local function onDeath(boss: Model)
 	end)
 end
 
+-- has the hero left the boss's fight (home while friends fight on)?
+local function leftBehind(boss: Model): boolean
+	local char = player.Character
+	local root = char and char:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not root then return false end
+	local r = boss.PrimaryPart
+	return r == nil or (r.Position - root.Position).Magnitude > RANGE * 2
+end
+
 local function step(dt: number)
 	-- this gui stands above the menus' one: get out of their way
 	local clear = not UIKit.anyOpen()
@@ -155,7 +164,11 @@ local function step(dt: number)
 	if current and (not current.Parent or current:GetAttribute("Dead")) then
 		local dead = current
 		current = nil
-		onDeath(dead)
+		-- (cleared away with its run: nobody vanquished it)
+		if dead:GetAttribute("Dead") and not leftBehind(dead) then onDeath(dead) else frame.Visible = false end
+	elseif current and leftBehind(current) then
+		current = nil
+		frame.Visible = false
 	end
 	if not current and os.clock() >= lookAt then
 		lookAt = os.clock() + LOOK_EVERY

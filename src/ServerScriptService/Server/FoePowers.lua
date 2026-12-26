@@ -1051,6 +1051,7 @@ function FoePowers.soak(model: Model, amount: number, opts): (number, string?)
 	local mind = minds[model]
 	if not mind then return amount, nil end
 	if os.clock() < mind.buried and not opts.dot then return 0, "UNDERGROUND" end
+	if opts.sure then return amount, nil end -- a finishing blow that nothing turns aside
 	local kind = mind.kind
 	if kind == "stalk" then
 		local hum = model:FindFirstChildOfClass("Humanoid")

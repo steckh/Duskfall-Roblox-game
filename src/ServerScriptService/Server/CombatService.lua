@@ -450,8 +450,8 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	end
 	-- held until their device has the floor (RunManager:FloorReady)
 	if runState and runState.FloorHeld then return end
-	-- picking a boon while friends fight on: nothing can touch you
-	if runState and services.UpgradeService:IsChoosing(player) and services.RunManager:IsCoop(player) then return end
+	-- picking a boon: nothing can touch you, not even what was already in the air
+	if runState and services.UpgradeService:IsChoosing(player) then return end
 
 	if runState then
 		-- dodge

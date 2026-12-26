@@ -31,11 +31,11 @@ local TUNE = {
 }
 Hunger.TUNE = TUNE
 local TICK, HOLD = 0.2, 0.55
-local HERO = "Hollow"
+local HERO, SKILL = "Hollow", "LetItOut" -- (the Grimoire can give the skill to any hero)
 
 local function runOf(player: Player): any
 	local run = services.RunManager:GetRunState(player)
-	return run and run.ClassId == HERO and run or nil
+	return run and (run.ClassId == HERO or run.AbilityId == SKILL) and run or nil
 end
 
 local function fx(player: Player, data: any)

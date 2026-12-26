@@ -101,13 +101,36 @@ function ops.look()
 	local button = player.PlayerGui:FindFirstChild("Signals", true)
 	local cord = false
 	for _, p in game.Players:GetPlayers() do cord = cord or (root(p) and (root(p) :: BasePart):FindFirstChildWhichIsA("Beam") ~= nil) or false end
-	local shine = false
+	local shine, dressed = false, true
 	for _, p in game.Players:GetPlayers() do
 		local held = p ~= player and p.Character and p.Character:FindFirstChild("EquippedWeapon")
+		if p ~= player then dressed = dressed and held ~= nil and p.Character:FindFirstChild("HeroBody") ~= nil end
 		shine = shine or (held and held:FindFirstChild("Shine") ~= nil) or false
 	end
+	-- what this client has of each friend's body
+	local bodies = {}
+	for _, p in game.Players:GetPlayers() do
+		if p == player then continue end
+		local c = p.Character
+		local parts, names = 0, {}
+		for _, d in c and c:GetChildren() or {} do
+			if d:IsA("Model") or d:IsA("Folder") then
+				local n, far = 0, 0
+				local head = c:FindFirstChild("Head") :: BasePart?
+				for _, q in d:GetDescendants() do
+					if q:IsA("BasePart") then
+						n += 1
+						if head and (q.Position - head.Position).Magnitude > 12 then far += 1 end
+					end
+				end
+				table.insert(names, ("%s(%d parts, %d astray)"):format(d.Name, n, far))
+			elseif d:IsA("BasePart") then parts += 1 elseif not d:IsA("Script") and not d:IsA("LocalScript") then table.insert(names, d.Name) end
+		end
+		table.insert(bodies, ("%s: %s, %d parts, %s"):format(p.Name, c and tostring(c.Parent) or "no character", parts, table.concat(names, " ")))
+	end
 	order:FireServer("look", {
-		shine = shine,
+		bodies = table.concat(bodies, " / "),
+		shine = shine, dressed = dressed,
 		title = title, combos = combos, words = words, signal = signal, cord = cord, button = button and (button :: any).Visible,
 		ground = floor == 1, foes = foes, guis = up, offered = offered, camps = camps,
 		held = hero and hero.Anchored, camera = hero and (cam.CFrame.Position - hero.Position).Magnitude,

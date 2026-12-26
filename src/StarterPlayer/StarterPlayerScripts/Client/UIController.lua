@@ -91,6 +91,7 @@ function UIController:RefreshHub(profile: any)
 end
 
 function UIController:ShowHub(hero: string?)
+	if ctx.state.choosingUpgrade then RunUI.CloseBoons() end -- (the run ended under it)
 	HudUI.Show(false)
 	HudUI.ClearMap()
 	ctx.state.inRun = false
@@ -98,6 +99,7 @@ function UIController:ShowHub(hero: string?)
 end
 
 function UIController:HideHub()
+	if ctx.state.choosingUpgrade then RunUI.CloseBoons() end
 	HubUI.Hide()
 	HudUI.Show(false)
 	ctx.state.inRun = false
@@ -170,19 +172,30 @@ function UIController:OnFloorChanged(d: any)
 end
 
 function UIController:ShowShop(d: any) RunUI.ShowShop(d) end
-function UIController:ShowUpgradeChoices(d: any) RunUI.ShowBoons(d) end
+-- (the Store lies over every other window: it gives way to one that needs an answer)
+function UIController:ShowUpgradeChoices(d: any, word: string?)
+	StoreUI:Close()
+	RunUI.ShowBoons(d, word)
+end
 function UIController:ShowBuild() RunUI.ShowBuild() end
-function UIController:ShowDawnChoice(d: any) RunUI.ShowDawn(d) end
+function UIController:ShowDawnChoice(d: any)
+	StoreUI:Close()
+	RunUI.ShowDawn(d)
+end
 -- a friend answered for the party: the question is settled
 function UIController:CloseDawn()
 	PrestigeUI.Close()
 	RunUI.CloseDawn()
 end
-function UIController:ShowRespawnChoice() RunUI.ShowRespawn() end
+function UIController:ShowRespawnChoice()
+	StoreUI:Close()
+	RunUI.ShowRespawn()
+end
 
 function UIController:ShowRunEnd(d: any)
 	ctx.state.inRun = false
 	HudUI.Show(false)
+	StoreUI:Close()
 	RunUI.ShowEnding(d)
 end
 
@@ -211,6 +224,12 @@ function UIController:Notify(d: any)
 	-- a learned skill's cooldown, from the server's cast
 	if d.kind == "ability" and d.slot and d.slot > 1 then HudUI.SkillCast(d.slot, d.cooldown or 6) end
 	if d.kind == "shave" then HudUI.ShaveCooldowns(d.time or 0) end
+	if d.kind == "refused" and d.slot == 1 then HudUI.AbilityRefused() end
+	-- the server kept another hero than the one just tapped
+	if d.kind == "hero" and d.hero and S.hero ~= d.hero then
+		S.hero = d.hero
+		if S.profile then S.heroChanged(); GearUI.Refresh() end
+	end
 	-- some notices only carry data; nothing to show
 	if typeof(d.text) ~= "string" or d.text == "" then return end
 	local set = d.tag and Upgrades.Sets[d.tag]

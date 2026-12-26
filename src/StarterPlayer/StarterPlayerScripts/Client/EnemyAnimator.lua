@@ -511,18 +511,26 @@ function EnemyAnimator.adopt(model: Model, glow: Highlight?)
 	end
 end
 
+-- the joint may stream in well after the tag: ask until it is there
+local function await(model: Model)
+	local t0 = os.clock()
+	repeat
+		task.wait(os.clock() - t0 < 1 and 0.1 or 0.3)
+		register(model)
+	until states[model] or not model.Parent or os.clock() - t0 > 20
+end
+
 function EnemyAnimator:Init()
 	for _, m in CollectionService:GetTagged("Enemy") do register(m :: Model) end
 	CollectionService:GetInstanceAddedSignal("Enemy"):Connect(function(m)
-		-- the joint may stream in a moment after the tag
 		task.defer(register, m :: Model)
-		task.delay(0.5, register, m :: Model)
+		task.spawn(await, m :: Model)
 	end)
 	-- the heroes' allies move like the foes whose rigs they wear
 	for _, m in CollectionService:GetTagged("Ally") do register(m :: Model) end
 	CollectionService:GetInstanceAddedSignal("Ally"):Connect(function(m)
 		task.defer(register, m :: Model)
-		task.delay(0.5, register, m :: Model)
+		task.spawn(await, m :: Model)
 	end)
 	RunService.PreSimulation:Connect(step)
 end

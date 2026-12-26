@@ -148,7 +148,7 @@ end
 function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb: string?)
 	local up = Upgrades[upgradeId]
 	if not up or not up.Id then return nil end
-	up.Apply(runState)
+	services.PathService:Bare(player, runState, function() up.Apply(runState) end)
 	if up.Filler then
 		Net:Get(Net.Names.Notify):FireClient(player, { text = (verb or "Took") .. ": <b>" .. up.Name .. "</b>", rarity = "Common", icon = up.Icon })
 		services.RunManager:DeriveStats(runState)
@@ -156,7 +156,7 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 		return nil
 	end
 	runState.UpgradeStacks[upgradeId] = (runState.UpgradeStacks[upgradeId] or 0) + 1
-	services.DataService:Discover(player, "Boons", upgradeId)
+	if not runState.Practice then services.DataService:Discover(player, "Boons", upgradeId) end
 	if up.Bond then services.BondService:Taken(player, runState, upgradeId) end
 
 	local tag = Upgrades.tagOf(upgradeId)
@@ -166,7 +166,7 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 		if tag and count == t then
 			local set = Upgrades.Sets[tag]
 			if set then
-				set.Apply(runState)
+				services.PathService:Bare(player, runState, function() set.Apply(runState) end)
 				runState.SetBonuses = runState.SetBonuses or {}
 				runState.SetBonuses[tag] = (runState.SetBonuses[tag] or 0) + 1
 				unlocked = set
@@ -193,6 +193,15 @@ function UpgradeService:Grant(player: Player, runState, upgradeId: string, verb:
 	return unlocked
 end
 
+-- an open offer holds the hero to the ground: let them jump again
+local function free(player: Player)
+	local h = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
+	if not h then return end
+	h.JumpPower = 50
+	h.JumpHeight = 7.2
+	h.UseJumpPower = false
+end
+
 function UpgradeService:HandleSelect(player: Player, upgradeId: string)
 	local legal = pending[player]
 	if not legal or not legal[upgradeId] then return end
@@ -213,15 +222,7 @@ function UpgradeService:HandleSelect(player: Player, upgradeId: string)
 
 	-- unfreeze: re-enable enemies and restore the player's movement
 	services.EnemyService:SetOwnerFrozen(player.UserId, false)
-	local character = player.Character
-	if character then
-		local h = character:FindFirstChildOfClass("Humanoid")
-		if h then
-			h.JumpPower = 50
-			h.JumpHeight = 7.2
-			h.UseJumpPower = false
-		end
-	end
+	free(player)
 	services.RunManager:DeriveStats(runState)
 	services.RunManager:PushHUD(player)
 end
@@ -232,6 +233,7 @@ function UpgradeService:OwedCount(player: Player): number
 end
 
 function UpgradeService:Clear(player: Player)
+	if pending[player] then free(player) end -- (the run ended with a choice still open)
 	pending[player] = nil
 	queued[player] = nil
 	services.EnemyService:SetOwnerFrozen(player.UserId, false)

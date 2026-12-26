@@ -155,7 +155,7 @@ function idle.YardMaster(profile)
 		local name = Mastery.NAME[family]:lower()
 		local nextRank = Mastery.RANKS[rank + 1]
 		if nextRank then
-			table.insert(out, ("I've watched you with %s. %d more foes and I'll call you %s."):format(name, nextRank.Kills - kills, nextRank.Name))
+			table.insert(out, ("I've watched you with %s. %d more %s and I'll call you %s."):format(name, nextRank.Kills - kills, nextRank.Kills - kills == 1 and "foe" or "foes", nextRank.Name))
 		else
 			table.insert(out, ("There's nothing left I can teach you about %s. Pick up something that feels wrong in your hand."):format(name))
 		end

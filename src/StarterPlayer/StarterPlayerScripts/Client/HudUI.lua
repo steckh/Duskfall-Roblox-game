@@ -442,6 +442,11 @@ function HudUI.StartAbilityCooldown()
 	refs.abilityReady = os.clock() + (refs.abilityTotal or 6)
 end
 
+-- the server turned the cast down: nothing is recharging
+function HudUI.AbilityRefused()
+	refs.abilityReady = 0
+end
+
 -- ===== weapon and set progress =====
 
 local function buildBuildRow()
@@ -643,6 +648,7 @@ function HudUI.RefreshControlHints()
 	local n = ctx.controlNames and ctx.controlNames() or { Attack = "LMB", Ability = "Q", Dodge = "Shift" }
 	slots.Ability.key.Text = n.Ability
 	slots.Roll.key.Text = n.Dodge
+	for slot, e in refs.extra or {} do e.slot.key.Text = n["Ability" .. slot] or "" end
 	HudUI.Place()
 end
 

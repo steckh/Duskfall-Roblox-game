@@ -160,12 +160,10 @@ end
 
 -- the first level-up gets a word on boons too
 local explainedBoons = false
-function Tutorial:OnUpgradeChoices()
-	if not wanted or finished or explainedBoons then return end
+function Tutorial:BoonWord(): string?
+	if not wanted or finished or explainedBoons then return nil end
 	explainedBoons = true
-	if ctx.toast then
-		ctx.toast(("Pick a boon: you get one every %d levels. %d of the same colour complete a set."):format(GameConfig.LevelsPerBoon, Upgrades.SET_SIZE))
-	end
+	return (("You get one every %d levels. %d of the same colour complete a set."):format(GameConfig.LevelsPerBoon, Upgrades.SET_SIZE))
 end
 
 function Tutorial:Init(c)

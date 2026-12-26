@@ -215,7 +215,7 @@ local function drawList(classId: string)
 	refs.list.Size = UDim2.new(1, 0, 1, -UIKit.TOUCH - (wares and 0 or UIKit.TOUCH + 8))
 	UIKit.setButton(refs.best, { text = "Wear the best", on = #(data().stash or {}) > 0 })
 	UIKit.setButton(refs.spares, {
-		text = n == 0 and "No spares" or (confirmSpares and ("Melt %d?  +%d ◈"):format(n, value) or ("Salvage %d spares"):format(n)),
+		text = n == 0 and "No spares" or (confirmSpares and ("Melt %d?  +%d ◈"):format(n, value) or ("Salvage %d %s"):format(n, n == 1 and "spare" or "spares")),
 		on = n > 0, kind = confirmSpares and "danger" or "quiet",
 	})
 	local reset = data().waresReset or 0

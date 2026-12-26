@@ -55,6 +55,7 @@ local function swap(player: Player, id: any)
 	nextSwap[player] = now + SWAP_WAIT
 	-- (the attack timer keeps running: swapping is not a way to hit sooner)
 	services.RunManager:EquipWeapon(player, id)
+	rs.WeaponPicked = true -- (the yard lends no other over one they chose)
 end
 
 function WeaponBag:Init(s)

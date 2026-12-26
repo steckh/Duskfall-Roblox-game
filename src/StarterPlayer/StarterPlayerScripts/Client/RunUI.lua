@@ -133,7 +133,8 @@ local function drawBoons()
 	if UIKit.gamepad() and boons.isOpen and first then game:GetService("GuiService").SelectedObject = first end
 end
 
-function RunUI.ShowBoons(d: any)
+-- `word`: a line of explanation for a new player's first pick
+function RunUI.ShowBoons(d: any, word: string?)
 	ctx.state.choosingUpgrade = true
 	choices = d.choices or d
 	rerolls = d.rerolls or 0
@@ -146,7 +147,7 @@ function RunUI.ShowBoons(d: any)
 	refs.reroll.Visible = not fillers
 	UIKit.setButton(refs.reroll, { text = rerolls > 0 and ("Reroll  ·  %d left"):format(rerolls) or "No rerolls left", on = rerolls > 0 })
 	boons.title.Text = d.level and ('Level %d  <font size="16" face="BuilderSans" color="#%s">Pick a boon</font>'):format(d.level, COL.dim:ToHex()) or "Pick a boon"
-	refs.boonHint.Text = (not UIKit.touch() and not UIKit.gamepad()) and ("Keys 1 to %d pick, R rerolls"):format(#choices) or ""
+	refs.boonHint.Text = word or (not UIKit.touch() and not UIKit.gamepad()) and ("Keys 1 to %d pick, R rerolls"):format(#choices) or ""
 	-- the other screens of a run give way to this one
 	shop:close()
 	sheet:close()

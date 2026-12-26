@@ -556,6 +556,11 @@ ranks (`Shared/Mastery`, 150 / 600 / 2500; a boss counts for ten). Ranks open sh
 lit edge worn from the Wardrobe on kinds that have the rank. Looks only. Counted in
 `Server/MasteryService`, read in the Codex. Test: `tools/qa/mastery.lua`.
 
+Bugs that were mended once stay mended: `tools/qa/mends.lua` sets up each one
+(a boon taken under a buff, a chill saved with a run, a closing server, a corpse
+in an arrow's way) and checks it. `tools/qa/coop.lua` with CoopCases "dress"
+checks that a friend who was far away comes back with their body and weapon on.
+
 **Squads.** From floor 8 about a third of the fight rooms hold foes who fight as one: a
 shield wall that keeps between you and its archers, a drummer who stays back behind a
 gang. Fell the lead and the rest falter for a moment. The list and the numbers are in

@@ -151,7 +151,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 	-- mana cost: block the cast if the player can't afford it
 	local cost = math.floor((ability.ManaCost or 0) * efficiency(runState) + 0.5)
 	if cost > 0 and (runState.Mana or 0) < cost then
-		Net:Get(Net.Names.Notify):FireClient(player, { text = "Not enough mana!", rarity = "Common" })
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "Not enough mana!", rarity = "Common", kind = "refused", slot = slot })
 		return
 	end
 	runState.Mana = (runState.Mana or 0) - cost
@@ -179,6 +179,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 			if crit then amount *= (runState.DerivedStats.CritMult or 1.5) end
 			services.CombatService:ApplyDamageToEnemy(target, amount * mult, {
 				attacker = player, knockFrom = knockFrom, knockback = (opts and opts.knockback) or 20, isCrit = crit,
+				sure = opts and opts.sure,
 			})
 			services.BondService:Landed(player, ability.Id, target, amount * mult)
 		end,
@@ -188,7 +189,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 		chain = function(enemy, amount, jumps) services.CombatService.Chain(enemy, player, amount, jumps) end,
 		heal = function(frac)
 			local hum = player.Character and player.Character:FindFirstChildOfClass("Humanoid")
-			if hum and hum.Health > 0 then hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * frac) end
+			if hum and hum.Health > 0 then hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * frac * (runState.Modifiers.HealPower or 1)) end
 		end,
 		-- a projectile like the weapon's, from the hero
 		shoot = function(dir, damage, opts)
