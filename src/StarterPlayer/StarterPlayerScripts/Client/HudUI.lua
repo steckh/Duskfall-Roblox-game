@@ -84,6 +84,7 @@ local function buildStrip()
 		end
 		local l = UIKit.text(strip, "", "strong", {
 			TextColor3 = color, AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.new(0, 0, 1, 0), LayoutOrder = order + 1,
+			TextTruncate = Enum.TextTruncate.None, -- (or a longer number could stay cut: it is as wide as its text)
 		})
 		return l, icon
 	end

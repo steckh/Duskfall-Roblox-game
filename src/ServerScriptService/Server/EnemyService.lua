@@ -27,6 +27,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local ServerEvents = require(script.Parent.ServerEvents)
 local EnemyMoves = require(script.Parent.EnemyMoves)
 local FoePowers = require(script.Parent.FoePowers)
+local FoeSquads = require(script.Parent.FoeSquads)
 local ProjectileStyles = require(ReplicatedStorage.Shared.ProjectileStyles)
 local Weapons = require(ReplicatedStorage.Shared.Weapons)
 local Prestige = require(ReplicatedStorage.Shared.Prestige)
@@ -1094,7 +1095,10 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 				local pressed = dist <= GameConfig.CampReach and isCamping(target, troot.Position)
 				setPace(farRoot and GameConfig.SnipeSpeedMult or (pressed and GameConfig.CampSpeedMult or 1))
 				local see = sees(troot)
-				unstick(dist > attackRange + 1)
+				-- one of a squad keeps its place in it (FoeSquads)
+				local post: Vector3?, there = nil, false
+				if see and not farRoot then post, there = FoeSquads.Post(model, root, troot.Position) end
+				unstick(not there and dist > attackRange + 1)
 
 				-- special move when it is ready, the hero is in sight and the situation fits
 				if see and behavior and behavior ~= "split"
@@ -1107,13 +1111,27 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					continue
 				end
 
+				if post and not there and not openSpot(root.Position, post) then post = nil end
+				if post and there then
+					stand()
+					local look = (troot.Position - root.Position) * Vector3.new(1, 0, 1)
+					if look.Magnitude > 1 and look.Unit:Dot(root.CFrame.LookVector) < 0.97 then
+						model:PivotTo(CFrame.lookAt(root.Position, root.Position + look))
+					end
+				elseif post then
+					wps, strafeTo = nil, nil
+					go(post)
+				end
+
 				if ranged and not see then
 					-- no clear shot: come round the wall first
 					chase(troot, false)
 				elseif ranged then
 					-- keep some distance and shoot, from a new angle every few
 					-- seconds; one that was sniped comes well into range
-					if dist > attackRange * (farRoot and 0.75 or 1) then
+					if post then
+						-- where its squad wants it
+					elseif dist > attackRange * (farRoot and 0.75 or 1) then
 						strafeTo = nil
 						go(troot.Position)
 					elseif strafe(troot, dist, pressed) then
@@ -1139,7 +1157,13 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 					end
 				else
 					-- melee: walk in (round walls when needed) and hit on contact
-					if see and os.clock() >= detourUntil then approach(troot, dist) else chase(troot, false) end
+					if post then
+						-- where its squad wants it
+					elseif see and os.clock() >= detourUntil then
+						approach(troot, dist)
+					else
+						chase(troot, false)
+					end
 					if see and dist <= attackRange and os.clock() >= nextAttack then
 						nextAttack = os.clock() + cooldown() + windup
 						if not telegraph() or not troot.Parent then continue end

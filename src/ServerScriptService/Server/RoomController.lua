@@ -209,6 +209,22 @@ local function spawnRoomEnemies(player: Player, st, room)
 		end
 		local pool = Enemies.poolForFloor(floor)
 		local left = count
+		-- some rooms hold a squad that fights as one, and it counts among the foes
+		local ids, squad = services.FoeSquads.Pick(floor, count, rng, st.squads)
+		if ids then
+			local sp = rng:Pick(room.spawnPoints)
+			local band = {}
+			for i, id in ids do
+				left -= 1
+				local e = services.EnemyService:Spawn(id, sp + Vector3.new((i - 1) * 4 - 4, 0, i == 1 and 0 or 5), floor, st.runId, { rng = rng })
+				if e then
+					e:SetAttribute("RoomId", room.id)
+					total += 1
+					table.insert(band, e)
+				end
+			end
+			services.FoeSquads.Form(band, squad, folks(st))
+		end
 		while left > 0 do
 			local sp = rng:Pick(room.spawnPoints) + Vector3.new(rng:Int(-5,5), 0, rng:Int(-5,5))
 			local id = rng:Pick(pool)

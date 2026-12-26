@@ -546,6 +546,11 @@ in gold (1500, eight wins). They are only to look at, and anyone in the server c
 at yours. `Shared/Trophies` has the numbers, `Server/TrophyService` the shelf and the
 buying, `Client/TrophyShelf` and `TrophyUI` what is seen. Test: `tools/qa/trophies.lua`.
 
+**Squads.** From floor 8 about a third of the fight rooms hold foes who fight as one: a
+shield wall that keeps between you and its archers, a drummer who stays back behind a
+gang. Fell the lead and the rest falter for a moment. The list and the numbers are in
+`Server/FoeSquads`; a foe's AI asks it where to stand. Test: `tools/qa/squads.lua`.
+
 **A boss's second half.** At half health the hall itself joins in (`HALLS` in
 `Shared/Hazards`): slime, webs, black pools, loose rock, ice, vents, a cart, or kegs and
 crystals that can be turned on the boss. It is built with the floor and hidden until
