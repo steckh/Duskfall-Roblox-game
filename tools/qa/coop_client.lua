@@ -101,7 +101,13 @@ function ops.look()
 	local button = player.PlayerGui:FindFirstChild("Signals", true)
 	local cord = false
 	for _, p in game.Players:GetPlayers() do cord = cord or (root(p) and (root(p) :: BasePart):FindFirstChildWhichIsA("Beam") ~= nil) or false end
+	local shine = false
+	for _, p in game.Players:GetPlayers() do
+		local held = p ~= player and p.Character and p.Character:FindFirstChild("EquippedWeapon")
+		shine = shine or (held and held:FindFirstChild("Shine") ~= nil) or false
+	end
 	order:FireServer("look", {
+		shine = shine,
 		title = title, combos = combos, words = words, signal = signal, cord = cord, button = button and (button :: any).Visible,
 		ground = floor == 1, foes = foes, guis = up, offered = offered, camps = camps,
 		held = hero and hero.Anchored, camera = hero and (cam.CFrame.Position - hero.Position).Magnitude,

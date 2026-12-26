@@ -441,9 +441,14 @@ function UIKit.row(parent: Instance?, o: { [string]: any }): any
 		Position = UDim2.new(0, x, 0.5, two and -21 or -11),
 	})
 	if two then
-		UIKit.text(card, o.sub, "small", {
+		local sub = UIKit.text(card, o.sub, "small", {
 			Name = "Sub", RichText = o.rich == true, TextColor3 = o.subColor or COL.dim, Size = w, Position = UDim2.new(0, x, 0.5, -2),
 		})
+		-- a line that must be read whole gets smaller on a narrow screen
+		if o.fitSub then
+			sub.TextScaled = true
+			create("UITextSizeConstraint", { MaxTextSize = math.max(8, math.floor(sub.TextSize * UIKit.scale())), MinTextSize = 7, Parent = sub })
+		end
 	end
 	if o.right then
 		UIKit.text(card, o.right, "strong", {

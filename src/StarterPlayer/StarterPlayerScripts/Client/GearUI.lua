@@ -185,7 +185,7 @@ local function drawList(classId: string)
 			right, rightColor = who == classId and "Worn" or (c and c.name or who), who == classId and COL.gold or COL.dim
 		end
 		itemCards[it.id] = UIKit.row(refs.list, {
-			name = "Item_" .. it.id, order = i, h = 56, icon = IconFactory.SLOT[base.Slot] or "gem", iconColor = color, rarity = rarity, dim = it.sold,
+			name = "Item_" .. it.id, order = i, h = 56, fitSub = true, icon = IconFactory.SLOT[base.Slot] or "gem", iconColor = color, rarity = rarity, dim = it.sold,
 			title = Gear.nameOf(it), titleColor = it.sold and COL.dim or color:Lerp(COL.text, 0.35), sub = first and Gear.describe(first.s, first.v) or "",
 			right = not wares and right or nil, rightColor = rightColor, rightWidth = wares and (gear.small and 46 or 58) or right and 86 or 0,
 			rightSub = wares and right or nil, rightSubColor = rightColor, mark = selected == it.id and COL.gold or nil,

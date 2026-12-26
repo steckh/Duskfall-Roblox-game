@@ -102,7 +102,7 @@ step("gear stash", function() UI:ShowGear("stash") end, Gear.CloseAll)
 step("gear wares", function() UI:ShowGear("wares") end, Gear.CloseAll)
 step("armory", function() UI:ShowArmory({ id = "Warrior", name = "Warrior" }) end, Gear.CloseAll)
 for _, k in Cosmetics.KINDS do step("wardrobe " .. k, function() UI:ShowWardrobe(k) end, Coll.CloseAll) end
-for _, k in { "Foes", "Arsenal", "Boons", "Gear" } do step("codex " .. k, function() UI:ShowCodex(k) end, Coll.CloseAll) end
+for _, k in { "Foes", "Arsenal", "Mastery", "Boons", "Gear" } do step("codex " .. k, function() UI:ShowCodex(k) end, Coll.CloseAll) end
 UI:HideHub()
 step("party", function() Party.Open() end, Party.Close)
 -- last, as nothing outside can close these two

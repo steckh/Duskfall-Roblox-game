@@ -510,7 +510,7 @@ local function addShine(model: Model, char: Model, family: string, low: boolean)
 	edge.Name = "Shine"
 	edge.Adornee = model
 	edge.DepthMode = Enum.HighlightDepthMode.Occluded
-	edge.FillColor, edge.FillTransparency = it.Colors[1], it.Rank >= 3 and 0.82 or 0.92
+	edge.FillColor, edge.FillTransparency = it.Colors[1], it.Rank >= 3 and 0.9 or 0.94
 	edge.OutlineColor, edge.OutlineTransparency = it.Colors[1], it.Rank >= 2 and 0.05 or 0.35
 	edge.Parent = model
 	local at = WeaponAuraFX.mainPart(model)

@@ -7,7 +7,8 @@
 -- StarterPlayerScripts (both in Edit), then from a plugin or the MCP:
 --   StudioTestService:ExecuteMultiplayerTestAsync(2, "coop")
 -- which returns the report. Delete both scripts before saving. It does nothing
--- in any other session. CoopCases "party,bonds,camp,raid,leave" narrows it.
+-- in any other session. CoopCases "party,bonds,camp,raid,fresh,leave" narrows it
+-- ("fresh": squads, a boss hall and weapon shines for two).
 local STS = game:GetService("StudioTestService")
 if not game:GetService("RunService"):IsStudio() then return end
 local okArgs, args = pcall(function() return STS:GetTestArgs() end)
@@ -290,6 +291,91 @@ if wanted("party") then
 		tp(a, way.exitDoor.Position + Vector3.new(0, 1, 0))
 		check(untilTrue(32, function() return rs(a).Floor == 5 and rs(a).Floor_ end), "waits for ever")
 		check(untilTrue(10, function() return rs(b).Floor == 5 and not root(b).Anchored and look(b).ground end), "the friend fell behind")
+	end)
+end
+-- ===== squads, boss halls and shines for two =====
+if wanted("fresh") then
+	local FS, HZ, MS, COS = require(SSS.FoeSquads), require(SSS.Hazards), require(SSS.MasteryService), require(SSS.CosmeticService)
+	case("a squad against two", function()
+		if not rs(a) then
+			if #PS:Members(a) < 2 then check(party(), "no party") end
+			if not check(goDown(), "no shared run") then return end
+		end
+		local pick = FS.Pick
+		FS.Pick = function(fl, count, r) return pick(fl, math.max(count, 5), r, true) end
+		toFloor({ a, b }, 10)
+		local room
+		for _, r in rs(a).Floor_.rooms do
+			if not r.isExit and not r.isSpawn and not r.shade and (r.roomType == nil or r.roomType == "combat") then room = r break end
+		end
+		room.hazardSet, room.goal = nil, nil
+		tp(a, room.center + Vector3.new(-6, 4, 12))
+		tp(b, room.center + Vector3.new(6, 4, 12))
+		local squad = {}
+		untilTrue(10, function()
+			squad = {}
+			for _, e in foes(a) do if e:GetAttribute("Squad") then table.insert(squad, e) end end
+			return #squad > 1
+		end)
+		FS.Pick = pick
+		if not check(#squad > 1, "no squad") then return end
+		table.sort(squad, function(x, y) return (tonumber(x:GetAttribute("UID")) or 0) < (tonumber(y:GetAttribute("UID")) or 0) end)
+		local low = { [a] = 1, [b] = 1 }
+		local t = os.clock()
+		while os.clock() - t < 7 do
+			task.wait(0.1)
+			for _, p in { a, b } do
+				low[p] = math.min(low[p], hum(p).Health / hum(p).MaxHealth)
+				hum(p).Health = hum(p).MaxHealth
+			end
+		end
+		log(("  %s and %d more; one blow cost them at most %.0f%% and %.0f%%"):format(tostring(squad[1]:GetAttribute("EnemyId")), #squad - 1, (1 - low[a]) * 100, (1 - low[b]) * 100))
+		check(look(a).foes > 0 and look(b).foes > 0, "a client sees no foes")
+		Combat:ApplyDamageToEnemy(squad[1], 1e7, { attacker = b })
+		task.wait(0.3)
+		local dazed = 0
+		for i = 2, #squad do if (squad[i]:GetAttribute("StunnedUntil") or 0) > os.clock() then dazed += 1 end end
+		check(dazed == #squad - 1, dazed .. " of " .. (#squad - 1) .. " falter")
+		check(untilTrue(30, function() kill(a) return room.cleared end), "the room never cleared")
+	end)
+	case("a boss hall for two", function()
+		if not check(rs(a), "no run") then return end
+		toFloor({ a, b }, 15)
+		local room = rs(a).Floor_.rooms[rs(a).Floor_.exitRoomId]
+		for _, r in rs(a).Floor_.rooms do if not r.isExit then r.entered, r.cleared = true, true end end
+		tp(a, room.center + Vector3.new(-5, 4, 16))
+		tp(b, room.center + Vector3.new(5, 4, 16))
+		local boss
+		untilTrue(10, function() for _, e in foes(a) do if e:GetAttribute("IsBoss") then boss = e end end return boss end)
+		if not check(boss, "no boss") then return end
+		task.wait(1)
+		local h = boss:FindFirstChildOfClass("Humanoid")
+		h.Health = h.MaxHealth * 0.48
+		check(untilTrue(5, function() return HZ:Active(a) ~= nil end), "the hall never woke")
+		check(HZ:Active(b) == HZ:Active(a), "only one of them is in it")
+		local t = os.clock()
+		while os.clock() - t < 6 do
+			task.wait(0.1)
+			for _, p in { a, b } do hum(p).Health = hum(p).MaxHealth end
+			if h.Health > 0 then h.Health = math.max(h.Health, h.MaxHealth * 0.4) end
+		end
+		check(untilTrue(20, function() kill(a) return room.cleared end), "the hall never cleared")
+		task.wait(0.6)
+		check(HZ:Active(a) == nil and HZ:Active(b) == nil and HZ:Props() == 0, "the hall goes on after the fight")
+	end)
+	case("mastery is each one's own, and a friend sees the shine", function()
+		if not check(rs(a), "no run") then return end
+		local mine, theirs = MS.Book(DS:Get(a)), MS.Book(DS:Get(b))
+		local fam = require(game.ReplicatedStorage.Shared.Weapons).familyOf(rs(b).WeaponId)
+		local x, y = mine[fam] or 0, theirs[fam] or 0
+		local e = require(SSS.EnemyService):Spawn("Skeleton", root(b).Position + Vector3.new(0, 2, 8), 1, RM:RunId(a), { noElite = true })
+		task.wait(0.3)
+		Combat:ApplyDamageToEnemy(e, 1e8, { attacker = b })
+		task.wait(0.5)
+		check((theirs[fam] or 0) == y + 1 and (mine[fam] or 0) == x, ("counted %d and %d"):format((theirs[fam] or 0) - y, (mine[fam] or 0) - x))
+		theirs[fam] = 3000
+		COS:Equip(b, "ShineDuskglass")
+		check(untilTrue(8, function() return look(a).shine end), "the friend does not see it")
 	end)
 end
 -- ===== bonds, combined abilities, signals =====
