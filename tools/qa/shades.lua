@@ -27,8 +27,11 @@ end
 local function gear() local n = 0 for _ in (prof.Gear and prof.Gear.Stash) or {} do n += 1 end return n end
 local function toFloor(n: number, opts)
 	RM:StartRun(p, "Warrior", 4242, nil, opts)
+	local t = os.clock()
+	repeat task.wait(0.1) until (RM:GetRunState(p) and RM:GetRunState(p).Floor_) or os.clock() - t > 15
 	task.wait(1)
 	local rs = RM:GetRunState(p)
+	if not rs then check(false, ("no run started for floor %d, daily %s"):format(n, tostring(opts and opts.daily))) end
 	rs.XPToNext = math.huge -- a boon on offer would freeze the fight
 	rs.Floor = n - 1
 	RM:AdvanceFloor(p)

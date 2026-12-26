@@ -67,6 +67,16 @@ CS:GetInstanceRemovedSignal("Enemy"):Connect(function(e)
 	felled[id] = (felled[id] or 0) + 1
 end)
 local ROOMS = workspace:GetAttribute("BossRooms") or 0
+-- BossSquads "always" or "never": the rooms with a squad (FoeSquads), or without one
+local SQUADS = workspace:GetAttribute("BossSquads")
+if SQUADS then
+	local FS = require(SSS.FoeSquads)
+	local pick = FS.Pick
+	FS.Pick = function(floor, count, rng)
+		if SQUADS == "never" then pick(floor, count, rng) return nil end
+		return pick(floor, count, rng, true)
+	end
+end
 local LIMIT, NAKED = workspace:GetAttribute("BossLimit") or 45, workspace:GetAttribute("BossNaked") == true
 for _, classId in (workspace:GetAttribute("BossClasses") or "Warrior,Mage"):split(",") do
 	prof.UnlockedClasses[classId] = true

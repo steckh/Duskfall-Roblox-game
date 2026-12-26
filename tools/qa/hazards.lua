@@ -308,7 +308,8 @@ local function stands(id: string, floor: number)
 	end
 	for _, e in whole and {} or foesOf(room) do
 		if e:GetAttribute("Elite") or e:GetAttribute("Buried") then continue end
-		if (require(game.ReplicatedStorage.Shared.Enemies) :: any)[e:GetAttribute("EnemyId")].Trick then continue end -- (a shell of ice, the ground over a digger: some shrug it off)
+		local row = (require(game.ReplicatedStorage.Shared.Enemies) :: any)[e:GetAttribute("EnemyId")]
+		if row.Trick or row.Behavior == "barrier" or row.Ranged then continue end -- (a shell of ice, the ground over a digger: some shrug it off)
 		if not whole then whole = e elseif not weak then weak = e end
 	end
 	if not whole then error("no ordinary foe") end
@@ -494,6 +495,8 @@ local function purse()
 			local room = fightRoom(st)
 			enter(room)
 			task.wait(1)
+			local shield = p.Character:FindFirstChildOfClass("ForceField")
+			if shield then shield:Destroy() end -- (a hero just arrived takes no harm for ten seconds)
 			if how == "hurt" then HZ:Hurt(p, 0.1, "kegs") end
 			local gold = st.Gold
 			untilTrue(20, function() killAll(room) return room.cleared end)

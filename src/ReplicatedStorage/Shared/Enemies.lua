@@ -98,8 +98,8 @@ local Enemies: { [string]: Enemy } = {
 		Size = Vector3.new(3, 6, 3), Tier = 5, Ranged = true,
 	},
 	Revenant = {
-		Id = "Revenant", Name = "Revenant", MaxHealth = 160, Damage = 34,
-		MoveSpeed = 18, AttackRange = 5, AttackCooldown = 0.8,
+		Id = "Revenant", Name = "Revenant", MaxHealth = 160, Damage = 31,
+		MoveSpeed = 18, AttackRange = 5, AttackCooldown = 1,
 		XP = 60, Gold = 38, Color = Color3.fromRGB(80, 200, 180),
 		Size = Vector3.new(3.5, 6.5, 3.5), Tier = 6,
 	},
@@ -174,8 +174,8 @@ local Enemies: { [string]: Enemy } = {
 		Size = Vector3.new(3, 7, 3), Tier = 8, Ranged = true,
 	},
 	Wendigo = {
-		Id = "Wendigo", Name = "Wendigo", MaxHealth = 240, Damage = 42,
-		MoveSpeed = 20, AttackRange = 6, AttackCooldown = 0.8,
+		Id = "Wendigo", Name = "Wendigo", MaxHealth = 190, Damage = 31,
+		MoveSpeed = 18, AttackRange = 6, AttackCooldown = 1.1,
 		XP = 90, Gold = 58, Color = Color3.fromRGB(210, 210, 220),
 		Size = Vector3.new(4, 9, 4), Tier = 9,
 	},
@@ -384,7 +384,7 @@ local CASTS: { [string]: Enemy } = {
 		Size = Vector3.new(3, 4.3, 6), Tier = 8, Behavior = "stalk",
 	},
 	Yeti = {
-		Id = "Yeti", Name = "Yeti", MaxHealth = 260, Damage = 36,
+		Id = "Yeti", Name = "Yeti", MaxHealth = 230, Damage = 32,
 		MoveSpeed = 8, AttackRange = 7.5, AttackCooldown = 1.8,
 		XP = 64, Gold = 40, Color = Color3.fromRGB(232, 238, 246),
 		Size = Vector3.new(6.8, 7.2, 3.8), Tier = 8, Behavior = "boulder",
