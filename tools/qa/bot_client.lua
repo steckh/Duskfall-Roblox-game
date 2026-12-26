@@ -58,12 +58,13 @@ while task.wait(0.08) do
 	local hum = char and char:FindFirstChildOfClass("Humanoid")
 	move = Vector3.zero
 	if not root or not hum or hum.Health <= 0 then continue end
-	local near, dist = nil, math.huge
+	local near, dist, best = nil, math.huge, math.huge
 	for _, e in CS:GetTagged("Enemy") do
 		local r = e.PrimaryPart
 		if r then
 			local d = (r.Position - root.Position).Magnitude
-			if d < dist then near, dist = e, d end
+			-- (whoever raises the dead goes first, as a player would have it)
+			if d + (e:GetAttribute("SummonerUID") and 14 or 0) < best then near, dist, best = e, d, d + (e:GetAttribute("SummonerUID") and 14 or 0) end
 			-- sees a blow coming from close by
 			local s = e:GetAttribute("AttackSeq")
 			if s and s ~= seq[e] then
@@ -80,6 +81,8 @@ while task.wait(0.08) do
 	end
 	if not near then continue end
 	local to = (near.PrimaryPart.Position - root.Position) * Vector3.new(1, 0, 1)
+	-- (to its side, not its middle: the biggest are seven studs from the one to the other)
+	dist = math.max(0, to.Magnitude - math.max(0, near.PrimaryPart.Size.X / 2 - 2))
 	if to.Magnitude < 0.1 then to = Vector3.zAxis end
 	local ranged = RANGED[workspace:GetAttribute("BotClass") or ""]
 	local reach = ranged and 34 or 7

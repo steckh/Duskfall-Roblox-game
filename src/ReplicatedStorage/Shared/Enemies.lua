@@ -106,20 +106,20 @@ local Enemies: { [string]: Enemy } = {
 
 	-- ===== more bosses =====
 	Boss_BruteChieftain = {
-		Id = "Boss_BruteChieftain", Name = "The Brute Chieftain", MaxHealth = 2600,
-		Damage = 52, MoveSpeed = 11, AttackRange = 9, AttackCooldown = 1.3,
+		Id = "Boss_BruteChieftain", Name = "The Brute Chieftain", MaxHealth = 1720,
+		Damage = 24, MoveSpeed = 11, AttackRange = 9, AttackCooldown = 1.7,
 		XP = 520, Gold = 420, Color = Color3.fromRGB(200, 80, 60),
 		Size = Vector3.new(8, 13, 8), Tier = 3, IsBoss = true,
 	},
 	Boss_Archmage = {
-		Id = "Boss_Archmage", Name = "The Archmage", MaxHealth = 3400,
-		Damage = 60, MoveSpeed = 12, AttackRange = 70, AttackCooldown = 1.0,
+		Id = "Boss_Archmage", Name = "The Archmage", MaxHealth = 1850,
+		Damage = 32, MoveSpeed = 12, AttackRange = 70, AttackCooldown = 1.5,
 		XP = 720, Gold = 600, Color = Color3.fromRGB(170, 90, 255),
 		Size = Vector3.new(6, 12, 6), Tier = 5, IsBoss = true, Ranged = true,
 	},
 	Boss_DuskWyrm = {
-		Id = "Boss_DuskWyrm", Name = "The Dusk Wyrm", MaxHealth = 5200,
-		Damage = 78, MoveSpeed = 14, AttackRange = 12, AttackCooldown = 1.1,
+		Id = "Boss_DuskWyrm", Name = "The Dusk Wyrm", MaxHealth = 2700,
+		Damage = 36, MoveSpeed = 14, AttackRange = 12, AttackCooldown = 1.6,
 		XP = 1100, Gold = 950, Color = Color3.fromRGB(60, 30, 80),
 		Size = Vector3.new(10, 14, 10), Tier = 7, IsBoss = true,
 	},
@@ -162,7 +162,7 @@ local Enemies: { [string]: Enemy } = {
 		Size = Vector3.new(3, 6, 3), Tier = 6, Ranged = true,
 	},
 	Troll = {
-		Id = "Troll", Name = "Cave Troll", MaxHealth = 320, Damage = 40,
+		Id = "Troll", Name = "Cave Troll", MaxHealth = 320, Damage = 35,
 		MoveSpeed = 7, AttackRange = 8, AttackCooldown = 2.0,
 		XP = 70, Gold = 45, Color = Color3.fromRGB(90, 130, 90),
 		Size = Vector3.new(6, 10, 6), Tier = 7,
@@ -174,13 +174,13 @@ local Enemies: { [string]: Enemy } = {
 		Size = Vector3.new(3, 7, 3), Tier = 8, Ranged = true,
 	},
 	Wendigo = {
-		Id = "Wendigo", Name = "Wendigo", MaxHealth = 240, Damage = 52,
+		Id = "Wendigo", Name = "Wendigo", MaxHealth = 240, Damage = 42,
 		MoveSpeed = 20, AttackRange = 6, AttackCooldown = 0.8,
 		XP = 90, Gold = 58, Color = Color3.fromRGB(210, 210, 220),
 		Size = Vector3.new(4, 9, 4), Tier = 9,
 	},
 	Abomination = {
-		Id = "Abomination", Name = "Abomination", MaxHealth = 420, Damage = 60,
+		Id = "Abomination", Name = "Abomination", MaxHealth = 420, Damage = 48,
 		MoveSpeed = 9, AttackRange = 7, AttackCooldown = 1.6,
 		XP = 120, Gold = 75, Color = Color3.fromRGB(140, 90, 90),
 		Size = Vector3.new(6, 9, 6), Tier = 10,
@@ -188,32 +188,32 @@ local Enemies: { [string]: Enemy } = {
 
 	-- ===== more bosses (wave 2) =====
 	Boss_BoneLord = {
-		Id = "Boss_BoneLord", Name = "The Bone Lord", MaxHealth = 1400,
-		Damage = 38, MoveSpeed = 10, AttackRange = 55, AttackCooldown = 1.2,
+		Id = "Boss_BoneLord", Name = "The Bone Lord", MaxHealth = 820,
+		Damage = 24, MoveSpeed = 10, AttackRange = 55, AttackCooldown = 1.6,
 		XP = 320, Gold = 260, Color = Color3.fromRGB(230, 225, 200),
 		Size = Vector3.new(7, 12, 7), Tier = 2, IsBoss = true, Ranged = true,
 	},
 	Boss_SpiderQueen = {
-		Id = "Boss_SpiderQueen", Name = "The Spider Queen", MaxHealth = 3000,
-		Damage = 48, MoveSpeed = 13, AttackRange = 8, AttackCooldown = 1.1,
+		Id = "Boss_SpiderQueen", Name = "The Spider Queen", MaxHealth = 1830,
+		Damage = 26, MoveSpeed = 13, AttackRange = 8, AttackCooldown = 1.6,
 		XP = 640, Gold = 520, Color = Color3.fromRGB(80, 50, 90),
 		Size = Vector3.new(11, 7, 11), Tier = 4, IsBoss = true,
 	},
 	Boss_Lich = {
-		Id = "Boss_Lich", Name = "The Lich", MaxHealth = 4200,
-		Damage = 66, MoveSpeed = 11, AttackRange = 72, AttackCooldown = 0.95,
+		Id = "Boss_Lich", Name = "The Lich", MaxHealth = 1950,
+		Damage = 33, MoveSpeed = 11, AttackRange = 72, AttackCooldown = 1.5,
 		XP = 880, Gold = 720, Color = Color3.fromRGB(120, 200, 160),
 		Size = Vector3.new(6, 12, 6), Tier = 6, IsBoss = true, Ranged = true,
 	},
 	Boss_Titan = {
-		Id = "Boss_Titan", Name = "The Stone Titan", MaxHealth = 6500,
-		Damage = 88, MoveSpeed = 9, AttackRange = 14, AttackCooldown = 1.3,
+		Id = "Boss_Titan", Name = "The Stone Titan", MaxHealth = 2800,
+		Damage = 36, MoveSpeed = 9, AttackRange = 14, AttackCooldown = 1.8,
 		XP = 1300, Gold = 1050, Color = Color3.fromRGB(130, 130, 140),
 		Size = Vector3.new(13, 18, 13), Tier = 8, IsBoss = true,
 	},
 	Boss_Nightmare = {
-		Id = "Boss_Nightmare", Name = "The Nightmare", MaxHealth = 8000,
-		Damage = 105, MoveSpeed = 16, AttackRange = 12, AttackCooldown = 1.0,
+		Id = "Boss_Nightmare", Name = "The Nightmare", MaxHealth = 3100,
+		Damage = 37, MoveSpeed = 16, AttackRange = 12, AttackCooldown = 1.4,
 		XP = 1700, Gold = 1400, Color = Color3.fromRGB(40, 20, 60),
 		Size = Vector3.new(14, 20, 14), Tier = 10, IsBoss = true, -- the final boss towers over the rest
 	},
@@ -490,14 +490,14 @@ local DROWNED: { [string]: Enemy } = {
 	},
 	-- floors 35 and 40, and by turns with the others after that
 	Boss_Foreman = {
-		Id = "Boss_Foreman", Name = "The Foreman", MaxHealth = 5700,
-		Damage = 62, MoveSpeed = 10, AttackRange = 11, AttackCooldown = 1.7,
+		Id = "Boss_Foreman", Name = "The Foreman", MaxHealth = 3800,
+		Damage = 40, MoveSpeed = 10, AttackRange = 11, AttackCooldown = 1.7,
 		XP = 900, Gold = 700, Color = Color3.fromRGB(120, 176, 164),
 		Size = Vector3.new(9, 13, 6.5), Tier = 12, IsBoss = true, SlamRadius = 20,
 	},
 	Boss_Tide = {
-		Id = "Boss_Tide", Name = "The Tide Below", MaxHealth = 6200,
-		Damage = 64, MoveSpeed = 8, AttackRange = 13, AttackCooldown = 1.8,
+		Id = "Boss_Tide", Name = "The Tide Below", MaxHealth = 4200,
+		Damage = 41, MoveSpeed = 8, AttackRange = 13, AttackCooldown = 1.8,
 		XP = 1000, Gold = 800, Color = Color3.fromRGB(60, 200, 206),
 		Size = Vector3.new(12, 13, 9), Tier = 13, IsBoss = true, SlamRadius = 22,
 	},

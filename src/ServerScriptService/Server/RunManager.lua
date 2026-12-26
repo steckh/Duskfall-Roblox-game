@@ -1008,7 +1008,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 		local hum = Util.getHumanoid(p.Character)
 		if not noHeal and hum and hum.Health > 0 then
 			local before = hum.Health
-			hum.Health = math.min(hum.MaxHealth, before + hum.MaxHealth * GameConfig.FloorHeal)
+			hum.Health = math.min(hum.MaxHealth, before + hum.MaxHealth * (rs.Rush and Contests.RUSH_HEAL or GameConfig.FloorHeal))
 			healed = math.floor((hum.Health - before) / hum.MaxHealth * 100 + 0.5)
 		end
 		p:SetAttribute("RunFloor", floor)
@@ -1030,10 +1030,10 @@ end
 -- ===== the Weekly Descent's and the Boss Rush's own =====
 
 -- a weapon put in the hero's hand for this run only: never the one they hold
-local function lend(player: Player, rs, floor: number)
+local function lend(player: Player, rs, floor: number, rank: number?)
 	local dice = RNG.new(rs.Seed + floor * 4421)
 	for _ = 1, 6 do
-		local id = Weapons.classDropId(rs.ClassId, Weapons.dropRank(floor, true, dice), dice)
+		local id = Weapons.classDropId(rs.ClassId, rank or Weapons.dropRank(floor, true, dice), dice)
 		if id and id ~= rs.WeaponId then
 			if rs.Lent then rs.Found[rs.Lent] = nil end
 			RunManager:EquipWeapon(player, id)
@@ -1058,7 +1058,8 @@ function RunManager:_readyFor(player: Player, rs, floor: number)
 	RunManager:DeriveStats(rs)
 	-- and a weapon to match, if theirs is behind
 	local mine = Weapons[rs.WeaponId]
-	if (Weapons.RANK[mine and mine.Rarity] or 1) < math.min(4, (floor - 1) // 10 + 1) then lend(player, rs, floor) end
+	local rank = math.min(4, floor // 10 + 1)
+	if (Weapons.RANK[mine and mine.Rarity] or 1) < rank then lend(player, rs, floor, rank) end
 end
 
 -- the boss of a hall is dead: stop the clock

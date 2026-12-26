@@ -475,11 +475,13 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	local pacts: { [string]: boolean } = {}
 	local eliteMult = 1
 	local rule: Contests.Rule? = nil
+	local rush = false
 	if ownerUserId and services and services.RunManager then
 		local members = services.RunManager:MembersOf(ownerUserId)
 		local rs = members[1] and services.RunManager:GetRunState(members[1])
 		if rs and rs.Pacts then pacts = rs.Pacts end
 		rule = rs and rs.Rule and Contests.ById[rs.Rule] or nil -- (the Weekly Descent's)
+		rush = rs ~= nil and rs.Rush == true
 		-- a party meets foes for its average rank, so nobody carries the whole weight
 		local ranks = 0
 		for _, p in members do
@@ -506,6 +508,11 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 			def = table.clone(def)
 			def.Size *= def.IsBoss and 1 + (rule.Size - 1) * 0.4 or rule.Size
 		end
+	end
+	if rush then
+		local h, d = Contests.rushEase(floor)
+		health *= h
+		damage *= d
 	end
 	if pacts.Hardened then health *= 1.4 end
 	if pacts.Sharpened then damage *= 1.3 end

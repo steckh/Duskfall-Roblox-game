@@ -72,15 +72,18 @@ end
 -- one-shots (the Lich hit for 400+ at floor 12, ~3500 at floor 25).
 -- Balance pass 3: a gentle curve on top, for the builds that outgrew the
 -- line (x1.7 at floor 10, x2.7 at 20, x3.9 at 30).
-GameConfig.FloorDamageGrowth = 0.07
-GameConfig.FloorDamageQuad = 0.001
+-- Balance pass 4: x1.5 at floor 10, x2.1 at 20, x2.9 at 30. Heroes with the gear
+-- of someone who came down the usual way have about x1.3, x2 and x2.5 the health
+-- they had at floor 5, and deeper foes hit harder by their own numbers already.
+GameConfig.FloorDamageGrowth = 0.05
+GameConfig.FloorDamageQuad = 0.0005
 function GameConfig.GetFloorDamageScale(floor: number): number
 	local f = math.max(floor - 1, 0)
 	return (1 + GameConfig.FloorDamageGrowth * f + GameConfig.FloorDamageQuad * f * f) * (GameConfig.EarlyDamage[floor] or 1)
 end
 -- The first floors teach the game. Every room has to be cleared and little
 -- heals, so floor 2 used to cost a new hero more health than they had.
-GameConfig.EarlyDamage = { 0.7, 0.7, 0.75, 0.75, 0.85, 0.92 }
+GameConfig.EarlyDamage = { 0.7, 0.7, 0.75, 0.75, 0.85, 0.88, 0.9, 0.93, 0.96 }
 -- seconds of warning before a normal foe's blow lands (bosses have their own);
 -- 0.28 is about as fast as people react, so the first floors give more
 GameConfig.EarlyWindup = { 0.45, 0.45, 0.4, 0.4, 0.35, 0.35 }
@@ -103,7 +106,11 @@ GameConfig.RewardFloorGrowth = 0    -- XP and gold per kill grow this much a flo
 GameConfig.ShopPriceGrowth = 0.18   -- shop prices rise this much a floor
 -- Bosses: table HP x BossHealthMult, +3% a floor. They no longer ride the
 -- normal HP curve, which stacked on their own table growth and made deep
--- bosses take minutes. Aim: ~25s at floor 5 up to ~55s for the Nightmare.
+-- bosses take minutes. Balance pass 4, measured with tools/qa/boss_bot.lua: a
+-- hero with the gear, weapon and upgrades of someone who came down the usual way
+-- takes about 35s for the first boss and 90s for the Nightmare, and a plain
+-- blow costs them 8% of their health at floor 5, 15 to 20% from 10 to 25 and a
+-- quarter below. (Before, floor 10 took 100s and floor 25 over 200.)
 GameConfig.BossHealthMult = 2.7
 GameConfig.BossFloorGrowth = 0.03
 GameConfig.FirstBossHealth = 0.65       -- the first boss is met with next to no build
@@ -128,21 +135,29 @@ function GameConfig.RoomRange(floor: number): (number, number)
 end
 function GameConfig.RoomRewardScale(floor: number): number
 	local lo, hi = GameConfig.RoomRange(floor)
-	return 7 / ((lo + hi) / 2) * (GameConfig.EarlyReward[floor] or 1)
+	return 7 / ((lo + hi) / 2) * (GameConfig.EarlyReward[floor] or GameConfig.FewerFoesPay(floor))
 end
 
 -- the fewest and most foes in a fight: 3-5 on floors 1 and 2, 4-6 on floor 3,
--- 4-7 on floor 4, 5-8 on floor 5, 7-10 on floor 7, 11-14 on floor 10. It was a straight line,
--- which with new and harder foes on the same floors made floor 4 a wall no
--- upgrade got past.
+-- 4-7 on floor 4, 5-8 from 5 to 8, 6-9 on 10, 8-11 on 20, 11-14 on 30. It used to
+-- double between floors 5 and 10 (11-14 there), just as each foe also grew three
+-- times as strong: a room took four times as long and cost fourteen times the
+-- health (measured with tools/qa/boss_bot.lua, BossRooms).
 GameConfig.EarlyFoes = { { 3, 5 }, { 3, 5 }, { 4, 6 }, { 4, 7 }, { 5, 8 } }
 -- fewer foes there, so each pays more: a floor is worth what it was
 GameConfig.EarlyReward = { 1.125, 1.375, 1.1, 1.18, 1.15 }
 function GameConfig.RoomFoes(floor: number): (number, number)
 	local early = GameConfig.EarlyFoes[floor]
 	if early then return early[1], early[2] end
-	local base = 3 + math.floor(0.45 * floor + 0.035 * floor * floor)
+	local base = math.min(11, 5 + math.floor((floor - 5) * 0.24))
 	return base, base + 3
+end
+-- from floor 6 on each foe pays for the ones that no longer come, so a floor is
+-- worth what the level curve was fitted to
+function GameConfig.FewerFoesPay(floor: number): number
+	local old = 3 + math.floor(0.45 * floor + 0.035 * floor * floor)
+	local lo, hi = GameConfig.RoomFoes(floor)
+	return math.max(1, (math.min(old, 14) + math.min(old + 3, 14)) / (lo + hi))
 end
 
 -- ===== stat ceilings (RunManager:DeriveStats) =====

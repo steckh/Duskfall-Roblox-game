@@ -309,8 +309,12 @@ local function minionsAlive(model: Model): number
 	return n
 end
 
+local MOST_CALLS = 3
 function Moves.summon(model, def, root, hum, damage, troot, dist): boolean
-	if minionsAlive(model) >= 3 or dist > 70 then return false end
+	-- (a few times, not for ever: whoever hides behind the dead must run out of them)
+	local calls = (model:GetAttribute("Calls") :: number?) or 0
+	if calls >= MOST_CALLS or minionsAlive(model) >= 3 or dist > 70 then return false end
+	model:SetAttribute("Calls", calls + 1)
 	attackSeq(model)
 	task.wait(0.5)
 	if not alive(model, hum) then return true end

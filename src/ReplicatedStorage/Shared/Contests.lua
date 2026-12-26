@@ -78,7 +78,14 @@ end
 
 -- ===== the rush =====
 
+Contests.RUSH_HEAL = 0.6 -- of max health, between two bosses
 Contests.RUSH_STEP = 5 -- from boss floor to boss floor
+-- the rush lends a level, boons and a weapon, never armor or upgrades: its bosses
+-- are that much weaker (their health and their blows) the further down it is
+function Contests.rushEase(floor: number): (number, number)
+	local hall = floor // Contests.RUSH_STEP
+	return math.max(0.45, 1 - 0.1 * (hall - 1)), math.max(0.5, 1 - 0.09 * (hall - 1))
+end
 function Contests.rushBosses(lastFloor: number): number
 	return lastFloor // Contests.RUSH_STEP
 end
