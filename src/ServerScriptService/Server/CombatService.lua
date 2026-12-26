@@ -421,6 +421,15 @@ function CombatService:ApplyDamageToEnemy(enemy: Model, amount: number, opts)
 	end
 end
 
+-- the feather panel comes once per run. Nobody is sold anything before they
+-- have finished a run, so on the first one only a feather they hold brings it
+local function mayOffer(player: Player, runState): boolean
+	if runState.ReviveOffered or runState.FeatherUsed then return false end
+	local profile = services.DataService:Get(player)
+	if not profile then return false end
+	return (profile.TotalRuns or 0) >= 1 or (profile.Store and profile.Store.Feathers or 0) > 0
+end
+
 -- ===== apply damage to a player =====
 -- true when the blow landed; nothing when it was rolled through, dodged or warded.
 -- `plain`: a hazard's (Hazards), a set share of health that armor and curses don't change
@@ -539,7 +548,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	-- no feather burned: once per run the hero goes down instead of dying,
 	-- and is offered a revive (a feather they hold, or one to buy). With a
 	-- friend still standing they always go down, and the friend can raise them
-	if runState and amount >= hum.Health and ((not runState.ReviveOffered and not runState.FeatherUsed)
+	if runState and amount >= hum.Health and (mayOffer(player, runState)
 		or services.RunManager:StandingAllies(player) > 0) then
 		CombatService:_goDown(player, runState, hum)
 		return true
@@ -648,7 +657,7 @@ end
 function CombatService:_goDown(player: Player, runState, hum: Humanoid)
 	local ally = services.RunManager:StandingAllies(player) > 0
 	-- the feather offer comes once per run; a friend can come every time
-	local offer = not runState.ReviveOffered and not runState.FeatherUsed
+	local offer = mayOffer(player, runState)
 	runState.ReviveOffered = true
 	runState.PanelOffer = offer
 	runState.WipeTold = not ally

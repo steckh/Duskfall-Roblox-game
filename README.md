@@ -369,7 +369,7 @@ item is a specific thing at a shown price; nothing is random.
 |---|---|---|---|
 | Soul Shards 5 / 15 / 40 | Developer Product | 149 / 399 / 1499 | Soul Tree currency; bosses and geodes still give shards free |
 | Echoes 1,000 / 3,000 / 8,000 | Developer Product | 49 / 129 / 299 | Castle currency |
-| Phoenix Feather ×1 / ×5 | Developer Product | 25 / 99 | On a killing blow, rise at half health; at most one per run; auto-use can be switched off |
+| Phoenix Feather ×1 / ×5 | Developer Product | 25 / 99 | On a killing blow, rise at half health; at most one per run; auto-use can be switched off. Offered for sale on a killing blow only after a first finished run |
 | Descent Key ×1 / ×5 | Developer Product | 49 / 199 | Start a run on the floor after a boss you've already reached (6, 11, 16…), with matching levels, boons and gold; not in the Daily Descent |
 | Grimoire of Echoes | Game Pass | 399 | Any hero can carry any signature ability (picked in the Store) |
 | Exalted Armory | Game Pass | 499 | Seven Exalted weapons in every hero's armory |
