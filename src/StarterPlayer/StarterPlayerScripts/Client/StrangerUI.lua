@@ -91,12 +91,13 @@ function StrangerUI.Init(shared: any)
 
 	Net:Get(Net.Names.StrangerTalk).OnClientEvent:Connect(function(d)
 		if type(d) ~= "table" then return end
-		if d.carried then S.carried = d.carried else show(d) end
+		if d.over then StrangerUI.Close() elseif d.carried then S.carried = d.carried else show(d) end
 	end)
 	for _, name in { Net.Names.FloorChanged, Net.Names.RunEnded, Net.Names.OpenHub, Net.Names.SanctuaryInfo, Net.Names.ShowUpgradeChoices } do
 		Net:Get(name).OnClientEvent:Connect(StrangerUI.Close)
 	end
 	Net:Get(Net.Names.RunEnded).OnClientEvent:Connect(function() S.carried = nil end)
+	game:GetService("Players").LocalPlayer:GetAttributeChangedSignal("Downed"):Connect(StrangerUI.Close)
 end
 
 return StrangerUI

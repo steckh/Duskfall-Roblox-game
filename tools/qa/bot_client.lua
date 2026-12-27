@@ -98,7 +98,7 @@ while task.wait(0.08) do
 	if out then move = out * Vector3.new(1, 0, 1) end
 	local aim = (CFrame.Angles(0, math.rad((math.random() - 0.5) * 16), 0) * to.Unit)
 	local interval = char:GetAttribute("AttackInterval") or 0.45
-	if dist < reach + 3 and os.clock() - lastHit > interval * 1.1 then
+	if dist < reach + 3 and os.clock() - lastHit > interval then
 		lastHit = os.clock()
 		Remotes.RequestAttack:FireServer(aim)
 	end

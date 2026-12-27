@@ -4,7 +4,7 @@
 -- hero who chooses to leave there is sent to the lobby for that depth, with
 -- the run saved (RunManager:SuspendRun). Each depth has its own lobby and its
 -- own look, so heroes only meet others about as deep as they are. Each is the
--- lair of the boss slain at that depth, with the heroes' camp moved in around
+-- lair of a boss slain there long ago, with the heroes' camp moved in around
 -- the body (LairDesigns builds them, LairService pays what's hidden there):
 --   band 1 (saved at floor 10)    Lantern Hollow    the Bone Lord's mined-out ossuary
 --   band 2 (saved at floor 20)    Frostspire Refuge the Lich's frozen nave
@@ -454,7 +454,8 @@ local function build(band: number)
 	end)
 	-- the all-time board, where the lair's design keeps a wall for it
 	if services and services.LeaderboardService then
-		services.LeaderboardService:PlaceAt(o * lair.board, m)
+		-- (it asks Roblox for names, and a second hero must not start a second lair meanwhile)
+		task.spawn(function() services.LeaderboardService:PlaceAt(o * lair.board, m) end)
 	end
 	m.Parent = workspace
 	built[band] = { model = m, spawn = spawn }

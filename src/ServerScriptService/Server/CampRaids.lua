@@ -362,11 +362,13 @@ local function finish(r: any, how: string)
 		if fd and fd.spawnCFrame then
 			move(h, fd.spawnCFrame * CFrame.new(({ 0, 4, -4, 0 })[(i - 1) % 4 + 1], 0, i > 3 and 4 or 0), h.rs.Floor, true)
 		end
+		if h.player and how == "won" then services.FeatService:Raid(h.player, true) end
 		tell(h.player, ENDS[r.live and "raid" or "saved"][how] .. (notes[h] or ""), how == "won" and "Legendary" or "Uncommon")
 	end
 	for _, h in defenders do
 		release(h, void)
 		if h.player then services.RoomController:SetRaid(h.player, false, false) end
+		if h.player and (how == "held" or how == "time") then services.FeatService:Raid(h.player, false) end
 		tell(h.player, ENDS.defend[how] .. (notes[h] or ""), (how == "won" or void) and "Uncommon" or "Legendary")
 	end
 	if how == "won" and not r.live then

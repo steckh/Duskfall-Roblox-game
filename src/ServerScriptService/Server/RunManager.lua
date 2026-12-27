@@ -1181,6 +1181,8 @@ end
 function playedFor(runState): number
 	return math.floor((runState.Played or 0) + os.clock() - (runState._since or os.clock()))
 end
+RunManager.PlayedFor = playedFor
+function RunManager.RushDone(runState): boolean return runState.Rush == true and (runState.RushBosses or 0) >= Enemies.rushLength() end
 
 function RunManager:_onEnemyDied(enemy: Model, killer: Player?, info)
 	local runId = enemy:GetAttribute("RunOwnerUserId")
@@ -1353,8 +1355,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		home = profile and services.SanctuaryService and services.SanctuaryService.NAMES[services.SanctuaryService.homeBand(profile)] or nil,
 	})
 	runs[player] = nil
-	services.DataService:Save(player)
-	services.PlayerManager:SyncProfile(player)
+	-- (before the save, which can take a while: they may have pressed the way out by then)
 	local token = os.clock()
 	respawnToken[player] = token
 	task.delay(45, function()
@@ -1362,6 +1363,8 @@ function RunManager:EndRun(player: Player, reason: string)
 		respawnToken[player] = nil
 		if player.Parent and not runs[player] then services.PlayerManager:SendToHub(player, true) end
 	end)
+	services.DataService:Save(player)
+	services.PlayerManager:SyncProfile(player)
 end
 -- the final boss is down and the hero stands at the last door
 local function creditWin(player: Player, runState)
@@ -1938,6 +1941,8 @@ function RunManager:SaveRunOnLeave(player: Player): boolean
 	for _, room in won and runState.Floor_.rooms or {} do won = won and room.cleared == true end
 	saved.Floor = won and runState.Floor or math.max(0, (runState.Floor or 1) - 1)
 	saved.Disconnected = true
+	-- (coming back to the next floor heals nothing: that was the fast)
+	if won then saved.Fasting = nil end
 	profile.SavedRun = saved
 	if runState._diedConn then runState._diedConn:Disconnect() end
 	runState.Alive = false

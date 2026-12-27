@@ -11,6 +11,7 @@ local Net = require(ReplicatedStorage.Shared.Net)
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
+local Feats = require(ReplicatedStorage.Shared.Feats)
 local Gear = require(ReplicatedStorage.Shared.Gear)
 local Mastery = require(ReplicatedStorage.Shared.Mastery)
 local Theme = require(ReplicatedStorage.Shared.Theme)
@@ -294,6 +295,29 @@ function LIST.Mastery(): { any }
 	return out
 end
 
+-- what can be done once, and the title it earns (Shared/Feats)
+function LIST.Feats(): { any }
+	local out = {}
+	local book = S.profile and S.profile.feats or { done = {}, n = {} }
+	for _, f in Feats.LIST do
+		local has = book.done[f.Id] == true
+		local worn = has and book.title == f.Id
+		local n = tonumber(book.n[f.Id]) or 0
+		local color = Feats.color(f)
+		table.insert(out, {
+			found = true, done = has, name = f.Name, tag = worn and "Worn" or has and f.Title or f.Of and ("%d / %d"):format(n, f.Of) or f.Group,
+			color = has and color or UNKNOWN, icon = f.Icon, rarity = has and "Legendary" or "Common",
+			lines = { f.Text .. (f.Of and not has and ("\nSo far: %d of %d."):format(n, f.Of) or ""), "Title: " .. rgb(color, "<b>" .. f.Title .. "</b>"),
+				has and "" or "A title is worn behind your name, for everyone to see." },
+			action = has and { text = worn and "Take it off" or "Wear this title", run = function()
+				Net:Get(Net.Names.FeatTitle):FireServer(worn and "" or f.Id)
+			end } or nil,
+			hint = "",
+		})
+	end
+	return out
+end
+
 function LIST.Boons(book: any): { any }
 	local ids = {}
 	for id, u in Upgrades do
@@ -378,6 +402,10 @@ local function read(i: number)
 	for n, line in e.lines do
 		if line ~= "" then UIKit.para(refs.page, line, "body", 2 + n) end
 	end
+	if e.action then
+		local b = UIKit.button(refs.page, e.action.text, "primary", UDim2.new(1, 0, 0, UIKit.TOUCH + 4), nil, e.action.run)
+		b.Name, b.LayoutOrder = "Do", 90
+	end
 end
 
 local buildCodex: () -> ()
@@ -401,7 +429,7 @@ function CollectionUI.ShowCodex(to: string?)
 			onClick = function() read(i) end,
 		})
 	end
-	codex:money("Found", (tab == "Mastery" and "%d / %d mastered" or "%d / %d found"):format(found, #entries), COL.dim)
+	codex:money("Found", (tab == "Mastery" and "%d / %d mastered" or tab == "Feats" and "%d / %d done" or "%d / %d found"):format(found, #entries), COL.dim)
 	if changed or not codex.isOpen then refs.entries.CanvasPosition = Vector2.zero end
 	codex:open()
 	read(open)
@@ -409,7 +437,7 @@ end
 
 function buildCodex()
 	codex = UIKit.window({ parent = S.gui, name = "CodexOverlay", title = "Codex", w = 1000, h = 640 })
-	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Mastery", "Mastery" }, { "Boons", "Boons" }, { "Gear", "Gear" } },
+	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Mastery", "Mastery" }, { "Feats", "Feats" }, { "Boons", "Boons" }, { "Gear", "Gear" } },
 		function(id) CollectionUI.ShowCodex(id) end)
 	refs.entries = UIKit.grid(codex.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, -334, 1, -UIKit.TOUCH - 4), 250, 56, 8)
 	local page = UIKit.page(codex.body, { Position = UDim2.new(1, -320, 0, UIKit.TOUCH + 4), Size = UDim2.new(0, 320, 1, -UIKit.TOUCH - 4) })
@@ -427,6 +455,7 @@ end
 
 function CollectionUI.Refresh()
 	if wardrobe and wardrobe.isOpen then drawLooks() end
+	if codex and codex.isOpen and tab == "Feats" then CollectionUI.ShowCodex() end
 end
 
 function CollectionUI.CloseAll()

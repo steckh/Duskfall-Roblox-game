@@ -477,6 +477,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 			amount = math.max(1, amount * (1 - GameConfig.ArmorBlockCap), amount - runState.DerivedStats.Armor)
 			-- damage reduction from gear and boons, and from a Lamplighter's light or the Hollow's hide
 			local dr = math.min(GameConfig.DamageReductionCap, (runState.Modifiers.DamageReductionPct or 0) + (runState.Modifiers.LightGuard or 0)
+				+ (runState.Modifiers.FavorGuard or 0) -- (a stranger's candle)
 				+ services.BondService:Guard(player))
 			if dr > 0 then amount = math.max(1, amount * (1 - dr)) end
 			if curseKills[player] then amount *= CURSE_MULT end
@@ -550,6 +551,7 @@ function CombatService:ApplyDamageToPlayer(player: Player, amount: number, fromP
 	-- friend still standing they always go down, and the friend can raise them
 	if runState and amount >= hum.Health and (mayOffer(player, runState)
 		or services.RunManager:StandingAllies(player) > 0) then
+		services.FeatService:Hurt(player)
 		CombatService:_goDown(player, runState, hum)
 		return true
 	end
@@ -632,6 +634,7 @@ local function revivePrompt(player: Player, root: BasePart)
 		if friend == player or not rs or not rs.Alive or rs.Downed then return end
 		if not table.find(services.RunManager:Members(player), friend) then return end
 		if CombatService:ReviveAlly(player, ALLY_HEAL) then
+			services.FeatService:Raised(friend)
 			Net:Get(Net.Names.Notify):FireClient(player, { text = ("<b>%s</b> pulls you back to your feet."):format(friend.DisplayName), rarity = "Epic" })
 		end
 	end)
@@ -792,14 +795,16 @@ function CombatService:HandlePlayerAttack(player: Player, aimDirection: Vector3?
 	if services.UpgradeService:IsChoosing(player) then return end
 
 	local root = Util.getRoot(player.Character)
-	if not root then return end
+	if not root or root.Anchored then return end -- (asleep at a camp, knocked out, or still held at the stairs)
 
+	-- a request may come a little early (the way here is never equally long), but
+	-- the next one is counted from when this one was due: nobody swings faster
 	local now = os.clock()
-	if now < (nextAttackTime[player] or 0) then return end
-
 	local weapon = Weapons[runState.WeaponId] or Weapons.Sword
 	local cooldown = weapon.Cooldown / runState.DerivedStats.AttackSpeed
-	nextAttackTime[player] = now + cooldown
+	local due = nextAttackTime[player] or 0
+	if now < due - math.min(math.max(cooldown * 0.15, 0.05), cooldown * 0.4) then return end
+	nextAttackTime[player] = math.max(now, due) + cooldown
 	if player.Character then
 		player.Character:SetAttribute("AttackInterval", cooldown)
 		player.Character:SetAttribute("AttackReach", weapon.Range) -- limits the client's touch/gamepad assist

@@ -145,7 +145,7 @@ local function run()
 			for _, e in deal.Cost do
 				if e.kind == "gold" then want.gold -= price(e.n) elseif e.kind == "health" then want.health -= e.n
 				elseif e.kind == "maxHealth" then mods.MaxHealthMult *= 1 - e.n
-				elseif e.kind == "favor" then mods[e.field] = e.op == "x" and mods[e.field] * e.n or mods[e.field] + e.n
+				elseif e.kind == "favor" then mods[e.field] = e.op == "x" and mods[e.field] * e.n or (mods[e.field] or 0) + e.n
 				elseif e.kind == "fast" then if not rs.Fasting then table.insert(wrong, "not fasting") end
 				elseif e.kind == "fight" then fight = true end
 			end
@@ -154,7 +154,7 @@ local function run()
 					if e.kind == "gold" then want.gold += price(e.n) elseif e.kind == "heal" then want.health = math.min(1, want.health + e.n)
 					elseif e.kind == "boon" then want.boons += 1 granted = true elseif e.kind == "gear" then want.gear += 1
 					elseif e.kind == "rerolls" then want.rerolls += e.n
-					elseif e.kind == "mod" or e.kind == "favor" then mods[e.field] = e.op == "x" and mods[e.field] * e.n or mods[e.field] + e.n
+					elseif e.kind == "mod" or e.kind == "favor" then mods[e.field] = e.op == "x" and mods[e.field] * e.n or (mods[e.field] or 0) + e.n
 					elseif e.kind == "weapon" then if rs.WeaponId == before.weapon then table.insert(wrong, "same weapon") end
 					elseif e.kind == "map" then for _, r in rs.Floor_.rooms do if not r.known and not r.entered then table.insert(wrong, "a room is missing") break end end
 					elseif e.kind == "errand" then if not rs.Errands or rs.Errands[1].left ~= e.n then table.insert(wrong, "no promise") end end
@@ -165,7 +165,7 @@ local function run()
 			if gear() ~= want.gear then table.insert(wrong, "gear " .. gear() .. ", not " .. want.gear) end
 			if rs.Rerolls ~= want.rerolls then table.insert(wrong, "rerolls " .. rs.Rerolls) end
 			if not granted then
-				for k, v in mods do if type(v) == "number" and not near(v, rs.Modifiers[k], 0.0001) then table.insert(wrong, k .. (" %.3f, not %.3f"):format(rs.Modifiers[k], v)) end end
+				for k, v in mods do if type(v) == "number" and not near(v, rs.Modifiers[k] or 0, 0.0001) then table.insert(wrong, k .. (" %.3f, not %.3f"):format(rs.Modifiers[k], v)) end end
 				if mods.MaxHealthMult == before.max and not near(h.Health / h.MaxHealth, want.health, 0.03) then table.insert(wrong, ("health %.2f, not %.2f"):format(h.Health / h.MaxHealth, want.health)) end
 			end
 			-- once only
@@ -230,15 +230,15 @@ local function run()
 	promise("Gravekeeper", 1)
 	local floor = rs.Floor
 	rs.Favors = nil
-	local reduce = rs.Modifiers.DamageReductionPct
+	local reduce = (rs.Modifiers.FavorGuard or 0)
 	rs.PaidHere, room.settled = nil, nil
 	room.stranger = "Candlemaker"
 	SG:Take(p, 1)
-	check(near(rs.Modifiers.DamageReductionPct, reduce + 0.12, 0.0001) and rs.Favors[1].by == floor + 2, "a favor holds for three floors")
+	check(near((rs.Modifiers.FavorGuard or 0), reduce + 0.12, 0.0001) and rs.Favors[1].by == floor + 2, "a favor holds for three floors")
 	rs.PaidHere, room.settled = nil, nil
 	room.stranger = "Fasting"
 	SG:Take(p, 1)
-	reduce = rs.Modifiers.DamageReductionPct - 0.12
+	reduce = rs.Modifiers.FavorGuard - 0.12
 	hum().Health = hum().MaxHealth * 0.4
 	RM:AdvanceFloor(p) task.wait(1.2) shield()
 	check(near(hum().Health / hum().MaxHealth, 0.4, 0.03) and rs.Fasting == nil, ("a fast: no healing on one stair (%.2f)"):format(hum().Health / hum().MaxHealth))
@@ -251,7 +251,7 @@ local function run()
 	check(near(hum().Health / hum().MaxHealth, 0.7, 0.03), "the next stair heals again")
 	check(#rs.Errands == 0 and #rs.Favors == 1, "the promise lapses after its last floor")
 	RM:AdvanceFloor(p) task.wait(1.2) shield()
-	check(#rs.Favors == 0 and near(rs.Modifiers.DamageReductionPct, reduce, 0.0001), "the favor wears off")
+	check(#rs.Favors == 0 and near((rs.Modifiers.FavorGuard or 0), reduce, 0.0001), "the favor wears off")
 	foe:Destroy()
 
 	-- how often they are met

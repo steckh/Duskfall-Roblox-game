@@ -123,8 +123,10 @@ local function hurtFoe(foe: Foe, share: number, elite: number, by: Player?, stan
 			end
 		end
 		if who then foe.model:SetAttribute("LastAttackerUserId", who.UserId) end
+		foe.model:SetAttribute("ByTheRoom", true) -- (counted by FeatService)
 	end
 	services.CombatService:ApplyDamageToEnemy(foe.model, amount, {})
+	if foe.hum.Health > 0 then foe.model:SetAttribute("ByTheRoom", nil) end
 end
 
 -- One blow over an area. `inside(at, reach)` says whether a body at `at` is in

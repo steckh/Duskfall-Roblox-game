@@ -196,7 +196,11 @@ local DO: { [string]: (Player, any, any, any) -> () } = {
 	end,
 	gear = function(player, rs, e) services.GearService:Drop(player, rs.Floor or 1, e.n) end,
 	weapon = function(player, rs, e)
-		local id = Weapons.classDropId(rs.ClassId, math.min(5, Weapons.dropRank(rs.Floor or 1, false) + e.n))
+		local id = nil
+		for _ = 1, 8 do -- (not the one they hold)
+			id = Weapons.classDropId(rs.ClassId, math.min(5, Weapons.dropRank(rs.Floor or 1, false) + e.n))
+			if id ~= rs.WeaponId then break end
+		end
 		if not id then return end
 		services.RunManager:AddWeapon(player, rs.ClassId, id)
 		services.RunManager:EquipWeapon(player, id)
@@ -206,7 +210,10 @@ local DO: { [string]: (Player, any, any, any) -> () } = {
 		rs.Rerolls = (rs.Rerolls or 0) + e.n
 		services.RunManager:PushHUD(player)
 	end,
-	map = function(player) services.RoomController:ShowMap(player) end,
+	map = function(player)
+		services.RunManager:NotePaid(player, "map") -- (still theirs if they leave the game and come back)
+		services.RoomController:ShowMap(player)
+	end,
 	mod = function(player, rs, e) shift(player, rs, e.field, e.op, e.n) end,
 	favor = function(player, rs, e)
 		rs.Favors = rs.Favors or {}
@@ -314,16 +321,21 @@ function StrangerService:Take(player: Player, n: number)
 	local no = short(player, rs, deal)
 	if no then tell(player, no .. ".", "Common") return end
 
-	services.RunManager:NotePaid(player, "room" .. room.id)
-	local from = { id = who.Id, deal = n, room = room }
 	local fight = false
+	for _, e in deal.Cost do fight = fight or e.kind == "fight" end
+	-- (a fight is only settled once it is won, by SpecialRooms:TrialReward: whoever
+	-- drops out of the game in the middle of it may start it again)
+	if not fight then services.RunManager:NotePaid(player, "room" .. room.id) end
+	services.FeatService:Stranger(player, who.Id)
+	local from = { id = who.Id, deal = n, room = room }
 	for _, e in deal.Cost do
-		if e.kind == "fight" then fight = true end
 		TAKE[e.kind](player, rs, e, from)
 	end
 	-- (what a fight pays comes at its end)
 	if fight then
 		room.fought = true
+		-- nobody fights from behind a window
+		for _, p in services.RunManager:Members(player) do Net:Get(Net.Names.StrangerTalk):FireClient(p, { over = true }) end
 	else
 		room.settled = room.settled or {}
 		room.settled[player] = true
@@ -338,7 +350,9 @@ function StrangerService:Take(player: Player, n: number)
 		if hint then hint.Text = "" end
 	end
 	if services.BountyService then
-		for _, p in fight and services.RunManager:Members(player) or { player } do services.BountyService:RoomOpened(p) end
+		for _, p in fight and services.RunManager:Members(player) or { player } do
+			if not fight or not (room.settled and room.settled[p]) then services.BountyService:RoomOpened(p) end
+		end
 	end
 	services.RunManager:PushHUD(player)
 	StrangerService:Sync(player)
@@ -350,6 +364,7 @@ local function settle(player: Player, rs: any, i: number, kept: boolean)
 	local o = table.remove(rs.Errands, i)
 	local e, who = errandOf(o)
 	if not e then return end
+	if kept or e.fail then services.FeatService:Promise(player, kept) end
 	if kept then
 		tell(player, ("A promise kept. <b>%s</b> pays what was agreed."):format(who.Name), "Legendary")
 		DO[e.reward.kind](player, rs, e.reward, { id = o.id, deal = o.deal })

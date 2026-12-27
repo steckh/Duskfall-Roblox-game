@@ -279,6 +279,9 @@ function BondService:Landed(player: Player, abilityId: string, enemy: Model, amo
 	if wide and now - (blastAt[key] or -math.huge) < Bonds.AREA_AGAIN then return end
 	if wide then blastAt[key] = now end
 	s.combo = now
+	for p in s.last do
+		if p.Parent and (p == player or now - s.last[p].at <= Bonds.WINDOW) then services.FeatService:Combo(p, made.Id) end
+	end
 	-- both heroes' work, so the harder of the two decides
 	local power, at = math.max(hard, first), root.Position
 	local combat = services.CombatService

@@ -270,7 +270,10 @@ local function clearRoom(player: Player, st, room)
 	for _, p in folks(st) do
 		if services.Analytics then services.Analytics:RoomCleared(p) end
 		if services.BountyService then services.BountyService:RoomCleared(p) end
-		services.StrangerService:RoomCleared(p)
+		if not room.campFight then -- (that ends by the clock as well)
+			services.StrangerService:RoomCleared(p)
+			services.FeatService:RoomCleared(p)
+		end
 		if trial then services.SpecialRooms:TrialReward(p, room) end
 	end
 	services.PactRules:RoomCleared(folks(st), room)
@@ -739,6 +742,9 @@ function RoomController:StartFloor(players: { Player }, floorData, floor: number
 		room.cleared = false
 		room.signed = false
 		room.known = false
+		for _, p in players do
+			if services.RunManager:Paid(p, "map") then room.known = true end -- a map bought before they left the game
+		end
 	end
 	services.RoomGoals:Assign(players[1], floorData, floor)
 	services.Hazards:Assign(players[1], floorData, floor)

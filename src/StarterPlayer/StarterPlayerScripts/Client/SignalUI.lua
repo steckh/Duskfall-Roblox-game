@@ -1,7 +1,7 @@
 --!strict
 -- SignalUI (client)
 -- Signals to friends: a word at a place ("Look here") or a gesture (Shared/Bonds,
--- SIGNALS). G or the HUD's small button opens the panel; the middle mouse button
+-- SIGNALS). G or a small button (in the HUD, in the castle beside Party) opens the panel; the middle mouse button
 -- puts "Look here" straight where it points. The server passes them on.
 
 local Players = game:GetService("Players")
@@ -16,6 +16,7 @@ local Theme = require(ReplicatedStorage.Shared.Theme)
 local FxKit = require(script.Parent.FxKit)
 local UIController = require(script.Parent.UIController)
 local UIKit = require(script.Parent.UIKit)
+local UISkin = require(script.Parent.UISkin)
 
 local SignalUI = {}
 local player = Players.LocalPlayer
@@ -28,6 +29,7 @@ local SHOWN = 4.5 -- seconds a word stays
 local gui: ScreenGui
 local panel: any
 local button: any
+local castleBtn: any
 local sentAt = -math.huge
 
 -- the spot a point on the screen shows
@@ -143,6 +145,11 @@ function SignalUI:Init(c)
 	button = UIKit.iconButton(UIController:HudFrame(), "eye", COL.gold, "Signals", UDim2.new(), function()
 		if panel.Visible then close() else open() end
 	end)
+	-- the HUD is gone in the castle: there it stands beside the Party button
+	castleBtn = UIKit.iconButton(gui, "eye", COL.gold, "CastleSignals", UDim2.fromOffset(16 + 140 + 8, 88 + UIKit.TOUCH + 8), function()
+		if panel.Visible then close() else open() end
+	end)
+	castleBtn.Visible = false
 
 	UserInputService.InputBegan:Connect(function(input, processed)
 		if processed or UserInputService:GetFocusedTextBox() then return end
@@ -162,6 +169,7 @@ function SignalUI:Init(c)
 		while true do
 			task.wait(0.3)
 			button.Visible = company()
+			castleBtn.Visible = company() and not ctx.state.inRun and not UISkin.MenuOpen() and not UIKit.anyOpen()
 			if panel.Visible and (ctx.state.choosingUpgrade or UIKit.anyOpen() or not company()) then close() end
 		end
 	end)

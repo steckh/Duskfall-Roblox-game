@@ -138,7 +138,7 @@ Strangers.LIST = {
 		},
 		Deals = {
 			{ Title = "A candle for your back", Cost = { { kind = "gold", n = 70 } },
-				Gain = { { kind = "favor", field = "DamageReductionPct", op = "+", n = 0.12, floors = 3, text = "You take 12% less damage" } }, Done = "It burns with no smoke at all." },
+				Gain = { { kind = "favor", field = "FavorGuard", op = "+", n = 0.12, floors = 3, text = "You take 12% less damage" } }, Done = "It burns with no smoke at all." },
 			{ Title = "A candle for your feet", Cost = { { kind = "gold", n = 40 } },
 				Gain = { { kind = "favor", field = "MoveSpeedMult", op = "x", n = 1.1, floors = 3, text = "10% faster on your feet" } }, Done = "Follow it. It knows the way down." },
 		},
@@ -209,7 +209,7 @@ function Strangers.words(e: Effect, floor: number, gold: (number) -> number): st
 	elseif k == "heal" then return ("Heals %d%% of your health"):format(pct(n))
 	elseif k == "boon" then return (n >= 4 and "An %s boon" or "A %s boon"):format(RANK[n])
 	elseif k == "gear" then return (n >= 4 and "An %s piece of gear" or "A %s piece of gear"):format(RANK[n]) .. ", yours to keep"
-	elseif k == "weapon" then return "A weapon for your hero, a rank above this floor's"
+	elseif k == "weapon" then return "A weapon for your hero, better than this floor's"
 	elseif k == "rerolls" then return ("%d more boon rerolls"):format(n)
 	elseif k == "map" then return "Every room of this floor on your map"
 	elseif k == "fight" then return "A fight: their captors come back"

@@ -248,6 +248,7 @@ local function onFallen(model: Model)
 		local mine = shade.userId == p.UserId
 		if profile and mine and type(profile.Shade) == "table" and profile.Shade.at == shade.rec.at then profile.Shade = nil end
 		if profile and shade.kinId then beatenOf(profile)[shade.kinId] = shade.rec.at end
+		services.FeatService:Shade(p, mine, shade.kinId ~= nil)
 		if not shade.made then services.GearService:Drop(p, floor, mine and 3 or 2) end
 		Net:Get(Net.Names.Notify):FireClient(p, {
 			text = mine and ("Your shade is laid to rest. You take back <b>%d gold</b>."):format(gold)

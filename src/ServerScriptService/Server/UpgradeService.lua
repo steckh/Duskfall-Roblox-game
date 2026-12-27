@@ -209,7 +209,13 @@ function UpgradeService:HandleSelect(player: Player, upgradeId: string)
 
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return end
-	UpgradeService:Grant(player, runState, upgradeId)
+	-- a stranger or a trial gave them this very boon while the cards were up: deal again
+	if (runState.UpgradeStacks[upgradeId] or 0) > 0 then
+		UpgradeService:Offer(player, runState)
+		if pending[player] then return end
+	else
+		UpgradeService:Grant(player, runState, upgradeId)
+	end
 
 	-- another level-up is waiting: stay frozen and offer it straight away
 	if (queued[player] or 0) > 0 then

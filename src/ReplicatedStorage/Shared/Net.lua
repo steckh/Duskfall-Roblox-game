@@ -50,6 +50,7 @@ Net.Names = {
 	MarkTutorialDone = "MarkTutorialDone",
 	RequestDailyBoard = "RequestDailyBoard",
 	GearAction = "GearAction",
+	FeatTitle = "FeatTitle", -- client -> server: the feat whose title to wear ("" for none)
 	CosmeticAction = "CosmeticAction",
 	SaveSettings = "SaveSettings",
 	AdminAction = "AdminAction", -- owner only; checked on the server

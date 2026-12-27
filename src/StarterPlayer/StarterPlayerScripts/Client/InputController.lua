@@ -148,20 +148,15 @@ end
 
 -- ===== verbs ==============================================================
 
-local lastAttackSend = 0
+local attackDueAt = 0 -- when the weapon is ready again
 -- a menu was up at the last check, a moment ago: the gamepad button that
 -- closes it (B) must not cast as well
 local menuUp = false
 
 local function canAct(): boolean
-	return ctx.state.inRun and not ctx.state.choosingUpgrade and not menuUp
-end
-
--- the weapon's attack interval has passed since the last request
-local function attackDue(): boolean
-	local char = player.Character
-	local interval = (char and char:GetAttribute("AttackInterval") :: number?) or 0.45
-	return os.clock() - lastAttackSend >= interval * 0.92
+	-- (the server holds a hero who is down, asleep or knocked out by the root)
+	local root = Util.getRoot(player.Character)
+	return ctx.state.inRun and not ctx.state.choosingUpgrade and not menuUp and root ~= nil and not root.Anchored
 end
 
 local function tryAttack()
@@ -169,9 +164,13 @@ local function tryAttack()
 	-- pace requests (and the swing animation) by the weapon's real attack
 	-- interval, which the server publishes on the character; the server still
 	-- has the final say
-	if not attackDue() then return end
-	lastAttackSend = os.clock()
+	local now = os.clock()
+	if now < attackDueAt then return end
 	local char = player.Character
+	-- counted from when it was due, not from this frame, or every swing of a held
+	-- button would lose part of a frame
+	local interval = (char and char:GetAttribute("AttackInterval") :: number?) or 0.45
+	attackDueAt = (now - attackDueAt < 0.1 and attackDueAt or now) + interval
 	local dir, line = aimDirection()
 	-- face the swing so it reads on touch/gamepad too
 	local root = char and Util.getRoot(char)
@@ -241,9 +240,12 @@ local function tryDodge()
 	if ctx.audio then ctx.audio:Play("Whoosh") end
 end
 
+local aiming = 0 -- (the latest cast that is still telling where it aims)
 local function tryAbility(slot: number?)
 	if not canAct() then return end
 	slot = slot or 1
+	-- a path's skill that isn't learned yet, or not ready
+	if slot ~= 1 and not (ctx.extraKnown and ctx.extraKnown[slot] and (not ctx.slotRemaining or ctx.slotRemaining(slot) <= 0.1)) then return end
 	-- abilities aim the hero first on touch/gamepad
 	local char = player.Character
 	local root = char and Util.getRoot(char)
@@ -256,11 +258,13 @@ local function tryAbility(slot: number?)
 		if ctx.startAbilityCooldown then ctx.startAbilityCooldown() end
 	else
 		-- a path's ability can go on for a moment: keep telling it where to aim
+		aiming += 1
+		local mine = aiming
 		task.spawn(function()
 			for _ = 1, 9 do
 				task.wait(0.15)
 				local d = aimDirection()
-				if not canAct() then return end
+				if not canAct() or aiming ~= mine then return end
 				if d then Net:Get(Net.Names.AbilityAim):FireServer(d) end
 			end
 		end)
@@ -283,6 +287,7 @@ local function quickPotion()
 end
 
 local function interact()
+	if menuUp or ctx.state.choosingUpgrade then return end -- (the stairs mustn't answer from behind a menu)
 	Net:Get(Net.Names.RequestInteract):FireServer()
 end
 
@@ -409,7 +414,7 @@ local function buildTouchGui()
 		local char = player.Character
 		local hum = char and char:FindFirstChildOfClass("Humanoid")
 		local root = char and Util.getRoot(char)
-		if not hum or not root or hum.Health <= 0 or player:GetAttribute("Downed") then return end
+		if not hum or not root or hum.Health <= 0 or root.Anchored or player:GetAttribute("Downed") then return end
 		hum.AutoRotate = false
 		hum.CameraOffset = Vector3.new(1.75, 0, 0)
 		local look = workspace.CurrentCamera.CFrame.LookVector
@@ -508,7 +513,7 @@ local function buildActions()
 	-- held attack keeps swinging. What is under the cursor is asked last: it
 	-- searches every screen, and only matters once a swing is due
 	RunService.Heartbeat:Connect(function()
-		if attack:GetState() == true and canAct() and attackDue() and not mouseOverButton() then
+		if attack:GetState() == true and canAct() and os.clock() >= attackDueAt and not mouseOverButton() then
 			tryAttack()
 		end
 	end)

@@ -537,6 +537,13 @@ the run. In a party everyone deals for themselves; the Prisoner's fight, and its
 is everyone's. The people and offers are data in `Shared/Strangers`, `StrangerService`
 does what they say, `Client/StrangerUI` shows it. Test: `tools/qa/strangers.lua`.
 
+**Feats.** 38 hard or odd things to have done once (a boss unhurt, floor 10 in 15 minutes,
+all ten strangers met). Each earns a title worn behind the name, and nothing else: no
+Echoes, no power. They are a page of the Codex, where a title is put on. The list is data
+in `Shared/Feats`; `FeatService` notices the deeds and keeps `profile.Feats`. What an
+older profile already shows (floors, wins, trophies) is credited on joining. Test:
+`tools/qa/feats.lua`.
+
 **Daily Descent.** Once per UTC day everyone gets the same dungeon: a shared
 seed and a featured Pact. Your first attempt of the day is ranked (x2 Echoes,
 posted to that day's leaderboard); later attempts are practice.
@@ -830,6 +837,7 @@ src/
     FloorGenerator, RoomController, SpecialRooms
                                  -- multi-room floors, sealing, shops/treasure/altars
     StrangerService              -- travellers with offers; promises and favors
+    FeatService                  -- feats done once, and the titles they earn
     ShadeService                 -- fallen heroes who wait where they fell
     RoomGoals                    -- fight rooms with a goal: lamp, nests, thief, quiet
     DarkStair                    -- the second way down, and a dark floor's lamps

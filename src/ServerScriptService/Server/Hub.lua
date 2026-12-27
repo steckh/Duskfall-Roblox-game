@@ -1714,6 +1714,7 @@ function Hub:Init(s)
 	task.spawn(function()
 		Hub.buildSmith()
 		require(script.Parent.CastleFolk).build(Vector3.new(ORIGIN.X, G, ORIGIN.Z))
+		Hub.stations = nil -- (somebody may have pressed E before these stood)
 		Hub.optimize()
 	end)
 	RunServiceSvc.Heartbeat:Connect(function()
@@ -1724,6 +1725,14 @@ function Hub:Init(s)
 			local char = player.Character
 			local root = char and char:FindFirstChild("HumanoidRootPart")
 			if not root then continue end
+			-- over the courtyard's rail there is only grass and a long way down
+			local at = root.Position
+			local past = at.Z < COURT_Z0 and math.abs(at.X) > COURT_HW + 6 or at.Z < COURT_Z1 - 26 and math.abs(at.X) > 22 or at.Z < COURT_Z1 - 44
+			if math.abs(at.X) < 1500 and math.abs(at.Z) < 1500 and (at.Y < G - 60 or past and at.Y < G + 4) then
+				root.AssemblyLinearVelocity = Vector3.zero
+				char:PivotTo(Hub.spawnCFrame())
+				continue
+			end
 			local inFootprint = math.abs(root.Position.X - trig.cx) <= trig.hw
 				and root.Position.Z >= trig.zMin and root.Position.Z <= trig.zMax
 			if inFootprint and root.Position.Y <= trig.yBelow then

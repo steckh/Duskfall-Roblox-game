@@ -14,6 +14,15 @@ local News = {}
 
 News.List = {
 	{
+		Number = 7, Date = "January 2027", Title = "The Book of Feats", Released = false,
+		Lines = {
+			"Feats: 38 hard or odd things to do once, each with a title to wear behind your name. Look in the Codex.",
+			"Holding attack now lands every swing. About half of them used to be lost.",
+			"Signals work in the castle too, beside the Party button.",
+			"Fall off the castle's cliff and you are brought back.",
+		},
+	},
+	{
 		Number = 6, Date = "January 2027", Title = "Below the Nightmare", Released = false,
 		Lines = {
 			"Past floor 30 lie the Drowned Works: water that rises, six foes that swim in it, and two bosses, the Foreman and the Tide Below.",

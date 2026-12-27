@@ -682,8 +682,14 @@ local function palmGlow(char: Model, time: number)
 	game:GetService("Debris"):AddItem(orb, time * 0.55 + 0.2)
 end
 
+-- a fight cuts a wave or a bow short; a real skill keeps the body
+local function dropEmote(rig: Rig)
+	if rig.abilityKind and rig.abilityKind:sub(1, 5) == "Emote" then rig.abilityKind = nil end
+end
+
 local function playSwing(rig: Rig)
 	local now = os.clock()
+	dropEmote(rig)
 	local g = GRIPS[rig.family] or GRIPS.Sword
 	local style = STYLES[g.style]
 	local order = style.combo
@@ -1182,7 +1188,7 @@ local function step(dt: number)
 			-- takes its hero off the stage for a while: that one is left alone.)
 			local gone = rig.goneAt or now
 			rig.goneAt = gone
-			if rig.owner and now - gone > 30 and rig.owner.Character ~= char then
+			if rig.owner and now - gone > 30 and (rig.owner.Character ~= char or not rig.owner.Parent) then
 				rigs[char] = nil
 				if rig.downed then rig.downed:Disconnect() end
 				HeroBody.forget(char)
@@ -1262,6 +1268,7 @@ function EquipmentController:Init(c)
 			if rig then
 				rig.rollAt = os.clock()
 				rig.swingKind = nil
+				dropEmote(rig)
 			end
 		end
 		-- hitstop: hold the local hero's swing still for a beat when it connects
