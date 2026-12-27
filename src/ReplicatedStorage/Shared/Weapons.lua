@@ -929,10 +929,13 @@ function Weapons.dps(id: string?): number
 end
 
 -- one-line stats for cards: "14 dmg · 0.45s · 31 DPS · Melee"
+-- how it strikes, for the cards: nobody should find out in a fight that a staff
+-- has to be used up close
+local STRIKES = { Melee = "melee", Ranged = "ranged", AoE = "all around you" }
 function Weapons.statLine(id: string?): string
 	local w = id and Weapons[id]
 	if type(w) ~= "table" then return "" end
-	return ("%d dmg · %.2fs · %d DPS · %s"):format(w.Damage, w.Cooldown, math.floor(Weapons.dps(id) + 0.5), w.Type)
+	return ("%d dmg · %.2fs · %d DPS · %s"):format(w.Damage, w.Cooldown, math.floor(Weapons.dps(id) + 0.5), STRIKES[w.Type] or w.Type)
 end
 
 local RANK = { Common = 1, Uncommon = 2, Rare = 3, Epic = 4, Legendary = 5 }

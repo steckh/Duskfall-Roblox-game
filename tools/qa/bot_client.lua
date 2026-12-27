@@ -84,7 +84,8 @@ while task.wait(0.08) do
 	-- (to its side, not its middle: the biggest are seven studs from the one to the other)
 	dist = math.max(0, to.Magnitude - math.max(0, near.PrimaryPart.Size.X / 2 - 2))
 	if to.Magnitude < 0.1 then to = Vector3.zAxis end
-	local ranged = RANGED[workspace:GetAttribute("BotClass") or ""]
+	-- (a staff that bursts around its bearer has to be brought close)
+	local ranged = RANGED[workspace:GetAttribute("BotClass") or ""] and (char:GetAttribute("AttackReach") or 99) > 20
 	local reach = ranged and 34 or 7
 	if math.random() < 0.02 then side = -side end
 	if ranged then
