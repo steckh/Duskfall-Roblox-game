@@ -235,7 +235,7 @@ return function(kit: any): (any) -> ()
 		if len < 1 then return end
 		dir = dir.Unit
 		local side = dir:Cross(Vector3.yAxis)
-		local w = (d.width or 6) * 0.5
+		local w = d.width or 6 -- to each side, as PathAbilities.hitLine has it
 		local steps = math.clamp(math.floor(len / 2.6), 3, Perf.low() and 7 or 14)
 		for i = 1, steps do
 			task.delay(i * 0.02, function()

@@ -222,8 +222,10 @@ function UIController:Toast(text: string, rarity: string?, icon: string?, iconCo
 end
 
 function UIController:Notify(d: any)
-	-- a learned skill's cooldown, from the server's cast
-	if d.kind == "ability" and d.slot and d.slot > 1 then HudUI.SkillCast(d.slot, d.cooldown or 6) end
+	-- a skill's cooldown, from the server's cast
+	if d.kind == "ability" and d.slot then
+		if d.slot > 1 then HudUI.SkillCast(d.slot, d.cooldown or 6) else HudUI.AbilityCast(d.cooldown or 0) end
+	end
 	if d.kind == "shave" then HudUI.ShaveCooldowns(d.time or 0) end
 	if d.kind == "refused" and d.slot == 1 then HudUI.AbilityRefused() end
 	-- the server kept another hero than the one just tapped

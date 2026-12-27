@@ -171,7 +171,11 @@ end
 -- a merchant sells to those who stand in the shop, not to a message from afar
 local function atShop(player: Player, runState): boolean
 	local id = services.RoomController:RoomOf(player)
-	return not runState.Downed and id ~= nil and openShop[player] == id + (runState.Floor or 0) * 1000
+	local here = not runState.Downed and id ~= nil and openShop[player] == id + (runState.Floor or 0) * 1000
+	if not here and not runState.Downed then
+		Net:Get(Net.Names.Notify):FireClient(player, { text = "The Merchant is too far away.", rarity = "Common" })
+	end
+	return here
 end
 
 function SpecialRooms:RerollShop(player)

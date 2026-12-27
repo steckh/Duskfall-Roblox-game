@@ -626,6 +626,7 @@ local function revivePrompt(player: Player, root: BasePart)
 	prompt.ObjectText = player.DisplayName
 	prompt.HoldDuration = 2.5
 	prompt.KeyboardKeyCode = Enum.KeyCode.F -- E already interacts with rooms
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonR1 -- (X, its default, is the roll)
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = root
@@ -974,12 +975,13 @@ function CombatService:Dodge(player: Player, dir: Vector3?)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState or not runState.Alive or runState.Downed then return end
 	local now = os.clock()
+	local root = Util.getRoot(player.Character)
+	if root and root.Anchored then return end -- (asleep or knocked out)
 	-- a little slack for network jitter on the client's own cooldown
 	local rollCd = DODGE_COOLDOWN * (runState.Modifiers.RollCooldownMult or 1)
 	if now - (lastDodge[player] or -math.huge) < rollCd * 0.85 then return end
 	lastDodge[player] = now
 	iframesUntil[player] = math.max(iframesUntil[player] or 0, now + DODGE_IFRAMES)
-	local root = Util.getRoot(player.Character)
 	if root then
 		playNear(root.Position, {
 			name = "Roll", userId = player.UserId, cframe = root.CFrame,

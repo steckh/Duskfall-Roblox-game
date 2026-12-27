@@ -17,9 +17,10 @@ News.List = {
 		Number = 7, Date = "January 2027", Title = "The Book of Feats", Released = false,
 		Lines = {
 			"Feats: 38 hard or odd things to do once, each with a title to wear behind your name. Look in the Codex.",
+			"The Codex remembers your last 20 runs: how deep, with what, and who stopped you.",
 			"Holding attack now lands every swing. About half of them used to be lost.",
 			"Signals work in the castle too, beside the Party button.",
-			"Fall off the castle's cliff and you are brought back.",
+			"Bosses fight as they were meant to: their bolts fly true, the Nightmare vanishes, and past floor 40 they stay strong.",
 		},
 	},
 	{

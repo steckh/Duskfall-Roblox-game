@@ -72,6 +72,7 @@ local services = {
 	CampRaids = require(server.CampRaids),
 	StrangerService = require(server.StrangerService),
 	FeatService = require(server.FeatService),
+	ChronicleService = require(server.ChronicleService),
 }
 
 local Hub = require(server.Hub)
@@ -130,6 +131,7 @@ local initOrder = {
 	"ShadeService", -- after RunManager: a kill is paid before its shade is
 	"CampService",
 	"CampRaids",
+	"ChronicleService",
 	"FeatService", -- after RunManager and the rest: it reads what they wrote
 	"StrangerService",
 	"PlayerManager",
@@ -308,6 +310,8 @@ onServer(Net.Names.BuyShopItem, function(player, slot)
 	if typeof(slot) ~= "string" then return end
 	services.SpecialRooms:BuyShopItem(player, slot)
 end)
+
+onServer(Net.Names.Chronicle, function(player) services.ChronicleService:Send(player) end)
 
 onServer(Net.Names.FeatTitle, function(player, id)
 	if typeof(id) ~= "string" or #id > 40 then return end

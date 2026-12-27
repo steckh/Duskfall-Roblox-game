@@ -376,7 +376,7 @@ local function dig(model: Model, def, root: BasePart, hum: Humanoid, damage: num
 	-- up where the hero is now, or before the wall between them
 	local want = troot.Parent and Vector3.new(troot.Position.X, from.Y, troot.Position.Z) or from
 	local spot: Vector3 = kit.clearTo(from, want, def.Size.X / 2 + 1.5)
-	if not kit.hasFloor(spot) then spot = from end
+	if not kit.hasFloor(spot, def.Size.Y / 2) then spot = from end
 	local floorY = from.Y - def.Size.Y / 2
 	local ground = Vector3.new(spot.X, floorY, spot.Z)
 	local radius = def.Size.X / 2 + 5
@@ -582,7 +582,7 @@ function Moves.roll(model, def, root, hum, damage, troot, dist)
 	for _, to in legs do
 		if not able(model, hum) then break end
 		kit.glide(model, root, to, math.max(0.05, (to - root.Position).Magnitude / 48), 0, function(pos)
-			kit.hitPlayersNear(pos, def.Size.X / 2 + 2.5, damage * 1.3, pos, hit)
+			kit.hitPlayersNear(pos, def.Size.X / 2 + 1, damage * 1.3, pos, hit)
 		end)
 	end
 	if not model.Parent then return true end

@@ -419,7 +419,7 @@ function Gear.waresFor(day: number, userId: number, bestFloor: number): { any }
 	for i = 1, Gear.WARES do
 		local slot = Gear.SLOTS[((i - 1) % #Gear.SLOTS) + 1]
 		local item = Gear.roll(r, depth, i == Gear.WARES and 4 or 2, slot)
-		item.id = "w" .. i
+		item.id = ("w%d-%d"):format(day, i) -- (the day too: yesterday's rack may still be on screen)
 		table.insert(out, item)
 	end
 	return out

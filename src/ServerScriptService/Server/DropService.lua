@@ -348,6 +348,7 @@ function DropService:SpawnWeapon(ownerId: number, position: Vector3, weaponId: s
 	end
 	prompt.HoldDuration = 0.25
 	prompt.KeyboardKeyCode = Enum.KeyCode.F  -- E already interacts with rooms
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonR1 -- (X, its default, is the roll)
 	prompt.MaxActivationDistance = 9
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = body

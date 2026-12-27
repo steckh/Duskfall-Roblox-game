@@ -79,45 +79,66 @@ local function publishLook(player: Player)
 	end
 end
 
--- put a new piece in the stash; a full stash salvages its weakest unworn piece
-function GearService:Add(player: Player, item): any
+-- worth less than the other: by rarity, then by how far it was upgraded, then by its stats
+local function weaker(a, b): boolean
+	local ra, rb = Gear.RANK[a.rarity] or 1, Gear.RANK[b.rarity] or 1
+	if ra ~= rb then return ra < rb end
+	local pa, pb = a.plus or 0, b.plus or 0
+	if pa ~= pb then return pa < pb end
+	return Gear.score(a) < Gear.score(b)
+end
+
+-- Put a new piece in the stash. A full stash melts its weakest piece that nobody
+-- wears, which can be the new one itself unless `keep` (it was paid for).
+-- Returns the piece, and the one that was melted for it with what it gave.
+function GearService:Add(player: Player, item, keep: boolean?): (any, any, number?)
 	local profile = services.DataService:Get(player)
 	if not profile then return nil end
 	local g = gearOf(profile)
 	item.id = "g" .. g.NextId
 	g.NextId += 1
-	if #g.Stash >= Gear.STASH_CAP then
+	local melted, gave = nil, nil
+	table.insert(g.Stash, item)
+	if #g.Stash > Gear.STASH_CAP then
 		local worn = {}
 		for _, loadout in g.Equip do for _, id in loadout do worn[id] = true end end
 		local worst, worstIdx = nil, nil
 		for i, it in g.Stash do
-			if not worn[it.id] and (not worst or (Gear.RANK[it.rarity] or 1) < (Gear.RANK[worst.rarity] or 1)) then
+			if not worn[it.id] and not (keep and it == item) and (not worst or weaker(it, worst)) then
 				worst, worstIdx = it, i
 			end
 		end
 		if worst and worstIdx then
 			table.remove(g.Stash, worstIdx)
-			profile.Echoes += Gear.salvageValue(worst)
-			if services.Analytics then services.Analytics:Echoes(player, Gear.salvageValue(worst), "Salvage", "AutoSalvage") end
+			melted, gave = worst, Gear.salvageValue(worst)
+			profile.Echoes += gave
+			if services.Analytics then services.Analytics:Echoes(player, gave, "Salvage", "AutoSalvage") end
 		end
 	end
-	table.insert(g.Stash, item)
 	services.DataService:Discover(player, "Gear", item.base)
 	if item.unique then services.DataService:Discover(player, "Uniques", item.unique) end
 	if item.set then services.DataService:Discover(player, "Sets", item.set) end
-	return item
+	return item, melted, gave
+end
+
+local function tellMelted(player: Player, melted: any, gave: number?)
+	if not melted then return end
+	Net:Get(Net.Names.Notify):FireClient(player, {
+		text = ("Your stash is full: %s was melted for %d Echoes."):format(Gear.nameOf(melted), gave or 0), rarity = "Common",
+	})
 end
 
 -- a drop during a run: straight into the stash, announced
 function GearService:Drop(player: Player, floor: number, minRank: number?)
 	local luck = services.RunManager:OnDarkFloor(player) and Stairs.TUNE.GearLuck or nil
-	local item = self:Add(player, Gear.roll(rng, floor, minRank, nil, luck))
+	local item, melted, gave = self:Add(player, Gear.roll(rng, floor, minRank, nil, luck))
 	if not item then return end
 	local runState = services.RunManager:GetRunState(player)
 	if runState then runState.GearFound = (runState.GearFound or 0) + 1 end
 	Net:Get(Net.Names.Notify):FireClient(player, {
 		text = ("Gear found: %s %s"):format(item.rarity, Gear.nameOf(item)), rarity = item.rarity,
 	})
+	tellMelted(player, melted, gave)
 end
 
 -- roll for gear when a run's enemy dies
@@ -282,10 +303,11 @@ local function wares(player: Player, profile)
 	local day = Daily.day()
 	local bought = profile.SmithBought
 	if type(bought) ~= "table" or bought.day ~= day then
-		bought = { day = day, ids = {} }
+		-- (his rack is laid out once a day: a new best floor shows in tomorrow's)
+		bought = { day = day, ids = {}, best = profile.BestFloor or 0 }
 		profile.SmithBought = bought
 	end
-	local list = Gear.waresFor(day, player.UserId, profile.BestFloor or 0)
+	local list = Gear.waresFor(day, player.UserId, bought.best or profile.BestFloor or 0)
 	for _, item in list do item.sold = bought.ids[item.id] == true end
 	return list
 end
@@ -305,12 +327,16 @@ function GearService:Buy(player: Player, wareId: string)
 			if services.Analytics then services.Analytics:Echoes(player, -price, "Shop", "SmithWare") end
 			profile.SmithBought.ids[wareId] = true
 			item.id, item.sold = nil, nil
-			local added = self:Add(player, item)
+			local added, melted, gave = self:Add(player, item, true)
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "Bought: " .. Gear.nameOf(added), rarity = added.rarity })
+			tellMelted(player, melted, gave)
 			sync(player)
 			return
 		end
 	end
+	-- not on the rack (any more): show them what is
+	Net:Get(Net.Names.Notify):FireClient(player, { text = "The Smith has laid out new wares.", rarity = "Common" })
+	sync(player)
 end
 
 -- what the client's Gear screen needs

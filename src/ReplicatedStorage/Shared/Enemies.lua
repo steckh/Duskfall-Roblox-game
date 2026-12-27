@@ -581,6 +581,7 @@ local CAST: { { any } } = {
 	{ "FrozenKnight", 36, 99 }, { "Abomination", 37, 99 },
 }
 local LAST_CAST = 40 -- the floors past it keep its foes
+Enemies.LAST_CAST = LAST_CAST
 
 -- The kinds of foe on a floor, always in the same order (a daily's dice pick from
 -- it). Each list is made once and shared: don't change it.

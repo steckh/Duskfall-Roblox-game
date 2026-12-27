@@ -19,7 +19,8 @@ local ProjectileController = {}
 -- offset), and what has to be put back when it's used again
 type Body = { model: BasePart, spin: number, key: string, parts: { BasePart }, offsets: { CFrame },
 	shown: { number }, emitters: { ParticleEmitter }, trails: { Trail } }
-type Live = { body: Body, model: BasePart, rot: CFrame, origin: Vector3, dir: Vector3, speed: number, range: number,
+local LIFT_OVER = 16 -- studs over which a high shot comes down
+type Live = { lift: number?, body: Body, model: BasePart, rot: CFrame, origin: Vector3, dir: Vector3, speed: number, range: number,
 	t0: number, spin: number, light: PointLight?, style: string, color: Color3,
 	homing: number?, target: Model?, pos: Vector3?, flown: number? }
 local live: { [number]: Live } = {}
@@ -347,7 +348,7 @@ function ProjectileController:Init()
 		end
 		local look = CFrame.lookAt(d.origin, d.origin + d.dir)
 		live[d.id] = { body = body, model = model, rot = look.Rotation, origin = d.origin, dir = d.dir, speed = d.speed, range = d.range,
-			t0 = d.t0 or workspace:GetServerTimeNow(), spin = body.spin, light = l, style = d.style, color = color }
+			lift = d.lift, t0 = d.t0 or workspace:GetServerTimeNow(), spin = body.spin, light = l, style = d.style, color = color }
 		if d.homing then
 			local s = live[d.id]
 			s.homing, s.target, s.pos, s.flown = d.homing, d.target, d.origin, 0
@@ -395,6 +396,8 @@ function ProjectileController:Init()
 				pos = s.pos
 			else
 				pos = s.origin + s.dir * math.min(dist, s.range)
+				-- out of a tall foe's hand, and down to where it really flies
+				if s.lift and dist < LIFT_OVER then pos += Vector3.new(0, s.lift * (1 - dist / LIFT_OVER) ^ 2, 0) end
 			end
 			local cf = s.rot + pos
 			if s.spin ~= 0 then

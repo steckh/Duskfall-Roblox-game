@@ -392,11 +392,7 @@ local function showCooldown(s: Slot, left: number, total: number)
 end
 
 local function buildSlots()
-	local main = buildSlot("Ability", 60, 0, COL.accent, "Q")
-	main.frame.Activated:Connect(function()
-		Net:Get(Net.Names.RequestAbility):FireServer()
-		HudUI.StartAbilityCooldown()
-	end)
+	buildSlot("Ability", 60, 0, COL.accent, "Q")
 	setGlyph(buildSlot("Roll", 52, 64, COL.echo, "Shift"), "wing")
 	-- learned skills (Soul Tree) to the left: R, then T
 	refs.extra = {}
@@ -404,6 +400,12 @@ local function buildSlots()
 		local s = buildSlot("Ability" .. (k + 1), 52, -6 - 58 * k, COL.echo, key)
 		s.frame.Visible = false
 		refs.extra[k + 1] = { slot = s, nextReady = 0, total = 6, known = false }
+	end
+	-- a click on one is a press of its key (InputController)
+	for name, s in slots do
+		s.frame.Activated:Connect(function()
+			if ctx.pressSlot then ctx.pressSlot(name) end
+		end)
 	end
 end
 
@@ -441,6 +443,11 @@ end
 function HudUI.StartAbilityCooldown()
 	if (refs.abilityReady or 0) > os.clock() then return end
 	refs.abilityReady = os.clock() + (refs.abilityTotal or 6)
+end
+
+-- the server's word on it: how long until the next (0: ready again)
+function HudUI.AbilityCast(left: number)
+	refs.abilityReady = os.clock() + left
 end
 
 -- the server turned the cast down: nothing is recharging

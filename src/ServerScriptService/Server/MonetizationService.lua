@@ -251,6 +251,31 @@ function MonetizationService:EchoMult(player: Player): number
 	return MonetizationService:OwnsPass(player, "EchoBoost") and Monetization.ECHO_BOOST or 1
 end
 
+-- A run ended before Roblox could say whether they own the Lantern: what it
+-- would have added is noted down and paid as soon as we know (RefreshFor).
+function MonetizationService:LanternLater(player: Player, echoes: number)
+	local pass = Monetization.pass("EchoBoost")
+	local profile = services.DataService:Get(player)
+	if not pass or pass.PassId == 0 or not profile or MonetizationService:OwnsPass(player, "EchoBoost") then return end
+	local known = ownsCache[player.UserId]
+	if known and known[pass.PassId] ~= nil then return end
+	local s = storeOf(profile)
+	s.LanternDue = (s.LanternDue or 0) + math.floor(echoes * (Monetization.ECHO_BOOST - 1))
+end
+local function payLantern(player: Player, profile): boolean
+	local s = storeOf(profile)
+	local owned = MonetizationService:OwnsPass(player, "EchoBoost")
+	local pass = Monetization.pass("EchoBoost")
+	local known = ownsCache[player.UserId]
+	if not s.LanternDue or not (owned or pass and known and known[pass.PassId] ~= nil) then return false end
+	local due = s.LanternDue
+	s.LanternDue = nil
+	if not owned or due <= 0 then return false end
+	profile.Echoes = (profile.Echoes or 0) + due
+	notify(player, ("Echo Lantern: +%d Echoes from your last run."):format(due), "Epic")
+	return true
+end
+
 -- ===== granting =====
 
 local function grantProduct(player: Player, product)
@@ -341,6 +366,8 @@ function MonetizationService:RefreshFor(player: Player)
 		end
 	end
 	if MonetizationService:OwnsPass(player, "Armory") and grantArmory(player) then changed = true end
+	MonetizationService:OwnsPass(player, "Grimoire") -- (so the answer is there when it is needed)
+	if payLantern(player, profile) then changed = true end
 	if changed and services.PlayerManager then
 		services.PlayerManager:SyncProfile(player)
 	end

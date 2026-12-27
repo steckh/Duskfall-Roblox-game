@@ -442,7 +442,7 @@ local function makeElite(model: Model, def, affixId: string)
 		task.spawn(function()
 			while model.Parent and hum.Health > 0 do
 				task.wait(0.5)
-				if hum.Health > 0 then
+				if hum.Health > 0 and not EnemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId")) then
 					hum.Health = math.min(hum.MaxHealth, hum.Health + hum.MaxHealth * 0.0125)
 				end
 			end
@@ -473,8 +473,10 @@ function EnemyService:Spawn(enemyId: string, position: Vector3, floor: number, o
 	if not def then return nil end
 
 	local diff = GameConfig.GetFloorDifficulty(floor)
-	local health = def.IsBoss and def.MaxHealth * GameConfig.GetBossHealthScale(floor) or def.MaxHealth * diff
-	local damage = def.Damage * GameConfig.GetFloorDamageScale(floor)
+	-- past the last new boss the old ones come round again, no weaker than it was
+	local deep = def.IsBoss and floor > Enemies.LAST_CAST and Enemies.Boss_Tide or nil
+	local health = def.IsBoss and math.max(def.MaxHealth, deep and deep.MaxHealth or 0) * GameConfig.GetBossHealthScale(floor) or def.MaxHealth * diff
+	local damage = math.max(def.Damage, deep and deep.Damage or 0) * GameConfig.GetFloorDamageScale(floor)
 	-- Pacts of the Deep chosen for the owner's run
 	local pacts: { [string]: boolean } = {}
 	local eliteMult = 1
@@ -1153,7 +1155,7 @@ function EnemyService:_runAI(model: Model, def, damage: number)
 						stand() -- plant the feet: the wind-up reads better
 						if not telegraph() or not troot.Parent or not sees(troot) then continue end
 						local dir = (troot.Position - root.Position).Unit
-						services.ProjectileService:FireEnemyProjectile({
+						services.ProjectileService:FireEnemyProjectile({ by = root,
 							origin = root.Position + Vector3.new(0, 1, 0),
 							direction = dir, speed = 80, range = attackRange + 10,
 							damage = dmgNow(), style = def.Shot or ProjectileStyles.forEnemy(def.Id),
@@ -1216,7 +1218,7 @@ local function slam(model: Model, def, root: BasePart, hum: Humanoid, damage: nu
 		end
 	end
 	task.wait(0.35)
-	hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("Enraged") and 1.3) or 1)
+	hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("Enraged") and 1.3) or 1) * (1 - ((model:GetAttribute("Slowed") :: number?) or 0))
 end
 
 -- volley: a fan of bolts at the target
@@ -1230,7 +1232,7 @@ local function volley(model: Model, def, root: BasePart, hum: Humanoid, damage: 
 	local base = CFrame.lookAt(Vector3.zero, aim)
 	for i = 1, count do
 		local a = math.rad(-36 + 72 * (i - 1) / (count - 1))
-		services.ProjectileService:FireEnemyProjectile({
+		services.ProjectileService:FireEnemyProjectile({ by = root,
 			origin = root.Position + Vector3.new(0, def.Size.Y * 0.2, 0),
 			direction = (base * CFrame.Angles(0, a, 0)).LookVector,
 			speed = 55, range = def.AttackRange + 20, damage = damage * 0.6,

@@ -37,6 +37,8 @@ function AbilityService:Init(s)
 	end)
 end
 
+local EARLY = 0.15 -- seconds a cast may come before its time
+
 function AbilityService:HandleAim(player: Player, dir: any)
 	if typeof(dir) ~= "Vector3" then return end
 	local flat = Vector3.new(dir.X, 0, dir.Z)
@@ -142,11 +144,17 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 
 	local now = os.clock()
 	nextCast[player] = nextCast[player] or {}
-	local cd = nextCast[player][slot]
-	if cd and now < cd then return end
+	local function tellCooldown(left: number)
+		Net:Get(Net.Names.Notify):FireClient(player, {
+			text = nil, cooldown = left, abilityName = ability.Name, kind = "ability", slot = slot,
+		})
+	end
+	-- (a moment early is on time: two requests never take equally long to get here)
+	local due = nextCast[player][slot] or 0
+	if now < due - EARLY then tellCooldown(due - now) return end
 
 	local root = Util.getRoot(player.Character)
-	if not root then return end
+	if not root or root.Anchored then return end -- (asleep or knocked out)
 
 	-- mana cost: block the cast if the player can't afford it
 	local cost = math.floor((ability.ManaCost or 0) * efficiency(runState) + 0.5)
@@ -157,12 +165,7 @@ function AbilityService:HandleRequest(player: Player, aimDir: Vector3?, slot: nu
 	runState.Mana = (runState.Mana or 0) - cost
 
 	local cooldown = ability.Cooldown * ((runState.Modifiers and runState.Modifiers.AbilityCooldownMult) or 1) * efficiency(runState)
-	nextCast[player][slot] = now + cooldown
-	local function tellCooldown(left: number)
-		Net:Get(Net.Names.Notify):FireClient(player, {
-			text = nil, cooldown = left, abilityName = ability.Name, kind = "ability", slot = slot,
-		})
-	end
+	nextCast[player][slot] = math.max(now, due) + cooldown
 
 	local ctx: any
 	ctx = {
@@ -269,7 +272,7 @@ function AbilityService:GetCooldown(player: Player): number
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return 0 end
 	local ability = Abilities[runState.AbilityId]
-	return ability and ability.Cooldown * efficiency(runState) or 0
+	return ability and ability.Cooldown * ((runState.Modifiers and runState.Modifiers.AbilityCooldownMult) or 1) * efficiency(runState) or 0
 end
 
 function AbilityService:Clear(player: Player)

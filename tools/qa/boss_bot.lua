@@ -25,6 +25,7 @@ local KIT = {
 	[30] = { level = 24, meta = 0.55, pieces = 5, rank = 4, plus = 2, weapon = 3 },
 	[35] = { level = 28, meta = 0.65, pieces = 5, rank = 4, plus = 3, weapon = 4 },
 	[40] = { level = 32, meta = 0.75, pieces = 5, rank = 4, plus = 4, weapon = 4 },
+	[45] = { level = 35, meta = 0.85, pieces = 5, rank = 4, plus = 5, weapon = 4 },
 }
 local lines = {}
 local function log(s) table.insert(lines, s); workspace:SetAttribute("BossLog", table.concat(lines, "\n")) end

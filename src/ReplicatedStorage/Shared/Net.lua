@@ -50,6 +50,7 @@ Net.Names = {
 	MarkTutorialDone = "MarkTutorialDone",
 	RequestDailyBoard = "RequestDailyBoard",
 	GearAction = "GearAction",
+	Chronicle = "Chronicle", -- client -> server: send me the book; server -> client: the last runs (ChronicleService)
 	FeatTitle = "FeatTitle", -- client -> server: the feat whose title to wear ("" for none)
 	CosmeticAction = "CosmeticAction",
 	SaveSettings = "SaveSettings",

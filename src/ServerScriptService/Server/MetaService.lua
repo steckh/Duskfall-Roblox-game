@@ -57,8 +57,8 @@ function MetaService:BuyMetaUpgrade(player: Player, upgradeId: string)
 	Net:Get(Net.Names.Notify):FireClient(player, {
 		text = ("%s upgraded to Lv.%d"):format(up.Name, level + 1), rarity = "Uncommon",
 	})
+	services.PlayerManager:SyncProfile(player) -- (first: the save can take a while)
 	services.DataService:Save(player)
-	services.PlayerManager:SyncProfile(player)
 end
 
 -- spend Echoes to permanently unlock a hero class (mirrors meta-upgrade purchase)
@@ -93,8 +93,8 @@ function MetaService:UnlockClass(player: Player, classId: string)
 	Net:Get(Net.Names.Notify):FireClient(player, {
 		text = ("Unlocked the %s!"):format(class.Name), rarity = "Epic",
 	})
+	services.PlayerManager:SyncProfile(player) -- (first: the save can take a while)
 	services.DataService:Save(player)
-	services.PlayerManager:SyncProfile(player)
 end
 
 function MetaService:ClaimDaily(player: Player, auto: boolean?)
@@ -131,8 +131,8 @@ function MetaService:ClaimDaily(player: Player, auto: boolean?)
 			streak, echoes, shards > 0 and (" and " .. shards .. (shards == 1 and " Soul Shard" or " Soul Shards")) or "", nextEchoes),
 		rarity = day == n and "Legendary" or "Epic",
 	})
+	services.PlayerManager:SyncProfile(player) -- (first: the save can take a while)
 	services.DataService:Save(player)
-	services.PlayerManager:SyncProfile(player)
 end
 
 return MetaService

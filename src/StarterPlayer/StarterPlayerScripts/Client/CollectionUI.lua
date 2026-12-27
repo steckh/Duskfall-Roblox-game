@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local MarketplaceService = game:GetService("MarketplaceService")
 local RunService = game:GetService("RunService")
 local Net = require(ReplicatedStorage.Shared.Net)
+local Classes = require(ReplicatedStorage.Shared.Classes)
 local Codex = require(ReplicatedStorage.Shared.Codex)
 local Cosmetics = require(ReplicatedStorage.Shared.Cosmetics)
 local Enemies = require(ReplicatedStorage.Shared.Enemies)
@@ -318,6 +319,78 @@ function LIST.Feats(): { any }
 	return out
 end
 
+-- the last runs (ChronicleService): asked for when the page is opened
+local chronicle: any = nil
+
+local function span(secs: number): string
+	return secs >= 3600 and ("%dh %02dm"):format(secs // 3600, secs % 3600 // 60) or ("%dm %02ds"):format(secs // 60, secs % 60)
+end
+local function ago(secs: number): string
+	if secs < 3600 then return "just now" end
+	local n, word = secs // 86400, "day"
+	if n < 1 then n, word = secs // 3600, "hour" end
+	return ("%d %s%s ago"):format(n, word, n == 1 and "" or "s")
+end
+local MODE = { daily = "Daily Descent", weekly = "Weekly Descent", rush = "Boss Rush" }
+
+function LIST.Runs(): { any }
+	local out = {}
+	local c = chronicle
+	if not c or #c.runs == 0 then
+		return { { found = true, done = false, name = c and "Nothing written yet" or "Turning the pages", tag = "", color = UNKNOWN, icon = "scroll", rarity = "Common",
+			lines = { c and "Your runs are written down here when they end: how deep, with what, and who stopped you." or "" }, hint = "" } }
+	end
+	local function hero(id: string): string return Classes[id] and Classes[id].Name or "Hero" end
+	-- everything so far
+	local deep = {}
+	for id, floor in c.deep do table.insert(deep, { id = id, floor = floor }) end
+	table.sort(deep, function(a, b) return a.floor > b.floor or a.floor == b.floor and a.id < b.id end)
+	for i, d in deep do deep[i] = ("%s: floor %d"):format(hero(d.id), d.floor) end
+	local foe, times = nil, 0
+	for id, n in c.slain do
+		if n > times then foe, times = id, n end
+	end
+	local worst = foe and Enemies[foe]
+	table.insert(out, {
+		found = true, done = false, name = "All your runs", tag = ("%d so far"):format(c.count), color = COL.gold, icon = "book", rarity = "Legendary",
+		lines = {
+			("%d foes felled in %s of descending."):format(c.kills, span(c.time)),
+			worst and ("Most often slain by <b>%s</b>: %d time%s."):format(worst.Name or foe, times, times == 1 and "" or "s") or "",
+			#deep > 0 and "<b>Deepest with each hero</b>\n" .. table.concat(deep, "\n") or "",
+		}, hint = "",
+	})
+	for _, r in c.runs do
+		local good = r.won or r.reason == "victory" or r.reason == "rush"
+		local how = r.reason == "victory" and "Walked out into the light" or r.reason == "rush" and "Every boss beaten" or r.reason == "prestige" and "Given up for a prestige rank"
+			or r.reason == "abandoned" and "Turned back" or r.by and "Slain by " .. Util.foe(r.by) or "Fell"
+		if r.won and r.reason ~= "victory" then how ..= ", after the dawn" end
+		local names = {}
+		for id, n in r.boons or {} do
+			local up = Upgrades[id]
+			if type(up) == "table" and up.Name then table.insert(names, { up.Name .. (n > 1 and (" ×%d"):format(n) or ""), Upgrades.rarityRank(up.Rarity) }) end
+		end
+		table.sort(names, function(a, b) return a[2] > b[2] or a[2] == b[2] and a[1] < b[1] end)
+		for i, n in names do names[i] = n[1] end
+		local w = r.weapon and Weapons[r.weapon]
+		local extra = {}
+		if MODE[r.mode] then table.insert(extra, MODE[r.mode]) end
+		if r.coop then table.insert(extra, "With friends") end
+		if r.heat then table.insert(extra, ("%d Heat"):format(r.heat)) end
+		if not r.mode and r.seed then table.insert(extra, ("Seed %s"):format(tostring(r.seed))) end
+		table.insert(out, {
+			found = true, done = false, name = ("%s, floor %d"):format(hero(r.class), r.floor), tag = how, color = good and COL.good or COL.bad,
+			icon = good and "star" or r.reason == "prestige" and "crown" or r.reason == "abandoned" and "boot" or "skull", rarity = good and "Legendary" or "Common",
+			lines = {
+				ago(math.max(0, c.now - r.at)):gsub("^%l", string.upper) .. (#extra > 0 and ". " .. table.concat(extra, ". ") .. "." or "."),
+				("Level %d, %d foes felled in %s. %s gold, %s Echoes."):format(r.level or 1, r.kills or 0, span(r.time or 0), Util.abbreviate(r.gold or 0), Util.abbreviate(r.echoes or 0)),
+				w and "In hand: <b>" .. w.Name .. "</b>" or "",
+				#names > 0 and "<b>Boons</b>\n" .. table.concat(names, "\n") or "No boons taken.",
+			}, hint = "",
+		})
+	end
+	return out
+end
+
 function LIST.Boons(book: any): { any }
 	local ids = {}
 	for id, u in Upgrades do
@@ -414,6 +487,7 @@ function CollectionUI.ShowCodex(to: string?)
 	if not codex then buildCodex() end
 	local changed = to ~= nil and to ~= tab
 	if to and LIST[to] then tab = to end
+	if tab == "Runs" and (to or not codex.isOpen) then Net:Get(Net.Names.Chronicle):FireServer() end
 	refs.setTab(tab)
 	entries = LIST[tab]((S.profile and S.profile.codex) or {})
 	if changed or not entries[open] then open = 1 end
@@ -429,7 +503,7 @@ function CollectionUI.ShowCodex(to: string?)
 			onClick = function() read(i) end,
 		})
 	end
-	codex:money("Found", (tab == "Mastery" and "%d / %d mastered" or tab == "Feats" and "%d / %d done" or "%d / %d found"):format(found, #entries), COL.dim)
+	codex:money("Found", tab == "Runs" and "The last 20 are kept" or (tab == "Mastery" and "%d / %d mastered" or tab == "Feats" and "%d / %d done" or "%d / %d found"):format(found, #entries), COL.dim)
 	if changed or not codex.isOpen then refs.entries.CanvasPosition = Vector2.zero end
 	codex:open()
 	read(open)
@@ -437,7 +511,7 @@ end
 
 function buildCodex()
 	codex = UIKit.window({ parent = S.gui, name = "CodexOverlay", title = "Codex", w = 1000, h = 640 })
-	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Mastery", "Mastery" }, { "Feats", "Feats" }, { "Boons", "Boons" }, { "Gear", "Gear" } },
+	refs.setTab = UIKit.tabs(codex.body, UDim2.new(), UDim2.new(1, 0, 0, UIKit.TOUCH), { { "Foes", "Foes" }, { "Arsenal", "Weapons" }, { "Mastery", "Mastery" }, { "Feats", "Feats" }, { "Boons", "Boons" }, { "Gear", "Gear" }, { "Runs", "Runs" } },
 		function(id) CollectionUI.ShowCodex(id) end)
 	refs.entries = UIKit.grid(codex.body, UDim2.fromOffset(0, UIKit.TOUCH + 4), UDim2.new(1, -334, 1, -UIKit.TOUCH - 4), 250, 56, 8)
 	local page = UIKit.page(codex.body, { Position = UDim2.new(1, -320, 0, UIKit.TOUCH + 4), Size = UDim2.new(0, 320, 1, -UIKit.TOUCH - 4) })
@@ -465,6 +539,11 @@ end
 
 function CollectionUI.Init(shared: any)
 	S = shared
+	Net:Get(Net.Names.Chronicle).OnClientEvent:Connect(function(d)
+		if type(d) ~= "table" or type(d.runs) ~= "table" then return end
+		chronicle = d
+		if codex and codex.isOpen and tab == "Runs" then CollectionUI.ShowCodex() end
+	end)
 end
 
 return CollectionUI

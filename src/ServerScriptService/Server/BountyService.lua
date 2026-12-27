@@ -322,7 +322,10 @@ function BountyService:Init(s)
 			local today = Bounties.day(now())
 			if today ~= day then
 				day = today
-				for _, p in Players:GetPlayers() do BountyService:Sync(p) end
+				for _, p in Players:GetPlayers() do
+					BountyService:Sync(p)
+					services.PlayerManager:SyncProfile(p) -- (the Daily, the week's contests, the Smith)
+				end
 			end
 		end
 	end)

@@ -33,12 +33,12 @@ local nextId = 0
 
 -- only heroes near enough to see it hear of a shot: a fight in another arena
 -- would only cost their devices parts, trails and lights they can't see
-local function announce(s: Shot, style: string, color: Color3?, size: number?)
+local function announce(s: Shot, style: string, color: Color3?, size: number?, lift: number?)
 	s.seenBy = services.CombatService.Watchers(s.pos)
 	local remote = Net:Get(Net.Names.Projectile)
 	local data = {
 		id = s.id, origin = s.pos, dir = s.dir, speed = s.speed, range = s.left,
-		style = style, color = color, size = size, hostile = s.hostile,
+		style = style, color = color, size = size, hostile = s.hostile, lift = lift,
 		t0 = workspace:GetServerTimeNow(),
 		owner = s.owner and s.owner.UserId or nil,
 	}
@@ -207,10 +207,19 @@ function ProjectileService:FirePlayerProjectile(opts)
 end
 
 -- Fire a projectile from an enemy toward a player.
--- opts = { origin, direction, speed, damage, range, color, style, chill }
+-- opts = { origin, direction, speed, damage, range, color, style, chill, by }
+-- `by` is the body that fires it. A shot flies level, so a tall foe's would pass
+-- over everyone's head: it flies at a hero's height, and the client shows it
+-- leaving the hand (`lift` above that) and coming down.
+local SHOT_HEIGHT = 3.6
 function ProjectileService:FireEnemyProjectile(opts)
+	local lift = 0
+	if opts.by then
+		lift = math.max(0, opts.origin.Y - (opts.by.Position.Y - opts.by.Size.Y / 2 + SHOT_HEIGHT))
+		opts.origin -= Vector3.new(0, lift, 0)
+	end
 	local s = new(opts, true)
-	announce(s, opts.style or "enemy", opts.color or Color3.fromRGB(255, 90, 90), opts.size)
+	announce(s, opts.style or "enemy", opts.color or Color3.fromRGB(255, 90, 90), opts.size, lift > 0.5 and lift or nil)
 end
 
 -- every shot in flight (tests)

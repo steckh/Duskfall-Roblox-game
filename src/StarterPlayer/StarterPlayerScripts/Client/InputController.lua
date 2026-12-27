@@ -194,6 +194,7 @@ local function rollCooldown(): number
 	return DODGE_COOLDOWN * ((c and c:GetAttribute("RollCooldownMult")) or 1)
 end
 
+local straight = false -- a click on the HUD: the cursor is down there, so go where the hero faces
 local function tryDodge()
 	if not canAct() then return end
 	local now = os.clock()
@@ -205,7 +206,7 @@ local function tryDodge()
 	if not root or not hum or hum.Health <= 0 then return end
 	lastDodge = now
 	-- roll where the hero is walking, or toward the aim when standing still
-	local dir = flat(hum.MoveDirection) or aimDirection() or flat(root.CFrame.LookVector) or Vector3.zAxis
+	local dir = flat(hum.MoveDirection) or not straight and aimDirection() or flat(root.CFrame.LookVector) or Vector3.zAxis
 	Net:Get(Net.Names.RequestDodge):FireServer(dir)
 	ctx.dodgeReadyAt = now + cd
 	ctx.dodgeCooldown = cd
@@ -250,6 +251,7 @@ local function tryAbility(slot: number?)
 	local char = player.Character
 	local root = char and Util.getRoot(char)
 	local dir, line = aimDirection()
+	if straight and root then dir = flat(root.CFrame.LookVector) or dir end
 	if line and root and not usingMouse() then
 		root.CFrame = CFrame.lookAt(root.Position, root.Position + line)
 	end
@@ -284,6 +286,35 @@ local function quickPotion()
 		if potions[i] then usePotion(i) return end
 	end
 	if ctx.toast then ctx.toast("No potions") end
+end
+
+-- A press a moment too early isn't lost: it goes off as soon as it can.
+local EARLY = 0.25
+local waiting: { [string]: { at: number, go: () -> () } } = {}
+local function press(verb: string, left: number, go: () -> ())
+	if left > 0 and left <= EARLY then
+		waiting[verb] = { at = os.clock() + left, go = go }
+	else
+		waiting[verb] = nil
+		go()
+	end
+end
+local function pressAttack() press("attack", attackDueAt - os.clock(), tryAttack) end
+local function pressDodge() press("dodge", (ctx.dodgeReadyAt or 0) - os.clock(), tryDodge) end
+local function pressAbility(slot: number)
+	local left = 0
+	if slot ~= 1 then
+		left = ctx.slotRemaining and (ctx.slotRemaining(slot)) or 0
+	elseif ctx.abilityRemaining and ctx.hungerFull ~= true then
+		left = (ctx.abilityRemaining())
+	end
+	press("ability", left, function() tryAbility(slot) end)
+end
+
+local function pressSlot(name: string)
+	straight = true
+	if name == "Roll" then tryDodge() else tryAbility(({ Ability = 1, Ability2 = 2, Ability3 = 3 })[name]) end
+	straight = false
 end
 
 local function interact()
@@ -497,16 +528,16 @@ local function buildActions()
 
 	attack.Pressed:Connect(function()
 		if mouseOverButton() then return end
-		tryAttack()
+		pressAttack()
 	end)
 	abilityRmb.Pressed:Connect(function()
 		if player:GetAttribute("OptRmbAbility") ~= true or mouseOverButton() then return end
-		guarded(tryAbility)()
+		guarded(function() pressAbility(1) end)()
 	end)
-	ability2.Pressed:Connect(guarded(function() tryAbility(2) end))
-	ability3.Pressed:Connect(guarded(function() tryAbility(3) end))
-	dodge.Pressed:Connect(guarded(tryDodge))
-	ability.Pressed:Connect(guarded(function() tryAbility(1) end))
+	ability2.Pressed:Connect(guarded(function() pressAbility(2) end))
+	ability3.Pressed:Connect(guarded(function() pressAbility(3) end))
+	dodge.Pressed:Connect(guarded(pressDodge))
+	ability.Pressed:Connect(guarded(function() pressAbility(1) end))
 	use.Pressed:Connect(guarded(interact))
 
 
@@ -515,6 +546,12 @@ local function buildActions()
 	RunService.Heartbeat:Connect(function()
 		if attack:GetState() == true and canAct() and os.clock() >= attackDueAt and not mouseOverButton() then
 			tryAttack()
+		end
+		for verb, w in waiting do
+			if os.clock() >= w.at then
+				waiting[verb] = nil
+				w.go()
+			end
 		end
 	end)
 end
@@ -675,6 +712,7 @@ function InputController:Init(c)
 	ctx.keyHint = keyHint
 	ctx.controlNames = names
 	ctx.usePotion = usePotion
+	ctx.pressSlot = pressSlot
 	ctx.preferredInput = preferred
 
 	buildTouchGui()

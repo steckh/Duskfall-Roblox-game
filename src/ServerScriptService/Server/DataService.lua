@@ -93,6 +93,7 @@ local function defaultProfile()
 		Lair = { HoardDay = 0, Keeps = {}, Sets = {} }, -- see LairService
 		Trophies = {}, -- [boss id] = grade (see Shared/Trophies)
 		Mastery = {}, -- [weapon family] = foes felled with it (see Shared/Mastery)
+		Chronicle = {}, -- the last runs, see ChronicleService
 		Feats = {}, -- see Shared/Feats and FeatService
 		TotalRuns = 0,
 		TotalKills = 0,
@@ -137,8 +138,9 @@ end
 -- ===== session lock =====
 -- A server writes { job, t } into the profile while it holds the player, and
 -- refreshes t at every autosave. Another server that finds a fresh lock waits
--- for it to be released (the old server saves on leave), and only takes it
--- over once it has gone stale (that server crashed). A server whose lock was
+-- for it to be released (the old server saves on leave): about 20 seconds, and
+-- no longer than the lock is fresh. After that it takes it over, since that
+-- server has crashed or let the player go. A server whose lock was
 -- taken stops saving, so an old server can never overwrite newer progress.
 local LOCK_STALE = GameConfig.DataStoreAutoSaveInterval * 3 + 60
 local LOAD_TRIES = 6
@@ -267,9 +269,6 @@ local function write(player: Player, profile, release: boolean?): boolean
 	if not profile._canSave then return false end
 	local activeStore = getStore()
 	if not activeStore then return false end
-	local toSave = table.clone(profile)
-	toSave._canSave = nil
-	toSave._lock = if release then nil else { job = game.JobId, t = os.time() }
 	local stolen = false
 	local ok = pcall(function()
 		activeStore:UpdateAsync(key(player), function(old)
@@ -278,6 +277,12 @@ local function write(player: Player, profile, release: boolean?): boolean
 				stolen = true
 				return nil -- another server took this player over: don't overwrite it
 			end
+			-- copied only now, in one go: the store can keep us waiting, and a copy
+			-- made before that would mix old numbers with tables filled since (a
+			-- receipt marked as paid without its Echoes)
+			local toSave = table.clone(profile)
+			toSave._canSave = nil
+			toSave._lock = if release then nil else { job = game.JobId, t = os.time() }
 			return toSave
 		end)
 	end)

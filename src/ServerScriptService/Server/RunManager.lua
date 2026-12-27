@@ -404,6 +404,7 @@ function RunManager:PublishAttackInterval(runState)
 	local speed = runState.DerivedStats and runState.DerivedStats.AttackSpeed
 	if char and w and speed and speed > 0 then
 		char:SetAttribute("AttackInterval", w.Cooldown / speed)
+		char:SetAttribute("AttackReach", w.Range) -- limits the client's touch/gamepad assist
 	end
 end
 -- swap the run's weapon (from loot or the shop)
@@ -1272,6 +1273,8 @@ function RunManager:SavedWorth(player: Player): number
 	if not saved or not saved.Floor or not saved.Level or not saved.Gold then return 0 end
 	local echoes = echoesFor(saved)
 	if saved.Won then echoes = math.floor(echoes * 1.5) + 300 end
+	if saved.Daily and saved.DailyRanked then echoes = math.floor(echoes * Daily.ECHO_MULT) end
+	if saved.Contest and saved.FirstOfWeek then echoes = math.floor(echoes * Contests.ECHO_MULT) end
 	if services.MonetizationService then echoes = math.floor(echoes * services.MonetizationService:EchoMult(player)) end
 	return math.floor(echoes * services.PrestigeService:EchoMult(player, saved.ClassId))
 end
@@ -1319,6 +1322,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		end
 		echoes = math.floor(echoes * services.PrestigeService:EchoMult(player, runState.ClassId))
 		profile.Echoes += echoes
+		if services.MonetizationService then services.MonetizationService:LanternLater(player, echoes) end
 		if services.Analytics then services.Analytics:Echoes(player, echoes, "Gameplay", "RunReward") end
 		if (runState.Heat or 0) > 0 and runState.Floor >= 15 then
 			profile.BestHeat = math.max(profile.BestHeat or 0, runState.Heat)
@@ -1333,6 +1337,7 @@ function RunManager:EndRun(player: Player, reason: string)
 		if not runState.Rush and runState.Floor > (profile.BestFloor or 0) then
 			profile.BestFloor = runState.Floor
 		end
+		services.ChronicleService:Write(player, runState, { reason = reason, killer = killer, echoes = echoes, seconds = playedFor(runState) })
 	end
 	ServerEvents.RunEnded:Fire(player, { floor = runState.Floor, echoes = echoes })
 	clearRunWorld(player, runState)

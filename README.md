@@ -537,6 +537,19 @@ the run. In a party everyone deals for themselves; the Prisoner's fight, and its
 is everyone's. The people and offers are data in `Shared/Strangers`, `StrangerService`
 does what they say, `Client/StrangerUI` shows it. Test: `tools/qa/strangers.lua`.
 
+**The Chronicle.** The Codex's page "Runs" keeps the last 20 runs (how deep, with what weapon
+and boons, who ended it) and some totals: the deepest floor with each hero, the foe that slew
+you most. `ChronicleService` writes them as a run ends and sends the book when asked. Test:
+`tools/qa/chronicle.lua`.
+
+**Bosses.** `tools/qa/boss_moves.lua` checks that every boss's own moves do what they
+show: shots reach a hero, a brood has a limit, and past floor 40 no boss is weaker
+than the Tide Below. `tools/qa/boss_bot.lua` measures how hard they are. Tell
+`FireEnemyProjectile` who fires (`by`), or a tall foe's shot passes over everyone.
+
+**The stash.** A full one melts its weakest unworn piece and says so; what was
+bought is never the one. Test: `tools/qa/stash.lua`.
+
 **Feats.** 38 hard or odd things to have done once (a boss unhurt, floor 10 in 15 minutes,
 all ten strangers met). Each earns a title worn behind the name, and nothing else: no
 Echoes, no power. They are a page of the Codex, where a title is put on. The list is data
@@ -837,6 +850,7 @@ src/
     FloorGenerator, RoomController, SpecialRooms
                                  -- multi-room floors, sealing, shops/treasure/altars
     StrangerService              -- travellers with offers; promises and favors
+    ChronicleService             -- the last runs, for the Codex
     FeatService                  -- feats done once, and the titles they earn
     ShadeService                 -- fallen heroes who wait where they fell
     RoomGoals                    -- fight rooms with a goal: lamp, nests, thief, quiet

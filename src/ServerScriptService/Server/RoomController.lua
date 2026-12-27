@@ -186,7 +186,7 @@ local function spawnRoomEnemies(player: Player, st, room)
 		local boss = services.EnemyService:Spawn(bossId, room.center + Vector3.new(0, 6, 0), floor, st.runId)
 		if boss then boss:SetAttribute("RoomId", room.id); total += 1 end
 		-- (in the Boss Rush it comes alone, and the clock starts)
-		for _ = 1, run and run.Rush and 0 or 2 + math.floor(floor / 5) do
+		for _ = 1, run and run.Rush and 0 or math.min(10, 2 + math.floor(floor / 5)) do
 			local sp = rng:Pick(room.spawnPoints)
 			local e = services.EnemyService:Spawn(rng:Pick(Enemies.poolForFloor(floor)), sp, floor, st.runId, { rng = rng })
 			if e then e:SetAttribute("RoomId", room.id); total += 1 end

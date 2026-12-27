@@ -374,6 +374,7 @@ function SoulService:MaybeSpawnGeode(player: Player, runState, floorData, floor:
 	prompt.ObjectText = "Soul Geode"
 	prompt.HoldDuration = 1.2
 	prompt.KeyboardKeyCode = Enum.KeyCode.F
+	prompt.GamepadKeyCode = Enum.KeyCode.ButtonR1 -- (X, its default, is the roll)
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
 	prompt.Parent = heart

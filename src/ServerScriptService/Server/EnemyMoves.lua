@@ -53,6 +53,7 @@ end
 
 local function alive(model: Model, hum: Humanoid): boolean
 	return model.Parent ~= nil and hum.Health > 0
+		and os.clock() >= ((model:GetAttribute("StunnedUntil") :: number?) or 0) -- dazed, or falling apart
 		and not enemyService:IsOwnerFrozen(model:GetAttribute("RunOwnerUserId"))
 end
 
@@ -98,9 +99,9 @@ local function cast(from: Vector3, delta: Vector3): RaycastResult?
 end
 
 -- there is floor under this point (so blinks never land in a pit or a wall)
-local function hasFloor(pos: Vector3): boolean
+local function hasFloor(pos: Vector3, half: number?): boolean -- (`half`: of a tall body's height)
 	refreshFilter()
-	return workspace:Raycast(pos + Vector3.new(0, 4, 0), Vector3.new(0, -14, 0), rayParams) ~= nil
+	return workspace:Raycast(pos + Vector3.new(0, 4, 0), Vector3.new(0, -math.max(14, (half or 0) + 8), 0), rayParams) ~= nil
 end
 
 local function hitPlayersNear(center: Vector3, radius: number, amount: number, from: Vector3, already: { [Player]: boolean }?)
@@ -145,7 +146,10 @@ local Moves = {}
 
 -- walk again after being rooted for a wind-up
 local function unroot(model, def, hum)
-	if model.Parent then hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1) end
+	if not model.Parent then return end
+	-- (as fast as it is now: a chill or a boss's rage goes on through its own move)
+	hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1)
+		* (def.IsBoss and model:GetAttribute("Enraged") and 1.3 or 1) * (1 - ((model:GetAttribute("Slowed") :: number?) or 0))
 end
 
 function Moves.charge(model, def, root, hum, damage, troot, dist): boolean
@@ -169,10 +173,10 @@ function Moves.charge(model, def, root, hum, damage, troot, dist): boolean
 	if not alive(model, hum) then unroot(model, def, hum) return true end
 	local hit = {}
 	glide(model, root, goal, length / 75, 0, function(pos)
-		hitPlayersNear(pos, def.Size.X / 2 + 3, damage * 1.3, pos, hit)
+		hitPlayersNear(pos, def.Size.X / 2 + 1.5, damage * 1.3, pos, hit) -- (the marked lane)
 	end)
 	task.wait(0.35)
-	if model.Parent then hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1) end
+	unroot(model, def, hum)
 	return true
 end
 
@@ -189,11 +193,11 @@ function Moves.leap(model, def, root, hum, damage, troot, dist): boolean
 	task.wait(0.35)
 	if not alive(model, hum) then unroot(model, def, hum) return true end
 	glide(model, root, landing, 0.4, 7)
-	if not model.Parent or hum.Health <= 0 then return true end
+	if not alive(model, hum) then unroot(model, def, hum) return true end
 	effectAll({ name = "SlamImpact", cframe = CFrame.new(landing.X, gy, landing.Z), radius = radius })
 	hitPlayersNear(Vector3.new(landing.X, gy + 2, landing.Z), radius, damage * 1.2, landing)
 	task.wait(0.4)
-	if model.Parent then hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1) end
+	unroot(model, def, hum)
 	return true
 end
 
@@ -204,7 +208,7 @@ local function stompAt(model, def, root, hum, damage, center: Vector3, radius: n
 	if not alive(model, hum) then return end
 	attackSeq(model)
 	task.wait(math.min(0.4, warn))
-	if not model.Parent or hum.Health <= 0 then return end
+	if not alive(model, hum) then return end
 	effectAll({ name = "SlamImpact", cframe = CFrame.new(center), radius = radius })
 	hitPlayersNear(center + Vector3.new(0, 2, 0), radius, damage * mult, center)
 end
@@ -217,7 +221,7 @@ function Moves.stomp(model, def, root, hum, damage, troot, dist): boolean
 	local p = root.Position
 	stompAt(model, def, root, hum, damage, Vector3.new(p.X, groundY(root, def), p.Z), radius, 0.95, 1.35)
 	task.wait(0.3)
-	if model.Parent then hum.WalkSpeed = def.MoveSpeed * ((model:GetAttribute("SpeedMult") :: number?) or 1) end
+	unroot(model, def, hum)
 	return true
 end
 
@@ -229,7 +233,7 @@ local function fanAt(model, def, root, damage, troot, count: number, spread: num
 	local base = CFrame.lookAt(Vector3.zero, aim)
 	for i = 1, count do
 		local a = count == 1 and 0 or math.rad(-spread / 2 + spread * (i - 1) / (count - 1))
-		services.ProjectileService:FireEnemyProjectile({
+		services.ProjectileService:FireEnemyProjectile({ by = root,
 			origin = root.Position + Vector3.new(0, def.Size.Y * 0.2, 0),
 			direction = (base * CFrame.Angles(0, a, 0)).LookVector,
 			speed = speed or 62, range = (T.range or def.AttackRange) + 15, damage = damage * mult,
@@ -261,7 +265,7 @@ local function blinkNear(model: Model, def, root: BasePart, troot: BasePart, nea
 		end
 		local want = Vector3.new(tp.X + math.cos(ang) * near, root.Position.Y, tp.Z + math.sin(ang) * near)
 		local spot = clearTo(Vector3.new(tp.X, root.Position.Y, tp.Z), want, def.Size.X / 2 + 1.5)
-		if (spot - Vector3.new(tp.X, spot.Y, tp.Z)).Magnitude >= near * 0.6 and hasFloor(spot) then
+		if (spot - Vector3.new(tp.X, spot.Y, tp.Z)).Magnitude >= near * 0.6 and hasFloor(spot, def.Size.Y / 2) then
 			local gy = groundY(root, def)
 			effectAll({ name = "Blink", cframe = CFrame.new(root.Position.X, gy, root.Position.Z), color = def.Color })
 			model:PivotTo(CFrame.lookAt(spot, Vector3.new(tp.X, spot.Y, tp.Z)))
@@ -457,26 +461,55 @@ local function bossBanner(model: Model, text: string)
 	end
 end
 
+-- a ring of bolts in every direction
+local function nova(model, def, root, damage, count: number, offset: number)
+	for i = 1, count do
+		local a = (i / count) * math.pi * 2 + offset
+		services.ProjectileService:FireEnemyProjectile({ by = root,
+			origin = root.Position + Vector3.new(0, def.Size.Y * 0.1, 0),
+			direction = Vector3.new(math.cos(a), 0, math.sin(a)),
+			speed = 42, range = 80, damage = damage * 0.55,
+			color = def.Color:Lerp(Color3.new(1, 1, 1), 0.4),
+		})
+	end
+end
+
+-- `count` more of a boss's brood, as long as there is room for them
+local MOST_BROOD = 7
+local function brood(model, def, root, minionId: string, count: number): boolean
+	count = math.min(count, MOST_BROOD - minionsAlive(model))
+	if count > 0 then raise(model, def, root, minionId, count) end
+	return count > 0
+end
+
 function Boss.Boss_SlimeKing(model, def, root, hum, damage, troot)
+	-- (its hall is full of them: it does the work itself)
+	if minionsAlive(model) >= MOST_BROOD - 1 then return Moves.leap(model, def, root, hum, damage, troot, math.clamp(Util.flatDistance(root.Position, troot.Position), 9, 30)) end
 	bossBanner(model, "The Slime King spawns its brood!")
 	attackSeq(model)
 	task.wait(0.5)
 	if not alive(model, hum) then return end
-	raise(model, def, root, "Slimelet", model:GetAttribute("Enraged") and 5 or 3)
+	brood(model, def, root, "Slimelet", model:GetAttribute("Enraged") and 5 or 3)
 end
 
 function Boss.Boss_BoneLord(model, def, root, hum, damage, troot)
+	if minionsAlive(model) >= MOST_BROOD - 1 then -- (enough of them: a ring of bone shards instead)
+		attackSeq(model)
+		task.wait(0.6)
+		if alive(model, hum) then nova(model, def, root, damage, 14, 0) end
+		return
+	end
 	bossBanner(model, "The Bone Lord raises the dead!")
 	attackSeq(model)
 	task.wait(0.6)
 	if not alive(model, hum) then return end
-	raise(model, def, root, "Skeleton", model:GetAttribute("Enraged") and 4 or 3)
+	brood(model, def, root, "Skeleton", model:GetAttribute("Enraged") and 4 or 3)
 end
 
 function Boss.Boss_SpiderQueen(model, def, root, hum, damage, troot)
 	Moves.leap(model, def, root, hum, damage * 1.1, troot, math.clamp(Util.flatDistance(root.Position, troot.Position), 9, 30))
 	if not alive(model, hum) then return end
-	raise(model, def, root, "Spider", 2)
+	brood(model, def, root, "Spider", 2)
 end
 
 function Boss.Boss_BruteChieftain(model, def, root, hum, damage, troot)
@@ -490,19 +523,6 @@ function Boss.Boss_BruteChieftain(model, def, root, hum, damage, troot)
 			Moves.stomp(model, def, root, hum, damage, troot, 0)
 		end
 		task.wait(0.2)
-	end
-end
-
--- a ring of bolts in every direction
-local function nova(model, def, root, damage, count: number, offset: number)
-	for i = 1, count do
-		local a = (i / count) * math.pi * 2 + offset
-		services.ProjectileService:FireEnemyProjectile({
-			origin = root.Position + Vector3.new(0, def.Size.Y * 0.1, 0),
-			direction = Vector3.new(math.cos(a), 0, math.sin(a)),
-			speed = 42, range = 80, damage = damage * 0.55,
-			color = def.Color:Lerp(Color3.new(1, 1, 1), 0.4),
-		})
 	end
 end
 
@@ -531,6 +551,7 @@ function Boss.Boss_Archmage(model, def, root, hum, damage, troot)
 	nova(model, def, root, damage, model:GetAttribute("Enraged") and 18 or 12, math.random() * math.pi)
 end
 
+local ROCK_FALLS = 0.22 -- as long as Effects shows a rock on its way
 function Boss.Boss_Titan(model, def, root, hum, damage, troot)
 	bossBanner(model, "The cavern ceiling gives way!")
 	attackSeq(model)
@@ -545,12 +566,13 @@ function Boss.Boss_Titan(model, def, root, hum, damage, troot)
 		table.insert(spots, spot)
 		effectAll({ name = "SlamWarn", cframe = CFrame.new(spot), radius = 7, time = 1.2 })
 	end
-	task.wait(1.2)
-	if not model.Parent or hum.Health <= 0 then return end
-	for _, spot in spots do
-		effectAll({ name = "RockFall", cframe = CFrame.new(spot), radius = 7 })
-		hitPlayersNear(spot + Vector3.new(0, 2, 0), 7, damage * 1.1, spot + Vector3.new(0, 20, 0))
-	end
+	task.wait(1.2 - ROCK_FALLS)
+	if not alive(model, hum) then return end
+	for _, spot in spots do effectAll({ name = "RockFall", cframe = CFrame.new(spot), radius = 7 }) end
+	task.wait(ROCK_FALLS)
+	if not alive(model, hum) then return end
+	local struck = {} -- (one rock each, however many rings cross)
+	for _, spot in spots do hitPlayersNear(spot + Vector3.new(0, 2, 0), 7, damage * 1.1, spot + Vector3.new(0, 20, 0), struck) end
 end
 
 function Boss.Boss_DuskWyrm(model, def, root, hum, damage, troot)
@@ -559,24 +581,22 @@ function Boss.Boss_DuskWyrm(model, def, root, hum, damage, troot)
 	attackSeq(model)
 	task.wait(0.5)
 	local aim = (troot.Position - root.Position) * Vector3.new(1, 0, 1)
-	if aim.Magnitude < 0.1 or not alive(model, hum) then hum.WalkSpeed = def.MoveSpeed return end
+	if aim.Magnitude < 0.1 or not alive(model, hum) then unroot(model, def, hum) return end
 	local base = CFrame.lookAt(Vector3.zero, aim)
 	local shots = model:GetAttribute("Enraged") and 20 or 14
 	local sweep = math.random() < 0.5 and 1 or -1
 	for i = 1, shots do
 		if not alive(model, hum) then break end
 		local a = math.rad(sweep * (-32 + 64 * (i - 1) / (shots - 1)))
-		services.ProjectileService:FireEnemyProjectile({
+		services.ProjectileService:FireEnemyProjectile({ by = root,
 			origin = root.Position + Vector3.new(0, def.Size.Y * 0.25, 0),
 			direction = (base * CFrame.Angles(0, a, 0)).LookVector,
-			speed = 68, range = 70, damage = damage * 0.45,
+			speed = 68, range = 70, damage = damage * 0.34, -- (close by, several of them land)
 			color = Color3.fromRGB(255, 130, 40),
 		})
 		task.wait(0.07)
 	end
-	if model.Parent then
-		hum.WalkSpeed = def.MoveSpeed * (model:GetAttribute("Enraged") and 1.3 or 1)
-	end
+	unroot(model, def, hum)
 end
 
 function Boss.Boss_Nightmare(model, def, root, hum, damage, troot)
@@ -588,9 +608,7 @@ function Boss.Boss_Nightmare(model, def, root, hum, damage, troot)
 	hum.WalkSpeed = 0
 	local p = root.Position
 	stompAt(model, def, root, hum, damage, Vector3.new(p.X, groundY(root, def), p.Z), def.Size.X + 6, 0.75, 1.3)
-	if model.Parent then
-		hum.WalkSpeed = def.MoveSpeed * (model:GetAttribute("Enraged") and 1.3 or 1)
-	end
+	unroot(model, def, hum)
 end
 
 -- waves in a fan of lanes from the boss: `angles` in degrees off its aim. A
@@ -670,7 +688,7 @@ function Boss.Boss_Foreman(model, def, root, hum, damage, troot)
 	if fanWaves(model, def, root, hum, damage, aim, { -36, 0, 36 }, T) and angry then
 		fanWaves(model, def, root, hum, damage, flatAim(root, troot), { -54, -18, 18, 54 }, T)
 	end
-	if model.Parent then hum.WalkSpeed = def.MoveSpeed * (angry and 1.3 or 1) end
+	unroot(model, def, hum)
 end
 
 -- It breathes in, and everything slides toward it; or it breathes out.
@@ -696,7 +714,7 @@ function Boss.Boss_Tide(model, def, root, hum, damage, troot)
 			fanWaves(model, def, root, hum, damage, flatAim(root, troot), { -60, -20, 20, 60 }, T)
 		end
 	end
-	if model.Parent then hum.WalkSpeed = def.MoveSpeed * (angry and 1.3 or 1) end
+	unroot(model, def, hum)
 end
 
 function EnemyMoves.hasSignature(bossId: string): boolean
