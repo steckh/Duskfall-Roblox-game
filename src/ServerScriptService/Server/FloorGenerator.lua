@@ -31,6 +31,7 @@ local GameConfig = require(ReplicatedStorage.Shared.GameConfig)
 local SceneOptimizer = require(script.Parent.SceneOptimizer)
 local Theme = require(ReplicatedStorage.Shared.Theme)
 local Stairs = require(ReplicatedStorage.Shared.Stairs)
+local Strangers = require(ReplicatedStorage.Shared.Strangers)
 local DarkStair = require(script.Parent.DarkStair)
 local Water = require(script.Parent.Water)
 
@@ -1595,11 +1596,18 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3, gloo
 		table.insert(pool, "cursed")
 		table.insert(pool, "trial")
 	end
+	-- a traveller with an offer (StrangerService puts them there): twice as likely as any other
+	if floor >= Strangers.FROM then
+		table.insert(pool, "stranger")
+		table.insert(pool, "stranger")
+	end
 	for i = 1, maxSpecials do
 		local pick = rng:Pick(pool)
 		specialType[candidates[i]] = pick
 		-- one merchant a floor
 		if pick == "shop" then table.remove(pool, table.find(pool, "shop")) end
+		-- and one stranger
+		while pick == "stranger" and table.find(pool, "stranger") do table.remove(pool, table.find(pool, "stranger")) end
 	end
 
 	if gloom and gloom.dark then
@@ -1676,7 +1684,7 @@ function FloorGenerator:Build(floor: number, seed: number, origin: Vector3, gloo
 		local ground = center + Vector3.new(0, 1.5, 0)
 		if r.id == spawnRoomId then clearRocks(model, center, 10)
 		elseif rType == "altar" then clearRocks(model, center, 19)
-		elseif rType == "shop" or rType == "treasure" or SHRINES[rType] then clearRocks(model, center, 12) end
+		elseif rType == "shop" or rType == "treasure" or rType == "stranger" or SHRINES[rType] then clearRocks(model, center, 12) end
 		if rType == "shop" then
 			buildShopStall(model, ground, r.id)
 		elseif rType == "treasure" then

@@ -34,6 +34,7 @@ News.List = {
 			"Two heroes' skills can combine. Fire on ice, steel in a storm: nine of them to find.",
 			"Point things out with signals, wave, cheer or bow, and earn titles with the friends you fight beside.",
 			"An eleventh hero, the Hollow: feed what is inside them, then let it out.",
+			"Strangers in the dungeon: ten travellers, each with two offers. You always see the price and the prize first.",
 		},
 	},
 	{

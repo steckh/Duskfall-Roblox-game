@@ -270,6 +270,7 @@ local function clearRoom(player: Player, st, room)
 	for _, p in folks(st) do
 		if services.Analytics then services.Analytics:RoomCleared(p) end
 		if services.BountyService then services.BountyService:RoomCleared(p) end
+		services.StrangerService:RoomCleared(p)
 		if trial then services.SpecialRooms:TrialReward(p, room) end
 	end
 	services.PactRules:RoomCleared(folks(st), room)
@@ -357,6 +358,7 @@ local PREVIEW = {
 	pact = { "♥", "Blood Pact", Color3.fromRGB(230, 50, 70) },
 	cursed = { "☠", "Cursed Chest", Color3.fromRGB(160, 80, 255) },
 	trial = { "⚔", "Combat Shrine", Color3.fromRGB(255, 120, 60) },
+	stranger = { "…", "A Stranger", Color3.fromRGB(170, 214, 200) },
 	exit = { "↓", "Way Down", Color3.fromRGB(110, 230, 255) },
 	boss = { "☠", "Boss", Color3.fromRGB(255, 70, 70) },
 	-- fight rooms with a goal (RoomGoals)
@@ -485,7 +487,7 @@ function RoomController:StartTrial(player: Player, room)
 	else
 		services.ArgusTargeting:Begin(player, st.runId, floor, room.id)
 	end
-	tellAll(st, { text = "THE TRIAL BEGINS", rarity = "Epic" })
+	tellAll(st, { text = room.roomType == "stranger" and "THEY ARE BACK" or "THE TRIAL BEGINS", rarity = "Epic" })
 	pushAll(st)
 end
 
@@ -525,6 +527,18 @@ end
 function RoomController:RoomOf(player: Player): number?
 	local st = active[player]
 	return st and not st.away and st.current[player] or nil
+end
+-- the room itself, if the hero stands on their own floor
+function RoomController:RoomHere(player: Player): any
+	local id = RoomController:RoomOf(player)
+	return id and active[player].floorData.rooms[id] or nil
+end
+-- every room of the floor shows on the map (a stranger sold it)
+function RoomController:ShowMap(player: Player)
+	local st = active[player]
+	if not st then return end
+	for _, room in st.floorData.rooms do room.known = true end
+	pushAll(st)
 end
 function RoomController:IsAway(player: Player): boolean
 	local st = active[player]
@@ -573,6 +587,7 @@ local function enterRoom(player: Player, st, room)
 			pact = "A Blood Pact altar. Power, for a price.",
 			cursed = "A Cursed Chest. Its treasure is real; so is the curse.",
 			trial = "A Combat Shrine. Call the trial, if you dare.",
+			stranger = "Someone is here. Approach and press E to talk.",
 		}
 		tellAll(st, {
 			text = ROOM_TEXT[room.roomType] or "Approach and press E.", rarity = "Rare",
@@ -856,6 +871,8 @@ function RoomController:HandleInteract(player: Player)
 
 	if room.roomType == "shop" then
 		services.SpecialRooms:OpenShop(player, room, pedestal)
+	elseif room.roomType == "stranger" then
+		if room.cleared then services.StrangerService:Talk(player, room) end
 	elseif room.roomType == "treasure" then
 		if turn.used or services.RunManager:Paid(player, "room" .. room.id) then
 			Net:Get(Net.Names.Notify):FireClient(player, { text = "Already looted.", rarity = "Common" })

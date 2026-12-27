@@ -38,12 +38,16 @@ end
 function QuestService:Init(s)
 	services = s
 
-	ServerEvents.EnemyDied:Connect(function(_enemy, killer, info)
-		if not killer then return end
-		QuestService:_bump(killer, "Kill", 1)
-		if info and info.isBoss then
-			QuestService:_bump(killer, "KillBoss", 1)
+	-- a foe counts for everyone in the run, whoever lands the last blow (and
+	-- when a trap does); one from outside any run counts for its killer
+	ServerEvents.EnemyDied:Connect(function(enemy, killer, info)
+		local heroes = enemy and services.RunManager:MembersOf(enemy:GetAttribute("RunOwnerUserId")) or {}
+		if #heroes == 0 then heroes = { killer } end
+		for _, p in heroes do
+			QuestService:_bump(p, "Kill", 1)
+			if info and info.isBoss then QuestService:_bump(p, "KillBoss", 1) end
 		end
+		if not killer then return end
 		local profile = services.DataService:Get(killer)
 		if profile then
 			profile.TotalKills = (profile.TotalKills or 0) + 1

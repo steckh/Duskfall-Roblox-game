@@ -61,6 +61,18 @@ local folk: { [Model]: Folk } = {}
 local STANCE: { [string]: { [string]: { number } } } = {
 	Archivist = { LeftShoulder = { 28, 0, 4 }, LeftElbow = { 68, 0, 0 }, RightShoulder = { 12, 0, -4 }, RightElbow = { 40, 0, 0 } },
 	Delver = { RightShoulder = { 14, 0, 4 }, RightElbow = { 30, 0, 0 }, LeftShoulder = { -8, 0, -4 }, LeftElbow = { 18, 0, 0 } },
+	-- the strangers of the dungeon (Server/StrangerService)
+	Stranger_Mapmaker = { LeftShoulder = { 28, 0, 4 }, LeftElbow = { 68, 0, 0 }, RightShoulder = { 12, 0, -4 }, RightElbow = { 52, 0, 0 } },
+	Stranger_Leech = { LeftShoulder = { 28, 0, 4 }, LeftElbow = { 68, 0, 0 }, RightShoulder = { -6, 0, -4 }, RightElbow = { 24, 0, 0 } },
+	Stranger_Tallyman = { RightShoulder = { 20, 0, 6 }, RightElbow = { 46, 0, 0 }, LeftShoulder = { -6, 0, -8 }, LeftElbow = { 26, 0, 0 } },
+	Stranger_Oathkeeper = { RightShoulder = { 26, 0, 6 }, RightElbow = { 24, 0, 0 }, LeftShoulder = { -4, 0, -8 }, LeftElbow = { 20, 0, 0 } },
+	Stranger_Temperer = { RightShoulder = { 10, 0, 6 }, RightElbow = { 40, 0, 0 }, LeftShoulder = { -4, 0, -10 }, LeftElbow = { 30, 0, 0 } },
+	-- hands in the sleeves, hands behind the back
+	Stranger_Fasting = { RightShoulder = { 22, 0, -10 }, RightElbow = { 78, 0, 0 }, LeftShoulder = { 22, 0, 10 }, LeftElbow = { 78, 0, 0 } },
+	Stranger_Broker = { RightShoulder = { 34, 0, -6 }, RightElbow = { 62, 0, 0 }, LeftShoulder = { -8, 0, -4 }, LeftElbow = { 16, 0, 0 } },
+	Stranger_Prisoner = { RightShoulder = { -34, 0, -12 }, RightElbow = { 22, 0, 0 }, LeftShoulder = { -34, 0, 12 }, LeftElbow = { 22, 0, 0 } },
+	Stranger_Candlemaker = { RightShoulder = { 14, 0, 4 }, RightElbow = { 40, 0, 0 }, LeftShoulder = { -8, 0, -4 }, LeftElbow = { 18, 0, 0 } },
+	Stranger_Gravekeeper = { RightShoulder = { 14, 0, 4 }, RightElbow = { 30, 0, 0 }, LeftShoulder = { -8, 0, -4 }, LeftElbow = { 18, 0, 0 } },
 	YardMaster = { RightShoulder = { 26, 0, 6 }, RightElbow = { 24, 0, 0 }, LeftShoulder = { -4, 0, -8 }, LeftElbow = { 20, 0, 0 } },
 }
 

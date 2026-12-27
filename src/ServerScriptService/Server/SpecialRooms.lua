@@ -41,6 +41,8 @@ local function price(runState, base: number): number
 	return math.max(5, math.floor(scaled / 5 + 0.5) * 5)
 end
 
+SpecialRooms.Price = price
+
 local SLOT_ORDER = { "b1", "b2", "b3", "b4", "w1", "h1" }
 
 local function pickBoons(runState, count: number, minRank: number?)
@@ -58,6 +60,8 @@ local function pickBoons(runState, count: number, minRank: number?)
 	end
 	return out
 end
+
+SpecialRooms.PickBoons = pickBoons
 
 -- (re)fill the shelf's unsold boon, weapon and potion slots
 local function stock(runState, shelf)
@@ -424,13 +428,16 @@ function SpecialRooms:TrialReward(player, room)
 	local runState = services.RunManager:GetRunState(player)
 	if not runState then return end
 	local pos = room.trialPos or room.center
+	local stranger = room.roomType == "stranger"
+	-- (whoever robbed the prisoner has had their share)
+	if stranger and room.settled and room.settled[player] then return end
 	services.RunManager:NotePaid(player, "room" .. room.id)
 	services.GearService:Drop(player, runState.Floor or 1, 3)
-	services.DropService:SpawnDrops(player.UserId, pos, 60 + 10 * (runState.Floor or 1), false)
+	services.DropService:SpawnDrops(player.UserId, pos, stranger and price(runState, 60) or 60 + 10 * (runState.Floor or 1), false)
 	local boon = pickBoons(runState, 1, 3)[1]
-	if boon then services.UpgradeService:Grant(player, runState, boon.Id, "The trial rewards you with") end
+	if boon then services.UpgradeService:Grant(player, runState, boon.Id, stranger and "The prisoner shares" or "The trial rewards you with") end
 	burst(player, pos, Color3.fromRGB(255, 200, 80))
-	notify(player, "Trial complete!", "Legendary")
+	notify(player, stranger and "They won't be back. The prisoner keeps their word." or "Trial complete!", "Legendary")
 	services.RunManager:PushHUD(player)
 end
 

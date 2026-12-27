@@ -953,7 +953,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 		if rs.Floor >= 1 then RunManager:_noteCleared(p, rs.Floor) end
 		rs.Floor = floor
 		rs.DarkFloor = dark and floor or nil
-		if floor > 1 then rs.Rerolls = math.min(3, (rs.Rerolls or 0) + 1) end
+		if floor > 1 then rs.Rerolls = math.max(rs.Rerolls or 0, math.min(3, (rs.Rerolls or 0) + 1)) end
 		-- freeze the hero BEFORE the old floor goes: a hero left standing on
 		-- nothing fell into the void (and the fall net then put them back on the
 		-- floor that no longer existed)
@@ -1002,6 +1002,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 		-- a fallen hero's shade may wait here
 		services.ShadeService:Place(members, floorData, floor)
 		services.PactRules:Haunt(members, floorData, floor)
+		services.StrangerService:Place(floorData, floor, lead.Seed)
 	end
 	-- a Soul Geode may have grown here
 	if services.SoulService and not lead.Rush then services.SoulService:MaybeSpawnGeode(members[1], runs[members[1]], floorData, floor) end
@@ -1028,7 +1029,7 @@ function RunManager:AdvanceFloor(player: Player, noHeal: boolean?, stair: string
 		end
 		local healed = 0
 		local hum = Util.getHumanoid(p.Character)
-		if not noHeal and hum and hum.Health > 0 then
+		if not noHeal and hum and hum.Health > 0 and not services.StrangerService:Fasts(rs) then
 			local before = hum.Health
 			hum.Health = math.min(hum.MaxHealth, before + hum.MaxHealth * (rs.Rush and Contests.RUSH_HEAL or GameConfig.FloorHeal))
 			healed = math.floor((hum.Health - before) / hum.MaxHealth * 100 + 0.5)

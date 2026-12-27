@@ -290,6 +290,8 @@ local function drawSheet()
 			sheetCard(0, "Legendary", "One of a kind, in no set.", Util.rarityColor("Legendary"), true, legends)
 		end
 		local bond = Bonds.held(held)
+		-- what was promised to strangers, and what they did in return
+		for i, c in S.carried or {} do sheetCard(-1 - i, c.name, c.text, c.color or COL.echo, true, {}) end
 		if bond then sheetCard(-1, "Bond", "Ties you to a friend for this run.", Bonds.COLOR, true, { bond }) end
 	end)
 	refs.sheetLine.Text = taken == 0 and ("No boons yet: one is offered every %d levels."):format(GameConfig.LevelsPerBoon)

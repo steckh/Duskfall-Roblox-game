@@ -54,6 +54,7 @@ local function carry(npc: Model, to: string, folder: string, name: string, size:
 	m.Name = "Held"
 	m.Parent = npc
 end
+CastleFolk.carry = carry -- (the strangers of the dungeon carry things too)
 
 local HANDS: { [string]: (Model) -> () } = {
 	Archivist = function(npc) carry(npc, "LeftHand", "Gear", "Tome", 0.95, CFrame.new(-0.1, -0.1, -0.35)) end,

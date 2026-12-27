@@ -100,10 +100,11 @@ end
 
 -- ===== the map =====
 
-local ROOM_ICON = { shop = "$", treasure = "▣", altar = "♦", chance = "?", pact = "♥", cursed = "☠", trial = "⚔" }
+local ROOM_ICON = { shop = "$", treasure = "▣", altar = "♦", chance = "?", pact = "♥", cursed = "☠", trial = "⚔", stranger = "…" }
 local ROOM_COLOR = {
 	shop = COL.gold, treasure = Color3.fromRGB(120, 230, 255), altar = Color3.fromRGB(190, 110, 255), chance = Color3.fromRGB(255, 200, 80),
 	pact = Color3.fromRGB(220, 40, 60), cursed = Color3.fromRGB(150, 60, 255), trial = Color3.fromRGB(255, 110, 50),
+	stranger = Color3.fromRGB(170, 214, 200),
 }
 local lastMap: any = nil
 local mapBig = false

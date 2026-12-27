@@ -239,12 +239,24 @@ local function moves(id: string, floor: number)
 	local since = os.clock()
 	local at, _, setOff = bait(id, h)
 	tp(at + Vector3.new(0, 3, 0))
+	if id == "flood" then
+		-- (a charging foe can shove a hero off a raft, which is fair, but not what is asked here)
+		for _, e in foesOf(room) do if e.PrimaryPart then e.PrimaryPart.Anchored = true end end
+	end
 	-- away from everything that is marked
 	onDraw = function(d)
 		if d.name ~= warn then return end
 		for _, s in d.spots or { d.cframe.Position } do table.insert(marks, { at = s, lane = d.from and d.cframe, t = os.clock() }) end
 		if id == "flood" then
-			task.delay(0.8, function() tp(d.spots[1] + Vector3.new(0, 4, 0)) end)
+			-- up on a raft; and back on it when a charging foe shoves them off
+			task.delay(0.8, function()
+				tp(d.spots[1] + Vector3.new(0, 4, 0))
+				for _ = 1, 60 do
+					task.wait(0.1)
+					local root = p.Character and p.Character.PrimaryPart
+					if root and ((root.Position - d.spots[1]) * FLAT).Magnitude > 3 and onDraw then tp(d.spots[1] + Vector3.new(0, 7.5, 0)) end
+				end
+			end)
 			return
 		end
 		task.delay(0.35, function() -- a person's reaction, more or less

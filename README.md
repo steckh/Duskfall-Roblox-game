@@ -527,6 +527,16 @@ Rare-or-better gear piece, gold and a Rare boon.
 Damage reduction from gear is capped at 50%. Data lives in `Shared/Gear.lua`;
 the stash, drops and the Smith actions in `GearService`.
 
+**Strangers.** From floor 2, about two floors in five have a room with a traveller in it:
+the Mapmaker, the Tallyman, the Leech Doctor and seven more, in an order set by the run's
+seed. Each has two offers, and the card says exactly what it costs and what it gives
+(nothing is left to chance). Some are a trade, some a favor that wears off after a few
+floors, some a promise: fell 35 foes by the end of the next floor, or win three fights
+with half your health left. Promises and favors are on the build sheet and are saved with
+the run. In a party everyone deals for themselves; the Prisoner's fight, and its prize,
+is everyone's. The people and offers are data in `Shared/Strangers`, `StrangerService`
+does what they say, `Client/StrangerUI` shows it. Test: `tools/qa/strangers.lua`.
+
 **Daily Descent.** Once per UTC day everyone gets the same dungeon: a shared
 seed and a featured Pact. Your first attempt of the day is ranked (x2 Echoes,
 posted to that day's leaderboard); later attempts are practice.
@@ -819,6 +829,7 @@ src/
     PlayerManager, RunManager    -- player lifecycle + run state
     FloorGenerator, RoomController, SpecialRooms
                                  -- multi-room floors, sealing, shops/treasure/altars
+    StrangerService              -- travellers with offers; promises and favors
     ShadeService                 -- fallen heroes who wait where they fell
     RoomGoals                    -- fight rooms with a goal: lamp, nests, thief, quiet
     DarkStair                    -- the second way down, and a dark floor's lamps
@@ -851,6 +862,7 @@ src/
     BossBar                      -- boss health bar, title + "Vanquished" cards
     ShadeBody                    -- draws a shade as the hero it was
     GoalPanel                    -- what a room's goal asks for, its clock and count
+    StrangerUI                   -- a stranger's two offers
     StairPanel, DarkEyes         -- the vote on two stairs; foes' eyes on dim floors
     CombatFeedback, Effects      -- damage numbers, hit flashes, world VFX
     PathEffects, FoeEffects      -- what the heroes' paths and the casts' foes do

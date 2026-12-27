@@ -70,6 +70,7 @@ local services = {
 	ShadeService = require(server.ShadeService),
 	CampService = require(server.CampService),
 	CampRaids = require(server.CampRaids),
+	StrangerService = require(server.StrangerService),
 }
 
 local Hub = require(server.Hub)
@@ -128,6 +129,7 @@ local initOrder = {
 	"ShadeService", -- after RunManager: a kill is paid before its shade is
 	"CampService",
 	"CampRaids",
+	"StrangerService", -- after RunManager: a kill is paid before a promise is
 	"PlayerManager",
 }
 for name, svc in services do
@@ -303,6 +305,11 @@ end)
 onServer(Net.Names.BuyShopItem, function(player, slot)
 	if typeof(slot) ~= "string" then return end
 	services.SpecialRooms:BuyShopItem(player, slot)
+end)
+
+onServer(Net.Names.StrangerDeal, function(player, n)
+	if typeof(n) ~= "number" or n % 1 ~= 0 then return end
+	services.StrangerService:Take(player, n)
 end)
 
 

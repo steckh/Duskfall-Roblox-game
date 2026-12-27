@@ -250,7 +250,49 @@ if wanted("party") then
 		for id, up in Upgrades do if type(up) == "table" and up.Id and US:IsChoosing(b) then US:HandleSelect(b, id) end end
 		check(not US:IsChoosing(b), "the boon can't be picked")
 		rs(b).XPToNext = 1e9
+		-- a foe counts for the quests of both, whoever fells it
+		local QS = require(game.ServerScriptService.Server.QuestService)
+		local bumped = { [a] = 0, [b] = 0 }
+		local bump = QS._bump
+		QS._bump = function(self, p, kind, n)
+			if kind == "Kill" then bumped[p] += n end
+			return bump(self, p, kind, n)
+		end
 		check(untilTrue(30, function() kill(a) return room.cleared end), "the room never cleared")
+		task.wait(0.5)
+		QS._bump = bump
+		check(bumped[a] > 0 and bumped[a] == bumped[b], ("quests counted %d and %d foes"):format(bumped[a], bumped[b]))
+	end)
+	case("a stranger deals with each of them", function()
+		local SG = require(game.ServerScriptService.Server.StrangerService)
+		local function here() for _, r in rs(a).Floor_.rooms do if r.roomType == "stranger" then return r end end return nil end
+		for f = 3, 14 do
+			if here() then break end
+			toFloor({ a, b }, f)
+		end
+		local room = here()
+		if not check(room, "nobody met on ten floors") then return end
+		room.stranger = "Broker"
+		for i, p in { a, b } do tp(p, room.center + Vector3.new(i * 4 - 6, 4, 7)) end
+		check(untilTrue(6, function() return room.entered and room.cleared end), "the room is not open")
+		task.wait(0.6)
+		local ga, gb = rs(a).Gold, rs(b).Gold
+		RC:HandleInteract(a)
+		order:FireClient(a, "fire", "StrangerDeal", 1)
+		check(untilTrue(4, function() return rs(a).Gold > ga end), "the first deal gave nothing")
+		check(rs(b).Gold == gb, "the friend was paid too")
+		order:FireClient(b, "fire", "StrangerDeal", 1)
+		check(untilTrue(4, function() return rs(b).Gold > gb end), "the friend can't deal")
+		-- the prisoner's fight is everyone's, and one of them starts it
+		rs(a).PaidHere, rs(b).PaidHere, room.settled, room.fought = nil, nil, nil, nil
+		room.stranger = "Prisoner"
+		local function boons(p) local n = 0 for _, k in rs(p).UpgradeStacks do n += k end return n end
+		local ba, bb = boons(a), boons(b)
+		order:FireClient(b, "fire", "StrangerDeal", 1)
+		check(untilTrue(4, function() return not room.cleared end), "no fight")
+		check(untilTrue(30, function() kill(a) return room.cleared end), "their captors never fall")
+		check(untilTrue(5, function() return boons(a) > ba and boons(b) > bb end), ("boons for the fight: %d and %d"):format(boons(a) - ba, boons(b) - bb))
+		toFloor({ a, b }, 2) -- where the next cases begin
 	end)
 	case("fallen and raised by a friend", function()
 		tp(a, rs(a).Floor_.spawnCFrame.Position + Vector3.new(0, 1, 0))
